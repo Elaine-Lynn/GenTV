@@ -1,4 +1,5 @@
 <resources>
+    <string name="game_center">Permainan</string>
     <string name="about_check_updates">Periksa pembaruan</string>
     <string name="about_contact">Kontak</string>
     <string name="about_done">Oke</string>

@@ -1,4 +1,5 @@
 <resources>
+    <string name="game_center">Trò chơi</string>
     <string name="about_check_updates">Kiểm tra cập nhật</string>
     <string name="about_contact">Liên hệ</string>
     <string name="about_done">OK</string>

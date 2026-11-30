@@ -1,4 +1,5 @@
 <resources>
+    <string name="game_center">Jogos</string>
     <string name="about_check_updates">Verificar atualizações</string>
     <string name="about_contact">Contato</string>
     <string name="about_done">OK</string>
