@@ -8,6 +8,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetAddress;
+import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.net.URLDecoder;
@@ -34,7 +35,11 @@ final class LanFileReceiver implements Closeable {
     }
 
     private static final Charset UTF8 = Charset.forName("UTF-8");
-    private static final String PATH = "/file_upload";
+    // The page lives at the site root so the address people type is only the TV's IP and port.
+    private static final String UPLOAD = "/upload";
+    /** A short, memorable port; another four-digit one is used when something else already holds it. */
+    static final int PREFERRED_PORT = 8686;
+    private static final int PORT_ATTEMPTS = 16;
     private final ServerSocket server;
     private final ReceivedFiles files;
     private final byte[] page;
@@ -53,7 +58,7 @@ final class LanFileReceiver implements Closeable {
     LanFileReceiver(String address, ReceivedFiles files, byte[] page, Listener listener) throws IOException {
         InetAddress local = InetAddress.getByName(address);
         if (!local.isSiteLocalAddress() && !local.isLoopbackAddress()) throw new IOException("network");
-        server = new ServerSocket(0, 4, local);
+        server = bind(local);
         this.files = files;
         this.listener = listener;
         origin = "http://" + address + ":" + server.getLocalPort();
@@ -65,7 +70,27 @@ final class LanFileReceiver implements Closeable {
         this.page = new String(page, UTF8).replace("__SESSION_TOKEN__", session).getBytes(UTF8);
     }
 
-    String url() { return origin + PATH; }
+    String url() { return origin; }
+
+    /** Four digits keep the address short enough to type on a phone; never falls back to a five-digit port. */
+    private static ServerSocket bind(InetAddress local) throws IOException {
+        SecureRandom random = new SecureRandom();
+        IOException last = null;
+        for (int attempt = 0; attempt < PORT_ATTEMPTS; attempt++) {
+            int port = attempt == 0 ? PREFERRED_PORT : 2000 + random.nextInt(8000);
+            ServerSocket socket = new ServerSocket();
+            try {
+                // Reconnecting rebinds the same port at once, before the old socket's TIME_WAIT ends.
+                socket.setReuseAddress(true);
+                socket.bind(new InetSocketAddress(local, port), 4);
+                return socket;
+            } catch (IOException busy) {
+                socket.close();
+                last = busy;
+            }
+        }
+        throw last;
+    }
 
     void start() {
         Thread accept = new Thread(() -> {
@@ -120,10 +145,10 @@ final class LanFileReceiver implements Closeable {
                 || headers.containsKey("origin") && !origin.equalsIgnoreCase(headers.get("origin"))) {
             reply(output, 403, "session"); return;
         }
-        if ("GET".equals(request[0]) && (same(request[1], PATH) || same(request[1], PATH + "/"))) {
+        if ("GET".equals(request[0]) && same(request[1], "/")) {
             reply(output, 200, page, "text/html; charset=UTF-8"); return;
         }
-        if (!"PUT".equals(request[0]) || !same(request[1], PATH + "/upload")) {
+        if (!"PUT".equals(request[0]) || !same(request[1], UPLOAD)) {
             reply(output, 404, "session"); return;
         }
         if (!same(headers.get("x-gentv-session"), session)) { reply(output, 403, "session"); return; }
