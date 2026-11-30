@@ -13,6 +13,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -25,6 +26,11 @@ import android.widget.Toast;
 import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Floating Apple tvOS-style Control Center panel opened from the top-right controls icon or the
@@ -42,12 +48,15 @@ public final class QuickSettingsActivity extends Activity {
     private static final int PRESSED_WHITE = 0xDDFFFFFF;
 
     private MemoryCleanupView memoryAnimation;
-    /** GenTV settings opened for a result (reorder hand-off); the panel must survive until it returns. */
-    private boolean awaitingSettings;
+    /** Keep the panel alive while one of its own child pages is open. */
+    private boolean awaitingPage;
+    private View pageReturnFocus;
     private boolean animateFocus;
-    private boolean keepBackdrop;
     private Typeface fontMedium;
     private Typeface fontRegular;
+    private final Map<ViewGroup, List<View>> navigationRows = new LinkedHashMap<>();
+    private View lastNavigationFocus;
+    private float navigationAnchor = Float.NaN;
 
     @Override
     protected void attachBaseContext(android.content.Context base) {
@@ -57,6 +66,8 @@ public final class QuickSettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        awaitingPage = state != null && state.getBoolean("toolboxAwaitingPage", false);
+        if (state != null) navigationAnchor = state.getFloat("toolboxNavigationAnchor", Float.NaN);
         setContentView(R.layout.activity_quick_settings);
         Config appearance = Config.load(this);
         animateFocus = appearance.animations && !appearance.reducedMotion;
@@ -152,12 +163,12 @@ public final class QuickSettingsActivity extends Activity {
         // Zone 4: Unified frosted utility plate (3x2 borderless grouped actions)
         rows.addView(buildUtilityPlate());
 
-        firstFocus.requestFocus();
+        firstFocus.requestFocusFromTouch();
         if (state != null) {
             int selected = state.getInt("toolboxFocus", 0);
             rows.post(() -> {
                 java.util.ArrayList<View> choices = rows.getFocusables(View.FOCUS_FORWARD);
-                if (selected >= 0 && selected < choices.size()) choices.get(selected).requestFocus();
+                if (selected >= 0 && selected < choices.size()) choices.get(selected).requestFocusFromTouch();
             });
         }
     }
@@ -165,6 +176,8 @@ public final class QuickSettingsActivity extends Activity {
     @Override protected void onSaveInstanceState(Bundle state) {
         ViewGroup rows = findViewById(R.id.rows);
         state.putInt("toolboxFocus", rows.getFocusables(View.FOCUS_FORWARD).indexOf(getCurrentFocus()));
+        state.putBoolean("toolboxAwaitingPage", awaitingPage);
+        state.putFloat("toolboxNavigationAnchor", navigationAnchor);
         super.onSaveInstanceState(state);
     }
 
@@ -183,7 +196,14 @@ public final class QuickSettingsActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == 701) awaitingSettings = false;
+        if (request == 701 || request == 702) {
+            awaitingPage = false;
+            View focus = pageReturnFocus;
+            pageReturnFocus = null;
+            if (focus != null) focus.post(() -> {
+                if (!isFinishing()) focus.requestFocusFromTouch();
+            });
+        }
         if (request == 701 && result == RESULT_OK && data != null
                 && data.getBooleanExtra(LauncherSettingsActivity.EXTRA_REORDER, false)) {
             startActivity(new Intent(this, MainActivity.class)
@@ -285,6 +305,7 @@ public final class QuickSettingsActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         if (parent.getChildCount() > 0) params.setMarginStart(dp(6));
         parent.addView(cell, params);
+        registerNavigation(parent, cell);
 
         cell.setOnFocusChangeListener((view, focused) -> {
             orb.setBackground(focused ? orbFocused : orbIdle);
@@ -381,6 +402,7 @@ public final class QuickSettingsActivity extends Activity {
             launch(new Intent(this, WallpaperGalleryActivity.class));
             if (animateFocus) overridePendingTransition(R.anim.gallery_enter, R.anim.gallery_panel_exit);
         });
+        registerNavigation(card, card);
         return card;
     }
 
@@ -416,6 +438,7 @@ public final class QuickSettingsActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(45), 1f);
         if (parent.getChildCount() > 0) params.setMarginStart(dp(9));
         parent.addView(card, params);
+        registerNavigation(parent, card);
 
         card.setOnFocusChangeListener((view, focused) -> {
             CompatApi.elevation(view, focused ? dpF(8) : 0f);
@@ -443,12 +466,7 @@ public final class QuickSettingsActivity extends Activity {
         // Reading order: share code, startup app, default Home, screen time, update, about.
         LinearLayout r1 = plateRow(plate);
         utilityItem(r1, R.drawable.ic_qs_share_code, R.string.quick_share_code,
-                () -> {
-                    // The share-code sheet takes over Home's blurred backdrop.
-                    keepBackdrop = true;
-                    startActivity(new Intent(this, ShareCodeActivity.class));
-                    finish();
-                });
+                () -> launch(new Intent(this, ShareCodeActivity.class)));
         utilityItem(r1, R.drawable.ic_qs_startup, R.string.quick_start_app,
                 () -> OpenOnStart.showPicker(this));
 
@@ -520,6 +538,7 @@ public final class QuickSettingsActivity extends Activity {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(38), 1f);
         if (row.getChildCount() > 0) params.setMarginStart(dp(4));
         row.addView(item, params);
+        registerNavigation(row, item);
 
         item.setOnFocusChangeListener((view, focused) -> {
             CompatApi.elevation(view, focused ? dpF(6) : 0f);
@@ -529,6 +548,58 @@ public final class QuickSettingsActivity extends Activity {
             animateScale(view, focused ? 1.024f : 1f);
         });
         item.setOnClickListener(v -> { v.requestFocusFromTouch(); action.run(); });
+    }
+
+    private void registerNavigation(ViewGroup row, View item) {
+        List<View> items = navigationRows.get(row);
+        if (items == null) {
+            items = new ArrayList<>();
+            navigationRows.put(row, items);
+        }
+        items.add(item);
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        ToolboxFocusNavigation.Direction direction;
+        switch (event.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_LEFT: direction = ToolboxFocusNavigation.Direction.LEFT; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: direction = ToolboxFocusNavigation.Direction.RIGHT; break;
+            case KeyEvent.KEYCODE_DPAD_UP: direction = ToolboxFocusNavigation.Direction.UP; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: direction = ToolboxFocusNavigation.Direction.DOWN; break;
+            default: return super.dispatchKeyEvent(event);
+        }
+        View focus = getCurrentFocus();
+        List<List<View>> rows = new ArrayList<>();
+        int rowIndex = -1, columnIndex = -1;
+        for (List<View> registered : navigationRows.values()) {
+            List<View> visible = new ArrayList<>();
+            for (View item : registered) if (item.isShown() && item.isEnabled() && item.isFocusable()) visible.add(item);
+            int column = visible.indexOf(focus);
+            if (column >= 0) { rowIndex = rows.size(); columnIndex = column; }
+            rows.add(visible);
+        }
+        // Dialogs and the memory-cleanup overlay own their own key handling.
+        if (rowIndex < 0) return super.dispatchKeyEvent(event);
+        if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
+        float[][] centers = new float[rows.size()][];
+        int[] location = new int[2];
+        for (int row = 0; row < rows.size(); row++) {
+            centers[row] = new float[rows.get(row).size()];
+            for (int column = 0; column < centers[row].length; column++) {
+                View item = rows.get(row).get(column);
+                item.getLocationOnScreen(location);
+                centers[row][column] = location[0] + item.getWidth() * .5f;
+            }
+        }
+        if (lastNavigationFocus != null && focus != lastNavigationFocus) navigationAnchor = Float.NaN;
+        ToolboxFocusNavigation.Result move = ToolboxFocusNavigation.move(centers, rowIndex, columnIndex,
+                navigationAnchor, direction);
+        View target = rows.get(move.row).get(move.column);
+        if (target == focus || target.requestFocus()) {
+            navigationAnchor = move.anchor;
+            lastNavigationFocus = target;
+        }
+        return true;
     }
 
     private void animateScale(View view, float target) {
@@ -602,6 +673,11 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     private void launch(Intent target) {
+        if (target != null && target.getComponent() != null
+                && getPackageName().equals(target.getComponent().getPackageName())) {
+            openPage(target, 702);
+            return;
+        }
         try {
             startActivity(target);
         } catch (ActivityNotFoundException | SecurityException e) {
@@ -610,9 +686,20 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     private void openLauncher(String focus) {
-        awaitingSettings = true;
-        startActivityForResult(new Intent(this, LauncherSettingsActivity.class)
+        openPage(new Intent(this, LauncherSettingsActivity.class)
                 .putExtra("quick_settings_focus", focus), 701);
+    }
+
+    private void openPage(Intent target, int request) {
+        awaitingPage = true;
+        pageReturnFocus = getCurrentFocus();
+        try {
+            startActivityForResult(target, request);
+        } catch (ActivityNotFoundException | SecurityException error) {
+            awaitingPage = false;
+            pageReturnFocus = null;
+            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void showMemory() {
@@ -669,16 +756,17 @@ public final class QuickSettingsActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (memoryAnimation != null) memoryAnimation.dispose();
+        if (isFinishing()) ToolboxBackdrop.visible(false);
         super.onDestroy();
     }
 
     @Override protected void onStop() {
-        if (!keepBackdrop) ToolboxBackdrop.visible(false);
+        if (!awaitingPage) ToolboxBackdrop.visible(false);
         super.onStop();
         // The panel is transient: leaving it for Home, an app or another page closes it, so it never lingers in a
-        // background task and resurfaces later. Stay only while a cleanup waits on Android's ADB authorization
-        // screen, or while GenTV settings is open for a result.
-        if (memoryAnimation == null && !awaitingSettings && !isChangingConfigurations()) finish();
+        // background task and resurfaces later. Keep it while a cleanup waits on ADB authorization,
+        // or while an internal page is open so Back can restore the panel and its original focus.
+        if (memoryAnimation == null && !awaitingPage && !isChangingConfigurations()) finish();
     }
 
 

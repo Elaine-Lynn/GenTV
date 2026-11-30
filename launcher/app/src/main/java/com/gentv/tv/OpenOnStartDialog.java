@@ -69,7 +69,8 @@ final class OpenOnStartDialog {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout sheet = new LinearLayout(activity);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        // The sheet clips its children: the list must not draw its rows past its own bottom edge.
+        sheet.setClipChildren(false);
+        sheet.setClipToPadding(false);
         sheet.setPadding(dp(22), dp(22), dp(22), dp(16));
         sheet.setBackground(QuickSettingsGlass.dialogSurface(26 * density, density));
 
@@ -78,6 +79,7 @@ final class OpenOnStartDialog {
         LimitedScroll scroll = new LimitedScroll(activity,
                 Math.round(activity.getResources().getDisplayMetrics().heightPixels * .58f));
         scroll.setVerticalScrollBarEnabled(false);
+        scroll.setClipChildren(false);
         scroll.setClipToPadding(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         // Room for the focused row's 1.02 zoom, so its edge is never cut by the scroll's bounds.
@@ -85,6 +87,7 @@ final class OpenOnStartDialog {
         LinearLayout list = new LinearLayout(activity);
         list.setOrientation(LinearLayout.VERTICAL);
         list.setClipChildren(false);
+        list.setClipToPadding(false);
         scroll.addView(list);
         LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(-1, -2);
         scrollParams.topMargin = dp(14);
@@ -308,6 +311,16 @@ final class OpenOnStartDialog {
 
         @Override protected void onMeasure(int widthSpec, int heightSpec) {
             super.onMeasure(widthSpec, MeasureSpec.makeMeasureSpec(cap, MeasureSpec.AT_MOST));
+        }
+
+        @Override protected void dispatchDraw(Canvas canvas) {
+            // Leave horizontal space for row zoom and shadows, while keeping
+            // scrolled rows inside the list's vertical viewport.
+            int saved = canvas.save();
+            canvas.clipRect(-getWidth(), getScrollY(), getWidth() * 2,
+                    getScrollY() + getHeight());
+            super.dispatchDraw(canvas);
+            canvas.restoreToCount(saved);
         }
     }
 
