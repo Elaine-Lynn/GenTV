@@ -36,6 +36,19 @@ def signer(apksigner, apk, allow_debug):
     return digest[1]
 
 
+def validate_host_permissions(aapt, apk):
+    # An uninstalled plugin's manifest cannot grant permissions to its host UID.
+    # In particular, missing WAKE_LOCK aborts Gecko through a JNI SecurityException
+    # only once the game's audio starts, after an otherwise successful page load.
+    output = run(aapt, 'dump', 'permissions', apk)
+    declared = set(re.findall(r"uses-permission(?:-sdk-\d+)?: name='([^']+)'", output))
+    required = {'android.permission.INTERNET', 'android.permission.ACCESS_NETWORK_STATE',
+                'android.permission.WAKE_LOCK', 'android.permission.MODIFY_AUDIO_SETTINGS'}
+    missing = required - declared
+    if missing:
+        raise ValueError('Launcher lacks browser runtime permissions: ' + ', '.join(sorted(missing)))
+
+
 def validate_contents(base_apk, game_apk, abi):
     with zipfile.ZipFile(base_apk) as base, zipfile.ZipFile(game_apk) as game:
         base_names, game_names = set(base.namelist()), set(game.namelist())
@@ -62,6 +75,7 @@ def package(base_apk, game_dir, output, sdk, allow_debug, min_host=40, max_host=
     host = identity(aapt, base_apk)
     if host.get('name') not in ('com.gentv.tv', 'com.gentv.tv.moduleqa'):
         raise ValueError('Unexpected launcher application ID')
+    validate_host_permissions(aapt, base_apk)
     certificate = signer(apksigner, base_apk, allow_debug)
     variant = 'debug' if allow_debug else 'release'
     for abi in ('armeabi-v7a', 'arm64-v8a'):
