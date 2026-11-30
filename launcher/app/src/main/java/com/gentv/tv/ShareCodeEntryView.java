@@ -221,6 +221,7 @@ final class ShareCodeEntryView extends LinearLayout {
             ShareCodeLinks.Link link = links.get(index);
             Button card = button(ShareCodeLinks.formatted(link.code) + "\n" + link.name, 13, 12,
                     () -> openSaved.accept(link));
+            card.setTag(link.code);
             card.setMaxLines(2);
             card.setEllipsize(android.text.TextUtils.TruncateAt.END);
             card.setPadding(size(8), 0, size(8), 0);

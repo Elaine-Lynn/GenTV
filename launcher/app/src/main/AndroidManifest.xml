@@ -39,6 +39,7 @@
             <action android:name="android.settings.HOME_SETTINGS" />
         </intent>
         <package android:name="com.huawei.android.internal.app" />
+        <package android:name="com.ai.playtv" />
         <intent>
             <action android:name="android.settings.WIFI_SETTINGS" />
         </intent>
