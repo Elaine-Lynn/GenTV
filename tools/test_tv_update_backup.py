@@ -1,8 +1,11 @@
 import hashlib
 from pathlib import Path
 import tempfile
+import json
 import unittest
-from tv_update_backup import backup_manifest, prepare, CERT
+from unittest import mock
+import tv_update_backup
+from tv_update_backup import backup_manifest, prepare, release_by_tag, CERT
 
 
 class TvUpdateBackupTest(unittest.TestCase):
@@ -38,3 +41,13 @@ class TvUpdateBackupTest(unittest.TestCase):
             metadata = self.metadata()
             metadata[key] = value
             with self.assertRaises(ValueError): backup_manifest(metadata)
+
+    def test_finds_a_draft_release_that_the_tag_endpoint_cannot(self):
+        listing = [{'tag_name': 'v3.7.20', 'draft': True, 'assets': []},
+                   {'tag_name': 'v3.7.19', 'draft': False, 'assets': []}]
+        with mock.patch.object(tv_update_backup, 'gh', return_value=json.dumps(listing)) as gh:
+            self.assertTrue(release_by_tag('v3.7.20')['draft'])
+            self.assertFalse(release_by_tag('v3.7.19')['draft'])
+            self.assertIsNone(release_by_tag('v3.7.21'))
+        for call in gh.call_args_list:
+            self.assertNotIn('releases/tags/', ' '.join(call.args))
