@@ -20,6 +20,7 @@ import android.provider.Settings;
 import android.text.TextUtils;
 import android.text.format.Formatter;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -73,6 +74,19 @@ public final class FileTransferActivity extends Activity {
         medium = UiFont.get(this, R.string.font_medium);
         regular = UiFont.get(this, R.string.font_regular);
         build();
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN
+                && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP
+                && fileList != null && fileList.hasFocus()) {
+            View focused = getCurrentFocus();
+            RecyclerView.ViewHolder holder = focused == null ? null : fileList.findContainingViewHolder(focused);
+            if (holder != null && holder.getBindingAdapterPosition() == 0) {
+                return findViewById(R.id.file_transfer_back).requestFocus();
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     private void build() {
