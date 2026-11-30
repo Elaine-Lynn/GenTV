@@ -2,5 +2,9 @@
     xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="MissingLeanbackLauncher,ImpliedTouchscreenHardware,MissingLeanbackSupport">
     <!-- TV launcher intent and optional hardware features are declared in the main manifest. -->
-    <application android:usesCleartextTraffic="true" />
+    <application android:usesCleartextTraffic="true">
+        <!-- Debug entry for validating the same two-level runtime used by release builds. -->
+        <activity android:name=".GameRuntimeHostActivity" android:exported="true"
+            tools:replace="android:exported" />
+    </application>
 </manifest>

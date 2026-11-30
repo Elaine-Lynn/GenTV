@@ -10,6 +10,7 @@ if (signingFile.exists()) signingFile.withInputStream { releaseSecrets.load(it) 
 def apiBaseUrl = (findProperty('gentvApiBaseUrl') ?: System.getenv('GENTV_API_BASE_URL') ?: releaseSecrets.getProperty('apiBaseUrl') ?: '').trim()
 def updateFallbackUrl = 'https://raw.githubusercontent.com/Elaine-Lynn/GenTV/update-manifest/config.json'
 // Umeng uses a separate optional AppKey and an independent on-TV consent switch.
+def gameManifestBase = 'https://raw.githubusercontent.com/Elaine-Lynn/GenTV/update-manifest/game-runtime/'
 def umengAppKey = (findProperty('gentvUmengAppKey') ?: System.getenv('GENTV_UMENG_APP_KEY') ?: releaseSecrets.getProperty('umengAppKey') ?: '').trim()
 if (umengAppKey && !(umengAppKey ==~ /[0-9a-fA-F]{24}/)) {
     throw new GradleException('gentvUmengAppKey must be a 24-character hexadecimal AppKey')
@@ -26,6 +27,7 @@ android {
     defaultConfig {
         applicationId 'com.gentv.tv'
         minSdk 17
+        ndk { abiFilters 'armeabi-v7a', 'arm64-v8a' }
         multiDexEnabled true
         targetSdk 34
         versionCode 41
@@ -34,6 +36,7 @@ android {
         buildConfigField 'boolean', 'CHILD_TIMER_TEST_MODE', 'false'
         buildConfigField 'String', 'API_BASE_URL', '"' + apiBaseUrl + '"'
         buildConfigField 'String', 'UPDATE_FALLBACK_URL', '"' + updateFallbackUrl + '"'
+        buildConfigField 'String', 'GAME_MANIFEST_BASE_URL', '"' + gameManifestBase + '"'
         buildConfigField 'String', 'UMENG_APP_KEY', '"' + umengAppKey + '"'
     }
 
@@ -48,8 +51,12 @@ android {
         }
     }
     buildTypes {
+        debug {
+            // Opt-in isolated QA install; never changes the normal debug package.
+            if (findProperty('gentvModuleQaSuffix') == 'true') applicationIdSuffix '.moduleqa'
+        }
         release {
-            // R8 strips and optimises the code (AndroidX included): smaller APK, faster start on a slow TV CPU.
+            // Game and GeckoView code live in the downloaded runtime plugin; shrink the host as on main.
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
@@ -58,6 +65,7 @@ android {
     }
 
     packagingOptions {
+        jniLibs { useLegacyPackaging true }
         resources {
             // Kotlin metadata pulled in by AndroidX's dependencies. This launcher is plain Java and never reads it;
             // leaving it out saves about 14 KB of every install.
@@ -73,12 +81,15 @@ android {
 }
 
 dependencies {
+    implementation project(':game-api')
     implementation 'androidx.multidex:multidex:2.0.1'
     implementation 'androidx.core:core:1.7.0'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.0.1'
     implementation 'androidx.recyclerview:recyclerview:1.3.2'
     implementation 'androidx.leanback:leanback:1.0.0'
     implementation 'androidx.dynamicanimation:dynamicanimation:1.0.0'
+    // Its manifest startup provider must be available before the game plugin is downloaded.
+    implementation('androidx.lifecycle:lifecycle-process:2.3.1') { transitive = false }
     // The legacy ExoPlayer line supports API 17; Media3's current video minimum is API 23.
     // Only core is needed for silent local MP4 wallpapers (no UI or streaming modules).
     implementation 'com.google.android.exoplayer:exoplayer-core:2.19.1'
@@ -124,12 +135,14 @@ def prepareReleaseNotices = tasks.register('prepareReleaseNotices', Sync) {
     from(rootProject.file('../licenses/TV-NOTICE.txt'))
     from(rootProject.file('../licenses/aerial-tv-MIT.txt'))
     from(rootProject.file('../licenses/ChinaGeoJson-MIT.txt'))
+    from(rootProject.file('../licenses/Mozilla-MPL-2.0.txt'))
     into(layout.buildDirectory.dir('outputs/licenses/release'))
 }
 def packageReleaseDistribution = tasks.register('packageReleaseDistribution', Zip) {
     dependsOn('packageRelease', prepareReleaseNotices)
     from(layout.buildDirectory.file('outputs/apk/release/app-release.apk'))
     from(layout.buildDirectory.dir('outputs/licenses/release')) { into('licenses') }
+    from(rootProject.file('../THIRD_PARTY_NOTICES.md'))
     archiveFileName = 'GenTV-TV-release.zip'
     destinationDirectory = layout.buildDirectory.dir('outputs/distribution')
 }

@@ -10,6 +10,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        maven { url 'https://maven.mozilla.org/maven2/' }
     }
 }
 rootProject.name = "GenTVHome"
@@ -20,3 +21,7 @@ include ':home-content-example'
 
 // Global Apple-style TV weather app implementing GHCP 1. Built independently; never bundled into :app.
 include ':gen-weather'
+include ':game'
+include ':game-api'
+include ':game-content-api'
+include ':game-kart'
