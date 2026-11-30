@@ -21,7 +21,7 @@ adb -s <emulator-serial> install -r launcher/home-content-example/build/outputs/
 adb -s <emulator-serial> shell am start -n com.gentv.example.homecontent/com.gentv.example.ExampleActivity
 ```
 
-Choose Summary, Media row or Feature. Back in GenTV, open Launcher settings → Desktop content, explicitly allow the example, and place its icon in the first row. Up enters content, Down/Back returns; OK on the normal tile still opens the app. Empty, malformed, nonresponse and missing-background modes demonstrate safe fallback. The sample Activity also accepts `example.mode` for emulator automation; this only switches fictional fixture data.
+Choose Summary, Media row or Feature. Back in GenTV, open Launcher settings → Desktop content, explicitly allow the example, and place its icon in the first row. Summary is display-only and never takes focus; in Media row and Feature, Up enters content and Down/Back returns. OK on the normal tile still opens the app. Empty, malformed, nonresponse and missing-background modes demonstrate safe fallback. The sample Activity also accepts `example.mode` for emulator automation; this only switches fictional fixture data.
 
 ## Source map
 

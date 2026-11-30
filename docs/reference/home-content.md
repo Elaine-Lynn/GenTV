@@ -32,7 +32,7 @@ On a real exported, enabled `MAIN` + `LEANBACK_LAUNCHER` or `LAUNCHER` activity:
 
 `CONTENT_SERVICE` is a fully-qualified class name, relative `.Class`, or flattened component. The activity and service must be in the same package and UID. The host rejects unavailable/foreign/disabled components and multiple current signers. Bind permissions, if any, must already be granted to the host. No system permission is needed for ordinary integration. Do not remove your normal launch activity: OK on its icon still opens it.
 
-The owner opens **Launcher settings → Desktop content**, enables this app, then places its icon in the first row. Permission is bound to activity, service and current signing certificate. Signing identity or service changes require another explicit permission. Catalogue installation does not imply permission to display content. Module Card permission does not imply GHCP permission. A global switch disables all desktop content.
+The owner opens **Launcher settings → Desktop content**, enables this app, then places its icon in the first row. Permission is bound to activity, service and current signing certificate. Signing identity or service changes require another explicit permission. Catalogue installation does not imply permission to display content. Module Card permission does not imply GHCP permission. There is no global switch: desktop content is on by default, and each app is allowed or withdrawn on its own.
 
 No auto-reorder occurs. Content is disabled while child protection is enabled. A layout with insufficient space hides content instead of covering controls.
 
@@ -82,9 +82,7 @@ A provider must verify the host using `sendingUid` and PackageManager, never a s
     {
       "id": "temperature",
       "title": "18°",
-      "subtitle": "多云",
-      "activity": "com.example/.MainActivity",
-      "actionId": "weather"
+      "subtitle": "多云"
     }
   ]
 }
@@ -106,7 +104,7 @@ A provider must verify the host using `sendingUid` and PackageManager, never a s
 | item.subtitle | Optional string, at most 160 characters |
 | item.image | Optional image URI or null |
 | item.progress | Optional finite number 0–1 |
-| item.activity | Optional flattened exported activity component in the provider's package |
+| item.activity | Optional flattened exported activity component in the provider's package; makes the item a focusable action (see [Focus](#focus-display-only-or-actionable)) |
 | item.actionId | Optional opaque string, at most 80 characters; requires activity |
 
 Maximum items: `media_row` 6, `summary` 3, `feature` 1. Media cards scroll horizontally and all accepted actions are reachable. Missing actions make an item informational; they do not cause the host to guess a deep link. Source attribution always comes from installed app identity. Text controls and bidi override/isolate characters are refused. Duplicate keys/IDs, excessive nesting (over 12), oversized strings, invalid types and trailing payload are rejected. Unknown optional keys are ignored. Future required capabilities must use a compatible extension/major-version contract; GHCP 1 does not accept arbitrary new templates.
@@ -134,12 +132,26 @@ No caller-provided Intent flags, extras, grant flags or cross-package destinatio
 The normative [presentation contract](home-content-presentation.zh-CN.md) applies to all templates:
 
 - No app background by default. Content floats above the owner's existing wallpaper; covers are not automatically used as wallpaper.
+- An allowed extension's icon does not show the app name above the first row first; the content fades in directly. The ordinary name returns only if content fails, times out or ends.
 - About 200 ms focus dwell, then native content moves a short distance and fades in (initial 280 ms; exit 180 ms; about 20 dp).
 - Optional background loads independently and softly fades over approximately 700 ms; content never waits for it. Background failure does not remove valid text.
 - Rapid navigation cancels old work/animations; late images cannot replace the current source. At most two temporary background layers during fading.
 - Reduced motion removes movement and uses a short fade; disabled system animations snap to final state.
 - Up from a first-row icon enters actionable content; Left/Right navigate; Down/Back returns to source; Up from content reaches the top bar. Back's key-up is consumed so it cannot also trigger the screensaver.
+- Leaving the first row does not hide content. Up to the top bar keeps it as it is, and Down from the top bar returns to the source icon. Moving to a lower row scrolls the content up together with the first row, clipped below the header. Focusing another first-row icon replaces it.
 - Leaving Home, losing window focus, opening menus/screen saver, revoking consent or changing packages clears the active session. Personal content is hidden immediately at expiry/revocation.
+
+### Focus: display-only or actionable
+
+Focus is decided by the data. An item with `activity` is an action and the host gives it focus; an item without one is display-only. The host never makes content focusable just because it is shown, and never guesses a deep link.
+
+- Glanceable information (weather, time, device status, a daily summary) is display-only: omit `activity` and `actionId`. OK on the app's icon opens the app for details.
+- Do not add an action whose destination is the same as the icon's ordinary launch; it only adds a focus stop that duplicates the icon.
+- Add `activity` and `actionId` only for items that open a specific thing: resume an episode, open an album, tune a channel. `media_row` and `feature` cards usually qualify; `summary` items usually do not.
+- Display-only items must not say "tap to open" or "press OK".
+- When every item is display-only, focus never enters the content: Left/Right change source, Up skips the content straight to the top bar, OK opens the app.
+
+The official Gen Weather follows this rule and never takes focus. Gen Extensions catalogue review checks it too.
 
 The current native preview renderer does not implement every exploratory screenshot layout. Summary, media row and feature are the base templates. A host advertising the optional Boolean `channelPreview` in REQUEST also accepts the [channel preview extension](home-content-development.zh-CN.md#55-可选频道预览). Runtime images are memory-only; return-to-Home fetches a fresh snapshot.
 
