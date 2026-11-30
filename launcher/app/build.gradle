@@ -28,8 +28,8 @@ android {
         minSdk 17
         multiDexEnabled true
         targetSdk 34
-        versionCode 41
-        versionName '3.7.19'
+        versionCode 42
+        versionName '3.7.20'
         testInstrumentationRunner 'com.gentv.tv.DesktopIntegration'
         buildConfigField 'boolean', 'CHILD_TIMER_TEST_MODE', 'false'
         buildConfigField 'String', 'API_BASE_URL', '"' + apiBaseUrl + '"'
