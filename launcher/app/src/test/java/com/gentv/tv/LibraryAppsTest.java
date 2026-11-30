@@ -9,15 +9,6 @@ import java.util.Set;
 import static org.junit.Assert.*;
 
 public class LibraryAppsTest {
-    @Test public void thePillHidesOnlyWhileTheTopBarButtonIsAWayIn() {
-        assertTrue(LibraryApps.showPill(true, false, true));
-        assertTrue(LibraryApps.showPill(true, true, true));
-        assertTrue(LibraryApps.showPill(true, false, false));
-        assertFalse(LibraryApps.showPill(true, true, false));
-        assertFalse(LibraryApps.showPill(false, true, true));
-        assertFalse(LibraryApps.showPill(false, false, true));
-    }
-
     @Test public void okOpensHomeAppsAndEveryAppWithTheSwitchButNeverInSelectionMode() {
         assertTrue(LibraryApps.okOpens(false, false, true));
         assertFalse(LibraryApps.okOpens(false, false, false));

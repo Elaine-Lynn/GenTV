@@ -65,7 +65,6 @@
     <string name="greeting_with_name">%1$s, %2$s</string>
     <string name="vpn_off">VPN desactivada</string>
     <string name="home_settings">Tria la pantalla d\'inici</string>
-    <string name="rows_below_dock_label">Files sota el dock</string>
     <string name="wallpaper_label">Fons de pantalla</string>
     <string name="wallpaper_state">Fons de pantalla: %1$s</string>
     <string name="wallpaper_none">Cap</string>

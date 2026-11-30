@@ -47,7 +47,6 @@
     <string name="launcher_settings">Налаштування лаунчера</string>
     <string name="native_settings">Налаштування виробника</string>
     <string name="columns_label">Застосунків у рядку</string>
-    <string name="rows_below_dock_label">Рядків під доком</string>
     <string name="wallpaper_label">Шпалери</string>
     <string name="wallpaper_state">Шпалери: %1$s</string>
     <string name="wallpaper_none">Немає</string>

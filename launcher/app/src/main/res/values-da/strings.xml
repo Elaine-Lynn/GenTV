@@ -35,7 +35,6 @@
     <string name="launcher_settings">Launcher-indstillinger</string>
     <string name="native_settings">Producentindstillinger</string>
     <string name="columns_label">Apps pr. række</string>
-    <string name="rows_below_dock_label">Rækker under docken</string>
     <string name="dock_opacity_label">Docken: gennemsigtighed</string>
     <string name="wallpaper_label">Baggrund</string>
     <string name="wallpaper_state">Baggrund: %1$s</string>

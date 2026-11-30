@@ -27,7 +27,6 @@
     <string name="launcher_settings">Nastavení domovské obrazovky</string>
     <string name="native_settings">Nastavení výrobce</string>
     <string name="columns_label">Aplikací v řádku</string>
-    <string name="rows_below_dock_label">Řádků pod dokem</string>
     <string name="dock_opacity_label">Krytí pruhu docku</string>
     <string name="wallpaper_label">Tapeta</string>
     <string name="wallpaper_state">Tapeta: %1$s</string>

@@ -27,4 +27,5 @@
     <string name="folder_manage">管理文件夹</string>
     <string name="folder_dissolve_detail">文件夹「%1$s」会被移除，里面的应用回到首页。</string>
     <string name="folder_choose_subtitle">勾选要放进文件夹的应用</string>
+    <string name="system_folder">系统应用</string>
 </resources>

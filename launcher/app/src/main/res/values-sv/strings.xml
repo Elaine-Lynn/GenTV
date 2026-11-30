@@ -33,7 +33,6 @@
     <string name="launcher_settings">Startskärmsinställningar</string>
     <string name="native_settings">Tillverkarens inställningar</string>
     <string name="columns_label">Appar per rad</string>
-    <string name="rows_below_dock_label">Rader under favoritraden</string>
     <string name="dock_opacity_label">Favoritradens opacitet</string>
     <string name="wallpaper_label">Bakgrundsbild</string>
     <string name="wallpaper_state">Bakgrundsbild: %1$s</string>
