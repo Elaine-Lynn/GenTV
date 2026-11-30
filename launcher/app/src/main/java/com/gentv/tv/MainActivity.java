@@ -860,7 +860,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (festive) applyFestiveSkin((TextView) btnInputs, (TextView) btnSettings);
 
-        homeContent = new HomeContentController(this, root, animations, reducedMotion, new HomeContentController.Host() {
+        int contentDockColor = cinematic ? 0x8C121014 : (Math.round(cfg.dockOpacity * 2.55f) << 24) | 0x141416;
+        homeContent = new HomeContentController(this, root, animations, reducedMotion, contentDockColor, cfg.dockGlass, new HomeContentController.Host() {
             @Override public boolean allowedNow() {
                 return headerResumed && hasWindowFocus() && !isFinishing() && !isDestroyed()
                         && !reordering && appLibrary == null && !screensaverOpening

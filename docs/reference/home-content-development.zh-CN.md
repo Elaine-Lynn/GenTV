@@ -309,6 +309,8 @@ public final class HomeContentService extends Service {
 
 该片段不实现账号、网络、Provider 或 INVALIDATE。完整的三模板、失效通知及异常演示见 [ContentService.java](../../launcher/home-content-example/src/main/java/com/gentv/example/ContentService.java)；不要把示例的测试模式搬成正式业务接口。后台任务应有超时/取消机制，不要保存 `Message` 供无限期使用，也不要在主线程执行联网或图片处理。
 
+当 REQUEST Bundle 的 `summaryIcon` 为 `true` 时，`summary` 条目可以在 `image` 提供透明底装饰图标。图片仍须遵守同包 URI、读取授权和大小限制；宿主使用半透明效果绘制，加载失败时保留文字与操作。旧宿主未声明该能力时不要依赖图标。
+
 ## 8. 内容点击与 Activity 跳转
 
 `activity` 必须解析为同包、同 UID、启用且 exported 的 Activity；若它要求权限，宿主须已持有。目标不满足条件时，宿主会拒绝快照，不能通过空白/非法动作保留一份看似正常但不可用的内容。

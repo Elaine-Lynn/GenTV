@@ -45,7 +45,7 @@ For assistant-driven cleanup, ad-service reduction, GenTV installation, default 
 
 ## Building from source
 
-No signing keys or server access are needed for Debug builds. Run from the repository root.
+TV Debug APKs use the project's fixed private debug key under `phone/keys/gentv-debug/`; securely provision that directory on development machines. Never commit the key or passwords. No server access is needed. Run from the repository root.
 
 ```sh
 # TV: JDK 17, Android SDK 34, build-tools 34.0.0

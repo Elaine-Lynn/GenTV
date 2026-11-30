@@ -9,7 +9,7 @@ This guide is the entry point for people and AI assistants working from this rep
 - To use an official build, download it from [GitHub Releases](https://github.com/Elaine-Lynn/GenTV/releases/latest) or [the GenTV website](https://www.gentv.me/). Each GitHub release lists SHA-256 checksums in `SHA256SUMS.txt`; the repository itself stores no APKs.
 - To build the TV application only, use the TV steps below. The phone application is optional.
 - To build the phone companion, install both Android SDK platforms and both build JDKs below. Its build generates and embeds the TV APK from source.
-- To contribute or let an AI assistant build locally, follow the same source steps. No server account or signing key is needed for Debug builds.
+- To contribute or let an AI assistant build locally, follow the same source steps. TV Debug APKs require the project's private debug signing directory, provisioned securely; no server account is needed.
 
 The phone app requires Android 8/API 26 or later, and its guided TV installation currently targets Android 8 or later. The TV launcher source now builds with Android 4.2/API 17 as its minimum, but this path is not yet verified on an Android 4.2 device. For an older TV, build the TV APK from source and test a direct ADB install without changing its default Home until it works. The TV must support Android APK installation and an authorised ADB connection for phone management or CLI installation. Samsung Tizen and LG webOS do not run these Android apps. Manufacturer restrictions may prevent installation, pairing, input switching or Home replacement even on an Android TV.
 
@@ -94,7 +94,7 @@ Phone, with `JAVA_HOME` set to JDK 21 and `GENTV_HOME_JAVA_HOME` set to JDK 17:
 ./phone/gradlew -p phone --no-daemon :core:test :adb:test :tv-care:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-Output: `phone/app/build/outputs/apk/debug/app-debug.apk`, package `com.gentv.mobile.debug`. Without private signing configuration, the embedded TV APK is debug-signed. Android Debug certificates may differ across development machines. A Debug TV build cannot replace an official differently signed TV installation.
+Output: `phone/app/build/outputs/apk/debug/app-debug.apk`, package `com.gentv.mobile.debug`. TV Debug builds use the fixed project debug identity in `phone/keys/gentv-debug/`; provision the private directory securely, and never commit it. A TV Debug build cannot replace an official or older differently signed installation. Preserve data and follow [release migration](release.md) before changing signing identities.
 
 Source builds have online updates, online wallpapers, feedback and statistics disabled unless an API base is explicitly configured. Local desktop operation and phone-to-TV ADB operations do not require the GenTV service. Self-hosting requires a trusted HTTPS endpoint, release manifests, APK hosting and any desired wallpaper media; see [server setup](../server/wallpaper/README.md). Release signing is a separate [release workflow](release.md).
 

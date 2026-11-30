@@ -265,17 +265,22 @@ final class ExtensionPreviewView extends View {
         canvas.drawText(zh ? "Gen 视频" : "Gen Video", left + 15f * u, top + 24f * u, text);
         String[] labels = zh ? new String[]{"输入分享码", "播放记录", "搜索"}
                 : new String[]{"Enter share code", "History", "Search"};
-        float tileTop = top + 32f * u;
+        float tileTop = top + 43f * u;
         text.setTypeface(fontRegular);
         text.setTextSize(zh ? 8.5f * u : 8f * u);
         text.setTextAlign(Paint.Align.LEFT);
         for (int i = 0; i < labels.length; i++) {
-            float y = tileTop + i * 21f * u;
-            subRect.set(left + 15f * u, y, left + cardW - 15f * u, y + 17f * u);
+            float gap = 5f * u;
+            float tileWidth = (cardW - 30f * u - 2f * gap) / 3f;
+            float x = left + 15f * u + i * (tileWidth + gap);
+            subRect.set(x, tileTop, x + tileWidth, tileTop + 35f * u);
             fill.setColor(0xC128354C);
             canvas.drawRoundRect(subRect, 5f * u, 5f * u, fill);
             text.setColor(0xF0FFFFFF);
-            canvas.drawText(labels[i], left + 23f * u, y + 11.5f * u, text);
+            canvas.save();
+            canvas.clipRect(subRect);
+            canvas.drawText(labels[i], x + 5f * u, tileTop + 20f * u, text);
+            canvas.restore();
         }
         text.setTextAlign(Paint.Align.LEFT);
     }

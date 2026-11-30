@@ -51,6 +51,7 @@ Host request:
 | Bundle.component | The declared launch component, flattened short string |
 | Bundle.locale | BCP-47 language tag |
 | Bundle.widthDp / heightDp | Available content area; hints only |
+| Bundle.summaryIcon | Optional Boolean; `true` means the host can display summary item images as decorative icons |
 
 Provider reply:
 
@@ -110,6 +111,8 @@ A provider must verify the host using `sendingUid` and PackageManager, never a s
 | item.actionId | Optional opaque string, at most 80 characters; requires activity |
 
 Maximum items: `media_row` 6, `summary` 3, `feature` 1. Media cards scroll horizontally and all accepted actions are reachable. Missing actions make an item informational; they do not cause the host to guess a deep link. Source attribution always comes from installed app identity. Text controls and bidi override/isolate characters are refused. Duplicate keys/IDs, excessive nesting (over 12), oversized strings, invalid types and trailing payload are rejected. Unknown optional keys are ignored. Future required capabilities must use a compatible extension/major-version contract; GHCP 1 does not accept arbitrary new templates.
+
+When `summaryIcon` is true, a provider may supply an optional item `image` using the same URI ownership, size and read-permission rules as other images. The host treats it as a decorative, translucent icon, preserving transparency; text and actions must remain useful if it cannot be loaded. Providers must not depend on it when the capability is absent.
 
 Each response is a complete snapshot, not a patch. Omitted background never inherits a prior snapshot's image. Different `snapshotId` does not grant an application more privileges. Revisions should use stable item IDs to help preserve focus.
 

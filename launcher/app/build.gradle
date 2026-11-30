@@ -5,6 +5,12 @@ plugins {
 def releaseSecrets = new Properties()
 def signingFile = rootProject.file('../phone/keys/signing.properties')
 if (signingFile.exists()) signingFile.withInputStream { releaseSecrets.load(it) }
+// A single private debug identity is shared by authorized development builds.
+def debugSigningDir = rootProject.file('../phone/keys/gentv-debug')
+def debugSecrets = new Properties()
+def debugSigningFile = new File(debugSigningDir, 'signing.properties')
+if (debugSigningFile.isFile()) debugSigningFile.withInputStream { debugSecrets.load(it) }
+def expectedDebugCertificate = '88b8409533707c53011bb80b869869e6d58c400046cc814a09c5f7e07cc8a521'
 // GenTV-hosted updates, online wallpapers and statistics stay off unless its API base is configured:
 // -PgentvApiBaseUrl=..., GENTV_API_BASE_URL, or apiBaseUrl in the private phone/keys/signing.properties.
 def apiBaseUrl = (findProperty('gentvApiBaseUrl') ?: System.getenv('GENTV_API_BASE_URL') ?: releaseSecrets.getProperty('apiBaseUrl') ?: '').trim()
@@ -38,6 +44,13 @@ android {
     }
 
     signingConfigs {
+        debug {
+            storeFile new File(debugSigningDir, 'gentv-debug.p12')
+            storeType 'PKCS12'
+            storePassword debugSecrets.getProperty('storePassword')
+            keyAlias debugSecrets.getProperty('keyAlias')
+            keyPassword debugSecrets.getProperty('keyPassword')
+        }
         production {
             if (!releaseSecrets.isEmpty()) {
                 storeFile rootProject.file('../phone/keys/' + releaseSecrets.getProperty('storeFile'))
@@ -93,6 +106,11 @@ dependencies {
 
 // A release must never silently fall back to an Android debug certificate.
 gradle.taskGraph.whenReady { graph ->
+    if (graph.allTasks.any { it.name == 'validateSigningDebug' } &&
+            (!debugSigningFile.isFile() || !new File(debugSigningDir, 'gentv-debug.p12').isFile() ||
+                    !debugSecrets.getProperty('storePassword') || !debugSecrets.getProperty('keyAlias') || !debugSecrets.getProperty('keyPassword'))) {
+        throw new GradleException('GenTV debug signing is missing: securely provision phone/keys/gentv-debug/.')
+    }
     if (graph.allTasks.any { it.name.toLowerCase().contains('release') && (it.name.startsWith('package') || it.name.startsWith('validateSigning')) } && releaseSecrets.isEmpty()) {
         throw new GradleException('Formal signing is missing: provision phone/keys/signing.properties securely.')
     }
@@ -105,14 +123,25 @@ tasks.register('releaseCertificateSha256') {
         def file = rootProject.file('../phone/keys/' + releaseSecrets.getProperty('storeFile'))
         file.withInputStream { store.load(it, releaseSecrets.getProperty('storePassword').toCharArray()) }
         def certificate = store.getCertificate(releaseSecrets.getProperty('keyAlias'))
-        if (certificate == null || certificate.subjectX500Principal.name.contains('Android Debug')) {
+        def fingerprint = certificate == null ? '' : java.security.MessageDigest.getInstance('SHA-256').digest(certificate.encoded).encodeHex().toString()
+        if (certificate == null || certificate.subjectX500Principal.name.contains('Android Debug') || fingerprint == expectedDebugCertificate) {
             throw new GradleException('A formal certificate is required')
         }
         println 'GENTV_RELEASE_CERT=' + java.security.MessageDigest.getInstance('SHA-256').digest(certificate.encoded).encodeHex().toString()
     }
 }
+tasks.register('verifyDebugCertificate') {
+    doLast {
+        def store = java.security.KeyStore.getInstance('PKCS12')
+        new File(debugSigningDir, 'gentv-debug.p12').withInputStream { store.load(it, debugSecrets.getProperty('storePassword').toCharArray()) }
+        def certificate = store.getCertificate(debugSecrets.getProperty('keyAlias'))
+        def fingerprint = certificate == null ? '' : java.security.MessageDigest.getInstance('SHA-256').digest(certificate.encoded).encodeHex().toString()
+        if (fingerprint != expectedDebugCertificate) throw new GradleException('The GenTV debug signing certificate does not match the project debug identity.')
+    }
+}
 tasks.configureEach {
     if (name == 'validateSigningRelease') dependsOn('releaseCertificateSha256')
+    if (name == 'validateSigningDebug') dependsOn('verifyDebugCertificate')
 }
 
 // Standalone TV redistribution includes the complete applicable notices next to the APK.

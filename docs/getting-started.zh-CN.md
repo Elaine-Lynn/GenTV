@@ -11,7 +11,7 @@ GenTV 由 Android 应用组成，不是电脑上的 Python / Node 程序，也�
 - 用正式版：从 [GitHub Releases](https://github.com/Elaine-Lynn/GenTV/releases/latest) 或 [GenTV 官网](https://www.gentv.me/)下载。每个 GitHub Release 的 `SHA256SUMS.txt` 列出了 SHA-256 校验值；仓库本身不存放 APK。
 - 只构建电视版：按下面的电视版步骤操作，手机版可以不装。
 - 构建手机版：需要安装下面列出的两个 Android SDK 平台和两个构建用 JDK。手机版构建时会从源码生成并内嵌电视版 APK。
-- 参与开发，或让 AI 助手在本地构建：步骤相同。Debug 构建不需要服务器账号或签名密钥。
+- 参与开发，或让 AI 助手在本地构建：步骤相同。电视 Debug APK 使用项目固定的私有调试签名，需安全配置；不需要服务器账号。
 
 手机 App 需要 Android 8 / API 26 或以上，其引导式电视安装流程目前也面向 Android 8 及以上。电视 Launcher 源码现已按 Android 4.2 / API 17 最低版本构建，但尚未在 4.2 实机上验证。旧版电视请先从源码构建，通过 ADB 直接安装、启动并检查，不要在确认可用前更换默认桌面。用手机管理电视或用命令行安装，电视需要支持安装 Android APK，并允许已授权的 ADB 连接。三星 Tizen 和 LG webOS 不能运行这些 Android 应用。即使是 Android 电视，厂商限制也可能阻止安装、配对、切换信号源或更换默认桌面。
 
@@ -98,7 +98,7 @@ JAVA_HOME="$GENTV_HOME_JAVA_HOME" ./launcher/gradlew -p launcher --no-daemon tes
 ./phone/gradlew -p phone --no-daemon :core:test :adb:test :tv-care:test :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
-输出：`phone/app/build/outputs/apk/debug/app-debug.apk`，包名 `com.gentv.mobile.debug`。没有私有签名配置时，内嵌的电视版 APK 使用调试签名。不同开发机的 Android Debug 证书可能不同。Debug 电视版不能覆盖签名不同的正式版。
+输出：`phone/app/build/outputs/apk/debug/app-debug.apk`，包名 `com.gentv.mobile.debug`。电视 Debug APK 使用 `phone/keys/gentv-debug/` 中固定的项目调试签名；该私有目录须通过安全渠道配置，不得提交。签名不同的旧调试版或正式版不能直接覆盖，切换前须保存数据并遵循[签名迁移](release.md)。
 
 源码构建默认关闭在线更新、在线壁纸、反馈和统计，除非明确配置了 API 地址。电视桌面本身的使用和手机到电视的 ADB 操作都不需要 GenTV 服务。自建服务需要可信的 HTTPS 地址、发布清单、APK 托管，以及你想提供的壁纸素材，见[服务端说明](../server/wallpaper/README.md)。正式签名是单独的[发布流程](release.md)。
 

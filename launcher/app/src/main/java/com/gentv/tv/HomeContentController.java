@@ -76,6 +76,8 @@ final class HomeContentController {
     private final List<Bitmap> images=new ArrayList<>();
     private final float density;
     private final boolean animations,reduced;
+    private final int dockColor;
+    private final boolean dockGlass;
     private HomeContentRegistry.Extension extension;
     private HomeContentModel snapshot;
     private ServiceConnection connection;
@@ -102,8 +104,10 @@ final class HomeContentController {
     private final Runnable refresh=this::refreshSnapshot;
     private void refreshSnapshot(){if(key!=null&&host.allowedNow())request(++generation);}
 
-    HomeContentController(Activity activity,FrameLayout root,boolean animations,boolean reduced,Host host) {
+    HomeContentController(Activity activity,FrameLayout root,boolean animations,boolean reduced,
+                          int dockColor,boolean dockGlass,Host host) {
         this.activity=activity;this.root=root;this.animations=animations;this.reduced=reduced;this.host=host;
+        this.dockColor=dockColor;this.dockGlass=dockGlass;
         density=activity.getResources().getDisplayMetrics().density;
         backgrounds=new FrameLayout(activity);backgrounds.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         // Remote/local wallpaper layers already exist. Our temporary artwork sits above them, below UI.
@@ -183,6 +187,7 @@ final class HomeContentController {
                 b.putString("locale",CompatApi.languageTag(CompatApi.locale(activity.getResources().getConfiguration())));
                 b.putInt("widthDp",(int)(content.getWidth()/density));b.putInt("heightDp",(int)(availableHeight/density));
                 b.putBoolean("channelPreview",true);
+                b.putBoolean("summaryIcon",true);
                 request.setData(b);
                 submit(()->{try{new Messenger(binder).send(request);}catch(Exception e){main.post(()->{if(current(token))stop(false);});}});
             }
@@ -262,16 +267,25 @@ final class HomeContentController {
                     ()->validAction(model,extension), ()->host.returnToTile(key), host::topBar);
             panel.addView(channelPreview,new LinearLayout.LayoutParams(-1,-1));
             firstAction=channelPreview.initialFocus();
-        }else if(isActionList(model)){
+        }else if("media_row".equals(model.template)&&"com.ai.playtv".equals(extension.activity.getPackageName())){
+            buildVideoRow(panel,model,token);
+        }else if(isActionList(model)&&!"com.ai.playtv".equals(extension.activity.getPackageName())){
             buildActionList(panel,model,token);
         }else{
             boolean isSummary="summary".equals(model.template);
-            if(isSummary){
+            boolean summaryIcons=false;
+            if(isSummary)for(HomeContentModel.Item item:model.items)if(!item.image.isEmpty()){summaryIcons=true;break;}
+            boolean videoContent="com.ai.playtv".equals(extension.activity.getPackageName());
+            boolean videoRow="media_row".equals(model.template)&&videoContent;
+            VideoHomeLayout videoLayout=videoContent
+                    ?new VideoHomeLayout(root.getWidth(),content.getLayoutParams().width,availableHeight,density,model.items.size()):null;
+            if(videoLayout!=null)panel.setPadding(videoLayout.inset,0,videoLayout.inset,0);
+            if(isSummary||videoRow){
                 panel.setContentDescription(extension.label);
             }else{
                 TextView source=text(extension.label,13,0xffcad4e3,null);source.setMaxLines(1);panel.addView(source);
             }
-            TextView title=text(model.title,isSummary?30:24,isSummary?0xFCFFFFFF:Color.WHITE,
+            TextView title=text(model.title,isSummary?(summaryIcons?24:30):24,isSummary?0xFCFFFFFF:Color.WHITE,
                     isSummary?UiFont.get(activity,R.string.font_regular):null);title.setMaxLines(2);panel.addView(title);
             if(!model.subtitle.isEmpty()&&availableHeight>=dp(210)){
                 TextView sub=text(model.subtitle,isSummary?13:14,isSummary?0xC2DCE8F6:0xffd4deea,
@@ -286,8 +300,8 @@ final class HomeContentController {
             panel.addView(shelf,new LinearLayout.LayoutParams(-1,0,1));
             firstAction=null;List<View> actions=new ArrayList<>();
             int visibleCount=Math.min(3,model.items.size());
-            int gap=dp(isSummary?18:12);
-            int cardWidth=isSummary
+            int gap=videoLayout!=null?videoLayout.gap:dp(isSummary?18:12);
+            int cardWidth=videoLayout!=null?videoLayout.cardWidth:isSummary
                     ?Math.max(dp(120),(root.getWidth()-dp(112)-gap*(visibleCount-1))/visibleCount)
                     :Math.max(dp(120),(root.getWidth()-dp(124))/visibleCount);
             int index=0;
@@ -295,37 +309,56 @@ final class HomeContentController {
                 LinearLayout card=new LinearLayout(activity);card.setOrientation(LinearLayout.VERTICAL);card.setClipChildren(false);card.setClipToPadding(false);
                 if(isSummary){
                     card.setGravity(Gravity.CENTER_VERTICAL);
-                    card.setPadding(dp(24),dp(20),dp(24),dp(20));
-                    card.setMinimumHeight(dp(116));
-                    card.setBackground(summarySurface(false));
+                    card.setPadding(dp(24),dp(videoLayout!=null?12:20),dp(24),dp(videoLayout!=null?12:20));
+                    if(videoLayout==null)card.setMinimumHeight(dp(116));
+                    card.setBackground(videoLayout!=null?videoSurface(false):summarySurface(false));
+                    if(android.os.Build.VERSION.SDK_INT>=21)card.setClipToOutline(true);
                 }else{
                     card.setPadding(dp(10),dp(8),dp(10),dp(8));
-                    card.setBackground(surface(false));
+                    card.setBackground(videoRow?videoSurface(false):surface(false));
                 }
-                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(cardWidth,isSummary?-2:-1);
+                LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(cardWidth,videoLayout!=null&&isSummary?videoLayout.cardHeight:isSummary?-2:-1);
                 if(index<model.items.size()-1||!isSummary)cp.setMarginEnd(gap);
                 row.addView(card,cp);
+                LinearLayout labels=card;
+                ImageView summaryIcon=null;
+                if(isSummary&&summaryIcons){
+                    FrameLayout layer=new FrameLayout(activity);layer.setClipChildren(true);
+                    card.addView(layer,new LinearLayout.LayoutParams(-1,videoLayout!=null?-1:dp(76)));
+                    if(!item.image.isEmpty()){
+                        summaryIcon=new ImageView(activity);summaryIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                        summaryIcon.setAlpha(0.28f);summaryIcon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                        int iconSize=videoLayout!=null?Math.min(videoLayout.cardHeight,dp(150)):dp(112);
+                        FrameLayout.LayoutParams iconParams=new FrameLayout.LayoutParams(iconSize,iconSize,Gravity.END|Gravity.CENTER_VERTICAL);
+                        iconParams.rightMargin=-iconSize/3;layer.addView(summaryIcon,iconParams);load(item.image,summaryIcon,false,token,extension,true);
+                    }
+                    labels=new LinearLayout(activity);labels.setOrientation(LinearLayout.VERTICAL);labels.setGravity(Gravity.CENTER_VERTICAL);
+                    layer.addView(labels,new FrameLayout.LayoutParams(-1,-1));
+                }
                 boolean picture=!item.image.isEmpty()&&!isSummary;
                 if(picture){ImageView image=new ImageView(activity);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
                     card.addView(image,new LinearLayout.LayoutParams(-1,0,1));load(item.image,image,false,token,extension);}
-                TextView label=text(item.title,isSummary?36:17,isSummary?0xFCFFFFFF:Color.WHITE,
+                int iconTitleSize=videoLayout==null?28:Math.min(28,Math.max(14,(int)(videoLayout.cardHeight/density-24)/2));
+                TextView label=text(item.title,isSummary?(summaryIcons?iconTitleSize:36):17,isSummary?0xFCFFFFFF:Color.WHITE,
                         isSummary?UiFont.get(activity,R.string.font_light):null);
                 label.setMaxLines(2);
                 if(isSummary)label.setIncludeFontPadding(false);
-                card.addView(label);
+                labels.addView(label);
                 if(!item.subtitle.isEmpty()){
                     TextView sub=text(item.subtitle,13,isSummary?0xC4DCE9F8:0xffd4deea,
                             isSummary?UiFont.get(activity,R.string.font_regular):null);sub.setMaxLines(2);
-                    if(isSummary){LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-2,-2);slp.topMargin=dp(6);card.addView(sub,slp);}
-                    else card.addView(sub);
+                    if(isSummary){LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-2,-2);slp.topMargin=dp(6);labels.addView(sub,slp);}
+                    else labels.addView(sub);
                 }
                 if(item.progress>=0){ProgressBar bar=new ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgress((int)(item.progress*1000));card.addView(bar,new LinearLayout.LayoutParams(-1,dp(5)));}
                 if(!item.activity.isEmpty()){
                     View target;
-                    if(isSummary){
+                    if(isSummary||videoRow){
                         target=card;
+                        ImageView icon=summaryIcon;
                         card.setOnFocusChangeListener((v,f)->{
-                            v.setBackground(summarySurface(f));
+                            v.setBackground(videoContent?videoSurface(f):isSummary?summarySurface(f):surface(f));
+                            if(icon!=null)icon.setAlpha(f?0.42f:0.28f);
                             float scale=f&&!reduced?1.025f:1f;
                             v.animate().scaleX(scale).scaleY(scale).setDuration(duration(180)).start();
                         });
@@ -382,6 +415,95 @@ final class HomeContentController {
         // A background refresh changes the request token, not the validity of the still-visible snapshot.
         return !disposed&&source!=null&&extension==source&&snapshot==displayed&&key!=null
                 &&host.allowedNow()&&SystemClock.elapsedRealtime()<expiresAt&&HomeContentRegistry.allowed(activity,source);
+    }
+    /** PlayTV content uses the same bounded horizontal cards as its empty state. */
+    private void buildVideoRow(LinearLayout panel,HomeContentModel model,int token){
+        VideoHomeLayout layout=new VideoHomeLayout(root.getWidth(),content.getLayoutParams().width,
+                availableHeight,density,model.items.size());
+        panel.setPadding(layout.inset,0,layout.inset,0);
+        panel.setContentDescription(extension.label);
+        TextView title=text(model.title,24,Color.WHITE,UiFont.get(activity,R.string.font_regular));
+        title.setMaxLines(1);panel.addView(title);
+        HorizontalScrollView shelf=new HorizontalScrollView(activity);
+        shelf.setHorizontalScrollBarEnabled(false);shelf.setFillViewport(true);
+        shelf.setClipChildren(false);shelf.setClipToPadding(false);
+        LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);row.setClipChildren(false);row.setClipToPadding(false);
+        row.setPadding(0,dp(16),0,dp(4));
+        shelf.addView(row,new HorizontalScrollView.LayoutParams(-2,-1));
+        panel.addView(shelf,new LinearLayout.LayoutParams(-1,0,1));
+        List<View> actions=new ArrayList<>();firstAction=null;
+        for(HomeContentModel.Item item:model.items){
+            FrameLayout card=new FrameLayout(activity);card.setClipChildren(true);card.setClipToPadding(true);
+            card.setBackground(videoSurface(false));
+            if(android.os.Build.VERSION.SDK_INT>=21)card.setClipToOutline(true);
+            LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(layout.cardWidth,layout.cardHeight);
+            if(row.getChildCount()>0)cp.setMarginStart(layout.gap);
+            row.addView(card,cp);
+            if(!item.image.isEmpty()){
+                ImageView image=new ImageView(activity);image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+                image.setCropToPadding(true);image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                card.addView(image,new FrameLayout.LayoutParams(-1,-1));load(item.image,image,false,token,extension);
+            }
+            View shade=new View(activity);
+            shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{0xB8000000,0x60000000,0x30000000}));
+            card.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+            LinearLayout labels=new LinearLayout(activity);labels.setOrientation(LinearLayout.VERTICAL);
+            labels.setGravity(Gravity.CENTER_VERTICAL);labels.setPadding(dp(24),dp(10),dp(24),dp(10));
+            card.addView(labels,new FrameLayout.LayoutParams(-1,-1));
+            int titleSize=Math.min(26,Math.max(14,(int)(layout.cardHeight/density-24)/2));
+            TextView name=text(item.title,titleSize,Color.WHITE,UiFont.get(activity,R.string.font_regular));
+            name.setMaxLines(1);name.setIncludeFontPadding(false);labels.addView(name);
+            if(!item.subtitle.isEmpty()){
+                TextView sub=text(item.subtitle,12,0xE5FFFFFF,UiFont.get(activity,R.string.font_regular));
+                sub.setMaxLines(1);LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,-2);sp.topMargin=dp(5);labels.addView(sub,sp);
+            }
+            if(item.progress>=0){
+                ProgressBar bar=new ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);
+                bar.setMax(1000);bar.setProgress((int)(item.progress*1000));
+                LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-1,dp(4));bp.topMargin=dp(9);labels.addView(bar,bp);
+            }
+            View border=new View(activity);border.setBackground(videoBorder(false));
+            border.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            card.addView(border,new FrameLayout.LayoutParams(-1,-1));
+            if(!item.activity.isEmpty()){
+                card.setFocusable(true);card.setFocusableInTouchMode(true);card.setClickable(true);
+                card.setTag(item.id);card.setId(View.generateViewId());
+                card.setContentDescription(item.title+" · "+activity.getString(R.string.home_content_open));
+                card.setOnFocusChangeListener((v,focused)->{
+                    border.setBackground(videoBorder(focused));
+                    float scale=focused&&!reduced?1.025f:1f;
+                    v.animate().scaleX(scale).scaleY(scale).setDuration(duration(180)).start();
+                });
+                card.setOnClickListener(v->{
+                    HomeContentRegistry.Extension e=extension;if(!validAction(model,e))return;
+                    submit(()->{try{HomeContentRegistry.Extension now=HomeContentRegistry.find(activity,e.key());
+                        if(now==null||!now.identity().equals(e.identity()))return;
+                        Intent intent=action(item,now);main.post(()->{if(validAction(model,e))host.openContent(intent);});
+                    }catch(Exception ignored){main.post(()->{if(current(token))stop(true);});}});
+                });
+                card.setOnKeyListener((v,code,event)->{
+                    if(code==KeyEvent.KEYCODE_DPAD_DOWN||code==KeyEvent.KEYCODE_BACK||code==KeyEvent.KEYCODE_ESCAPE){if(event.getAction()==KeyEvent.ACTION_DOWN)host.returnToTile(key);return true;}
+                    if(code==KeyEvent.KEYCODE_DPAD_UP){if(event.getAction()==KeyEvent.ACTION_DOWN)host.topBar();return true;}
+                    return false;
+                });
+                actions.add(card);if(firstAction==null)firstAction=card;
+            }
+        }
+        boolean rtl=root.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL||activity.getResources().getBoolean(R.bool.rtl_app_grid);
+        row.setLayoutDirection(rtl?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR);
+        shelf.setLayoutDirection(rtl?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR);
+        for(int i=0;i<actions.size();i++){
+            View action=actions.get(i);
+            int left=rtl?Math.min(actions.size()-1,i+1):Math.max(0,i-1);
+            int right=rtl?Math.max(0,i-1):Math.min(actions.size()-1,i+1);
+            action.setNextFocusLeftId(actions.get(left).getId());action.setNextFocusRightId(actions.get(right).getId());
+        }
+    }
+    private GradientDrawable videoBorder(boolean focused){
+        GradientDrawable d=new GradientDrawable();d.setColor(Color.TRANSPARENT);d.setCornerRadius(dp(20));
+        d.setStroke(dp(focused?1.5f:1),focused?0xD9FFFFFF:0x1FFFFFFF);return d;
     }
     /** Action-only summaries form a compact menu; mixed informational summaries keep their original layout. */
     private boolean isActionList(HomeContentModel model){
@@ -459,8 +581,20 @@ final class HomeContentController {
     private TextView text(String value,int size,int color,Typeface font){TextView t=new TextView(activity);t.setText(value);t.setTextSize(size);t.setTextColor(color);t.setTypeface(font!=null?font:Typeface.create("sans-serif",Typeface.NORMAL));t.setEllipsize(TextUtils.TruncateAt.END);t.setShadowLayer(dp(3),0,dp(1),0x99000000);return t;}
     private GradientDrawable surface(boolean focused){GradientDrawable d=new GradientDrawable();d.setColor(focused?0x66344359:0x44111c2c);d.setCornerRadius(dp(9));if(focused)d.setStroke(dp(2),Color.WHITE);return d;}
     private GradientDrawable summarySurface(boolean focused){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,focused?new int[]{0x70263D5E,0x441B2D48,0x1C111E32}:new int[]{0x46101E34,0x220D182B,0x06091220});d.setCornerRadius(dp(20));if(focused)d.setStroke(dp(1.5f),0xD9FFFFFF);return d;}
+    private GradientDrawable videoSurface(boolean focused){
+        GradientDrawable d=dockGlass
+                ?new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x20FFFFFF,0x0CFFFFFF})
+                :new GradientDrawable();
+        if(!dockGlass)d.setColor((Math.round(Color.alpha(dockColor)*0.9f)<<24)|(dockColor&0x00FFFFFF));
+        d.setCornerRadius(dp(20));
+        d.setStroke(dp(focused?1.5f:1),focused?0xD9FFFFFF:0x1FFFFFFF);
+        return d;
+    }
     private void disable(View v){v.setFocusable(false);v.setEnabled(false);if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)disable(((ViewGroup)v).getChildAt(i));}
     private void load(String value,ImageView view,boolean background,int token,HomeContentRegistry.Extension e){
+        load(value,view,background,token,e,false);
+    }
+    private void load(String value,ImageView view,boolean background,int token,HomeContentRegistry.Extension e,boolean preserveAlpha){
         acceptingImages=true;
         android.os.CancellationSignal signal=new android.os.CancellationSignal();signals.add(signal);
         long deadline=SystemClock.elapsedRealtime()+2000;
@@ -482,7 +616,7 @@ final class HomeContentController {
                 BitmapFactory.Options decode=new BitmapFactory.Options();decode.inSampleSize=1;
                 int maxW=background?1280:480,maxH=background?720:300;
                 while((bounds.outWidth/decode.inSampleSize)>maxW||(bounds.outHeight/decode.inSampleSize)>maxH)decode.inSampleSize*=2;
-                decode.inPreferredConfig=Bitmap.Config.RGB_565;
+                decode.inPreferredConfig=preserveAlpha?Bitmap.Config.ARGB_8888:Bitmap.Config.RGB_565;
                 bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,decode);
             }catch(Exception|LinkageError invalid){/* A bad optional image never invalidates text. */}
             Bitmap result=bitmap;

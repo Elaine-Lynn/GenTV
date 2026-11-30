@@ -18,7 +18,7 @@ Real-device results are the most useful contribution and need no code. Open a [d
 
 Start with the [environment and installation guide](docs/getting-started.md), including the instructions for AI assistants.
 
-No signing keys or server access are needed. See [AGENTS.md](AGENTS.md) if you work with a coding assistant. Run these from the repository root.
+TV Debug APKs use the fixed private development signing identity in `phone/keys/gentv-debug/`. Obtain that directory through a secure channel; do not commit or publish its key or passwords. No server access is needed. See [AGENTS.md](AGENTS.md) if you work with a coding assistant. Run these from the repository root.
 
 TV (JDK 17, Android SDK 34, build-tools 34.0.0):
 
