@@ -18,6 +18,7 @@ import android.graphics.Rect;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.IBinder;
@@ -36,7 +37,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -194,7 +194,7 @@ final class HomeContentController {
                 Bundle b=new Bundle();b.putInt("protocolMajor",1);b.putString("component",expected.activity.flattenToShortString());
                 b.putString("locale",CompatApi.languageTag(CompatApi.locale(activity.getResources().getConfiguration())));
                 b.putInt("widthDp",(int)(content.getWidth()/density));b.putInt("heightDp",(int)(availableHeight/density));
-                b.putBoolean("channelPreview",true);
+                b.putBoolean("channelPreview",true);b.putBoolean("itemIcon",true);
                 request.setData(b);
                 submit(()->{try{new Messenger(binder).send(request);}catch(Exception e){main.post(()->{if(current(token))stop(false);});}});
             }
@@ -272,21 +272,41 @@ final class HomeContentController {
             firstAction=channelPreview.initialFocus();
         }else{
             boolean isSummary="summary".equals(model.template);
+            // Summary cards with glyphs (capability itemIcon) use a smaller type scale so the glyph leads.
+            boolean glyphs=isSummary&&hasIcons(model);
+            // Media rows sit 10dp inside the content area (header included) so a focused card's lift and ring fit:
+            // the home container clips anything drawn outside the content area.
+            int lift=isSummary?0:dp(10);
             if(isSummary){
                 panel.setContentDescription(extension.label);
             }else{
-                TextView source=text(extension.label,13,0xffcad4e3,null);source.setMaxLines(1);panel.addView(source);
+                // Media rows: the app name is a quiet eyebrow above a light, large snapshot title.
+                TextView source=text(extension.label.toUpperCase(java.util.Locale.ROOT),12,0x8CFFFFFF,UiFont.get(activity,R.string.font_medium));
+                source.setMaxLines(1);if(Build.VERSION.SDK_INT>=21)source.setLetterSpacing(0.18f);source.setPadding(lift,0,0,0);panel.addView(source);
             }
-            TextView title=text(model.title,isSummary?30:24,isSummary?0xFCFFFFFF:Color.WHITE,
-                    isSummary?UiFont.get(activity,R.string.font_regular):null);title.setMaxLines(2);panel.addView(title);
+            TextView title=text(model.title,isSummary?(glyphs?24:30):26,isSummary?0xFCFFFFFF:Color.WHITE,
+                    UiFont.get(activity,isSummary?R.string.font_regular:R.string.font_light));title.setMaxLines(2);
+            if(isSummary)panel.addView(title);
+            else{title.setPadding(lift,0,0,0);LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-2,-2);tlp.topMargin=dp(2);panel.addView(title,tlp);}
             if(!model.subtitle.isEmpty()&&availableHeight>=dp(210)){
                 TextView sub=text(model.subtitle,isSummary?13:14,isSummary?0xC2DCE8F6:0xffd4deea,
                         isSummary?UiFont.get(activity,R.string.font_regular):null);sub.setMaxLines(2);
                 if(isSummary){LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-2,-2);slp.topMargin=dp(3);panel.addView(sub,slp);}
-                else panel.addView(sub);
+                else{sub.setPadding(lift,0,0,0);panel.addView(sub);}
             }
-            LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setClipChildren(false);row.setClipToPadding(false);if(isSummary)row.setGravity(Gravity.CENTER_VERTICAL);row.setPadding(0,dp(isSummary?16:12),0,dp(4));
-            HorizontalScrollView shelf=new HorizontalScrollView(activity);shelf.setClipChildren(false);shelf.setClipToPadding(false);
+            LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setClipChildren(false);row.setClipToPadding(false);if(isSummary)row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(lift,dp(isSummary?16:14),lift,dp(isSummary?4:10));
+            // Media rows scroll a focused card in with 36dp to spare, so its lift and ring stay on screen. (A fading
+            // edge would give the same margin, but it clips the row to its bounds and cuts the first card's ring.)
+            final int reveal=isSummary?0:dp(36);
+            HorizontalScrollView shelf=new HorizontalScrollView(activity){
+                @Override protected int computeScrollDeltaToGetChildRectOnScreen(Rect rect){
+                    if(reveal==0)return super.computeScrollDeltaToGetChildRectOnScreen(rect);
+                    Rect spaced=new Rect(rect);spaced.inset(-reveal,0);
+                    return super.computeScrollDeltaToGetChildRectOnScreen(spaced);
+                }
+            };
+            shelf.setClipChildren(false);shelf.setClipToPadding(false);
             shelf.setHorizontalScrollBarEnabled(false);shelf.setFillViewport(true);
             // A ScrollView takes focus itself by default; only action items inside it may. Otherwise
             // display-only content would swallow Up into an invisible target.
@@ -295,57 +315,70 @@ final class HomeContentController {
             panel.addView(shelf,new LinearLayout.LayoutParams(-1,0,1));
             firstAction=null;List<View> actions=new ArrayList<>();
             int visibleCount=Math.min(3,model.items.size());
-            int gap=dp(isSummary?18:12);
+            int gap=dp(isSummary?18:14);
+            // A fourth media card peeks in at the edge so the row reads as scrollable.
+            int peek=!isSummary&&model.items.size()>3?dp(40):0;
             int cardWidth=isSummary
                     ?Math.max(dp(120),(root.getWidth()-dp(112)-gap*(visibleCount-1))/visibleCount)
-                    :Math.max(dp(120),(root.getWidth()-dp(124))/visibleCount);
+                    :Math.max(dp(120),(root.getWidth()-dp(112)-2*lift-gap*visibleCount-peek)/visibleCount);
             int index=0;
             for(HomeContentModel.Item item:model.items){
-                LinearLayout card=new LinearLayout(activity);card.setOrientation(LinearLayout.VERTICAL);card.setClipChildren(false);card.setClipToPadding(false);
-                if(isSummary){
-                    card.setGravity(Gravity.CENTER_VERTICAL);
-                    card.setPadding(dp(24),dp(20),dp(24),dp(20));
-                    card.setMinimumHeight(dp(116));
-                    card.setBackground(summarySurface(false));
-                }else{
-                    card.setPadding(dp(10),dp(8),dp(10),dp(8));
-                    card.setBackground(surface(false));
-                }
+                FrameLayout frame=new FrameLayout(activity);frame.setClipChildren(true);
                 LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(cardWidth,isSummary?-2:-1);
                 if(index<model.items.size()-1||!isSummary)cp.setMarginEnd(gap);
-                row.addView(card,cp);
-                boolean picture=!item.image.isEmpty()&&!isSummary;
-                if(picture){ImageView image=new ImageView(activity);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-                    card.addView(image,new LinearLayout.LayoutParams(-1,0,1));load(item.image,image,false,token,extension);}
-                TextView label=text(item.title,isSummary?36:17,isSummary?0xFCFFFFFF:Color.WHITE,
-                        isSummary?UiFont.get(activity,R.string.font_light):null);
-                label.setMaxLines(2);
-                if(isSummary)label.setIncludeFontPadding(false);
-                card.addView(label);
-                if(!item.subtitle.isEmpty()){
-                    TextView sub=text(item.subtitle,13,isSummary?0xC4DCE9F8:0xffd4deea,
-                            isSummary?UiFont.get(activity,R.string.font_regular):null);sub.setMaxLines(2);
-                    if(isSummary){LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-2,-2);slp.topMargin=dp(6);card.addView(sub,slp);}
-                    else card.addView(sub);
-                }
-                if(item.progress>=0){ProgressBar bar=new ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(1000);bar.setProgress((int)(item.progress*1000));card.addView(bar,new LinearLayout.LayoutParams(-1,dp(5)));}
-                if(!item.activity.isEmpty()){
-                    View target;
-                    if(isSummary){
-                        target=card;
-                        card.setOnFocusChangeListener((v,f)->{
-                            v.setBackground(summarySurface(f));
-                            float scale=f&&!reduced?1.025f:1f;
-                            v.animate().scaleX(scale).scaleY(scale).setDuration(duration(180)).start();
-                        });
-                    }else{
-                        TextView button=text(activity.getString(R.string.home_content_open),14,Color.WHITE,null);
-                        button.setPadding(dp(12),dp(7),dp(12),dp(7));button.setGravity(Gravity.CENTER);
-                        button.setBackground(surface(false));
-                        button.setOnFocusChangeListener((v,f)->v.setBackground(surface(f)));
-                        card.addView(button);
-                        target=button;
+                row.addView(frame,cp);
+                // Text cards: every summary card, and media items without a cover (shortcuts), in the same style.
+                boolean textCard=isSummary||item.image.isEmpty();
+                ImageView glyph=!item.icon.isEmpty()&&textCard?glyph(frame,item.icon,token):null;
+                TextView sub=null;
+                if(textCard){
+                    boolean small=glyph!=null||glyphs;
+                    frame.setBackground(summarySurface(false));
+                    LinearLayout card=new LinearLayout(activity);card.setOrientation(LinearLayout.VERTICAL);
+                    card.setGravity(Gravity.CENTER_VERTICAL);
+                    card.setPadding(dp(24),dp(20),dp(24),dp(20));
+                    if(isSummary)card.setMinimumHeight(dp(116));
+                    frame.addView(card,new FrameLayout.LayoutParams(-1,isSummary?-2:-1));
+                    TextView label=text(item.title,small?26:36,0xFCFFFFFF,UiFont.get(activity,R.string.font_light));
+                    label.setMaxLines(2);label.setIncludeFontPadding(false);
+                    card.addView(label);
+                    if(!item.subtitle.isEmpty()){
+                        sub=text(item.subtitle,small?12:13,0xC4DCE9F8,UiFont.get(activity,R.string.font_regular));sub.setMaxLines(2);
+                        LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-2,-2);slp.topMargin=dp(small?5:6);card.addView(sub,slp);
                     }
+                    if(item.progress>=0)card.addView(progressLine(item.progress),progressParams(false));
+                }else{
+                    frame.setBackground(mediaSurface(false));
+                    LinearLayout column=new LinearLayout(activity);column.setOrientation(LinearLayout.VERTICAL);
+                    FrameLayout art=new FrameLayout(activity);
+                    ImageView image=new ImageView(activity);image.setScaleType(ImageView.ScaleType.CENTER_CROP);image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+                    art.addView(image,new FrameLayout.LayoutParams(-1,-1));load(item.image,image,false,false,token,extension);
+                    if(item.progress>=0)art.addView(progressLine(item.progress),progressParams(true));
+                    column.addView(art,new LinearLayout.LayoutParams(-1,0,1));
+                    LinearLayout caption=new LinearLayout(activity);caption.setOrientation(LinearLayout.VERTICAL);
+                    caption.setPadding(dp(14),dp(11),dp(14),dp(13));
+                    TextView label=text(item.title,18,Color.WHITE,UiFont.get(activity,R.string.font_medium));label.setMaxLines(1);
+                    caption.addView(label);
+                    if(!item.subtitle.isEmpty()){
+                        sub=text(item.subtitle,12,0x9EE2EAF6,UiFont.get(activity,R.string.font_regular));sub.setMaxLines(1);
+                        LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-2,-2);slp.topMargin=dp(3);caption.addView(sub,slp);
+                    }
+                    column.addView(caption,new LinearLayout.LayoutParams(-1,-2));
+                    frame.addView(column,new FrameLayout.LayoutParams(-1,-1));
+                }
+                // Round the card's content (cover, glyph) with its surface.
+                if(Build.VERSION.SDK_INT>=21)frame.setClipToOutline(true);
+                if(!item.activity.isEmpty()){
+                    View target=frame;
+                    final TextView caption=sub;final ImageView mark=glyph;final boolean text=textCard;
+                    frame.setOnFocusChangeListener((v,f)->{
+                        v.setBackground(text?summarySurface(f):mediaSurface(f));
+                        ((FrameLayout)v).setForeground(f?ring():null);
+                        if(mark!=null)mark.setAlpha(f?0.42f:0.28f);
+                        if(caption!=null&&!text)caption.setTextColor(f?0xCCECF2FA:0x9EE2EAF6);
+                        float scale=f&&!reduced?(isSummary?1.025f:1.04f):1f;
+                        v.animate().scaleX(scale).scaleY(scale).setDuration(duration(180)).start();
+                    });
                     target.setFocusable(true);target.setFocusableInTouchMode(true);target.setClickable(true);target.setTag(item.id);target.setId(View.generateViewId());target.setContentDescription(item.title+" · "+activity.getString(R.string.home_content_open));
                     target.setOnClickListener(v->{
                         HomeContentRegistry.Extension e=extension;
@@ -385,7 +418,7 @@ final class HomeContentController {
         }
         pruneImages();
         if(model.background.isEmpty())fadeBackground();
-        else if(!model.background.equals(backgroundKey)){fadeBackground();load(model.background,null,true,token,extension);}
+        else if(!model.background.equals(backgroundKey)){fadeBackground();load(model.background,null,true,false,token,extension);}
     }
     private boolean validAction(HomeContentModel displayed,HomeContentRegistry.Extension source){
         // A background refresh changes the request token, not the validity of the still-visible snapshot.
@@ -393,10 +426,53 @@ final class HomeContentController {
                 &&host.allowedNow()&&SystemClock.elapsedRealtime()<expiresAt&&HomeContentRegistry.allowed(activity,source);
     }
     private TextView text(String value,int size,int color,Typeface font){TextView t=new TextView(activity);t.setText(value);t.setTextSize(size);t.setTextColor(color);t.setTypeface(font!=null?font:Typeface.create("sans-serif",Typeface.NORMAL));t.setEllipsize(TextUtils.TruncateAt.END);t.setShadowLayer(dp(3),0,dp(1),0x99000000);return t;}
-    private GradientDrawable surface(boolean focused){GradientDrawable d=new GradientDrawable();d.setColor(focused?0x66344359:0x44111c2c);d.setCornerRadius(dp(9));if(focused)d.setStroke(dp(2),Color.WHITE);return d;}
-    private GradientDrawable summarySurface(boolean focused){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,focused?new int[]{0x70263D5E,0x441B2D48,0x1C111E32}:new int[]{0x46101E34,0x220D182B,0x06091220});d.setCornerRadius(dp(20));if(focused)d.setStroke(dp(1.5f),0xD9FFFFFF);return d;}
+    /** Text-card glass (summary cards and media shortcuts); the focus ring is the card's foreground ({@link #ring()}). */
+    private GradientDrawable summarySurface(boolean focused){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,focused?new int[]{0x70263D5E,0x441B2D48,0x1C111E32}:new int[]{0x46101E34,0x220D182B,0x06091220});d.setCornerRadius(dp(20));return d;}
+    /** Media-card glass behind the cover and caption. */
+    private GradientDrawable mediaSurface(boolean focused){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,focused?new int[]{0xB82A3C5C,0xC21A263C}:new int[]{0x9E1A2234,0xB30E131F});d.setCornerRadius(dp(20));return d;}
+    /** Focus ring drawn over the card, so neither the cover nor a glyph hides it. */
+    private GradientDrawable ring(){GradientDrawable d=new GradientDrawable();d.setColor(Color.TRANSPARENT);d.setCornerRadius(dp(20));d.setStroke(dp(1.5f),0xE0FFFFFF);return d;}
+    private static boolean hasIcons(HomeContentModel model){for(HomeContentModel.Item item:model.items)if(!item.icon.isEmpty())return true;return false;}
+    /** The item's glyph drawn large at the card's right edge, about a third of it cut off, fading out to the left. */
+    private ImageView glyph(FrameLayout frame,String uri,int token){
+        ImageView v=new ImageView(activity);v.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        v.setColorFilter(new android.graphics.PorterDuffColorFilter(Color.WHITE,android.graphics.PorterDuff.Mode.SRC_IN));
+        v.setAlpha(0.28f);v.setTranslationY(dp(6));
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(150),dp(150),Gravity.END|Gravity.CENTER_VERTICAL);
+        lp.setMarginEnd(-dp(48));
+        frame.addView(v,lp);
+        load(uri,v,false,true,token,extension);
+        return v;
+    }
+    /** A 3dp line: white fill over a faint track. */
+    private View progressLine(double progress){
+        LinearLayout bar=new LinearLayout(activity);bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        GradientDrawable track=new GradientDrawable();track.setColor(0x3DFFFFFF);track.setCornerRadius(dp(1.5f));bar.setBackground(track);
+        float done=(float)Math.max(0,Math.min(1,progress));
+        View fill=new View(activity);GradientDrawable f=new GradientDrawable();f.setColor(Color.WHITE);f.setCornerRadius(dp(1.5f));fill.setBackground(f);
+        bar.addView(fill,new LinearLayout.LayoutParams(0,-1,done));
+        bar.addView(new View(activity),new LinearLayout.LayoutParams(0,-1,1-done));
+        return bar;
+    }
+    private ViewGroup.LayoutParams progressParams(boolean onCover){
+        if(onCover){FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-1,dp(3),Gravity.BOTTOM);lp.setMargins(dp(12),0,dp(12),dp(9));return lp;}
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(3));lp.topMargin=dp(10);return lp;
+    }
+    /** Glyphs fade in from the left over their first third, so they never sit hard against the title. */
+    private static Bitmap fadeLeft(Bitmap source){
+        Bitmap out=source.isMutable()?source:source.copy(Bitmap.Config.ARGB_8888,true);
+        if(out==null)return source;
+        if(out!=source)source.recycle();
+        android.graphics.Paint paint=new android.graphics.Paint();
+        paint.setShader(new android.graphics.LinearGradient(0,0,out.getWidth()*0.34f,0,0x00000000,0xFF000000,android.graphics.Shader.TileMode.CLAMP));
+        paint.setXfermode(new android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN));
+        new android.graphics.Canvas(out).drawRect(0,0,out.getWidth(),out.getHeight(),paint);
+        return out;
+    }
     private void disable(View v){v.setFocusable(false);v.setEnabled(false);if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)disable(((ViewGroup)v).getChildAt(i));}
-    private void load(String value,ImageView view,boolean background,int token,HomeContentRegistry.Extension e){
+    private void load(String value,ImageView view,boolean background,boolean icon,int token,HomeContentRegistry.Extension e){
         acceptingImages=true;
         android.os.CancellationSignal signal=new android.os.CancellationSignal();signals.add(signal);
         long deadline=SystemClock.elapsedRealtime()+2000;
@@ -416,10 +492,11 @@ final class HomeContentController {
                 BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);
                 if(bounds.outWidth<=0||bounds.outHeight<=0||bounds.outWidth>8192||bounds.outHeight>8192)throw new IllegalArgumentException("dimensions");
                 BitmapFactory.Options decode=new BitmapFactory.Options();decode.inSampleSize=1;
-                int maxW=background?1280:480,maxH=background?720:300;
+                int maxW=background?1280:icon?320:480,maxH=background?720:icon?320:300;
                 while((bounds.outWidth/decode.inSampleSize)>maxW||(bounds.outHeight/decode.inSampleSize)>maxH)decode.inSampleSize*=2;
-                decode.inPreferredConfig=Bitmap.Config.RGB_565;
+                decode.inPreferredConfig=icon?Bitmap.Config.ARGB_8888:Bitmap.Config.RGB_565;
                 bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,decode);
+                if(icon&&bitmap!=null)bitmap=fadeLeft(bitmap);
             }catch(Exception|LinkageError invalid){/* A bad optional image never invalidates text. */}
             Bitmap result=bitmap;
             main.post(()->{
