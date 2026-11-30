@@ -149,6 +149,10 @@ public final class QuickSettingsActivity extends Activity {
                     () -> openLauncher(null));
         }
 
+        LinearLayout transferRow = horizontalRow(rows, 8);
+        bentoTile(transferRow, R.drawable.ic_qs_file_upload, R.string.file_transfer_title,
+                () -> launch(new Intent(this, FileTransferActivity.class)));
+
         LinearLayout coreRow2 = horizontalRow(rows, 8);
         if (extensions) {
             bentoTile(coreRow2, R.drawable.ic_qs_sliders, R.string.quick_gentv_settings,

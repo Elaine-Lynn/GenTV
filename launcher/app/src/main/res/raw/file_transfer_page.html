@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1018">
+<meta name="gentv-transfer-session" content="__SESSION_TOKEN__">
+<title>GenTV</title>
+<style>
+:root{color-scheme:dark;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;color:#f5f7fa;background:#0b1018}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 80% 0,#26374c66,transparent 60%);padding:calc(36px + env(safe-area-inset-top)) 22px calc(32px + env(safe-area-inset-bottom))}
+main{max-width:760px;margin:auto}.brand{font-size:13px;font-weight:700;letter-spacing:.22em;color:#bac6d9}h1{font-size:clamp(28px,6vw,42px);font-weight:600;letter-spacing:-.03em;margin:34px 0 12px}p{color:#a7b1c2;line-height:1.65;margin:0}
+.drop{margin:28px 0 20px;border:1px solid #ffffff30;border-radius:26px;background:#ffffff08;padding:42px 22px;text-align:center;transition:background .2s,border-color .2s}.drop.over{background:#8ecaff14;border-color:#b4dfff}.symbol{font-size:44px;font-weight:200;line-height:1;margin-bottom:22px;color:#dbefff}
+button{font:inherit;cursor:pointer;border:0;border-radius:15px;background:#f5f7fa;color:#15191f;font-weight:600;padding:14px 24px;min-height:50px}button:focus-visible{outline:3px solid #86c8ff;outline-offset:4px}.tip{font-size:13px;margin-top:15px}input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
+.file{border:1px solid #ffffff1c;background:#ffffff07;border-radius:18px;margin-top:12px;padding:18px 20px}.head{display:flex;justify-content:space-between;gap:14px}.name{overflow-wrap:anywhere;font-size:15px}.size{white-space:nowrap;color:#8e9aaf;font-size:13px}.state{color:#9caac0;font-size:13px;margin-top:9px}.track{height:4px;background:#ffffff15;border-radius:4px;overflow:hidden;margin-top:15px}.fill{height:100%;width:0;background:#9cd4ff;transition:width .15s}.done .fill{background:#6edfa7}.done .state{color:#91dfb4}.failed .state{color:#ffbcac}.retry{font-size:13px;min-height:36px;padding:7px 12px;margin-top:12px;background:#ffffff12;color:#f5f7fa}
+.foot{font-size:12px;color:#64748d;margin-top:28px}#connection{color:#ffbcac;display:none;margin:12px 0}
+</style>
+</head>
+<body><main>
+<div class="brand">GenTV</div>
+<h1 id="title"></h1><p id="intro"></p>
+<section class="drop" id="drop"><div class="symbol" aria-hidden="true">↑</div><button id="choose" type="button"></button><input id="files" type="file" multiple><p class="tip" id="tip"></p></section>
+<p id="connection" role="alert"></p><section id="queue" aria-live="polite"></section><p class="foot" id="foot"></p>
+</main>
+<script>
+'use strict';
+const zh=(navigator.language||'').toLowerCase().startsWith('zh');
+document.documentElement.lang=zh?'zh-CN':'en';
+const copy=zh?{title:'传文件到电视',intro:'手机或电脑与电视连接同一局域网，即可直接传输文件。',choose:'选择文件',tip:'支持多选，也可将文件拖到这里',foot:'每个文件最大 2 GB。请保持电视接收页面打开；文件不会上传到云端。',waiting:'等待传输',sending:'正在传输',done:'电视已接收',retry:'重试',large:'文件超过 2 GB',name:'文件名不受支持，请重命名后重试',space:'电视存储空间不足',busy:'电视正在接收其他文件，请稍后重试',failed:'传输中断，请重试',session:'连接已失效，请重新扫描电视上的二维码'}:{title:'Send files to TV',intro:'Connect your phone or computer to the same local network as your TV.',choose:'Choose files',tip:'Select multiple files, or drag and drop them here',foot:'Up to 2 GB per file. Keep the TV receiver screen open. Files stay on your local network.',waiting:'Queued',sending:'Sending',done:'Received by TV',retry:'Retry',large:'File exceeds 2 GB',name:'Unsupported file name. Rename it and retry.',space:'Not enough storage on the TV',busy:'The TV is receiving another file. Please retry shortly.',failed:'Transfer interrupted. Please retry.',session:'Session ended. Scan the QR code on the TV again.'};
+for(const id of ['title','intro','choose','tip','foot'])document.getElementById(id).textContent=copy[id];
+const queue=[],maxBytes=2000000000;let running=false;
+function size(bytes){const units=['B','KB','MB','GB'];let n=0;while(bytes>=1000&&n<3){bytes/=1000;n++}return (n?bytes.toFixed(1):bytes)+' '+units[n]}
+function state(item,text,mode){item.status.textContent=text;item.element.className='file'+(mode?' '+mode:'')}
+function addFiles(files){for(const file of files){const element=document.createElement('article');element.className='file';const head=document.createElement('div');head.className='head';const name=document.createElement('span');name.className='name';name.textContent=file.name;const bytes=document.createElement('span');bytes.className='size';bytes.textContent=size(file.size);head.append(name,bytes);const status=document.createElement('div');status.className='state';const track=document.createElement('div');track.className='track';const fill=document.createElement('div');fill.className='fill';track.append(fill);element.append(head,status,track);document.getElementById('queue').append(element);const item={file,element,status,fill};if(file.size>maxBytes){state(item,copy.large,'failed')}else{queue.push(item);state(item,copy.waiting)}}pump()}
+function pump(){if(running||!queue.length)return;running=true;const item=queue.shift(),xhr=new XMLHttpRequest();let settled=false,started=Date.now();state(item,copy.sending);xhr.open('PUT',location.pathname.replace(/\/$/,'')+'/upload');xhr.setRequestHeader('X-GenTV-Session',document.querySelector('meta[name=gentv-transfer-session]').content);xhr.setRequestHeader('X-File-Name',encodeURIComponent(item.file.name));xhr.setRequestHeader('Content-Type','application/octet-stream');xhr.timeout=0;xhr.upload.onprogress=function(event){if(!event.lengthComputable)return;const percent=Math.min(99,Math.round(event.loaded/event.total*100));item.fill.style.width=percent+'%';const elapsed=Math.max(.1,(Date.now()-started)/1000);state(item,copy.sending+' · '+percent+'% · '+size(event.loaded/elapsed)+'/s')};function finish(ok,text){if(settled)return;settled=true;running=false;if(ok){item.fill.style.width='100%';state(item,copy.done,'done')}else{state(item,text||copy.failed,'failed');const retry=document.createElement('button');retry.className='retry';retry.textContent=copy.retry;retry.onclick=function(){retry.remove();item.fill.style.width='0';queue.push(item);state(item,copy.waiting);pump()};item.element.append(retry)}pump()}
+xhr.onload=function(){const errors={400:copy.name,403:copy.session,404:copy.session,409:copy.busy,413:copy.large,507:copy.space};finish(xhr.status===200,errors[xhr.status]||copy.failed)};xhr.onerror=function(){finish(false,copy.session)};xhr.onabort=function(){finish(false,copy.failed)};xhr.send(item.file)}
+document.getElementById('choose').onclick=()=>document.getElementById('files').click();document.getElementById('files').onchange=function(){addFiles(this.files);this.value=''};
+const drop=document.getElementById('drop');for(const event of ['dragenter','dragover'])drop.addEventListener(event,e=>{e.preventDefault();drop.classList.add('over')});for(const event of ['dragleave','drop'])drop.addEventListener(event,e=>{e.preventDefault();drop.classList.remove('over')});drop.addEventListener('drop',e=>addFiles(e.dataTransfer.files));
+</script></body></html>
