@@ -116,6 +116,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     static final String ACTION_VIEW_INPUTS = "com.android.tv.action.VIEW_INPUTS";
     /** Tiles per row and dock slots (res/values/config.xml, columns). Set in onCreate. */
     static int COLUMNS = 4;
+    /** Where the first row's top sits when it has focus, for restoring the dock title after content ends. */
+    private float lastContentDockTop;
     private boolean rtlAppGrid;
     private static final long MINUTE_MS = 60_000L;
     private static final long STATS_MS = 10_000L;
@@ -668,6 +670,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             @Override
             public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
                 if (dy != 0) updateWallpaperScrollState();
+                // Retained desktop content sits just above the first row, so it scrolls with it.
+                if (dy != 0 && homeContent != null) homeContent.followGrid(rv.computeVerticalScrollOffset());
                 if (!glassShown) return;
                 glassTargetY -= dy;
                 glassScrollShift -= dy;
@@ -869,34 +873,34 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (compactHeaderIcons) unifyHeaderFocus(advancedEffects);
 
         homeContent = new HomeContentController(this, root, animations, reducedMotion, new HomeContentController.Host() {
-            @Override public boolean allowedNow() {
-                return headerResumed && hasWindowFocus() && !isFinishing() && !isDestroyed()
-                        && !reordering && appLibrary == null && !screensaverOpening
-                        && (openPopup == null || !openPopup.isShowing()) && cardPrompt == null
-                        && !ChildLock.locked(MainActivity.this)
-                        && !ChildLock.state(MainActivity.this).getBoolean(ChildSettingsActivity.ENABLED, false)
-                        && HomeContentRegistry.enabled(MainActivity.this);
-            }
+            @Override public boolean allowedNow() { return homeContentAllowedNow(); }
             @Override public void returnToTile(String key) {
                 int at = adapter.positionOf(key);
                 if (at >= 0) focusTile(at); else if (adapter.appCount() > 0) focusTile(0); else firstTopButton().requestFocus();
             }
             @Override public void topBar() { firstTopButton().requestFocus(); }
             @Override public void contentVisible(boolean visible) {
+                // The dock title is restored by contentEnded, with the focused app's own name.
                 if (visible) hideHero();
-                else if (headerResumed && (singleRow || lastFocused < COLUMNS) && getCurrentFocus() != null
-                        && getCurrentFocus().getId() == R.id.card) {
-                    hero.animate().cancel(); hero.setAlpha(1f);
-                }
+            }
+            @Override public void contentEnded(String key) {
+                // An extension icon skips its name while its content loads. If the content then ends or never
+                // arrives while that icon still has focus, fall back to the ordinary dock title.
+                if (key == null || !headerResumed || !hasWindowFocus() || !dockRow) return;
+                View focused = getCurrentFocus();
+                if (focused == null || focused.getId() != R.id.card) return;
+                int position = focusedTilePosition();
+                if (position < 0 || !(singleRow || position < COLUMNS) || !key.equals(adapter.keyAt(position))) return;
+                showHero(position, lastContentDockTop);
             }
             @Override public void openContent(Intent intent) { open(intent); }
         });
 
-        // Hide the glass when focus leaves the tiles.
+        // Hide the glass when focus leaves the tiles. Desktop content stays: leaving the first row for the
+        // top bar or a lower row keeps the last first-row app's content until another first-row icon replaces it.
         getWindow().getDecorView().getViewTreeObserver().addOnGlobalFocusChangeListener((oldF, newF) -> {
             boolean onTile = newF != null && newF.getId() == R.id.card;
             if (!onTile) hideGlass();
-            if (homeContent != null && !onTile && !homeContent.owns(newF)) homeContent.stop(true);
         });
 
         packageFilter.addAction(Intent.ACTION_PACKAGE_ADDED);
@@ -1565,6 +1569,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             return true;
         }
+        // Retained content stays on screen after Up to the top bar; Down from there goes back to its source
+        // icon instead of dropping into the content.
+        if (!reordering && homeContent != null && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN
+                && homeContent.sourceKey() != null && homeContent.hasContentPixels() && inTopBar(getCurrentFocus())) {
+            int at = adapter.positionOf(homeContent.sourceKey());
+            if (at >= 0) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) focusTile(at);
+                return true;
+            }
+        }
         // Vendor keys (TCL Netflix button, 4062) never reach the key services, only the focused window.
         if (event.getKeyCode() >= 1000 && RemoteKeys.handle(this, event, homeAppKeys.get(event.getKeyCode()), null)) return true;
         if (handleSettingsKey(event)) return true;
@@ -2202,7 +2216,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 else grid.smoothScrollBy(0, dy);
             }
             contentDockTop = scroll ? r.top - dy : r.top;
-            showHero(position, contentDockTop);
+            lastContentDockTop = contentDockTop;
+            // A Gen extension goes straight to its content: showing its name first and then swapping it for
+            // the content was jarring. contentEnded restores the name if no content arrives.
+            if (expectsHomeContent(adapter.keyAt(position))) hideHero();
+            else showHero(position, contentDockTop);
         } else {
             // Below the dock (or in a plain grid) the glow follows the tile without the big name; letting it
             // fade out left the grid on plain black.
@@ -2220,7 +2238,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 int top = Math.max(header.bottom, tools.bottom) + (int) (20 * density);
                 homeContent.focus(adapter.keyAt(position), contentDirection, top, (int) contentDockTop);
                 if (homeContent.visible()) hideHero();
-            } else homeContent.stop(false);
+                else if (dockRow && homeContent.sourceKey() == null && !heroShown) showHero(position, contentDockTop);
+            }
+            // Below the first row the content stays and scrolls with the dock (see the grid scroll listener).
         }
     }
 
@@ -2779,8 +2799,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     public boolean onTileVerticalKey(int position, int keyCode) {
-        if (keyCode == KeyEvent.KEYCODE_DPAD_UP && (singleRow || position < COLUMNS)
-                && homeContent != null && homeContent.enter()) return true;
+        if (keyCode == KeyEvent.KEYCODE_DPAD_UP && (singleRow || position < COLUMNS) && homeContent != null) {
+            if (homeContent.enter()) return true;
+            // Display-only content has nothing to focus: skip straight over it to the top bar rather
+            // than letting the focus search land somewhere inside the shown content.
+            if (homeContent.hasContentPixels()) {
+                firstTopButton().requestFocus();
+                grid.playSoundEffect(SoundEffectConstants.NAVIGATION_UP);
+                return true;
+            }
+        }
         int count = adapter.appCount();
         int target;
         if (singleRow) {
@@ -2856,6 +2884,32 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /** The first top-bar button after Inputs that is shown, in bar order (top_bar_apps, the network pill, ...); Settings is always there. */
+    private boolean homeContentAllowedNow() {
+        return headerResumed && hasWindowFocus() && !isFinishing() && !isDestroyed()
+                && !reordering && appLibrary == null && !screensaverOpening
+                && (openPopup == null || !openPopup.isShowing()) && cardPrompt == null
+                && !ChildLock.locked(this)
+                && !ChildLock.state(this).getBoolean(ChildSettingsActivity.ENABLED, false)
+                && HomeContentRegistry.enabled(this);
+    }
+
+    /** Whether focusing this first-row app will show desktop content: the owner has allowed it here. */
+    private boolean expectsHomeContent(String key) {
+        if (homeContent == null || key == null || !homeContentAllowedNow()) return false;
+        android.content.ComponentName component = android.content.ComponentName.unflattenFromString(key);
+        return component != null && HomeContentRegistry.prefs(this).contains(component.flattenToShortString());
+    }
+
+    private boolean inTopBar(View view) {
+        View bar = findViewById(R.id.topButtons);
+        for (View v = view; v != null; ) {
+            if (v == bar) return true;
+            android.view.ViewParent p = v.getParent();
+            v = p instanceof View ? (View) p : null;
+        }
+        return false;
+    }
+
     private View firstTopButton() {
         ViewGroup bar = findViewById(R.id.topButtons);
         if (unifiedHeader) return bar;
@@ -3172,14 +3226,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         String festiveGreeting = festive ? festival.greetingText(getResources()) : "";
         // An explicitly configured name takes precedence over compact header branding.
         if (getResources().getBoolean(R.bool.compact_header_icons) && greetingName.isEmpty()) {
-            SpannableString brand = new SpannableString("GenTV");
-            brand.setSpan(new android.text.style.ForegroundColorSpan(0xFF69B9F0),3,5,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
             greeting.setAllCaps(false);
             CompatApi.letterSpacing(greeting, -0.035f);
             greeting.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
             greeting.setTextSize(26.4f);
-            greeting.setTextColor(0xFFF5F5F7);
-            greeting.setText(brand);
+            // Pure white at 60% opacity: the wordmark sits quietly over any wallpaper.
+            greeting.setTextColor(0x99FFFFFF);
+            greeting.setText("GenTV");
             greeting.setContentDescription("GenTV");
         } else if (!festiveGreeting.isEmpty()) {
             greeting.setText(festiveGreeting);

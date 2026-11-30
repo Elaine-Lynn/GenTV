@@ -4,6 +4,7 @@ import mobile
 import analytics
 import location
 import app_icons
+import extensions
 import share_codes
 from rate_limit import limited
 import hashlib
@@ -63,8 +64,12 @@ def content_version(path):
 
 CAT_VIDEO = 'catWallpaperLoop1080p.mp4'
 CAT_PREVIEW = 'catWallpaperLoop1080p-preview.jpg'
-AROWANA_VIDEO = 'arowanaWallpaperLoop1080p.mp4'
-AROWANA_PREVIEW = 'arowanaWallpaperLoop1080p-preview.jpg'
+AROWANA_VIDEO_LEGACY = 'arowanaWallpaperLoop1080p.mp4'
+AROWANA_PREVIEW_LEGACY = 'arowanaWallpaperLoop1080p-preview.jpg'
+AROWANA_VIDEO_PREVIOUS = 'arowanaWallpaperLoop1080p-v2.mp4'
+AROWANA_PREVIEW_PREVIOUS = 'arowanaWallpaperLoop1080p-v2-preview.jpg'
+AROWANA_VIDEO = 'arowanaWallpaperLoop1080p-v3.mp4'
+AROWANA_PREVIEW = 'arowanaWallpaperLoop1080p-v3-preview.jpg'
 DEFAULT_IMAGE = 'gentv-default.jpg'
 # Optional media is published separately from source deployments. Keep a card hidden
 # until both the video and its still preview are present in the public media directory.
@@ -75,6 +80,9 @@ EXTRA_VIDEOS = (
     ('pets', 'pet-rainbow-ducks', '彩虹小鸭', 'Rainbow ducklings', 'pet-rainbow-ducks.mp4'),
     ('nature', 'nature-sunlit-leaves', '绿叶光影', 'Sunlit leaves', 'nature-sunlit-leaves.mp4'),
     ('nature', 'nature-alpine-lake', '山间湖泊', 'Mountain lake', 'nature-alpine-lake.mp4'),
+    ('nature', 'nature-sea', '海岸', 'Coast', 'nature-coast.mp4'),
+    ('nature', 'nature-forest', '晴日草甸', 'Sunny meadow', 'nature-forest-meadow.mp4'),
+    ('nature', 'nature-mountain', '晴空雪岭', 'Snowy mountains', 'nature-snow-mountain.mp4'),
     ('dreamy', 'dreamy-sakura-girl', '樱花幻梦', 'Sakura dream', 'dreamy-sakura-girl.mp4'),
     ('dreamy', 'dreamy-afternoon-girl', '午后时光', 'Afternoon reverie', 'dreamy-afternoon-girl.mp4'),
     ('dreamy', 'dreamy-purple-girl', '紫夜少女', 'Violet night', 'dreamy-purple-girl.mp4'),
@@ -84,8 +92,19 @@ EXTRA_VIDEOS = (
 def video_preview(name):
     return name[:-4] + '-preview.jpg'
 
-VIDEOS = {CAT_VIDEO, AROWANA_VIDEO} | {entry[4] for entry in EXTRA_VIDEOS}
-RESERVED_IMAGES = {DEFAULT_IMAGE, CAT_PREVIEW, AROWANA_PREVIEW} | {
+def available_video(name):
+    video, preview = MEDIA / name, MEDIA / video_preview(name)
+    try:
+        return (video.is_file() and not video.is_symlink() and preview.is_file()
+                and not preview.is_symlink() and 0 < video.stat().st_size <= MAX_VIDEO_BYTES
+                and 0 < preview.stat().st_size <= MAX_BYTES)
+    except OSError:
+        return False
+
+VIDEOS = {CAT_VIDEO, AROWANA_VIDEO, AROWANA_VIDEO_PREVIOUS,
+          AROWANA_VIDEO_LEGACY} | {entry[4] for entry in EXTRA_VIDEOS}
+RESERVED_IMAGES = {DEFAULT_IMAGE, CAT_PREVIEW, AROWANA_PREVIEW,
+                   AROWANA_PREVIEW_PREVIOUS, AROWANA_PREVIEW_LEGACY} | {
     video_preview(entry[4]) for entry in EXTRA_VIDEOS}
 
 def catalog():
@@ -103,17 +122,15 @@ def catalog():
         for group_id, video_id, title, title_en, name in EXTRA_VIDEOS:
             if group_id != category:
                 continue
-            video, preview = MEDIA / name, MEDIA / video_preview(name)
-            try:
-                if (not video.is_file() or video.is_symlink() or not preview.is_file()
-                        or preview.is_symlink() or not 0 < video.stat().st_size <= MAX_VIDEO_BYTES
-                        or not 0 < preview.stat().st_size <= MAX_BYTES):
-                    continue
-            except OSError:
+            if not available_video(name):
                 continue
             result.append(item(video_id, title, title_en, 'video',
-                               path=asset(name), preview=asset(preview.name)))
+                               path=asset(name), preview=asset(video_preview(name))))
         return result
+
+    arowana_name = next((name for name in (AROWANA_VIDEO, AROWANA_VIDEO_PREVIOUS,
+                                          AROWANA_VIDEO_LEGACY) if available_video(name)),
+                        AROWANA_VIDEO_LEGACY)
 
     available = set(images())
     stills = [item('default', '默认壁纸', 'Default wallpaper', 'image',
@@ -130,8 +147,8 @@ def catalog():
         group('pets', '萌宠', 'Pets', [
             item('cat-loop', '小猫', 'Kitten', 'video', path=asset(CAT_VIDEO),
                  preview=asset(CAT_PREVIEW)),
-            item('arowana-loop', '金龙鱼', 'Arowana', 'video', path=asset(AROWANA_VIDEO),
-                 preview=asset(AROWANA_PREVIEW)),
+            item('arowana-loop', '金龙鱼', 'Arowana', 'video', path=asset(arowana_name),
+                 preview=asset(video_preview(arowana_name))),
             *extra_video_items('pets')]),
         # Categories list only wallpapers that are deployed; never "coming soon" stand-ins.
         group('nature', '自然', 'Nature', extra_video_items('nature')),
@@ -227,6 +244,20 @@ def app(environ, start_response):
         # Tile artwork mirrored by app_icons.py; clients never contact the upstream source.
         body = json.dumps(app_icons.manifest(BASE, STATE), ensure_ascii=False, separators=(',', ':')).encode()
         kind = 'application/json; charset=utf-8'; cache = 'public, max-age=3600'
+    elif path == '/tv/extensions':
+        # Reviewed Gen Extensions catalogue; screenshot URLs carry their content version.
+        body = json.dumps(extensions.manifest(BASE), ensure_ascii=False, separators=(',', ':')).encode()
+        kind = 'application/json; charset=utf-8'; cache = 'public, max-age=600'
+    elif path.startswith('/tv/extensions/'):
+        name = path[len('/tv/extensions/'):]
+        file = extensions.image_file(name)
+        try:
+            body = file.read_bytes() if file else b''
+        except OSError:
+            body = b''
+        if not 0 < len(body) <= extensions.MAX_IMAGE_BYTES:
+            start_response('404 Not Found', [('Content-Length', '0')]); return []
+        kind = extensions.content_type(name); cache = 'public, max-age=86400'
     elif path.startswith('/tv/app-icons/'):
         name = path[len('/tv/app-icons/'):]
         file = app_icons.image_file(name, STATE)

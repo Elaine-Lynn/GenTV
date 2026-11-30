@@ -54,6 +54,8 @@ final class HomeContentController {
         void returnToTile(String key);
         void topBar();
         void contentVisible(boolean visible);
+        /** The session for {@code key} ended (failed, expired or was stopped), not replaced by a focus move. */
+        void contentEnded(String key);
         void openContent(Intent intent);
     }
     static final int REQUEST=1, SNAPSHOT=2, INVALIDATE=3;
@@ -119,6 +121,16 @@ final class HomeContentController {
     boolean inContent(){return owns(activity.getCurrentFocus());}
     boolean visible(){return pane!=null&&pane.getAlpha()>0;}
     boolean hasContentPixels(){return pane!=null||outgoing!=null||backgrounds.getChildCount()>0;}
+    /**
+     * Keeps the content just above the first row while the grid scrolls to lower rows: it moves up by the
+     * same amount and is clipped at its own top edge, so it never covers the clock or the top bar.
+     */
+    void followGrid(int scrolled){
+        int shift=Math.max(0,scrolled);
+        content.setTranslationY(-shift);
+        if(android.os.Build.VERSION.SDK_INT>=18)content.setClipBounds(shift==0?null:new android.graphics.Rect(0,shift,Math.max(1,content.getWidth()),Math.max(shift,content.getHeight())));
+        else content.setAlpha(content.getHeight()<=0?1f:Math.max(0f,1f-shift/(float)content.getHeight()));
+    }
     boolean canMoveDown(){return channelPreview!=null&&channelPreview.canMoveDown();}
     boolean enter(){if(snapshot==null||SystemClock.elapsedRealtime()>=expiresAt||!host.allowedNow()||firstAction==null)return false;return firstAction.requestFocus();}
     boolean back(){if(!inContent())return false;host.returnToTile(key);return true;}
@@ -133,18 +145,23 @@ final class HomeContentController {
         content.setLayoutParams(lp);availableHeight=height;
         if(next.equals(key)&&snapshot!=null&&SystemClock.elapsedRealtime()<expiresAt)return;
         if(next.equals(key)&&connection!=null)return;
-        direction=visualDirection;stop(false);key=next;
+        direction=visualDirection;end(false,false);key=next;
         int token=generation;
         main.postDelayed(()->{
-            if(!current(token))return;
+            if(!current(token)){abandon(token);return;}
             submit(()->{HomeContentRegistry.Extension e=HomeContentRegistry.find(activity,next);
-                main.post(()->{if(!current(token))return;if(e==null||!HomeContentRegistry.allowed(activity,e)){stop(false);return;}
+                main.post(()->{if(!current(token)){abandon(token);return;}if(e==null||!HomeContentRegistry.allowed(activity,e)){stop(false);return;}
                     extension=e;request(token);});});
         },200);
     }
     private boolean current(int token){return !disposed&&token==generation&&key!=null&&host.allowedNow();}
+    /**
+     * A step found the session no longer allowed (a popup, a prompt or lost window focus) without anything
+     * replacing it. End it properly so the host shows the ordinary dock title again instead of a blank shelf.
+     */
+    private void abandon(int token){if(!disposed&&token==generation&&key!=null)stop(false);}
     private void request(int token) {
-        if(!current(token)||extension==null)return;
+        if(!current(token)||extension==null){abandon(token);return;}
         disconnect();received=false;
         final HomeContentRegistry.Extension expected=extension;
         reply=new Messenger(new Handler(Looper.getMainLooper(),message->{
@@ -240,7 +257,7 @@ final class HomeContentController {
         // Content expiry is a hard boundary; refresh is foreground-only and bounded by the same session.
         main.removeCallbacks(refresh);
         if(model.ttlSeconds>2)main.postDelayed(refresh,Math.max(1000,model.ttlSeconds*1000L-1000));
-        if(model.items.isEmpty()){boolean focused=inContent();clearPresentation(false);if(focused)host.returnToTile(key);return;}
+        if(model.items.isEmpty()){boolean focused=inContent();clearPresentation(false);if(focused)host.returnToTile(key);host.contentEnded(key);return;}
         if(outgoing!=null){outgoing.animate().cancel();content.removeView(outgoing);outgoing=null;}
         View previousPane=pane;
         boolean refreshing=previousPane!=null;
@@ -291,6 +308,9 @@ final class HomeContentController {
             };
             shelf.setClipChildren(false);shelf.setClipToPadding(false);
             shelf.setHorizontalScrollBarEnabled(false);shelf.setFillViewport(true);
+            // A ScrollView takes focus itself by default; only action items inside it may. Otherwise
+            // display-only content would swallow Up into an invisible target.
+            shelf.setFocusable(false);
             shelf.addView(row,new HorizontalScrollView.LayoutParams(-2,-1));
             panel.addView(shelf,new LinearLayout.LayoutParams(-1,0,1));
             firstAction=null;List<View> actions=new ArrayList<>();
@@ -524,13 +544,15 @@ final class HomeContentController {
         // Bitmaps may still be referenced by an outgoing frame. Drop ownership; Android frees them once views retire.
         images.clear();imageBytes=0;
     }
-    void stop(boolean immediate){
+    void stop(boolean immediate){end(immediate,true);}
+    private void end(boolean immediate,boolean notify){
         boolean focused=inContent();String previousKey=key;
         ++generation;main.removeCallbacksAndMessages(null);disconnect();
         for(Future<?> job:jobs)job.cancel(true);jobs.clear();workers.purge();imageWorkers.purge();
         for(android.os.CancellationSignal s:new ArrayList<>(signals))cancelSignal(s);signals.clear();
         clearPresentation(immediate);extension=null;key=null;received=false;retried=false;
         if(focused)host.returnToTile(previousKey);
+        if(notify&&previousKey!=null)host.contentEnded(previousKey);
     }
     private void pruneImages(){
         // Only live view bitmaps count as retained. Foreground refresh must not accumulate old snapshots.

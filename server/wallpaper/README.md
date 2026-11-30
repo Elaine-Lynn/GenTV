@@ -13,6 +13,13 @@
 - 建议1920×1080横图。添加、删除、覆盖图片后，下次客户端清单刷新自动生效（3.3起最多每6小时检查一次）；版本 URL 使用图片内容的 SHA-256；仅修改文件时间或重新部署相同内容不会让客户端重新下载。
 - 生产Nginx直接服务该专用目录，目录必须只放可公开图片；其余源码保存在Web根目录外。
 
+## Gen 扩展目录
+
+- `GET /tv/extensions`：电视「Gen 扩展」页的目录，只列出已上线、经过审核的 GHCP 1 应用。字段为 `id`、`package`、`source`（`official` / `community`）、中英文 `name`、`summary`、`description`、`author`、`tags`，可选 `versionName`，以及 `screenshots`（`url` 带内容版本 `?v=`、`caption`）。
+- `GET /tv/extensions/<文件名>`：目录截图，只读，单张不超过 2 MiB。
+- 数据源是仓库中的 `extensions/catalog.json`，截图放在同一目录，随代码一起部署。截图必须是应用在 GenTV 桌面或应用内的真实截图；缺截图或字段不合规的条目不会出现在接口中。
+- 电视端保存最后一次成功的目录供离线显示，没有内置的示例列表；目录不可用时只显示“暂时无法连接”。
+
 ## 自动识别天气城市（3.7.18 兼容）
 
 电视版 3.7.18 使用的可选高德 IP 定位代理 `GET /tv/location` 与配置见 [高德自动城市配置](../../docs/amap-city-location.md)。之后的版本不再请求它；Key 仅放在服务端环境变量 `AMAP_WEB_SERVICE_KEY` 中。

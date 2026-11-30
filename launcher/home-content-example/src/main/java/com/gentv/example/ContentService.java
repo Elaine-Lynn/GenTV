@@ -50,7 +50,8 @@ public final class ContentService extends Service {
                     snapshot.put("title","留住这一刻").put("subtitle","原创几何画 · 可选背景异步显示").put("background",resource());
                     items.put(new JSONObject().put("id","photo").put("title","山川之间").put("image",resource()).put("activity",target).put("actionId","album"));
                 }else if(!mode.equals("empty")){
-                    items.put(new JSONObject().put("id","temperature").put("title","18°").put("subtitle","多云 · 演示数据").put("activity",target).put("actionId","weather"));
+                    // Glanceable summary: display-only, so it never takes focus (GHCP 1, development guide 9.1).
+                    items.put(new JSONObject().put("id","temperature").put("title","18°").put("subtitle","多云 · 演示数据"));
                     items.put(new JSONObject().put("id","air").put("title","优良").put("subtitle","空气质量 · 演示数据"));
                     items.put(new JSONObject().put("id","wind").put("title","12 km/h").put("subtitle","风速 · 演示数据"));
                     if(mode.equals("background_failure"))snapshot.put("background","android.resource://"+getPackageName()+"/0");

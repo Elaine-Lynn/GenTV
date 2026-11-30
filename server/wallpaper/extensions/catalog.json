@@ -1,0 +1,75 @@
+{
+  "extensions": [
+    {
+      "id": "gen-weather",
+      "package": "com.gentv.weather",
+      "source": "official",
+      "name": "Gen 天气",
+      "nameEn": "Gen Weather",
+      "summary": "聚焦图标即可在桌面看到实时气温、空气质量和风速。",
+      "summaryEn": "Live temperature, air quality and wind on Home as soon as the icon is focused.",
+      "description": "Open-Meteo 全球实时气象：搜索任意城市、收藏多个城市或 IP 自动定位，逐小时与 7 日预报、空气质量、风速和日落，°C / °F 可切换。加入首页第一行后，聚焦图标即在壁纸上显示气温、空气质量和风速。免费、无广告、无需登录。",
+      "descriptionEn": "Live global weather from Open-Meteo: any city, saved cities or IP location; hourly and 7-day forecasts, air quality, wind and sunset in °C or °F. On the first Home row, focusing its icon shows temperature, air quality and wind over your wallpaper. Free, ad-free, no sign-in.",
+      "author": "GenTV 出品",
+      "authorEn": "By GenTV",
+      "tags": [
+        "免费",
+        "无广告",
+        "免登录",
+        "全球城市"
+      ],
+      "tagsEn": [
+        "Free",
+        "Ad-free",
+        "No sign-in",
+        "Global cities"
+      ],
+      "versionName": "1.0.0",
+      "screenshots": [
+        {
+          "file": "gen-weather-home.jpg",
+          "caption": "桌面内容：聚焦图标即显示",
+          "captionEn": "On Home when the icon is focused"
+        },
+        {
+          "file": "gen-weather-app.jpg",
+          "caption": "应用内：逐小时预报与空气质量",
+          "captionEn": "In the app: hourly forecast and air quality"
+        }
+      ]
+    },
+    {
+      "id": "tivplay",
+      "package": "com.ai.playtv",
+      "source": "community",
+      "name": "Tivplay",
+      "nameEn": "Tivplay",
+      "summary": "继续观看、最近看过的直播和片库来源，直接放在桌面。",
+      "summaryEn": "Continue watching, recent live channels and your library sources, right on Home.",
+      "description": "电视播放器：添加 GitHub 仓库链接或连接 Emby，自动整理电影、剧集和直播频道，支持搜索、播放记录和分享码。有片库时，桌面显示没看完的视频、最近看过的直播和最近使用的来源，再接分享码、播放记录和搜索入口。",
+      "descriptionEn": "A TV player: add a GitHub repository link or connect Emby to sort movies, series and live channels, with search, history and share codes. With a library, Home shows your unfinished video, last live channel and latest source, then share code, history and search.",
+      "author": "Tivplay 开发者",
+      "authorEn": "Tivplay developers",
+      "tags": [
+        "免费",
+        "直播",
+        "点播",
+        "分享码"
+      ],
+      "tagsEn": [
+        "Free",
+        "Live TV",
+        "On demand",
+        "Share codes"
+      ],
+      "versionName": "0.1.0",
+      "screenshots": [
+        {
+          "file": "tivplay-home.jpg",
+          "caption": "桌面内容：最近直播、来源与快捷入口",
+          "captionEn": "On Home: recent channel, source and shortcuts"
+        }
+      ]
+    }
+  ]
+}
