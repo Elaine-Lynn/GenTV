@@ -141,7 +141,7 @@ The normative [presentation contract](home-content-presentation.zh-CN.md) applie
 - Up from a first-row icon enters actionable content; Left/Right navigate; Down/Back returns to source; Up from content reaches the top bar. Back's key-up is consumed so it cannot also trigger the screensaver.
 - Leaving Home, losing window focus, opening menus/screen saver, revoking consent or changing packages clears the active session. Personal content is hidden immediately at expiry/revocation.
 
-The current native preview renderer does not implement every exploratory screenshot layout. Summary, media row and feature are the base templates. A host advertising the optional Boolean `channelPreview` in REQUEST also accepts the [channel preview extension](home-content-development.zh-CN.md#55-可选频道预览). Runtime images are memory-only; return-to-Home fetches a fresh snapshot.
+The current native preview renderer does not implement every exploratory screenshot layout. Summary, media row and feature are the base templates. A host advertising the optional Boolean `channelPreview` in REQUEST also accepts the [channel preview extension](home-content-development.zh-CN.md#55-可选频道预览). A host advertising `itemIcon` accepts an optional item `icon` (same URI rules as `image`, a white glyph on transparent) and draws such summary items, and media-row items without `image`, as text cards with a large glyph ([item icons](home-content-development.zh-CN.md#56-可选条目图标)). Media-row items with a cover are one rounded glass card: cover, then title and subtitle; the whole card takes focus, and progress is a thin line on the cover. Runtime images are memory-only; return-to-Home fetches a fresh snapshot.
 
 ## 6. Build and verify
 
