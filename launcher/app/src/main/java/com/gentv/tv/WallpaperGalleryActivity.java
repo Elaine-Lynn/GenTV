@@ -82,6 +82,7 @@ public final class WallpaperGalleryActivity extends Activity {
     private static final int EMERALD = 0xFF4CD98B;
 
     private final ExecutorService worker = Executors.newFixedThreadPool(4);
+    private final PageConnections previewRequests = new PageConnections(TvCloud::open);
     private final Map<String, List<JSONObject>> playableByCategory = new HashMap<>();
     private final List<JSONObject> allPlayable = new ArrayList<>();
     private final List<TextView> timeChips = new ArrayList<>();
@@ -222,7 +223,8 @@ public final class WallpaperGalleryActivity extends Activity {
                 showStatus(copy("已显示缓存 · 正在更新…", "Cached wallpapers · Updating…"), false);
             });
             try {
-                JSONObject response = TvCloud.json("wallpaper?view=catalog");
+                if (worker.isShutdown()) return;
+                JSONObject response = loadCatalog();
                 JSONArray groups = WallpaperCatalogSnapshot.categories(response);
                 // Cache failures must not turn a successful online response into an offline error.
                 try {
@@ -240,6 +242,7 @@ public final class WallpaperGalleryActivity extends Activity {
                     statusPill.setVisibility(View.GONE);
                 });
             } catch (Exception error) {
+                if (worker.isShutdown()) return;
                 android.util.Log.w("GenTV.Wallpaper", "Catalog refresh failed", error);
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
@@ -252,6 +255,15 @@ public final class WallpaperGalleryActivity extends Activity {
                 });
             }
         });
+    }
+
+    private JSONObject loadCatalog() throws Exception {
+        java.net.HttpURLConnection connection = previewRequests.open(TvCloud.BASE + "wallpaper?view=catalog");
+        try {
+            if (connection.getResponseCode() != 200) throw new IOException("HTTP " + connection.getResponseCode());
+            return new JSONObject(new String(TvCloud.read(connection.getInputStream(), 65536),
+                    Charset.forName("UTF-8")));
+        } finally { previewRequests.release(connection); }
     }
 
     private void renderOfflineFallback() {
@@ -891,6 +903,7 @@ public final class WallpaperGalleryActivity extends Activity {
         if (ready != null) image.setImageBitmap(ready);
         Context app = getApplicationContext();
         worker.execute(() -> {
+            if (worker.isShutdown()) return;
             Bitmap shown = ready;
             if (shown == null) {
                 shown = WallpaperPreviewCache.cached(app, preview, 640);
@@ -899,7 +912,7 @@ public final class WallpaperGalleryActivity extends Activity {
             }
             if (shown != null && !WallpaperPreviewCache.stale(app, preview)) return;
             try {
-                Bitmap fresh = WallpaperPreviewCache.refresh(app, preview, assetUrl(preview), 640);
+                Bitmap fresh = WallpaperPreviewCache.refresh(app, preview, assetUrl(preview), 640, previewRequests);
                 if (fresh != null) runOnUiThread(() -> { if (!isDestroyed()) image.setImageBitmap(fresh); });
             } catch (IOException ignored) { /* Keep the saved poster or the atmospheric surface. */ }
         });
@@ -1769,6 +1782,7 @@ public final class WallpaperGalleryActivity extends Activity {
     @Override
     protected void onDestroy() {
         worker.shutdownNow();
+        previewRequests.close();
         super.onDestroy();
     }
 
