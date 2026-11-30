@@ -240,7 +240,7 @@ final class HomeContentController {
         if(!a.enabled||!a.exported||!a.applicationInfo.enabled||a.applicationInfo.uid!=e.uid
                 ||a.permission!=null&&!a.permission.isEmpty()&&!CompatApi.permissionGranted(activity,a.permission))
             throw new IllegalArgumentException("unavailable action");
-        // The share-code UI belongs to the host, so keep it private and route this known PlayTV action locally.
+        // The share-code UI belongs to the host, so keep it private and route this known Tivplay action locally.
         if("com.ai.playtv".equals(e.activity.getPackageName())&&"share-code".equals(item.actionId))
             return new Intent(activity,ShareCodeActivity.class)
                     .putExtra(ShareCodeActivity.EXTRA_OPEN_PLAYBACK_SOURCE,true);
@@ -417,7 +417,7 @@ final class HomeContentController {
         return !disposed&&source!=null&&extension==source&&snapshot==displayed&&key!=null
                 &&host.allowedNow()&&SystemClock.elapsedRealtime()<expiresAt&&HomeContentRegistry.allowed(activity,source);
     }
-    /** PlayTV content uses the same bounded horizontal cards as its empty state. */
+    /** Tivplay content uses the same bounded horizontal cards as its empty state. */
     private void buildVideoRow(LinearLayout panel,HomeContentModel model,int token){
         VideoHomeLayout layout=new VideoHomeLayout(root.getWidth(),content.getLayoutParams().width,
                 availableHeight,density,model.items.size());

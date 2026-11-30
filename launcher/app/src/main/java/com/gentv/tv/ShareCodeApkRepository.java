@@ -65,7 +65,7 @@ final class ShareCodeApkRepository {
     private static final String CATALOG_CACHE_DIRECTORY = "share-code-catalogs";
     private static final String PLAYER_CACHE_DIRECTORY = "player";
     private static final String API_URL = "https://api.github.com/repos/";
-    private static final String PLAYTV_REPOSITORY = "earthpanda/PlayerTV";
+    private static final String PLAYTV_REPOSITORY = "earthpanda/Tivplay";
     private static final String PLAYTV_API = API_URL + PLAYTV_REPOSITORY;
     private static final String PLAYTV_ASSETS = PLAYTV_API + "/releases/assets/";
     private static final String RAW_URL = "https://raw.githubusercontent.com/";
