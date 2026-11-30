@@ -1,4 +1,5 @@
 <resources>
+    <string name="game_runtime_unsupported_android">تتطلب الألعاب Android 9 أو أحدث.</string>
     <string name="game_center">الألعاب</string>
     <string name="about_check_updates">البحث عن تحديثات</string>
     <string name="about_contact">تواصل معنا</string>

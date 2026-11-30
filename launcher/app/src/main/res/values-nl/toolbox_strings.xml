@@ -1,4 +1,5 @@
 <resources>
+    <string name="game_runtime_unsupported_android">Games vereisen Android 9 of nieuwer.</string>
     <string name="game_center">Spellen</string>
     <string name="about_check_updates">Controleren op updates</string>
     <string name="about_contact">Contact</string>

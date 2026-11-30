@@ -27,7 +27,7 @@ GenTV 主应用（launcher/app）
 
 基础插件 code 100 为迁移起点，避免与旧试验组件的版本号冲突；此后使用独立递增序列。旧 host API 1 主包需要先升级一次，之后普通游戏更新不需要主包升级，基础插件升级也不清除游戏插件。
 
-主包仅编译 `game-api`，不依赖 `game`、`game-content-api` 或 `game-kart`。基础插件通过 `DexClassLoader` 加载；子插件使用基础插件的类加载器作为父加载器，复用共享接口与内核。Android 9 / API 28 起支持，ABI 为 ARMv7 / ARM64。其他 Android 版本保留桌面功能并提示游戏组件不支持。
+主包仅编译 `game-api`，不依赖 `game`、`game-content-api` 或 `game-kart`。基础插件通过 `DexClassLoader` 加载；子插件使用基础插件的类加载器作为父加载器，复用共享接口与内核。Android 9 / API 28 起支持，ABI 为 ARMv7 / ARM64。GeckoView 128 本身声明的最低版本是 API 21，但当前未安装插件中的 Gecko 子进程服务依赖宿主的 `AppComponentFactory` 实例化，该系统接口从 API 28 才提供；因此不能仅下调插件的 `minSdk`。其他 Android 版本保留桌面功能，点击游戏时提示不支持。
 
 ## 校验、缓存与失败恢复
 

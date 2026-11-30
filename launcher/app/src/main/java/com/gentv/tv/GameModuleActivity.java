@@ -28,7 +28,6 @@ import java.security.MessageDigest;
 import java.util.Arrays;
 
 /** Downloads one ABI-specific game plugin into private storage without installation. */
-@android.annotation.TargetApi(23)
 public final class GameModuleActivity extends Activity {
     private static final long MAX_PLUGIN_BYTES = 180L * 1024 * 1024;
     private TextView status;
@@ -44,7 +43,6 @@ public final class GameModuleActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
-        if (Build.VERSION.SDK_INT < 23) { finish(); return; }
         buildUi();
         if (Build.VERSION.SDK_INT < 28) {
             status.setText(R.string.game_runtime_unsupported_android);

@@ -1,4 +1,5 @@
 <resources>
+    <string name="game_runtime_unsupported_android">Trò chơi yêu cầu Android 9 trở lên.</string>
     <string name="game_center">Trò chơi</string>
     <string name="about_check_updates">Kiểm tra cập nhật</string>
     <string name="about_contact">Liên hệ</string>

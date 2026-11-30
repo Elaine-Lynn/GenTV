@@ -9,6 +9,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.TextUtils;
@@ -150,7 +151,13 @@ public final class QuickSettingsActivity extends Activity {
 
         LinearLayout games = horizontalRow(rows, 8);
         bentoTile(games, R.drawable.ic_gamepad, R.string.game_center,
-                () -> launch(new Intent(this, GameModuleActivity.class)));
+                () -> {
+                    if (Build.VERSION.SDK_INT < 28) {
+                        Toast.makeText(this, R.string.game_runtime_unsupported_android, Toast.LENGTH_LONG).show();
+                    } else {
+                        launch(new Intent(this, GameModuleActivity.class));
+                    }
+                });
 
         LinearLayout coreRow2 = horizontalRow(rows, 8);
         if (extensions) {
