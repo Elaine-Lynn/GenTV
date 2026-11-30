@@ -61,6 +61,7 @@ import java.util.function.Consumer;
 
 /** TV share-code entry, app catalog and system installer handoff. */
 public final class ShareCodeActivity extends Activity {
+    static final String EXTRA_OPEN_PLAYBACK_SOURCE = "com.gentv.tv.share.OPEN_PLAYBACK_SOURCE";
     private static final int TEXT_COLOR = 0xFFF5F7FA;
     private static final int FOCUS_TEXT_COLOR = 0xFF121418;
     private static final int FOCUS_BACKGROUND = 0xF7FFFFFF;
@@ -267,6 +268,9 @@ public final class ShareCodeActivity extends Activity {
     private void openCode() {
         ShareCodeLinks.Link link = links.find(entry.code());
         if (link != null) openSavedLink(link);
+        else if (getIntent().getBooleanExtra(EXTRA_OPEN_PLAYBACK_SOURCE, false)) {
+            Toast.makeText(this, R.string.share_code_not_found, Toast.LENGTH_LONG).show();
+        }
         else showApps(ShareCodeApkRepository.DEFAULT_REPOSITORY);
     }
 
@@ -431,6 +435,10 @@ public final class ShareCodeActivity extends Activity {
 
     private void openSavedLink(ShareCodeLinks.Link link) {
         if (sourceChoiceDialog != null || isFinishing() || isDestroyed()) return;
+        if (getIntent().getBooleanExtra(EXTRA_OPEN_PLAYBACK_SOURCE, false)) {
+            openPlaybackSource(link);
+            return;
+        }
         Dialog dialog = new Dialog(this);
         sourceChoiceDialog = dialog;
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);

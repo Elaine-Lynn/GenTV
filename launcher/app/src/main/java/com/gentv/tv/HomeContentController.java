@@ -242,7 +242,8 @@ final class HomeContentController {
             throw new IllegalArgumentException("unavailable action");
         // The share-code UI belongs to the host, so keep it private and route this known PlayTV action locally.
         if("com.ai.playtv".equals(e.activity.getPackageName())&&"share-code".equals(item.actionId))
-            return new Intent(activity,ShareCodeActivity.class);
+            return new Intent(activity,ShareCodeActivity.class)
+                    .putExtra(ShareCodeActivity.EXTRA_OPEN_PLAYBACK_SOURCE,true);
         return new Intent(Intent.ACTION_VIEW).setComponent(target).putExtra("com.gentv.tv.home.ACTION_ID",item.actionId);
     }
     private void show(HomeContentModel model,int token) {

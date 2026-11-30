@@ -11,6 +11,7 @@
     <string name="share_code_input_hint">Enter a 6-character code to open shared content</string>
     <string name="share_code_clear">Clear</string>
     <string name="share_code_open">Open</string>
+    <string name="share_code_not_found">Share code not found. Check it and try again.</string>
     <string name="share_code_delete">Delete last character</string>
     <string name="share_code_my_codes">My share codes</string>
     <string name="share_code_delete_prompt">Delete share code?</string>
