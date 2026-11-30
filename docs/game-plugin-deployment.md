@@ -2,6 +2,38 @@
 
 代码提供以下接口，服务端部署及附件上传另行执行。本地构建完成不代表线上已经提供下载。
 
+## 通过 SSH 推送触发 GitHub 发布
+
+Git 的 SSH 密钥用于推送代码。Release 附件由 `.github/workflows/publish-game-plugins.yml`
+使用 GitHub Actions 临时的 `GITHUB_TOKEN` 上传，不需要在电脑上保存 GitHub API Token。
+首次使用时，仓库管理员须在 Settings → Secrets and variables → Actions 配置两个 Repository secrets：
+
+| Secret | 内容 |
+| --- | --- |
+| `GENTV_SIGNING_KEYSTORE_BASE64` | 正式 `gentv-mobile-release.p12` 文件的 Base64 |
+| `GENTV_SIGNING_PROPERTIES_BASE64` | 对应 `signing.properties` 文件的 Base64，`storeFile` 须为 `gentv-mobile-release.p12` |
+
+这是将正式签名能力交给 GitHub Actions，须由密钥持有人决定并配置。不要把私钥、密码或其 Base64 提交到仓库、聊天或日志。
+未配置时流程会明确失败，不使用 Debug 签名替代。流程只校验构建主 APK，不发布或安装主包。
+
+在含有此工作流的 `codex/` 分支中，以包含 `[publish-game-plugins]` 的提交信息推送即可触发：
+
+```sh
+git commit --allow-empty -m "Launcher: Publish game plugins [publish-game-plugins]"
+git push origin HEAD
+```
+
+流程构建两个 ABI 的正式基础插件和独立赛车插件，校验签名、大小及 SHA-256，发布
+`game-runtime-v<基础版本>` 与 `game-kart-v<赛车版本>` 两个 Release；不会取代主应用的 Latest Release。
+验证附件实际公开可下载后，再更新 `update-manifest` 分支中的游戏清单，保留主应用的 `config.json`。
+已公开的相同版本内容若不一致，流程拒绝覆盖，必须先递增对应插件版本。
+
+仅在本地整理附件、不发布时，可先运行两个打包脚本，再运行：
+
+```sh
+python tools/publish_game_plugins.py --package-dir work/game-runtime-release
+```
+
 ## 主接口与 GitHub 备用接口
 
 主接口基于主包构建配置的 API_BASE_URL，不在插件中写死 API 域名。
