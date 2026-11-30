@@ -139,9 +139,7 @@ public final class ShareCodeActivity extends Activity {
         File cache = getCacheDir();
         String installerFile = savedInstanceState == null
                 ? null : savedInstanceState.getString(STATE_PENDING_APK);
-        if (ShareCodeApkRepository.isCachedApkName(installerFile)) {
-            pendingApk = new File(new File(cache, ShareCodeApkRepository.CACHE_DIRECTORY), installerFile);
-        }
+        pendingApk = ShareCodeApkRepository.restoreInstallerFile(cache, installerFile);
         if (savedInstanceState == null) clearApkCache();
         entry = new ShareCodeEntryView(this,
                 savedInstanceState == null ? "" : savedInstanceState.getString(STATE_CODE, ""),
@@ -167,7 +165,7 @@ public final class ShareCodeActivity extends Activity {
         state.putString(STATE_CODE, entry.code());
         state.putBoolean(STATE_ADDING, addPage != null);
         if (savedLink != null) state.putString(STATE_SAVED_CODE, savedLink.code);
-        if (pendingApk != null) state.putString(STATE_PENDING_APK, pendingApk.getName());
+        if (pendingApk != null) state.putString(STATE_PENDING_APK, ShareCodeApkRepository.installerFileName(pendingApk));
     }
 
     @Override
@@ -959,7 +957,7 @@ public final class ShareCodeActivity extends Activity {
     }
 
     private void downloadApk(ShareCodeApkRepository.Apk listedApk) {
-        // The PlayTV offer resolves the current APK only after the user confirms the download.
+        // Resolve the current player release before choosing which cached bytes to reuse.
         boolean playTv = listedApk == null;
         Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -1019,7 +1017,13 @@ public final class ShareCodeActivity extends Activity {
                     finishDownloadWithToast(dialog, R.string.share_code_playtv_apk_missing);
                     return;
                 }
-                File target = ShareCodeApkRepository.completedFile(getCacheDir(), apk.cacheKey);
+                if (playTv) {
+                    runOnUiThread(() -> {
+                        if (downloadDialog == dialog && dialog.isShowing()) fileName.setText(apk.fileName);
+                    });
+                }
+                File target = playTv ? ShareCodeApkRepository.preparePlayerFile(getCacheDir(), apk.cacheKey)
+                        : ShareCodeApkRepository.completedFile(getCacheDir(), apk.cacheKey);
                 file = target;
                 String totalSize = Formatter.formatShortFileSize(this, apk.size);
                 ShareCodeApkRepository.download(apk, target, new ShareCodeApkRepository.Progress() {
@@ -1046,6 +1050,7 @@ public final class ShareCodeActivity extends Activity {
                 });
                 ApplicationInfo archive = ShareCodeApkRepository.inspectDownload(this, apk, target);
                 if (archive == null || (playTv && !PLAYTV_PACKAGE.equals(archive.packageName))) {
+                    ShareCodeApkRepository.deleteCachedApk(target);
                     throw new IOException("Downloaded APK does not match the requested app");
                 }
                 Bitmap icon = playTv ? null : ShareCodeApkRepository.readArchiveIcon(this, archive);
@@ -1064,7 +1069,7 @@ public final class ShareCodeActivity extends Activity {
                     if (playTv || !openInstalledApp(archive.packageName)) openInstaller(target);
                 });
             } catch (IOException | JSONException | RuntimeException error) {
-                if (file != null) ShareCodeApkRepository.deleteCachedApk(file);
+                if (file != null && !playTv) ShareCodeApkRepository.deleteCachedApk(file);
                 if (Thread.currentThread().isInterrupted()) return;
                 Log.w(TAG, "Could not download shared APK", error);
                 finishDownloadWithToast(dialog, playTv ? R.string.share_code_playtv_download_failed
@@ -1122,7 +1127,7 @@ public final class ShareCodeActivity extends Activity {
             return;
         }
         if (requestCode != REQUEST_INSTALL) return;
-        // Keep the verified APK for the next click until the shared app list closes.
+        // Keep the verified APK available if the user cancels installation and tries again.
         pendingApk = null;
         if (results == null) clearApkCache();
         refreshInstalledApps();

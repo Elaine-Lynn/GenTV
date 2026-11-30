@@ -63,6 +63,7 @@ final class ShareCodeApkRepository {
     private static final String TAG = "ShareCodeApkRepository";
     private static final String PACKAGE_PREFS = "share_code_packages";
     private static final String CATALOG_CACHE_DIRECTORY = "share-code-catalogs";
+    private static final String PLAYER_CACHE_DIRECTORY = "player";
     private static final String API_URL = "https://api.github.com/repos/";
     private static final String PLAYTV_REPOSITORY = "earthpanda/PlayerTV";
     private static final String PLAYTV_API = API_URL + PLAYTV_REPOSITORY;
@@ -297,6 +298,7 @@ final class ShareCodeApkRepository {
         long retryAt = catalogRetryAt;
         if (retryAt > SystemClock.elapsedRealtime()) throw new CatalogRateLimit(retryAt);
         HttpURLConnection connection = connect(new URL(url));
+        connection.setRequestProperty("Cache-Control", "no-cache");
         try {
             int status = connection.getResponseCode();
             if (status == HttpURLConnection.HTTP_NOT_FOUND || status == HttpURLConnection.HTTP_CONFLICT) {
@@ -375,16 +377,15 @@ final class ShareCodeApkRepository {
         }
         try {
             transfer(apk, partial, etagFile, progress, url);
-        } catch (InterruptedIOException | SocketException | EOFException | ProtocolException error) {
-            // Keep written bytes after cancellation or a connection failure so a new task can resume.
-            if (partial.length() == 0) {
+        } catch (IOException error) {
+            // Player downloads keep their prefix across network errors, even after the dialog closes.
+            boolean canResume = error instanceof InterruptedIOException || error instanceof SocketException
+                    || error instanceof EOFException || error instanceof ProtocolException
+                    || (PLAYER_CACHE_DIRECTORY.equals(directory.getName()) && !(error instanceof InvalidApk));
+            if (!canResume || partial.length() == 0) {
                 deleteCachedApk(partial);
                 deleteCachedApk(etagFile);
             }
-            throw error;
-        } catch (IOException error) {
-            deleteCachedApk(partial);
-            deleteCachedApk(etagFile);
             throw error;
         }
         checkInterrupted();
@@ -398,6 +399,31 @@ final class ShareCodeApkRepository {
         return new File(new File(cache, CACHE_DIRECTORY), key + ".apk");
     }
 
+    static File preparePlayerFile(File cache, String key) throws InterruptedIOException {
+        checkInterrupted();
+        File directory = new File(new File(cache, CACHE_DIRECTORY), PLAYER_CACHE_DIRECTORY);
+        // The release digest or asset ID changes when a new APK is published.
+        clearDownloads(directory, key);
+        return new File(directory, key + ".apk");
+    }
+
+    static String installerFileName(File file) {
+        String name = file.getName();
+        return PLAYER_CACHE_DIRECTORY.equals(file.getParentFile().getName())
+                ? PLAYER_CACHE_DIRECTORY + "/" + name : name;
+    }
+
+    static File restoreInstallerFile(File cache, String name) {
+        if (name == null) return null;
+        File directory = new File(cache, CACHE_DIRECTORY);
+        String prefix = PLAYER_CACHE_DIRECTORY + "/";
+        if (name.startsWith(prefix)) {
+            directory = new File(directory, PLAYER_CACHE_DIRECTORY);
+            name = name.substring(prefix.length());
+        }
+        return isCachedApkName(name) ? new File(directory, name) : null;
+    }
+
     static boolean isCachedApkName(String name) {
         return name != null && name.endsWith(".apk")
                 && CACHE_KEY.matcher(name.substring(0, name.length() - 4)).matches();
@@ -405,9 +431,13 @@ final class ShareCodeApkRepository {
 
     /** Removes APKs and download fragments when the shared app list is closed. */
     static void clearCache(File cache) {
-        File directory = new File(cache, CACHE_DIRECTORY);
+        clearDownloads(new File(cache, CACHE_DIRECTORY), null);
+    }
+
+    private static void clearDownloads(File directory, String keepKey) {
         File[] files = directory.listFiles((parent, name) ->
-                name.endsWith(".apk") || name.endsWith(".part") || name.endsWith(".part.etag"));
+                (keepKey == null || !name.startsWith(keepKey + "."))
+                        && (name.endsWith(".apk") || name.endsWith(".part") || name.endsWith(".part.etag")));
         if (files == null) return;
         for (File file : files) deleteCachedApk(file);
     }
@@ -517,7 +547,7 @@ final class ShareCodeApkRepository {
         MessageDigest digest = apk.checksum == null ? null : apk.checksum.start(apk.size);
         byte[] buffer = new byte[64 * 1024];
         long offset = file.length();
-        if (offset > apk.size) throw new IOException("Cached APK exceeds the expected length");
+        if (offset > apk.size) throw new InvalidApk("Cached APK exceeds the expected length");
         String validator = offset > 0 ? readEtag(etagFile) : null;
         // Older release assets may lack a hash. Resume those only with a strong HTTP validator.
         if (offset > 0 && digest == null && validator == null) {
@@ -527,7 +557,7 @@ final class ShareCodeApkRepository {
         if (offset > 0) progress.update(downloadPercent(offset, apk.size), offset);
         // Rebuild the hash from the saved prefix before appending any new bytes.
         if (offset > 0 && digest != null && !hashFile(file, offset, digest, buffer)) {
-            throw new IOException("Cached APK changed during download");
+            throw new InvalidApk("Cached APK changed during download");
         }
         int reconnects = 0;
         while ((offset = file.length()) < apk.size) {
@@ -551,7 +581,7 @@ final class ShareCodeApkRepository {
                 if (append) {
                     end = rangeEnd(connection.getHeaderField("Content-Range"), offset, apk.size);
                     if (validator != null && etag != null && !validator.equals(etag)) {
-                        throw new IOException("APK changed during download");
+                        throw new InvalidApk("APK changed during download");
                     }
                 } else if (status == HttpURLConnection.HTTP_OK) {
                     end = apk.size;
@@ -597,7 +627,7 @@ final class ShareCodeApkRepository {
         checkInterrupted();
         if (file.length() != apk.size || (digest == null ? !hasManifest(file)
                 : !apk.cacheKey.equals(UpdatePackage.hex(digest.digest())))) {
-            throw new IOException("APK does not match the GitHub listing");
+            throw new InvalidApk("APK does not match the GitHub listing");
         }
     }
 
@@ -615,7 +645,7 @@ final class ShareCodeApkRepository {
                 // Reject lengths outside the supported range.
             }
         }
-        throw new IOException("Unexpected APK Content-Range");
+        throw new InvalidApk("Unexpected APK Content-Range");
     }
 
     private static String strongEtag(String value) {
@@ -650,7 +680,7 @@ final class ShareCodeApkRepository {
                 return;
             }
             checkInterrupted();
-            if (count > end - received) throw new IOException("APK response exceeds the expected length");
+            if (count > end - received) throw new InvalidApk("APK response exceeds the expected length");
             output.write(buffer, 0, count);
             if (digest != null) digest.update(buffer, 0, count);
             received += count;
@@ -709,6 +739,12 @@ final class ShareCodeApkRepository {
         CatalogRateLimit(long retryAt) {
             super("GitHub catalog rate limit reached");
             this.retryAt = retryAt;
+        }
+    }
+
+    private static final class InvalidApk extends IOException {
+        InvalidApk(String message) {
+            super(message);
         }
     }
 
