@@ -35,6 +35,12 @@ public class HomeContentModelTest {
     }
     @Test public void tooDeepRejectedBeforeRecursiveParse() throws Exception {String s="0";for(int i=0;i<100;i++)s="["+s+"]";rejects(s);}
     @Test public void oversizeUtf8Rejected() throws Exception {StringBuilder b=new StringBuilder();for(int i=0;i<30000;i++)b.append('中');rejects(b.toString());}
+    @Test public void optionalIconUsesImageRules() throws Exception {
+        assertEquals("",HomeContentModel.parse(valid().toString()).items.get(0).icon);
+        JSONObject withIcon=valid();withIcon.getJSONArray("items").getJSONObject(0).put("icon","content://com.example.images/icon/search/v1");
+        assertEquals("content://com.example.images/icon/search/v1",HomeContentModel.parse(withIcon.toString()).items.get(0).icon);
+        JSONObject remote=valid();remote.getJSONArray("items").getJSONObject(0).put("icon","https://example.com/icon.png");rejects(remote.toString());
+    }
     @Test public void noNetworkOrFilesystemImages() throws Exception {rejects(valid().put("background","https://example.com/image.jpg").toString());rejects(valid().put("background","file:///secret").toString());}
     @Test public void explicitEmptyResponseAccepted() throws Exception {assertTrue(HomeContentModel.parse(valid().put("items",new JSONArray()).toString()).items.isEmpty());}
     @Test public void unknownOptionalFieldsDoNotBreakCompatibility() throws Exception {assertNotNull(HomeContentModel.parse(valid().put("future",true).toString()));}

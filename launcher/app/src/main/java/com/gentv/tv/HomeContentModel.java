@@ -20,10 +20,11 @@ final class HomeContentModel {
     final int ttlSeconds;
     final List<Item> items;
     static final class Item {
-        final String id, title, subtitle, image, activity, actionId, video;
+        /** {@code icon}: optional monochrome glyph (capability {@code itemIcon}); empty when absent. */
+        final String id, title, subtitle, image, icon, activity, actionId, video;
         final double progress;
-        Item(String id, String title, String subtitle, String image, String activity, String actionId, double progress, String video) {
-            this.id=id; this.title=title; this.subtitle=subtitle; this.image=image;
+        Item(String id, String title, String subtitle, String image, String icon, String activity, String actionId, double progress, String video) {
+            this.id=id; this.title=title; this.subtitle=subtitle; this.image=image; this.icon=icon;
             this.activity=activity; this.actionId=actionId; this.progress=progress; this.video=video;
         }
     }
@@ -74,7 +75,7 @@ final class HomeContentModel {
             if (channels && (!video.matches("android\\.resource://[A-Za-z0-9_.]+/[1-9][0-9]{0,9}")
                     || !activity.isEmpty())) throw new JSONException("channel preview item");
             items.add(new Item(itemId,text(item,"title",80,true),text(item,"subtitle",160,false),
-                    image(item,"image"),activity,action,progress,video));
+                    image(item,"image"),channels?"":image(item,"icon"),activity,action,progress,video));
         }
         return new HomeContentModel(id,template,title,subtitle,privacy,background,ttl,items);
     }
