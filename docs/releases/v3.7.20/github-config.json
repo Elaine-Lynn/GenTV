@@ -1,0 +1,12 @@
+{
+  "versionCode": 42,
+  "versionName": "3.7.20",
+  "packageName": "com.gentv.tv",
+  "url": "https://github.com/Elaine-Lynn/GenTV/releases/download/v3.7.20/gentv-tv-v3.7.20-code42.apk",
+  "sha256": "14cac3df657298b3b59a62837f4372e9120ec62bab04c1a11ade11ccfebeba7f",
+  "signingCertificateSha256": "8d5b5378f9056880f3036d44bc2f4a48322141fbb8d8bc91951d61a4652d997f",
+  "minSdk": 17,
+  "sizeBytes": 6656122,
+  "forceUpdate": false,
+  "minSupportedVersionCode": 0
+}

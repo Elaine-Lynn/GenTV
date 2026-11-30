@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv`，GitHub Release 与升级接口已发布 3.7.18 / code40；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
+电视包 `com.gentv.tv`，GitHub Release 与升级接口已发布 3.7.20 / code42；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -12,9 +12,13 @@
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
 
-## 电视版 3.7.19（待发布）
+## 电视版 3.7.20
 
-从 `server/sync-live-api` 准备 `v3.7.19`，电视包为 3.7.19 / code41、最低 API 17、正式证书。玻璃控制中心、关于与软件更新，GenTV 服务分配的 4 位分享码，深色壁纸与屏保画廊和全新安装的小猫视频默认壁纸，修复「移至文件夹」并重做文件夹弹窗。更新内容见[3.7.19 更新日志](release-notes-v3.7.19.md)，发布清单见[更新配置](releases/v3.7.19/config.json)。正式 APK 为 6,575,516 字节；正式版单元测试、lintRelease 和仓库检查通过。尚未上传 GitHub Release 或更新主备清单。发布脚本的 5 MB 断言改为只报告大小，与下文大小策略一致。
+从 `launcher/apk-session-install` 发布 `v3.7.20`，电视包为 3.7.20 / code42、最低 API 17、正式证书。首页新增图标形状（横幅、圆角正方形、圆形）、圆角大小、图标间距与每行 8 个应用；文件夹按首页形状显示，系统应用归入末尾的「系统应用」文件夹，移除「更多应用」收起与「程序坞下方行数」设置；另含局域网传文件、服务端 Gen 扩展目录与插件媒体卡片。更新内容见[3.7.20 更新日志](release-notes-v3.7.20.md)，发布清单见[更新配置](releases/v3.7.20/config.json)。正式 APK 为 6,656,122 字节；正式版单元测试、lintRelease 和仓库检查通过，正式包已在 Google TV 16 模拟器全新安装启动。
+
+## 电视版 3.7.19
+
+从 `server/sync-live-api` 发布 `v3.7.19`，电视包为 3.7.19 / code41、最低 API 17、正式证书。玻璃控制中心、关于与软件更新，GenTV 服务分配的 4 位分享码，深色壁纸与屏保画廊和全新安装的小猫视频默认壁纸，修复「移至文件夹」并重做文件夹弹窗。更新内容见[3.7.19 更新日志](release-notes-v3.7.19.md)，发布清单见[更新配置](releases/v3.7.19/config.json)。正式 APK 为 6,575,516 字节；正式版单元测试、lintRelease 和仓库检查通过。已发布 GitHub Release 与主备清单。发布脚本的 5 MB 断言改为只报告大小，与下文大小策略一致。
 
 ## 电视版 3.7.18
 
