@@ -768,9 +768,6 @@ public final class HomeContentSettingsActivity extends Activity {
         tagsLp.topMargin = dp(14);
         left.addView(tags, tagsLp);
 
-        View flexSpacer = new View(this);
-        left.addView(flexSpacer, new LinearLayout.LayoutParams(1, 0, 1f));
-
         TextView primaryFocus;
         if (entry.installed != null) {
             HomeContentRegistry.Extension ext = entry.installed;
@@ -834,7 +831,9 @@ public final class HomeContentSettingsActivity extends Activity {
             primaryFocus = closeBtn;
         }
 
-        sheet.addView(left, new LinearLayout.LayoutParams(dp(272), ViewGroup.LayoutParams.MATCH_PARENT));
+        // Include the full text and button stack when measuring the sheet.
+        // MATCH_PARENT lets the preview determine its height and cuts off the CTA.
+        sheet.addView(left, new LinearLayout.LayoutParams(dp(272), ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Right column: Large pure 1.9:1 main-content preview + 3-step onboarding strip
         LinearLayout right = new LinearLayout(this);
