@@ -62,6 +62,7 @@ public final class BrowserGameScreen implements GameRuntimeEntry {
     private boolean returnedToGameHome;
     private long lastExitBackAt;
     private boolean destroyed;
+    private boolean started;
     private final InputManager.InputDeviceListener gamepadListener = new InputManager.InputDeviceListener() {
         @Override public void onInputDeviceAdded(int deviceId) { updateConnectionCard(); }
         @Override public void onInputDeviceRemoved(int deviceId) { updateConnectionCard(); }
@@ -116,11 +117,13 @@ public final class BrowserGameScreen implements GameRuntimeEntry {
         browser.setSession(session);
         installInputBridge();
         session.loadUri(game.entry.entryUrl());
-        handler.postDelayed(releaseStale, 500);
     }
 
     @Override public void start() {
+        if (destroyed || started || session == null || !session.isOpen()) return;
         session.setActive(true);
+        started = true;
+        handler.postDelayed(releaseStale, 500);
         startController();
         inputManager = (InputManager) host.getSystemService(Context.INPUT_SERVICE);
         if (inputManager != null) inputManager.registerInputDeviceListener(gamepadListener, handler);
@@ -158,13 +161,15 @@ public final class BrowserGameScreen implements GameRuntimeEntry {
     }
 
     @Override public void stop() {
+        started = false;
+        handler.removeCallbacks(releaseStale);
         if (inputManager != null) {
             inputManager.unregisterInputDeviceListener(gamepadListener);
             inputManager = null;
         }
         if (controller != null) { controller.close(); controller = null; }
         for (String key : new HashSet<>(held)) input(key, false);
-        session.setActive(false);
+        if (session != null && session.isOpen()) session.setActive(false);
     }
 
     private void installInputBridge() {
@@ -344,12 +349,14 @@ public final class BrowserGameScreen implements GameRuntimeEntry {
     }
 
     @Override public void destroy() {
+        if (destroyed) return;
         destroyed = true;
-        handler.removeCallbacks(releaseStale);
-        if (controller != null) controller.close();
-        for (String key : new HashSet<>(held)) input(key, false);
+        stop();
         inputPort = null;
-        if (session != null) { session.close(); session = null; }
+        if (session != null) {
+            if (session.isOpen()) session.close();
+            session = null;
+        }
         browser = null;
         root = null;
     }

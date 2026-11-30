@@ -137,7 +137,7 @@ public final class GameCenterScreen implements GameRuntimeEntry {
     }
 
     private void returnToCenter() {
-        if (browser != null) { if (visible) browser.stop(); browser.destroy(); browser = null; }
+        closeBrowser();
         host.setContentView(root);
         host.getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         for (int i = 0; i < cards.getChildCount(); i++) {
@@ -169,7 +169,16 @@ public final class GameCenterScreen implements GameRuntimeEntry {
     }
     @Override public void destroy() {
         destroyed = true; worker.shutdownNow();
-        if (browser != null) { browser.destroy(); browser = null; }
+        closeBrowser();
+    }
+    private void closeBrowser() {
+        BrowserGameScreen previous = browser;
+        browser = null;
+        if (previous == null) return;
+        try { previous.stop(); }
+        catch (RuntimeException | LinkageError failed) { Log.w("GenTVGame", "Unable to stop game", failed); }
+        try { previous.destroy(); }
+        catch (RuntimeException | LinkageError failed) { Log.w("GenTVGame", "Unable to release game", failed); }
     }
     private void post(Runnable task) { host.runOnUiThread(() -> { if (!destroyed && !host.isFinishing()) task.run(); }); }
     private String text(String zh, String en) { return chinese ? zh : en; }

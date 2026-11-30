@@ -3,6 +3,14 @@
 -dontobfuscate
 # Preserve the host/plugin binary contract even when no implementation exists in the host APK.
 -keep interface com.gentv.tv.GameRuntimeEntry { *; }
+# Downloaded Gecko code calls these host-provided AndroidX APIs after R8 has run.
+# Host-only reachability cannot prove which constructors/methods the plugin uses.
+-keep class androidx.collection.** { *; }
+-keep class androidx.core.content.res.ResourcesCompat { *; }
+-keep class androidx.core.view.ViewCompat { *; }
+-keep class androidx.lifecycle.** { *; }
+# The foundation also uses ZXing through the parent loader for its LAN QR code.
+-keep class com.google.zxing.** { *; }
 
 # Umeng's SDK loads components reflectively after the user's separate consent.
 -keep class com.umeng.** { *; }

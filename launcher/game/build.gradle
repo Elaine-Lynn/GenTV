@@ -12,8 +12,8 @@ android {
         applicationId 'com.gentv.game.plugin'
         minSdk 28
         targetSdk 34
-        versionCode = (project.findProperty('gameVersionCode') ?: '100').toInteger()
-        versionName = (project.findProperty('gameVersionName') ?: '2.0.0')
+        versionCode = (project.findProperty('gameVersionCode') ?: '101').toInteger()
+        versionName = (project.findProperty('gameVersionName') ?: '2.0.1')
     }
     splits {
         abi {

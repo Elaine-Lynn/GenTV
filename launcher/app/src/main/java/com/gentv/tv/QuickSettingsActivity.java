@@ -126,8 +126,7 @@ public final class QuickSettingsActivity extends Activity {
         // Zone 2: Wallpaper & screensaver hero tile with the current wallpaper's cached thumbnail
         rows.addView(buildWallpaperHero());
 
-        // Zone 3: 2x2 core bento control tiles
-        // Gen extensions take the wide top tile; GenTV settings sits beside TV settings below it.
+        // Zone 3: Gen extensions, games, then the two settings tiles.
         boolean extensions = HomeContentRegistry.supported();
         LinearLayout coreRow1 = horizontalRow(rows, 10);
         if (extensions) {
@@ -137,6 +136,10 @@ public final class QuickSettingsActivity extends Activity {
             bentoTile(coreRow1, R.drawable.ic_qs_sliders, R.string.quick_gentv_settings,
                     () -> openLauncher(null));
         }
+
+        LinearLayout games = horizontalRow(rows, 8);
+        bentoTile(games, R.drawable.ic_gamepad, R.string.game_center,
+                () -> launch(new Intent(this, GameModuleActivity.class)));
 
         LinearLayout coreRow2 = horizontalRow(rows, 8);
         if (extensions) {
@@ -437,7 +440,7 @@ public final class QuickSettingsActivity extends Activity {
         plateParams.topMargin = dp(10);
         plate.setLayoutParams(plateParams);
 
-        // Reading order: share code, startup app, default Home, screen time, update, about, games.
+        // Reading order: share code, startup app, default Home, screen time, update, about.
         LinearLayout r1 = plateRow(plate);
         utilityItem(r1, R.drawable.ic_qs_share_code, R.string.quick_share_code,
                 () -> {
@@ -463,11 +466,6 @@ public final class QuickSettingsActivity extends Activity {
         utilityItem(r3, R.drawable.ic_qs_update, R.string.cloud_settings,
                 () -> launch(new Intent(this, CloudSettingsActivity.class)));
         utilityItem(r3, R.drawable.ic_qs_info, R.string.quick_about, this::showAbout);
-
-        addHairlineDivider(plate);
-        LinearLayout games = plateRow(plate);
-        utilityItem(games, R.drawable.ic_gamepad, R.string.game_center,
-                () -> launch(new Intent(this, GameModuleActivity.class)));
 
         return plate;
     }
