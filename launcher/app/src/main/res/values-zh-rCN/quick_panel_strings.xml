@@ -74,7 +74,7 @@
     <string name="about_check_updates">检查更新</string>
     <string name="about_done">好的</string>
     <string name="quick_memory_detail">当前可用内存：%1$s\nAndroid 自动管理后台内存，可进入应用管理停止不使用的应用。</string>
-    <string name="quick_start_app">设置开机启动app</string>
+    <string name="quick_start_app">设置开机启动应用</string>
     <string name="memory_cleaning">正在清理内存</string>
     <string name="memory_cleaned">已清理 %1$d MB 内存空间</string>
     <string name="memory_cleanup_scope">%1$d 个后台进程已退出 · 按确认键返回</string>

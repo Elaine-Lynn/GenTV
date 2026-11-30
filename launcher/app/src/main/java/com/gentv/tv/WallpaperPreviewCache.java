@@ -77,13 +77,13 @@ final class WallpaperPreviewCache {
      * Downloads the poster, conditionally when one is saved. Returns the new picture when it was downloaded,
      * or null when the saved one is still current or the request failed (the saved one stays).
      */
-    static Bitmap refresh(Context context, String path, String url, int maxSide) {
+    static Bitmap refresh(Context context, String path, String url, int maxSide, PageConnections requests) {
         File file = file(context, path);
         File tags = new File(file.getPath() + ".tag");
         boolean saved = file.isFile();
         HttpURLConnection connection = null;
         try {
-            connection = TvCloud.open(url);
+            connection = requests.open(url);
             String[] validators = saved ? readTags(tags) : new String[]{"", ""};
             if (!validators[0].isEmpty()) connection.setRequestProperty("If-None-Match", validators[0]);
             else if (!validators[1].isEmpty()) connection.setRequestProperty("If-Modified-Since", validators[1]);
@@ -107,7 +107,7 @@ final class WallpaperPreviewCache {
         } catch (IOException | RuntimeException | OutOfMemoryError failure) {
             return null;
         } finally {
-            if (connection != null) connection.disconnect();
+            requests.release(connection);
         }
     }
 
