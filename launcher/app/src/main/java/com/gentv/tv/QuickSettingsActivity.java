@@ -160,7 +160,8 @@ public final class QuickSettingsActivity extends Activity {
         // Zone 4: Unified frosted utility plate (3x2 borderless grouped actions)
         rows.addView(buildUtilityPlate());
 
-        firstFocus.requestFocusFromTouch();
+        // Wait for attachment so a touch-opened panel can leave touch mode and establish focus.
+        firstFocus.post(firstFocus::requestFocusFromTouch);
         if (state != null) {
             int selected = state.getInt("toolboxFocus", 0);
             rows.post(() -> {
@@ -548,6 +549,7 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     private void registerNavigation(ViewGroup row, View item) {
+        item.setFocusableInTouchMode(true);
         List<View> items = navigationRows.get(row);
         if (items == null) {
             items = new ArrayList<>();
