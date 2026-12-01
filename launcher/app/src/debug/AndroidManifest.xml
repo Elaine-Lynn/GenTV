@@ -2,5 +2,11 @@
     xmlns:tools="http://schemas.android.com/tools"
     tools:ignore="MissingLeanbackLauncher,ImpliedTouchscreenHardware,MissingLeanbackSupport">
     <!-- TV launcher intent and optional hardware features are declared in the main manifest. -->
-    <application android:usesCleartextTraffic="true" />
+    <application android:usesCleartextTraffic="true">
+        <!-- Debug only: logs focus scales that an ancestor clips (tag FocusClip). -->
+        <provider
+            android:name=".FocusClipAudit"
+            android:authorities="${applicationId}.focusclipaudit"
+            android:exported="false" />
+    </application>
 </manifest>
