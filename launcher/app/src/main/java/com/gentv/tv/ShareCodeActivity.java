@@ -652,6 +652,7 @@ public final class ShareCodeActivity extends Activity {
         float radius = entry.size(30);
         panel.setBackground(QuickSettingsGlass.dialogSurface(radius, Math.max(1, dp(1))));
         CompatApi.roundClip(panel, radius);
+        // The padding is the room a focused card or key grows into; the rounded outline still clips the sheet.
         panel.setClipChildren(false);
         panel.setClipToPadding(false);
         CompatApi.elevation(panel, dp(PANEL_ELEVATION_DP));

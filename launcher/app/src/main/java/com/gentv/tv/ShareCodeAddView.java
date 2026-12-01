@@ -4,8 +4,10 @@ import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
+import android.text.TextPaint;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -58,7 +60,10 @@ final class ShareCodeAddView extends LinearLayout {
         browser.addView(label(R.string.share_code_browser, 17, TEXT));
         TextView address = label(url, 20, TEXT);
         address.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        address.setMaxLines(2);
+        // One line with room at both ends; a long address (IPv6, a five-digit port) shrinks rather than touching the edge.
+        address.setSingleLine(true);
+        address.setPadding(size(12), 0, size(12), 0);
+        shrinkToFit(address);
         address.setBackground(ShareCodeEntryView.surface(size(10), 0x1AFFFFFF, 0, 0));
         browser.addView(address, spacing(-1, size(60), 16));
         addStep(browser, "1", R.string.share_code_step_network, 16);
@@ -177,6 +182,22 @@ final class ShareCodeAddView extends LinearLayout {
 
     private TextView label(int text, int sp, int color) {
         return label(getContext().getString(text), sp, color);
+    }
+
+    private static void shrinkToFit(TextView view) {
+        float largest = view.getTextSize();
+        view.addOnLayoutChangeListener((v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom) -> {
+            if (right - left == oldRight - oldLeft) return;
+            int room = view.getWidth() - view.getTotalPaddingLeft() - view.getTotalPaddingRight();
+            if (room <= 0) return;
+            TextPaint paint = new TextPaint(view.getPaint());
+            paint.setTextSize(largest);
+            float width = paint.measureText(view.getText().toString());
+            float size = width <= room ? largest : largest * room / width;
+            if (Math.abs(size - view.getTextSize()) >= 0.5f) {
+                view.post(() -> view.setTextSize(TypedValue.COMPLEX_UNIT_PX, size));
+            }
+        });
     }
 
     private TextView label(String text, int sp, int color) {
