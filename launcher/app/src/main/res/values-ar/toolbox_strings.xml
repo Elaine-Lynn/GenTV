@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">تنظيف الخلفية غير متاح</string>
     <string name="memory_cleanup_retry">فعّل تصحيح الأخطاء عبر الشبكة في التلفزيون واسمح بالاتصال</string>
     <string name="memory_cleanup_scope">عمليات الخلفية المتوقفة: %1$d · اضغط موافق للعودة</string>
+    <string name="memory_cleanup_closed">تم إغلاق تطبيقات الخلفية · اضغط موافق للعودة</string>
+    <string name="memory_cleanup_return">اضغط موافق للعودة</string>
     <string name="open_on_start_apps">التطبيقات المثبتة · %1$d</string>
     <string name="open_on_start_current">يُفتح عند بدء التشغيل</string>
     <string name="open_on_start_hint">يسري الاختيار الجديد من بدء التشغيل التالي</string>

@@ -26,4 +26,21 @@ public class MemoryCleanupTest {
         assertEquals(1, before.size());
         assertTrue(before.contains("20:app.one"));
     }
+
+    @Test public void acceptsTheShellUserAndRootAdbd() {
+        assertTrue(MemoryCleanup.adbShell("2000"));
+        assertTrue(MemoryCleanup.adbShell("0"));
+        for (String other : new String[]{"", "10413", "1000", "2000\n", "uid=0", null}) {
+            assertFalse(String.valueOf(other), MemoryCleanup.adbShell(other));
+        }
+    }
+
+    @Test public void withoutAdbEveryAppButGenTvAndPersistentOnesIsCleaned() {
+        int persistent = android.content.pm.ApplicationInfo.FLAG_PERSISTENT;
+        int system = android.content.pm.ApplicationInfo.FLAG_SYSTEM;
+        assertTrue(MemoryCleanup.cleanable("com.example.video", "com.gentv.tv", 0));
+        assertTrue(MemoryCleanup.cleanable("com.android.tv.settings", "com.gentv.tv", system));
+        assertFalse(MemoryCleanup.cleanable("com.gentv.tv", "com.gentv.tv", 0));
+        assertFalse(MemoryCleanup.cleanable("com.android.systemui", "com.gentv.tv", system | persistent));
+    }
 }

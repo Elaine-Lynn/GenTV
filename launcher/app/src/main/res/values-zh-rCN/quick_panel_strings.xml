@@ -94,6 +94,8 @@
     <string name="memory_cleaning">正在清理内存</string>
     <string name="memory_cleaned">已清理 %1$d MB 内存空间</string>
     <string name="memory_cleanup_scope">%1$d 个后台进程已退出 · 按确认键返回</string>
+    <string name="memory_cleanup_closed">后台应用已关闭 · 按确认键返回</string>
+    <string name="memory_cleanup_return">按确认键返回</string>
     <string name="memory_cleanup_failed">未能执行后台清理</string>
     <string name="memory_cleanup_retry">请开启电视网络调试，并允许本机连接</string>
 </resources>

@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Fon tozalash mavjud emas</string>
     <string name="memory_cleanup_retry">Televizorda tarmoq orqali nosozliklarni tuzatishni yoqing va ulanishga ruxsat bering</string>
     <string name="memory_cleanup_scope">To‘xtatilgan fon jarayonlari: %1$d · Qaytish uchun OK</string>
+    <string name="memory_cleanup_closed">Fon ilovalari yopildi · Qaytish uchun OK</string>
+    <string name="memory_cleanup_return">Qaytish uchun OK</string>
     <string name="open_on_start_apps">O‘RNATILGAN ILOVALAR · %1$d</string>
     <string name="open_on_start_current">Yoqilganda ochiladi</string>
     <string name="open_on_start_hint">Yangi tanlov keyingi yoqilishdan kuchga kiradi</string>

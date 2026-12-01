@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Čišćenje u pozadini nije dostupno</string>
     <string name="memory_cleanup_retry">Uključite mrežno otklanjanje grešaka na TV-u i dozvolite vezu</string>
     <string name="memory_cleanup_scope">Zaustavljeni pozadinski procesi: %1$d · U redu za povratak</string>
+    <string name="memory_cleanup_closed">Pozadinske aplikacije su zatvorene · U redu za povratak</string>
+    <string name="memory_cleanup_return">U redu za povratak</string>
     <string name="open_on_start_apps">INSTALIRANE APLIKACIJE · %1$d</string>
     <string name="open_on_start_current">Otvara se pri pokretanju</string>
     <string name="open_on_start_hint">Novi izbor važi od sledećeg pokretanja</string>

@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Pembersihan latar belakang tidak tersedia</string>
     <string name="memory_cleanup_retry">Aktifkan debug jaringan TV dan izinkan koneksi</string>
     <string name="memory_cleanup_scope">Proses latar belakang dihentikan: %1$d · Oke untuk kembali</string>
+    <string name="memory_cleanup_closed">Aplikasi latar belakang ditutup · Oke untuk kembali</string>
+    <string name="memory_cleanup_return">Oke untuk kembali</string>
     <string name="open_on_start_apps">APLIKASI TERPASANG · %1$d</string>
     <string name="open_on_start_current">Dibuka saat mulai</string>
     <string name="open_on_start_hint">Pilihan baru berlaku mulai penyalaan berikutnya</string>

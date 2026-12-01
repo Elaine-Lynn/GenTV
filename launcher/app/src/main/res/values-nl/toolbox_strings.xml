@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Opschonen op de achtergrond niet beschikbaar</string>
     <string name="memory_cleanup_retry">Schakel netwerkfoutopsporing op de tv in en sta de verbinding toe</string>
     <string name="memory_cleanup_scope">Gestopte achtergrondprocessen: %1$d · OK om terug te gaan</string>
+    <string name="memory_cleanup_closed">Achtergrond-apps gesloten · OK om terug te gaan</string>
+    <string name="memory_cleanup_return">OK om terug te gaan</string>
     <string name="open_on_start_apps">GEÏNSTALLEERDE APPS · %1$d</string>
     <string name="open_on_start_current">Opent bij het starten</string>
     <string name="open_on_start_hint">De nieuwe keuze geldt vanaf de volgende start</string>

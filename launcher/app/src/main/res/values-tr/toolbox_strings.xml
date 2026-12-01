@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Arka plan temizliği kullanılamıyor</string>
     <string name="memory_cleanup_retry">TV’de ağ hata ayıklamasını açın ve bağlantıya izin verin</string>
     <string name="memory_cleanup_scope">Sonlandırılan arka plan işlemleri: %1$d · Dönmek için Tamam</string>
+    <string name="memory_cleanup_closed">Arka plan uygulamaları kapatıldı · Dönmek için Tamam</string>
+    <string name="memory_cleanup_return">Dönmek için Tamam</string>
     <string name="open_on_start_apps">YÜKLÜ UYGULAMALAR · %1$d</string>
     <string name="open_on_start_current">Başlangıçta açılır</string>
     <string name="open_on_start_hint">Yeni seçim bir sonraki başlangıçta geçerli olur</string>

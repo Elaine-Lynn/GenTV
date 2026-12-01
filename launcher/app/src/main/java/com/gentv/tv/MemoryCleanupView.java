@@ -107,7 +107,7 @@ final class MemoryCleanupView extends View {
 
     private void finishCleanup() {
         if (disposed || finished || departing || !operationDone) return;
-        long remaining = motion ? 650 - (SystemClock.uptimeMillis() - startedAt) : 0;
+        long remaining = motion ? LAUNCH_AFTER_MS - (SystemClock.uptimeMillis() - startedAt) : 0;
         if (remaining > 0) {
             handler.removeCallbacks(beginDeparture);
             handler.postDelayed(beginDeparture, remaining);
@@ -118,11 +118,11 @@ final class MemoryCleanupView extends View {
         if (!motion) {
             departure = 1f;
             showResult();
-            handler.postDelayed(autoClose, 1400);
+            handler.postDelayed(autoClose, resultHoldMs());
             return;
         }
         departureAnimator = ValueAnimator.ofFloat(0f, 1f);
-        departureAnimator.setDuration(success ? 1100 : 320);
+        departureAnimator.setDuration(success ? LAUNCH_MS : 320);
         departureAnimator.setInterpolator(new LinearInterpolator());
         departureAnimator.addUpdateListener(a -> {
             departure = (float) a.getAnimatedValue();
@@ -133,10 +133,26 @@ final class MemoryCleanupView extends View {
             @Override public void onAnimationEnd(android.animation.Animator animation) {
                 if (disposed || hiding) return;
                 if (!finished) showResult();
-                handler.postDelayed(autoClose, 1400);
+                handler.postDelayed(autoClose, resultHoldMs());
             }
         });
         departureAnimator.start();
+    }
+
+    /**
+     * The tuned rhythm: the rocket rises in (0.55 s), rests on the pad, then launches no earlier than this, however
+     * quickly the cleanup itself finishes, so it crouches and accelerates out instead of drifting straight up.
+     */
+    private static final long LAUNCH_AFTER_MS = 930;
+    /** The tuned launch: a crouch, then the rocket accelerates off the top of the screen. */
+    private static final long LAUNCH_MS = 1100;
+
+    /**
+     * A success closes after a short hold: about 3.1 s in all with motion (0.93 s on the pad, 1.1 s launch,
+     * 0.8 s hold, 0.26 s fade). A failure keeps its notice up longer, since it asks the viewer to do something.
+     */
+    private long resultHoldMs() {
+        return success ? 800 : 1400;
     }
 
     private void showResult() {
@@ -361,9 +377,12 @@ final class MemoryCleanupView extends View {
         // 1.4x a regular notice: readable from the sofa without crowding the corner.
         float d = density * 1.4f;
         String headline = resultText();
+        // Without ADB other apps' processes cannot be counted, and a failure there is not about network debugging.
+        boolean counted = exitedProcesses != MemoryCleanup.UNCOUNTED;
         String detail = success
-                ? getResources().getString(R.string.memory_cleanup_scope, exitedProcesses)
-                : getResources().getString(R.string.memory_cleanup_retry);
+                ? (counted ? getResources().getString(R.string.memory_cleanup_scope, exitedProcesses)
+                        : getResources().getString(R.string.memory_cleanup_closed))
+                : getResources().getString(counted ? R.string.memory_cleanup_retry : R.string.memory_cleanup_return);
 
         float badgeR = 15f * d;
         float padStart = 16f * d, gap = 12f * d, padEnd = 20f * d;

@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Hintergrundbereinigung nicht verfügbar</string>
     <string name="memory_cleanup_retry">Aktivieren Sie das Netzwerk-Debugging des Fernsehers und erlauben Sie die Verbindung</string>
     <string name="memory_cleanup_scope">Beendete Hintergrundprozesse: %1$d · OK zum Zurückkehren</string>
+    <string name="memory_cleanup_closed">Hintergrund-Apps beendet · OK zum Zurückkehren</string>
+    <string name="memory_cleanup_return">OK zum Zurückkehren</string>
     <string name="open_on_start_apps">INSTALLIERTE APPS · %1$d</string>
     <string name="open_on_start_current">Wird beim Start geöffnet</string>
     <string name="open_on_start_hint">Die neue Auswahl gilt ab dem nächsten Start</string>

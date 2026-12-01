@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Bakgrundsrensning är inte tillgänglig</string>
     <string name="memory_cleanup_retry">Aktivera nätverksfelsökning på tv:n och tillåt anslutningen</string>
     <string name="memory_cleanup_scope">Avslutade bakgrundsprocesser: %1$d · OK för att gå tillbaka</string>
+    <string name="memory_cleanup_closed">Bakgrundsappar stängda · OK för att gå tillbaka</string>
+    <string name="memory_cleanup_return">OK för att gå tillbaka</string>
     <string name="open_on_start_apps">INSTALLERADE APPAR · %1$d</string>
     <string name="open_on_start_current">Öppnas vid start</string>
     <string name="open_on_start_hint">Det nya valet gäller från nästa start</string>

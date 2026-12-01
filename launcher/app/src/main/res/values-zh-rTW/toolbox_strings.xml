@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">無法執行背景清理</string>
     <string name="memory_cleanup_retry">請開啟電視網路偵錯，並允許本機連線</string>
     <string name="memory_cleanup_scope">已結束 %1$d 個背景處理程序 · 按確認鍵返回</string>
+    <string name="memory_cleanup_closed">背景應用程式已關閉 · 按確認鍵返回</string>
+    <string name="memory_cleanup_return">按確認鍵返回</string>
     <string name="open_on_start_removed_generic">已關閉開機時開啟</string>
     <string name="open_on_start_save_failed">無法儲存開機啟動應用程式</string>
     <string name="open_on_start_saved">已設定下次開機時開啟：%1$s</string>

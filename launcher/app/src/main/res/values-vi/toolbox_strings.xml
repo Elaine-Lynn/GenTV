@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Không thể dọn dẹp nền</string>
     <string name="memory_cleanup_retry">Bật gỡ lỗi mạng trên TV và cho phép kết nối</string>
     <string name="memory_cleanup_scope">Số tiến trình nền đã dừng: %1$d · Nhấn OK để quay lại</string>
+    <string name="memory_cleanup_closed">Đã đóng ứng dụng nền · Nhấn OK để quay lại</string>
+    <string name="memory_cleanup_return">Nhấn OK để quay lại</string>
     <string name="open_on_start_apps">ỨNG DỤNG ĐÃ CÀI · %1$d</string>
     <string name="open_on_start_current">Mở khi khởi động</string>
     <string name="open_on_start_hint">Lựa chọn mới có hiệu lực từ lần khởi động tiếp theo</string>

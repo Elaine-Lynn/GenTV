@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">La neteja en segon pla no està disponible</string>
     <string name="memory_cleanup_retry">Activa la depuració de xarxa del televisor i permet la connexió</string>
     <string name="memory_cleanup_scope">Processos en segon pla aturats: %1$d · D’acord per tornar</string>
+    <string name="memory_cleanup_closed">Aplicacions en segon pla tancades · D’acord per tornar</string>
+    <string name="memory_cleanup_return">D’acord per tornar</string>
     <string name="open_on_start_apps">APLICACIONS INSTAL·LADES · %1$d</string>
     <string name="open_on_start_current">S’obre en iniciar</string>
     <string name="open_on_start_hint">La nova selecció s’aplicarà al pròxim inici</string>
