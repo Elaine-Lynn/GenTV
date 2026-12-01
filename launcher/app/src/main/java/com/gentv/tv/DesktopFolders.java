@@ -44,8 +44,7 @@ final class DesktopFolders {
                 if(which==0) FolderSheet.name(ctx,ctx.getString(R.string.desktop_folder_new),"",name->save(ctx,snap,p->{
                     String key=DesktopExtras.newFolderKey();DesktopExtras.name(name);
                     p.getJSONObject("folders").put(key,new JSONObject().put("name",name).put("apps",new JSONArray()));
-                    // The folder appears where the app was, so it is on screen right away (not after the last tile,
-                    // where a full Home would tuck it into More apps).
+                    // The folder appears where the app was, so it is on screen right away (not after the last tile).
                     p.put("order",insertBefore(p.getJSONArray("order"),key,app));
                     assign(p,app,key);
                 }));

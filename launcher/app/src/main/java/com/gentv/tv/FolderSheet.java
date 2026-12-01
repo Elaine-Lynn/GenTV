@@ -43,6 +43,11 @@ final class FolderSheet {
         final String detail;
         final boolean destructive;
         boolean checked;
+        /**
+         * An open folder's tile face, as the app looks on Home: its TV banner, or its icon edge to edge for square
+         * and circle tiles (TileStyle). Null shows the icon on a backdrop of its colour, as a Home icon tile does.
+         */
+        Drawable art;
 
         Row(Drawable icon, boolean glyph, String title, String detail, boolean destructive) {
             this.icon = icon;
@@ -248,9 +253,15 @@ final class FolderSheet {
         return s.dialog;
     }
 
-    /** An open folder: its apps as tiles, and the way into managing it. */
-    static Dialog grid(Activity activity, String title, String subtitle, List<Row> apps, Pick open, Runnable manage) {
+    /**
+     * An open folder: its apps as tiles shaped like Home's (shape and cornerDp from TileStyle), and the way into
+     * managing it.
+     */
+    static Dialog grid(Activity activity, String title, String subtitle, List<Row> apps, Pick open, Runnable manage,
+                       int shape, int cornerDp) {
         FolderSheet s = new FolderSheet(activity, 640);
+        s.tileShape = shape;
+        s.tileCornerDp = cornerDp;
         s.header(title, subtitle);
         View first = null;
         if (apps.isEmpty()) {
@@ -287,16 +298,21 @@ final class FolderSheet {
                 line.addView(new View(activity), params);
             }
         }
-        LinearLayout footer = new LinearLayout(activity);
-        footer.setGravity(Gravity.CENTER);
-        footer.setClipChildren(false);
-        s.sheet.addView(footer, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(42), 20));
-        Button manageButton = s.pill(activity.getString(R.string.folder_manage), false, () -> {
-            s.dialog.dismiss();
-            manage.run();
-        });
-        manageButton.setPadding(s.px(22), 0, s.px(22), 0);
-        footer.addView(manageButton, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // A folder GenTV keeps itself (the system apps) has nothing to manage: no footer then.
+        View manageButton = null;
+        if (manage != null) {
+            LinearLayout footer = new LinearLayout(activity);
+            footer.setGravity(Gravity.CENTER);
+            footer.setClipChildren(false);
+            s.sheet.addView(footer, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(42), 20));
+            Button button = s.pill(activity.getString(R.string.folder_manage), false, () -> {
+                s.dialog.dismiss();
+                manage.run();
+            });
+            button.setPadding(s.px(22), 0, s.px(22), 0);
+            footer.addView(button, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            manageButton = button;
+        }
         View focus = first == null ? manageButton : first;
         s.show(focus);
         return s.dialog;
@@ -428,17 +444,18 @@ final class FolderSheet {
         row.setSelected(checked);
     }
 
+    /** The open folder's tile shape and corner radius (grid), so its apps look as they do on Home. */
+    private int tileShape = TileStyle.BANNER;
+    private int tileCornerDp = TileStyle.DEFAULT_CORNER_DP;
+
     private View tile(Row model, Runnable action) {
         LinearLayout tile = new LinearLayout(activity);
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
         tile.setPadding(px(8), px(12), px(8), px(10));
         focusable(tile, px(18), 0x10FFFFFF, 0x1AFFFFFF, action, 1.05f);
-        ImageView icon = new ImageView(activity);
-        icon.setImageDrawable(model.icon);
-        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        tile.addView(icon, new LinearLayout.LayoutParams(px(54), px(54)));
+        View face = face(model);
+        tile.addView(face, new LinearLayout.LayoutParams(face.getLayoutParams()));
         TextView label = text(model.title, 13, ShareCodeEntryView.INK_LIGHT, medium);
         label.setDuplicateParentStateEnabled(true);
         label.setTextColor(new ColorStateList(new int[][]{FOCUSED, IDLE},
@@ -449,6 +466,43 @@ final class FolderSheet {
         tile.addView(label, margins(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 10));
         tile.setContentDescription(model.title);
         return tile;
+    }
+
+    /**
+     * An app as a small Home tile: a 16:9 card with its banner, or a rounded square or circle of its own icon, rounded
+     * like Home's tiles of that width (TileStyle.radiusPx). Without artwork the icon sits on a backdrop of its colour.
+     */
+    private View face(Row model) {
+        int height = px(64), width = tileShape == TileStyle.BANNER ? Math.round(height * 16 / 9f) : height;
+        float radius = TileStyle.radiusPx(tileShape, tileCornerDp, width, activity.getResources().getDisplayMetrics().density);
+        FrameLayout card = new FrameLayout(activity);
+        card.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        card.setLayoutParams(new ViewGroup.LayoutParams(width, height));
+        GradientDrawable fill = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                model.art != null ? new int[]{0xFF202A38, 0xFF161D28} : AppAdapter.iconBackdrop(model.icon));
+        fill.setCornerRadius(radius);
+        card.setBackground(fill);
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            card.setOutlineProvider(new android.view.ViewOutlineProvider() {
+                @Override public void getOutline(View view, android.graphics.Outline outline) {
+                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
+                }
+            });
+            card.setClipToOutline(true);
+        }
+        ImageView image = new ImageView(activity);
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if (model.art != null) {
+            image.setImageDrawable(model.art);
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            card.addView(image, new FrameLayout.LayoutParams(width, height));
+        } else {
+            image.setImageDrawable(model.icon);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            int side = Math.round(height * (tileShape == TileStyle.CIRCLE ? 0.58f : 0.66f));
+            card.addView(image, new FrameLayout.LayoutParams(side, side, Gravity.CENTER));
+        }
+        return card;
     }
 
     /** Cancel and a primary action, right-aligned. */

@@ -1,0 +1,7 @@
+<resources>
+    <item type="id" name="file_transfer_back" />
+    <item type="id" name="file_transfer_retry" />
+    <item type="id" name="file_transfer_address" />
+    <item type="id" name="file_transfer_status" />
+    <item type="id" name="file_transfer_files" />
+</resources>

@@ -66,4 +66,5 @@
     <string name="folder_manage">Manage folder</string>
     <string name="folder_dissolve_detail">The folder %1$s is removed and its apps return to Home.</string>
     <string name="folder_choose_subtitle">Choose the apps for this folder</string>
+    <string name="system_folder">System apps</string>
 </resources>

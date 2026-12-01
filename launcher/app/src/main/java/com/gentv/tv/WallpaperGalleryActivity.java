@@ -7,15 +7,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorFilter;
-import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.PixelFormat;
-import android.graphics.RadialGradient;
-import android.graphics.Rect;
-import android.graphics.Shader;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -81,7 +74,11 @@ public final class WallpaperGalleryActivity extends Activity {
     private static final int FOCUS_WHITE = 0xF7FFFFFF;
     private static final int EMERALD = 0xFF4CD98B;
 
-    private final ExecutorService worker = Executors.newFixedThreadPool(4);
+    private final ExecutorService worker = Executors.newFixedThreadPool(2);
+    private final android.os.Handler pageUi = new android.os.Handler(android.os.Looper.getMainLooper());
+    private volatile boolean pageClosed;
+    private final PageCallbacks<WallpaperGalleryActivity> callbacks = new PageCallbacks<>(this);
+    private final PageConnections previewRequests = new PageConnections(TvCloud::open);
     private final Map<String, List<JSONObject>> playableByCategory = new HashMap<>();
     private final List<JSONObject> allPlayable = new ArrayList<>();
     private final List<TextView> timeChips = new ArrayList<>();
@@ -140,7 +137,7 @@ public final class WallpaperGalleryActivity extends Activity {
         activeCatalogId = resolveActiveCatalogId();
 
         LinearLayout root = new LinearLayout(this);
-        root.setBackground(new AmbientBackdropDrawable());
+        root.setBackground(new SettingsBackdrop());
         root.setOrientation(LinearLayout.VERTICAL);
         root.setClipChildren(false);
         root.setClipToPadding(false);
@@ -164,7 +161,7 @@ public final class WallpaperGalleryActivity extends Activity {
         shelvesGrid.setItemAlignmentOffsetPercent(50f);
         shelvesGrid.setSaveChildrenPolicy(BaseGridView.SAVE_ALL_CHILD);
         shelvesGrid.setItemAnimator(null);
-        shelvesGrid.setItemViewCacheSize(12);
+        shelvesGrid.setItemViewCacheSize(2);
         shelvesGrid.setAdapter(shelfAdapter);
         viewport.addView(shelvesGrid, new FrameLayout.LayoutParams(-1, -1));
 
@@ -208,23 +205,26 @@ public final class WallpaperGalleryActivity extends Activity {
     }
 
     private void load() {
-        worker.execute(() -> {
-            AtomicFile cache = new AtomicFile(new File(getFilesDir(), "wallpaper-gallery-catalog.json"));
+        File files = getFilesDir();
+        ExecutorService jobs = worker;
+        PageConnections requests = previewRequests;
+        PageCallbacks<WallpaperGalleryActivity> ui = callbacks;
+        jobs.execute(() -> {
+            AtomicFile cache = new AtomicFile(new File(files, "wallpaper-gallery-catalog.json"));
             JSONArray saved = null;
             try {
                 byte[] bytes = TvCloud.read(cache.openRead(), WallpaperCatalogSnapshot.MAX_BYTES);
                 saved = WallpaperCatalogSnapshot.decode(TvCloud.BASE, new String(bytes, Charset.forName("UTF-8")));
-            } catch (Exception ignored) { /* A missing or invalid cache must never block a fresh request. */ }
+            } catch (Exception ignored) { /* No successful cached response. */ }
             final JSONArray cached = saved;
-            if (cached != null) runOnUiThread(() -> {
-                if (isDestroyed()) return;
-                render(cached);
-                showStatus(copy("已显示缓存 · 正在更新…", "Cached wallpapers · Updating…"), false);
+            if (cached != null) ui.post(page -> {
+                page.render(cached);
+                page.showStatus(page.copy("已显示缓存 · 正在更新…", "Cached wallpapers · Updating…"), false);
             });
             try {
-                JSONObject response = TvCloud.json("wallpaper?view=catalog");
+                if (jobs.isShutdown()) return;
+                JSONObject response = loadCatalog(requests);
                 JSONArray groups = WallpaperCatalogSnapshot.categories(response);
-                // Cache failures must not turn a successful online response into an offline error.
                 try {
                     byte[] bytes = WallpaperCatalogSnapshot.encode(TvCloud.BASE, response,
                             System.currentTimeMillis()).getBytes(Charset.forName("UTF-8"));
@@ -234,24 +234,31 @@ public final class WallpaperGalleryActivity extends Activity {
                 } catch (Exception failure) {
                     android.util.Log.w("GenTV.Wallpaper", "Unable to save catalog cache", failure);
                 }
-                runOnUiThread(() -> {
-                    if (isDestroyed()) return;
-                    if (cached == null || !cached.toString().equals(groups.toString())) render(groups);
-                    statusPill.setVisibility(View.GONE);
+                ui.post(page -> {
+                    if (cached == null || !cached.toString().equals(groups.toString())) page.render(groups);
+                    page.statusPill.setVisibility(View.GONE);
                 });
             } catch (Exception error) {
+                if (jobs.isShutdown()) return;
                 android.util.Log.w("GenTV.Wallpaper", "Catalog refresh failed", error);
-                runOnUiThread(() -> {
-                    if (isDestroyed()) return;
+                ui.post(page -> {
                     if (cached != null) {
-                        showStatus(copy("网络不可用 · 显示上次内容", "Offline · Showing cached wallpapers"), true);
+                        page.showStatus(page.copy("网络不可用 · 显示上次内容", "Offline · Showing cached wallpapers"), true);
                     } else {
-                        showStatus(copy("离线模式 · 仅显示本地默认壁纸", "Offline · Default wallpaper only"), true);
-                        renderOfflineFallback();
+                        page.showStatus(page.copy("离线模式 · 仅显示本地默认壁纸", "Offline · Default wallpaper only"), true);
+                        page.renderOfflineFallback();
                     }
                 });
             }
         });
+    }
+
+    private static JSONObject loadCatalog(PageConnections requests) throws Exception {
+        HttpURLConnection connection = requests.open(TvCloud.BASE + "wallpaper?view=catalog");
+        try {
+            if (connection.getResponseCode() != 200) throw new IOException("HTTP " + connection.getResponseCode());
+            return new JSONObject(new String(TvCloud.read(connection.getInputStream(), 65536), Charset.forName("UTF-8")));
+        } finally { requests.release(connection); }
     }
 
     private void renderOfflineFallback() {
@@ -445,6 +452,7 @@ public final class WallpaperGalleryActivity extends Activity {
     }
 
     private static final class RowHolder extends RecyclerView.ViewHolder {
+        GalleryShelf boundShelf;
         RowHolder(FrameLayout view) { super(view); }
     }
 
@@ -469,6 +477,7 @@ public final class WallpaperGalleryActivity extends Activity {
             return new RowHolder(holder);
         }
         @Override public void onBindViewHolder(RowHolder holder, int position) {
+            releaseShelf(holder);
             FrameLayout frame = (FrameLayout) holder.itemView;
             frame.removeAllViews();
             View content;
@@ -480,6 +489,7 @@ public final class WallpaperGalleryActivity extends Activity {
                 content = screensaverSection;
             } else {
                 GalleryShelf shelf = shelfModels.get(position - 1);
+                holder.boundShelf = shelf;
                 if (shelf.view == null) shelf.view = buildShelf(shelf);
                 content = shelf.view;
             }
@@ -487,6 +497,20 @@ public final class WallpaperGalleryActivity extends Activity {
             frame.addView(content, new FrameLayout.LayoutParams(-1, -2));
             enter(frame, position, position == 0 ? "header" : position == shelfModels.size() + 1 ? "footer"
                     : "shelf:" + shelfModels.get(position - 1).id);
+        }
+
+        private void releaseShelf(RowHolder holder) {
+            GalleryShelf shelf = holder.boundShelf;
+            if (shelf != null && shelf.view != null && shelf.view.getParent() == holder.itemView) {
+                PageImages.release(shelf.view);
+                shelf.view = null;
+            }
+            holder.boundShelf = null;
+        }
+
+        @Override public void onViewRecycled(RowHolder holder) {
+            releaseShelf(holder);
+            ((FrameLayout) holder.itemView).removeAllViews();
         }
     }
 
@@ -514,7 +538,7 @@ public final class WallpaperGalleryActivity extends Activity {
         private final TextView countPill;
         private final HorizontalGridView grid;
         /** Built cards by position: moving along a row rebinds views, and a card is a dozen views to build. */
-        private final android.util.SparseArray<View> built = new android.util.SparseArray<>();
+        private final android.util.LruCache<Integer, View> built = new android.util.LruCache<>(8);
         PosterAdapter(GalleryShelf shelf, TextView countPill, HorizontalGridView grid) {
             this.shelf = shelf; this.countPill = countPill; this.grid = grid;
         }
@@ -544,6 +568,16 @@ public final class WallpaperGalleryActivity extends Activity {
             }
             if (content.getParent() instanceof ViewGroup) ((ViewGroup) content.getParent()).removeView(content);
             frame.addView(content, new FrameLayout.LayoutParams(-1, -2));
+        }
+
+        @Override public void onViewRecycled(RowHolder holder) {
+            FrameLayout frame = (FrameLayout) holder.itemView;
+            View content = frame.getChildAt(0);
+            for (Map.Entry<Integer, View> entry : built.snapshot().entrySet()) {
+                if (entry.getValue() == content) { built.remove(entry.getKey()); break; }
+            }
+            PageImages.release(frame);
+            frame.removeAllViews();
         }
     }
 
@@ -623,7 +657,7 @@ public final class WallpaperGalleryActivity extends Activity {
         row.setHorizontalScrollBarEnabled(false);
         row.setItemAnimator(null);
         row.setHasFixedSize(true);
-        row.setItemViewCacheSize(6);
+        row.setItemViewCacheSize(2);
         row.setAdapter(new PosterAdapter(model, countPill, row));
         row.setSelectedPosition(model.selected);
         row.addOnChildViewHolderSelectedListener(new OnChildViewHolderSelectedListener() {
@@ -890,18 +924,29 @@ public final class WallpaperGalleryActivity extends Activity {
         Bitmap ready = WallpaperPreviewCache.remembered(preview);
         if (ready != null) image.setImageBitmap(ready);
         Context app = getApplicationContext();
-        worker.execute(() -> {
-            Bitmap shown = ready;
+        ExecutorService jobs = worker;
+        PageConnections requests = previewRequests;
+        PageCallbacks<WallpaperGalleryActivity> ui = callbacks;
+        java.lang.ref.WeakReference<ImageView> view = new java.lang.ref.WeakReference<>(image);
+        jobs.execute(() -> {
+            if (jobs.isShutdown()) return;
+            Bitmap shown = WallpaperPreviewCache.remembered(preview);
             if (shown == null) {
                 shown = WallpaperPreviewCache.cached(app, preview, 640);
                 Bitmap saved = shown;
-                if (saved != null) runOnUiThread(() -> { if (!isDestroyed()) image.setImageBitmap(saved); });
+                if (saved != null) ui.post(page -> {
+                    ImageView target = view.get();
+                    if (target != null) target.setImageBitmap(saved);
+                });
             }
             if (shown != null && !WallpaperPreviewCache.stale(app, preview)) return;
             try {
-                Bitmap fresh = WallpaperPreviewCache.refresh(app, preview, assetUrl(preview), 640);
-                if (fresh != null) runOnUiThread(() -> { if (!isDestroyed()) image.setImageBitmap(fresh); });
-            } catch (IOException ignored) { /* Keep the saved poster or the atmospheric surface. */ }
+                Bitmap fresh = WallpaperPreviewCache.refresh(app, preview, assetUrl(preview), 640, requests);
+                if (fresh != null) ui.post(page -> {
+                    ImageView target = view.get();
+                    if (target != null) target.setImageBitmap(fresh);
+                });
+            } catch (IOException ignored) { /* Keep the saved poster. */ }
         });
     }
 
@@ -1055,7 +1100,7 @@ public final class WallpaperGalleryActivity extends Activity {
                 if (bitmap == null || WallpaperThumbnail.flat(bitmap)) return;
                 WallpaperPreviewCache.remember(key, bitmap);
                 Bitmap shown = bitmap;
-                runOnUiThread(() -> { if (!isDestroyed()) image.setImageBitmap(shown); });
+                postPage(() -> { if (!isDestroyed()) image.setImageBitmap(shown); });
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // The card keeps its glyph.
             }
@@ -1173,7 +1218,7 @@ public final class WallpaperGalleryActivity extends Activity {
         boolean current = id.equals(BundledWallpapers.selected(this));
         worker.execute(() -> {
             boolean removed = UserWallpaper.delete(getApplicationContext(), id);
-            runOnUiThread(() -> {
+            postPage(() -> {
                 if (isDestroyed()) return;
                 if (!removed) {
                     showStatus(copy("无法删除此文件", "Cannot delete this file"), true);
@@ -1223,7 +1268,7 @@ public final class WallpaperGalleryActivity extends Activity {
             try { id = UserWallpaper.importFile(getApplicationContext(), uri); }
             catch (Exception | OutOfMemoryError error) { id = null; }
             String imported = id;
-            runOnUiThread(() -> {
+            postPage(() -> {
                 if (isDestroyed()) return;
                 applying = false;
                 if (imported == null) {
@@ -1251,7 +1296,7 @@ public final class WallpaperGalleryActivity extends Activity {
                 catch (Exception | OutOfMemoryError error) { id = null; }
                 finally { file.delete(); }
                 String imported = id;
-                runOnUiThread(() -> {
+                postPage(() -> {
                     if (isDestroyed()) return;
                     if (imported == null) {
                         if (sheet != null) sheet.status(R.string.wallpaper_lan_import_failed);
@@ -1339,27 +1384,38 @@ public final class WallpaperGalleryActivity extends Activity {
 
         worker.execute(() -> {
             String selection = null;
+            String failureMessage = copy("下载失败，请重试", "Download failed. Try again.");
             try {
                 if ("default".equals(targetId) && path.isEmpty()) {
                     selection = "classic";
                 } else {
-                    HttpURLConnection connection = TvCloud.open(assetUrl(path));
+                    HttpURLConnection connection = previewRequests.open(assetUrl(path));
                     try {
-                        long size = connection.getContentLength();
+                        connection.setRequestProperty("Accept-Encoding", "identity");
+                        if (connection.getResponseCode() != 200)
+                            throw new IOException("Wallpaper HTTP " + connection.getResponseCode());
+                        long size = CompatApi.contentLength(connection);
                         java.io.InputStream counted = new java.io.FilterInputStream(connection.getInputStream()) {
                             private long read;
                             private int reported = -1;
+                            private long lastReport;
 
                             @Override public int read() throws IOException {
                                 int b = super.read();
                                 if (b >= 0) advance(1);
+                                else verifyComplete();
                                 return b;
                             }
 
                             @Override public int read(byte[] buffer, int offset, int count) throws IOException {
                                 int n = super.read(buffer, offset, count);
                                 if (n > 0) advance(n);
+                                else if (n < 0) verifyComplete();
                                 return n;
+                            }
+
+                            private void verifyComplete() throws IOException {
+                                if (size >= 0 && read != size) throw new IOException("Incomplete wallpaper download");
                             }
 
                             private void advance(int n) {
@@ -1367,27 +1423,36 @@ public final class WallpaperGalleryActivity extends Activity {
                                 if (size <= 0) return;
                                 int permille = (int) Math.min(1000, read * 1000 / size);
                                 if (permille == reported) return;
+                                long now = android.os.SystemClock.uptimeMillis();
+                                if (permille < 1000 && now - lastReport < 50) return;
+                                lastReport = now;
                                 reported = permille;
-                                progress.post(() -> progress.setProgress(permille / 1000f));
+                                postPage(() -> progress.setProgress(permille / 1000f));
                             }
                         };
                         selection = UserWallpaper.importDownload(getApplicationContext(), counted, targetIsVideo);
                         WallpaperDownloads.remember(getApplicationContext(), targetId, path, selection);
                     } finally {
-                        connection.disconnect();
+                        previewRequests.release(connection);
                     }
                 }
             } catch (Exception error) {
+                android.util.Log.w("GenTV.Wallpaper", "Wallpaper download/import failed", error);
+                if (error instanceof java.net.UnknownHostException)
+                    failureMessage = copy("无法解析壁纸服务地址，请检查网络后重试", "Cannot resolve wallpaper service. Check your network and retry.");
+                else if (error instanceof java.net.SocketTimeoutException)
+                    failureMessage = copy("壁纸下载连接超时，请稍后重试", "Wallpaper download timed out. Please retry.");
                 if (fallback) selection = "classic";
             }
             final String applied = selection;
-            runOnUiThread(() -> {
+            final String failure = failureMessage;
+            postPage(() -> {
                 if (isDestroyed()) return;
                 if (applied == null) {
                     applying = false;
                     progress.animate().alpha(0f).setDuration(180)
                             .withEndAction(() -> cover.removeView(progress)).start();
-                    showStatus(copy("下载失败，请重试", "Download failed. Try again."), true);
+                    showStatus(failure, true);
                     return;
                 }
                 progress.complete(() -> {
@@ -1766,56 +1831,34 @@ public final class WallpaperGalleryActivity extends Activity {
         return states;
     }
 
-    @Override
-    protected void onDestroy() {
+    private void postPage(Runnable action) {
+        if (pageClosed) return;
+        pageUi.post(() -> { if (!pageClosed) action.run(); });
+    }
+
+    private void closePage() {
+        if (pageClosed) return;
+        pageClosed = true;
+        callbacks.close();
+        previewRequests.close();
         worker.shutdownNow();
+        pageUi.removeCallbacksAndMessages(null);
+    }
+
+    @Override protected void onStop() {
+        if (isFinishing()) closePage();
+        super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        closePage();
+        PageImages.release(findViewById(android.R.id.content));
+        shelvesGrid.setAdapter(null);
+        shelvesGrid.getRecycledViewPool().clear();
+        shelfModels.clear();
+        ViewGroup root = findViewById(android.R.id.content);
+        root.removeAllViews();
         super.onDestroy();
     }
 
-    /** Deep cinema-grade obsidian backdrop matching Gen Extensions & Control Center. */
-    private static final class AmbientBackdropDrawable extends Drawable {
-        private final Paint base = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint glowTop = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint glowBottom = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        @Override
-        protected void onBoundsChange(Rect bounds) {
-            super.onBoundsChange(bounds);
-            float w = Math.max(1f, bounds.width());
-            float h = Math.max(1f, bounds.height());
-            base.setShader(new LinearGradient(0f, 0f, 0f, h,
-                    0xFF0A0D14, 0xFF06080C, Shader.TileMode.CLAMP));
-            glowTop.setShader(new RadialGradient(w * 0.82f, h * 0.08f, w * 0.56f,
-                    0x2A255294, 0x000A0D14, Shader.TileMode.CLAMP));
-            glowBottom.setShader(new RadialGradient(w * 0.14f, h * 0.88f, w * 0.46f,
-                    0x183D2E6B, 0x0006080C, Shader.TileMode.CLAMP));
-        }
-
-        @Override
-        public void draw(Canvas canvas) {
-            Rect b = getBounds();
-            canvas.drawRect(b, base);
-            canvas.drawRect(b, glowTop);
-            canvas.drawRect(b, glowBottom);
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-            base.setAlpha(alpha);
-            glowTop.setAlpha(alpha);
-            glowBottom.setAlpha(alpha);
-        }
-
-        @Override
-        public void setColorFilter(ColorFilter colorFilter) {
-            base.setColorFilter(colorFilter);
-            glowTop.setColorFilter(colorFilter);
-            glowBottom.setColorFilter(colorFilter);
-        }
-
-        @Override
-        public int getOpacity() {
-            return PixelFormat.OPAQUE;
-        }
-    }
 }

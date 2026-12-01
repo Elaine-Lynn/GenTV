@@ -59,11 +59,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         /** Called for a D-pad direction key on a tile. Return true when handled (focus stays put). */
         boolean onTileVerticalKey(int position, int keyCode);
 
-        void onLibraryRequested();
-        void onLibraryFocused();
         /** Hold OK on a tile: the activity shows the tile menu (move, remove from Home, app info). */
         void onTileLongPress(int position, View card);
-        void onLibraryUp();
     }
 
     static final class Entry {
@@ -117,8 +114,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return Math.max(Math.round(80 * density), Math.min(design, fit));
     }
 
+    /** The tile's height for its column's banner width: 16:9-ish for a banner, the side of a square or circle. */
     static int tileHeightPx(int tileWidthPx) {
-        return Math.round(tileWidthPx * DESIGN_H_DP / DESIGN_W_DP);
+        return Math.round(tileWidthPx * TileStyle.heightRatio());
     }
 
     /** Height of one grid item: the tile, the name label under it and the item's own padding. */
@@ -165,7 +163,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 : TOP_ROOM_DP + COMPACT_BOTTOM_ROOM_DP) * density;
         float perItem = (gridHeightPx - reserved) / (rowsBelowDock + 1);
         float tileH = perItem - (dockRow ? ITEM_EXTRA_DP : COMPACT_ITEM_EXTRA_DP) * density;
-        int byHeight = Math.round(tileH * DESIGN_W_DP / DESIGN_H_DP);
+        int byHeight = Math.round(tileH / TileStyle.heightRatio());
         // Shrink at most to MIN_HEIGHT_FIT of the width-only size. Below that the tiles look lost in their wide
         // columns (2 rows under a titled dock came out at 80dp); the rows that still don't fit run off the bottom
         // and scroll, and MainActivity keeps the title's room above the dock.
@@ -206,10 +204,16 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     private final Set<String> libraryPreload;
     private final boolean animations;
     private final boolean advancedEffects;
-    private final boolean showLibrary;
-    private final boolean moreAppsEnabled;
-    private final List<Entry> overflowItems=new ArrayList<>();
+    /** Class name of the system apps folder's key: no activity, and not a user folder (DesktopExtras.folder). */
+    static final String SYSTEM_FOLDER = "SystemFolder";
+    /** Folder key to its apps on Home at the last reload(), the system apps folder included. */
+    private final Map<String, List<Entry>> folderMembers = new HashMap<>();
     private final Set<String> visibleFolderPackages=new HashSet<>();
+    /**
+     * How much MainActivity narrowed the grid on each side for a closer tile spacing (TileStyle.sideInsetPx). Tiles
+     * are sized for the full width, so a closer spacing moves them together without making them smaller.
+     */
+    private int spacingInset;
     /** Packages with a leanback entry at the last reload(): their tiles launch with the leanback category. */
     private Set<String> leanbackPackages = new HashSet<>();
     private final boolean showHomeSettings;
@@ -242,8 +246,6 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         this.animations = cfg.animations;
         this.advancedEffects = cfg.animations && cfg.advancedEffects;
         this.showHomeSettings = cfg.showHomeSettingsShortcut;
-        this.moreAppsEnabled = cfg.appLibrary;
-        this.showLibrary = LibraryApps.showPill(cfg.appLibrary, cfg.libraryButton, cfg.showLibraryPill);
         this.reducedMotion = cfg.reducedMotion;
         this.focusOvershoot = cfg.focusOvershoot;
         this.rowsBelowDock = cfg.rowsBelowDock;
@@ -292,6 +294,10 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         Map<String, Cards.Card> cardByPkg = new HashMap<>();
         for (Cards.Card c : cards) cardByPkg.put(c.pkg, c);
         List<Entry> fresh = new ArrayList<>();
+        boolean iconShapes = TileStyle.icons();
+        // System apps go into the system apps folder at the end of Home, unless they are dock apps, cards or in one
+        // of the owner's own folders (moving an app into a folder is how the owner takes it out of this one).
+        Set<String> systemApps = new HashSet<>();
         tilePackages.clear();
         // Some system apps declare two leanback entry points under one name (Sony's Timers & Clock on the
         // BRAVIA VU31), which would show as two identical tiles: keep the first per package and label.
@@ -312,20 +318,30 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             label = DesktopStore.name(ctx, component.flattenToShortString(), label);
             if (!seen.add(component.flattenToShortString())) continue;
             boolean inFolder = grouped.contains(component.flattenToShortString());
+            if (!inFolder && card == null && systemApp(ri) && !favourites.contains(pkg)) {
+                systemApps.add(component.flattenToShortString());
+            }
             tilePackages.add(pkg);
             // Artwork mirrored on the GenTV server comes before the app's own TV banner, but never over a custom
             // image the owner chose. Without mirrored artwork every app uses its TV banner first, as before.
             // Folder members only need labels until they are placed on Home again.
-            Drawable mirrored = inFolder ? null : AppIconMirror.banner(ctx, pkg);
-            Drawable banner = mirrored == null ? null : DesktopExtras.image(ctx, component.flattenToShortString());
-            if (mirrored != null && banner == null) banner = mirrored;
-            if (!inFolder && banner == null) banner = loadBanner(pm, ri);
-            if (!inFolder && banner == null) banner = DesktopExtras.image(ctx, component.flattenToShortString());
-            if (!inFolder && banner == null) banner = bundledBanner(appBanners.get(pkg));
-            if (!inFolder && banner == null && iconTiles.contains(pkg)) banner = iconBanner(ri.loadIcon(pm));
-            // The icon is only drawn (and sampled for the glow) when there is no banner, so a tile with a
-            // banner skips loading and decoding it.
-            Drawable icon = !inFolder && banner == null ? ri.loadIcon(pm) : null;
+            Drawable banner, icon;
+            if (iconShapes) {
+                // Square and circle tiles (TileStyle) show the app's own icon, edge to edge when it can be.
+                icon = inFolder ? null : ri.loadIcon(pm);
+                banner = IconArt.fullBleed(icon);
+            } else {
+                Drawable mirrored = inFolder ? null : AppIconMirror.banner(ctx, pkg);
+                banner = mirrored == null ? null : DesktopExtras.image(ctx, component.flattenToShortString());
+                if (mirrored != null && banner == null) banner = mirrored;
+                if (!inFolder && banner == null) banner = loadBanner(pm, ri);
+                if (!inFolder && banner == null) banner = DesktopExtras.image(ctx, component.flattenToShortString());
+                if (!inFolder && banner == null) banner = bundledBanner(appBanners.get(pkg));
+                if (!inFolder && banner == null && iconTiles.contains(pkg)) banner = iconBanner(ri.loadIcon(pm));
+                // The icon is only drawn (and sampled for the glow) when there is no banner, so a tile with a
+                // banner skips loading and decoding it.
+                icon = !inFolder && banner == null ? ri.loadIcon(pm) : null;
+            }
             if (card != null) {
                 fresh.add(new Entry(Entry.CARD, label, component, banner, icon, card.caption, card.accent));
             } else {
@@ -342,19 +358,26 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             Entry e=new Entry(Entry.SOURCE, DesktopStore.name(ctx,component.flattenToShortString(),DesktopInputs.label(inputSettings,id,inputs.get(id))),component,null,DesktopInputs.icon(ctx,inputSettings,id),null,0);
             e.inputId=id; fresh.add(e);
         }
+        folderApps.clear();
+        folderMembers.clear();
         if (folders != null) {
-            folderApps.clear();
             Set<String> members = grouped;
             for (Entry e : fresh) if(members.contains(e.component.flattenToShortString()) && (e.kind == Entry.APP || e.kind == Entry.CARD)) folderApps.put(e.component.flattenToShortString(), e);
             fresh.removeIf(e -> members.contains(e.component.flattenToShortString()));
             for (java.util.Iterator<String> it=folders.keys();it.hasNext();) {
                 String key=it.next(); if(DesktopStore.hidden(ctx,key))continue;
                 String name=DesktopStore.name(ctx,key,folders.optJSONObject(key).optString("name"));
+                List<Entry> apps=new ArrayList<>();
+                org.json.JSONArray keys=folders.optJSONObject(key).optJSONArray("apps");
+                for(int n=0;keys!=null && n<keys.length();n++) { Entry member=folderApps.get(keys.optString(n));if(member!=null)apps.add(member); }
+                folderMembers.put(key,apps);
                 fresh.add(new Entry(Entry.FOLDER,name,ComponentName.unflattenFromString(key),
-                        folderBanner(pm,name,folders.optJSONObject(key).optJSONArray("apps")),
-                        CompatApi.drawable(ctx, R.drawable.ic_desktop_folder),null,0));
+                        folderBanner(pm,apps),CompatApi.drawable(ctx, R.drawable.ic_desktop_folder),null,0));
             }
         }
+        List<Entry> system = new ArrayList<>();
+        for (Entry e : fresh) if (e.kind == Entry.APP && systemApps.contains(e.component.flattenToShortString())) system.add(e);
+        fresh.removeAll(system);
         Collections.sort(fresh, (a, b) -> {
             // The owner's own order first; tiles it does not know (new installs) follow by the rule below.
             int saved = Order.compare(savedRanks, a.component.flattenToShortString(), b.component.flattenToShortString());
@@ -370,6 +393,16 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             if (ca != cb) return ca ? -1 : 1;
             return a.label.compareToIgnoreCase(b.label);
         });
+        if (!system.isEmpty()) {
+            // Always the last tile, whatever the saved order says, like the system folder of other TV launchers.
+            Collections.sort(system, (a, b) -> a.label.compareToIgnoreCase(b.label));
+            ComponentName key = new ComponentName(ctx, SYSTEM_FOLDER);
+            String name = DesktopStore.name(ctx, key.flattenToShortString(), ctx.getString(R.string.system_folder));
+            for (Entry e : system) folderApps.put(e.component.flattenToShortString(), e);
+            folderMembers.put(key.flattenToShortString(), system);
+            fresh.add(new Entry(Entry.FOLDER, name, key, folderBanner(pm, system),
+                    CompatApi.drawable(ctx, R.drawable.ic_desktop_folder), null, 0));
+        }
         // Retain the optional Default-home tile until dependent tile-ordering work is merged.
         if (showHomeSettings
                 && pm.resolveActivity(new Intent(Settings.ACTION_HOME_SETTINGS), 0) != null) {
@@ -377,27 +410,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                     new ComponentName(ctx, HomeSettingsActivity.class), null,
                     CompatApi.drawable(ctx, R.drawable.ic_home_settings), null, 0));
         }
-        overflowItems.clear();
-        if(moreAppsEnabled && MoreApps.hasOverflow(fresh.size())) {
-            // A folder is something the owner made on Home: never tuck it away in More apps.
-            List<Entry> late=new ArrayList<>();
-            for(int i=MoreApps.HOME_LIMIT;i<fresh.size();i++) if(fresh.get(i).kind==Entry.FOLDER) late.add(fresh.get(i));
-            if(!late.isEmpty()) {
-                fresh.removeAll(late);
-                fresh.addAll(Math.max(0,Math.min(MoreApps.HOME_LIMIT-late.size(),fresh.size())),late);
-            }
-            overflowItems.addAll(fresh.subList(MoreApps.HOME_LIMIT,fresh.size()));
-            fresh.subList(MoreApps.HOME_LIMIT,fresh.size()).clear();
-        }
         visibleFolderPackages.clear();
-        if(folders!=null)for(Entry entry:fresh)if(entry.kind==Entry.FOLDER) {
-            org.json.JSONObject folder=folders.optJSONObject(entry.component.flattenToShortString());
-            org.json.JSONArray members=folder==null?null:folder.optJSONArray("apps");
-            if(members!=null)for(int i=0;i<members.length();i++) {
-                ComponentName component=ComponentName.unflattenFromString(members.optString(i));
-                if(component!=null)visibleFolderPackages.add(component.getPackageName());
-            }
-        }
+        for (List<Entry> apps : folderMembers.values()) for (Entry member : apps) visibleFolderPackages.add(member.pkg);
         docked = 0;
         while (docked < fresh.size() && isDocked(fresh.get(docked))) docked++;
         emptySlots = dockRow && !reordering ? DockSlots.empty(docked, dockSize, fresh.size(), fillDock) : 0;
@@ -480,7 +494,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     void clear() {
         folderApps.clear();
         DesktopExtras.clearImages();
-        overflowItems.clear();visibleFolderPackages.clear();
+        folderMembers.clear();visibleFolderPackages.clear();
         items.clear();
         notifyDataSetChanged();
     }
@@ -488,28 +502,17 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     @NonNull
     @Override
     public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
-        if (viewType == 1) {
-            View row = LayoutInflater.from(ctx).inflate(R.layout.row_app_library, parent, false);
-            TextView button = row.findViewById(R.id.btnLibrary);
-            button.setText(R.string.more_apps);
-            button.setOnClickListener(v -> listener.onLibraryRequested());
-            button.setOnFocusChangeListener((v, focused) -> { if (focused) listener.onLibraryFocused(); });
-            button.setOnKeyListener((v, key, event) -> {
-                if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
-                if (key == KeyEvent.KEYCODE_DPAD_UP) listener.onLibraryUp();
-                return key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN
-                        || key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT;
-            });
-            return new RecyclerView.ViewHolder(row) { };
-        }
         View v = LayoutInflater.from(parent.getContext()).inflate(R.layout.item_app, parent, false);
         float density = parent.getResources().getDisplayMetrics().density;
         int width = parent.getWidth() > 0 ? parent.getWidth() : parent.getMeasuredWidth();
-        int inner = width - parent.getPaddingLeft() - parent.getPaddingRight();
+        int shown = width - parent.getPaddingLeft() - parent.getPaddingRight();
+        int inner = shown + 2 * spacingInset;
         int w = tileWidthPx(inner, parent.getHeight(), dockSize, rowsBelowDock, dockTitle, dockRow, density), h = tileHeightPx(w);
         View card = v.findViewById(R.id.card);
         ViewGroup.LayoutParams cardLp = card.getLayoutParams();
-        cardLp.width = w;
+        // A square or circle tile is as wide as it is high, centred in its column.
+        boolean iconShapes = TileStyle.icons();
+        cardLp.width = iconShapes ? h : w;
         cardLp.height = h;
         card.setLayoutParams(cardLp);
         View name = v.findViewById(R.id.name);
@@ -524,8 +527,14 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         }
         name.setLayoutParams(nameLp);
         // A sideways row would stretch a match_parent item across the whole screen: give it a grid column's width.
-        if (singleRow) v.getLayoutParams().width = inner / dockSize;
-        if (h < Math.round(DESIGN_H_DP * density)) {
+        if (singleRow) v.getLayoutParams().width = shown / dockSize;
+        if (iconShapes) {
+            // An icon without a full square picture sits in the middle of the tile, inside a circle's edge too.
+            View icon = v.findViewById(R.id.icon);
+            FrameLayout.LayoutParams iconLp = (FrameLayout.LayoutParams) icon.getLayoutParams();
+            iconLp.width = iconLp.height = Math.round(h * (TileStyle.shape() == TileStyle.CIRCLE ? 0.58f : 0.66f));
+            icon.setLayoutParams(iconLp);
+        } else if (h < Math.round(DESIGN_H_DP * density)) {
             // Preserve the square icon's proportion when the 16:9 card shrinks.
             View icon = v.findViewById(R.id.icon);
             FrameLayout.LayoutParams iconLp = (FrameLayout.LayoutParams) icon.getLayoutParams();
@@ -538,7 +547,6 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     @Override
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-        if (isLibraryAt(position)) return;
         Holder h = (Holder) holder;
         Entry e = items.get(position);
         if (e.kind == Entry.EMPTY) {
@@ -606,17 +614,55 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         });
     }
 
-    /** The folder's Home tile: its first four apps and its name (FolderBanner). */
-    private Drawable folderBanner(PackageManager pm, String name, org.json.JSONArray members) {
-        List<Drawable> icons=new ArrayList<>();
-        int count=members==null?0:members.length();
-        for(int i=0;i<count && icons.size()<4;i++) {
-            ComponentName component=ComponentName.unflattenFromString(members.optString(i));
-            Drawable icon=component==null?null:activityIcon(pm,component);
-            if(icon!=null) icons.add(icon);
+    /** The folder's Home tile: its first four apps as their Home tiles, long or square (FolderBanner). */
+    private Drawable folderBanner(PackageManager pm, List<Entry> apps) {
+        boolean iconShapes=TileStyle.icons();
+        List<Drawable> arts=new ArrayList<>(), icons=new ArrayList<>();
+        for(int i=0;i<apps.size() && arts.size()<4;i++) {
+            Entry member=apps.get(i);
+            Drawable art, icon=member.icon;
+            if(iconShapes) {
+                if(icon==null)icon=activityIcon(pm,member.component);
+                art=member.banner!=null?member.banner:IconArt.fullBleed(icon);
+            } else {
+                art=member.banner!=null?member.banner:memberBanner(pm,member.component);
+                if(art==null && icon==null)icon=activityIcon(pm,member.component);
+            }
+            arts.add(art);
+            icons.add(art!=null?null:icon);
         }
-        return new FolderBanner(name,ctx.getResources().getQuantityString(R.plurals.folder_app_count,count,count),
-                icons,UiFont.get(ctx,R.string.font_medium));
+        return new FolderBanner(arts,icons,TileStyle.shape(),TileStyle.cornerDp());
+    }
+
+    /**
+     * The long tile an app in a folder would have on Home: mirrored artwork (unless the owner chose an image), its
+     * TV banner, the owner's image, or a bundled banner. Folder members skip this at load; only the first four need it.
+     */
+    private Drawable memberBanner(PackageManager pm, ComponentName component) {
+        String key=component.flattenToShortString(), pkg=component.getPackageName();
+        Drawable mirrored=AppIconMirror.banner(ctx,pkg);
+        Drawable banner=mirrored==null?null:DesktopExtras.image(ctx,key);
+        if(mirrored!=null)return banner!=null?banner:mirrored;
+        try {
+            ResolveInfo ri=new ResolveInfo();
+            ri.activityInfo=pm.getActivityInfo(component,0);
+            banner=loadBanner(pm,ri);
+        } catch (PackageManager.NameNotFoundException | RuntimeException missing) { banner=null; }
+        if(banner==null)banner=DesktopExtras.image(ctx,key);
+        if(banner==null)banner=bundledBanner(appBanners.get(pkg));
+        return banner;
+    }
+
+    /** Installed with the TV's firmware, updated since or not. */
+    private static boolean systemApp(ResolveInfo ri) {
+        return ri.activityInfo.applicationInfo != null && (ri.activityInfo.applicationInfo.flags
+                & (android.content.pm.ApplicationInfo.FLAG_SYSTEM | android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+    }
+
+    /** A drawable of its own for another view, so the folder tile drawing the same artwork keeps its bounds. */
+    private Drawable ownCopy(Drawable d) {
+        if (d == null || d.getConstantState() == null) return d;
+        return d.getConstantState().newDrawable(ctx.getResources()).mutate();
     }
 
     private static Drawable activityIcon(PackageManager pm, ComponentName component) {
@@ -627,18 +673,28 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     /** Opens the tile's activity by explicit component, with no extras: a card can name nothing else. */
     private void launch(Entry e) {
         if (e.kind == Entry.FOLDER) {
-            org.json.JSONObject folders=DesktopStore.inputSettings(ctx).optJSONObject("folders");
-            org.json.JSONObject folder=folders==null?null:folders.optJSONObject(e.component.flattenToShortString());
-            if(folder==null || !(ctx instanceof Activity))return;
-            List<Entry> available=new ArrayList<>();org.json.JSONArray members=folder.optJSONArray("apps");
-            for(int n=0;n<members.length();n++) { Entry member=folderApps.get(members.optString(n));if(member!=null)available.add(member); }
-            PackageManager pm=ctx.getPackageManager();
-            List<FolderSheet.Row> rows=new ArrayList<>();
-            for(Entry member:available) rows.add(new FolderSheet.Row(activityIcon(pm,member.component),false,member.label,null,false));
             String key=e.component.flattenToShortString();
+            List<Entry> available=folderMembers.get(key);
+            if(available==null || !(ctx instanceof Activity))return;
+            PackageManager pm=ctx.getPackageManager();
+            boolean iconShapes=TileStyle.icons();
+            List<FolderSheet.Row> rows=new ArrayList<>();
+            for(Entry member:available) {
+                // Each app as it looks on Home: its banner, or its icon edge to edge for square and circle tiles. The
+                // icon is loaded afresh: the folder's Home tile keeps drawing its own copy (with its own bounds).
+                Drawable icon=activityIcon(pm,member.component);
+                if(icon==null)icon=ownCopy(member.icon);
+                Drawable art=iconShapes?IconArt.fullBleed(icon)
+                        :member.banner!=null?ownCopy(member.banner):memberBanner(pm,member.component);
+                FolderSheet.Row row=new FolderSheet.Row(icon,false,member.label,null,false);
+                row.art=art;
+                rows.add(row);
+            }
+            // The system apps folder is GenTV's own: nothing to rename, choose or dissolve.
+            Runnable manage=DesktopExtras.folder(key)?()->DesktopFolders.edit((Activity)ctx,key):null;
             FolderSheet.grid((Activity)ctx,e.label,
                     ctx.getResources().getQuantityString(R.plurals.folder_app_count,available.size(),available.size()),
-                    rows,which->launch(available.get(which)),()->DesktopFolders.edit((Activity)ctx,key));
+                    rows,which->launch(available.get(which)),manage,TileStyle.shape(),TileStyle.cornerDp());
             return;
         }
         if (e.kind == Entry.SOURCE) {
@@ -677,16 +733,13 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     @Override
     public int getItemCount() {
-        return items.size() + (showLibrary && hasOverflow() ? 1 : 0);
+        return items.size();
     }
 
     int appCount() { return items.size(); }
 
-    boolean isLibraryAt(int position) { return showLibrary && hasOverflow() && position == items.size(); }
+    void setSpacingInset(int px) { spacingInset = px; }
 
-    @Override public int getItemViewType(int position) { return isLibraryAt(position) ? 1 : 0; }
-
-    boolean hasOverflow() { return !overflowItems.isEmpty(); }
     Set<String> tilePackages() { return Collections.unmodifiableSet(tilePackages); }
 
     boolean containsPackage(String pkg) {
@@ -697,7 +750,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     @Override
     public long getItemId(int position) {
-        return isLibraryAt(position) ? Long.MIN_VALUE : items.get(position).component.flattenToShortString().hashCode();
+        return items.get(position).component.flattenToShortString().hashCode();
     }
 
     /** Uses this saved order and dock size from the next reload() (Order.ranks, Order.docked). */
@@ -738,8 +791,6 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             Entry e = items.get(i);
             if (e.kind != Entry.EMPTY) keys.add(e.component.flattenToShortString());
         }
-        // Saving a reorder of the visible page must retain the hidden tail's order.
-        for(Entry e:overflowItems)if(e.kind!=Entry.HOME_SETTINGS && e.kind!=Entry.EMPTY)keys.add(e.component.flattenToShortString());
         return keys;
     }
 
@@ -853,6 +904,11 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
      * Fill the space around a square icon with its edge colour. For transparent or detailed edges, use
      * a darker gradient of the icon's dominant colour so its full shape remains legible.
      */
+    /** The top and bottom colours an icon tile is filled with behind this icon (as onBindViewHolder draws it). */
+    static int[] iconBackdrop(Drawable icon) {
+        return backdrop(icon, dominantColor(icon));
+    }
+
     private static int[] backdrop(Drawable live, int fallback) {
         int[] plate = iconPlate(live);
         if (plate != null) return plate;
@@ -996,9 +1052,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return Color.HSVToColor(hsv);
     }
 
-    /** Corner radius for a tile of this width: 16dp at the design width, proportionally less when smaller. */
-    static float cornerRadius(int tileWidthPx, float density) {
-        return 16f * density * Math.min(1f, tileWidthPx / (DESIGN_W_DP * density));
+    /** Corner radius for a card this wide, for the chosen tile shape and radius (TileStyle.radiusPx). */
+    static float cornerRadius(int cardWidthPx, float density) {
+        return TileStyle.radiusPx(cardWidthPx, density);
     }
 
     static final class Holder extends RecyclerView.ViewHolder {
@@ -1034,7 +1090,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 card.setOutlineProvider(new ViewOutlineProvider() {
                     @Override
                     public void getOutline(View view, Outline outline) {
-                        // 16dp at the design width, scaled down with the tile so small tiles keep the same shape.
+                        // The chosen radius (or a circle), scaled down with the tile so small tiles keep the same shape.
                         outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), cornerRadius(view.getWidth(), density));
                     }
                 });

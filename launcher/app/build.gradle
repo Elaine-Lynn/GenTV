@@ -5,6 +5,15 @@ plugins {
 def releaseSecrets = new Properties()
 def signingFile = rootProject.file('../phone/keys/signing.properties')
 if (signingFile.exists()) signingFile.withInputStream { releaseSecrets.load(it) }
+def debugSigningDir = rootProject.file('../phone/keys/gentv-debug')
+def debugSigningFile = new File(debugSigningDir, 'signing.properties')
+def debugKeystore = new File(debugSigningDir, 'gentv-debug.p12')
+def debugSecrets = new Properties()
+if (debugSigningFile.isFile()) debugSigningFile.withInputStream { debugSecrets.load(it) }
+def expectedDebugCertificate = '88b8409533707c53011bb80b869869e6d58c400046cc814a09c5f7e07cc8a521'
+// GitHub Actions uses the Android debug key when the shared signing files are absent.
+def useLocalDebugKeystore = providers.environmentVariable('GITHUB_ACTIONS').orNull == 'true' &&
+        !debugSigningFile.exists() && !debugKeystore.exists()
 // GenTV-hosted updates, online wallpapers and statistics stay off unless its API base is configured:
 // -PgentvApiBaseUrl=..., GENTV_API_BASE_URL, or apiBaseUrl in the private phone/keys/signing.properties.
 def apiBaseUrl = (findProperty('gentvApiBaseUrl') ?: System.getenv('GENTV_API_BASE_URL') ?: releaseSecrets.getProperty('apiBaseUrl') ?: '').trim()
@@ -28,8 +37,8 @@ android {
         minSdk 17
         multiDexEnabled true
         targetSdk 34
-        versionCode 41
-        versionName '3.7.19'
+        versionCode 42
+        versionName '3.7.20'
         testInstrumentationRunner 'com.gentv.tv.DesktopIntegration'
         buildConfigField 'boolean', 'CHILD_TIMER_TEST_MODE', 'false'
         buildConfigField 'String', 'API_BASE_URL', '"' + apiBaseUrl + '"'
@@ -38,6 +47,15 @@ android {
     }
 
     signingConfigs {
+        debug {
+            if (!useLocalDebugKeystore) {
+                storeFile debugKeystore
+                storeType 'PKCS12'
+                storePassword debugSecrets.getProperty('storePassword')
+                keyAlias debugSecrets.getProperty('keyAlias')
+                keyPassword debugSecrets.getProperty('keyPassword')
+            }
+        }
         production {
             if (!releaseSecrets.isEmpty()) {
                 storeFile rootProject.file('../phone/keys/' + releaseSecrets.getProperty('storeFile'))
@@ -111,8 +129,24 @@ tasks.register('releaseCertificateSha256') {
         println 'GENTV_RELEASE_CERT=' + java.security.MessageDigest.getInstance('SHA-256').digest(certificate.encoded).encodeHex().toString()
     }
 }
+def verifyDebugCertificate = tasks.register('verifyDebugCertificate') {
+    doLast {
+        if (!debugSigningFile.isFile() || !debugKeystore.isFile() ||
+                ['storePassword', 'keyAlias', 'keyPassword'].any { !debugSecrets.getProperty(it) }) {
+            throw new GradleException('GenTV debug signing is missing: securely provision phone/keys/gentv-debug/.')
+        }
+        def store = java.security.KeyStore.getInstance('PKCS12')
+        debugKeystore.withInputStream { store.load(it, debugSecrets.getProperty('storePassword').toCharArray()) }
+        def certificate = store.getCertificate(debugSecrets.getProperty('keyAlias'))
+        def fingerprint = certificate == null ? '' : java.security.MessageDigest.getInstance('SHA-256').digest(certificate.encoded).encodeHex().toString()
+        if (fingerprint != expectedDebugCertificate) {
+            throw new GradleException('The GenTV debug signing certificate does not match the project debug identity.')
+        }
+    }
+}
 tasks.configureEach {
     if (name == 'validateSigningRelease') dependsOn('releaseCertificateSha256')
+    if (name == 'validateSigningDebug' && !useLocalDebugKeystore) dependsOn(verifyDebugCertificate)
 }
 
 // Standalone TV redistribution includes the complete applicable notices next to the APK.

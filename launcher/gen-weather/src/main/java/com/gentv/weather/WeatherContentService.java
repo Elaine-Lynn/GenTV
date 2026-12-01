@@ -112,7 +112,8 @@ public final class WeatherContentService extends Service {
 
     private JSONObject buildSnapshot(WeatherModels.City city, WeatherModels.WeatherData data,
                                      boolean fahrenheit, boolean zh) throws Exception {
-        String targetActivity = getPackageName() + "/.WeatherActivity";
+        // Display only: no item carries an activity, so the weather never takes focus on Home.
+        // Selecting the Gen Weather icon itself opens the full forecast.
         JSONArray items = new JSONArray();
         String subtitle;
         String snapshotId;
@@ -123,9 +124,7 @@ public final class WeatherContentService extends Service {
             items.put(new JSONObject()
                     .put("id", "temperature")
                     .put("title", "—")
-                    .put("subtitle", zh ? "点击查看天气详情" : "Open for full forecast")
-                    .put("activity", targetActivity)
-                    .put("actionId", "weather"));
+                    .put("subtitle", zh ? "正在获取天气" : "Fetching weather"));
         } else {
             String cond = WeatherModels.conditionLabel(data.weatherCode, data.isDay, zh);
             String temp = WeatherModels.formatTemp(data.tempC, fahrenheit);
@@ -141,15 +140,13 @@ public final class WeatherContentService extends Service {
             if (subtitle.length() > 120) subtitle = subtitle.substring(0, 120);
             snapshotId = "weather-" + city.id + "-" + (data.fetchedAtMs / 60000L);
 
-            // Item 1: Hero Temperature + Action
+            // Item 1: Hero Temperature
             items.put(new JSONObject()
                     .put("id", "temperature")
                     .put("title", temp)
                     .put("subtitle", zh
                             ? cond + " · 最高 " + high + "  最低 " + low
-                            : cond + " · H " + high + "  L " + low)
-                    .put("activity", targetActivity)
-                    .put("actionId", "weather"));
+                            : cond + " · H " + high + "  L " + low));
 
             // Item 2: Air Quality
             String aqiTitle = data.aqi >= 0

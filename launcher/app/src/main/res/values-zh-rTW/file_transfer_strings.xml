@@ -1,0 +1,22 @@
+<resources>
+    <string name="file_transfer_title">傳送檔案到電視</string>
+    <string name="file_transfer_subtitle">手機或電腦 · 連接同一區域網路</string>
+    <string name="file_transfer_connect">掃碼連線，或在瀏覽器輸入以下位址</string>
+    <string name="file_transfer_waiting">等待接收檔案</string>
+    <string name="file_transfer_receiving">正在接收 %1$s</string>
+    <string name="file_transfer_received">已接收：%1$s</string>
+    <string name="file_transfer_interrupted">傳輸已中斷，請在瀏覽器中重試。</string>
+    <string name="file_transfer_files">已接收的檔案</string>
+    <string name="file_transfer_empty">收到的檔案會顯示在這裡</string>
+    <string name="file_transfer_empty_hint">在手機或電腦上選擇檔案，接收後可在電視上點選開啟。</string>
+    <string name="file_transfer_location">儲存位置：%1$s</string>
+    <string name="file_transfer_limit">單一檔案最大 %1$s，傳輸期間請保持此頁面開啟。</string>
+    <string name="file_transfer_retry">重新連線</string>
+    <string name="file_transfer_back">返回</string>
+    <string name="file_transfer_no_network">請將電視連接到 Wi-Fi 或有線網路後重試。</string>
+    <string name="file_transfer_unavailable">無法啟動檔案接收，請檢查網路與儲存空間。</string>
+    <string name="file_transfer_open_failed">目前沒有可以開啟此檔案的應用程式。</string>
+    <string name="file_transfer_install_permission">請允許 GenTV 安裝應用程式，再次選擇該 APK。</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_row_hint">按確認鍵開啟</string>
+</resources>

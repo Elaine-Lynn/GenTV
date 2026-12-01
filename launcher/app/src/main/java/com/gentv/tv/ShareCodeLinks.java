@@ -350,6 +350,12 @@ final class ShareCodeLinks {
         }
     }
 
+    /** Tivplay accepts HTTPS source URLs without fragments. */
+    static boolean validPlaybackUrl(String value) {
+        String url = webUrl(value);
+        return url != null && url.startsWith("https://") && url.indexOf('#') < 0;
+    }
+
     static String formatted(String code) {
         return code;
     }

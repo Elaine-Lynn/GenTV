@@ -5,6 +5,7 @@ import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
@@ -18,6 +19,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
+import android.util.LruCache;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -34,12 +36,16 @@ import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
- * Minimalist Apple TV-style Gen Extensions gallery and local GHCP 1 permission manager.
- * Emphasizes pure 1.9:1 main-content previews, generous whitespace, floating typography beneath
- * each poster, and explicit reversible consent for installed extensions.
+ * Gen Extensions gallery and local GHCP 1 permission manager. Listed extensions and their real
+ * screenshots come from the server catalogue ({@link ExtensionCatalog}); installed GHCP 1 apps the
+ * catalogue does not list are shown with their own banner. Consent stays explicit and reversible.
  */
 public final class HomeContentSettingsActivity extends Activity {
     private static final int INK_DARK = 0xFF121418;
@@ -47,51 +53,42 @@ public final class HomeContentSettingsActivity extends Activity {
     private static final int INK_SOFT = 0xD6FFFFFF;
     private static final int INK_MUTED = 0x7AFFFFFF;
     private static final int FOCUS_WHITE = 0xF7FFFFFF;
-    private static final int STAR_GOLD = 0xFFF6C358;
     private static final int EMERALD = 0xFF4CD98B;
 
     private enum Tab {
-        FEATURED, OFFICIAL, COMMUNITY, MEDIA, LIFE, MINE
+        FEATURED, OFFICIAL, COMMUNITY, MINE
     }
 
+    /** One card: a catalogue entry (possibly installed) or an installed GHCP 1 app the catalogue does not list. */
     private static final class StoreEntry {
-        final String id;
         final String name;
         final String subtitle;
         final String description;
         final String author;
         final String tags;
-        final String rating;
-        final String ratingCount;
+        final String versionName;
         final boolean official;
-        final Tab category;
-        final ExtensionPreviewView.Style previewStyle;
-        final int iconRes;
-        final int accentStart;
-        final int accentEnd;
+        final boolean listed;
+        final List<ExtensionCatalog.Shot> screenshots;
         final HomeContentRegistry.Extension installed;
 
-        StoreEntry(String id, String name, String subtitle, String description, String author,
-                   String tags, String rating, String ratingCount, boolean official, Tab category,
-                   ExtensionPreviewView.Style previewStyle, int iconRes, int accentStart,
-                   int accentEnd, HomeContentRegistry.Extension installed) {
-            this.id = id;
+        StoreEntry(String name, String subtitle, String description, String author, String tags,
+                   String versionName, boolean official, boolean listed,
+                   List<ExtensionCatalog.Shot> screenshots, HomeContentRegistry.Extension installed) {
             this.name = name;
             this.subtitle = subtitle;
             this.description = description;
             this.author = author;
             this.tags = tags;
-            this.rating = rating;
-            this.ratingCount = ratingCount;
+            this.versionName = versionName;
             this.official = official;
-            this.category = category;
-            this.previewStyle = previewStyle;
-            this.iconRes = iconRes;
-            this.accentStart = accentStart;
-            this.accentEnd = accentEnd;
+            this.listed = listed;
+            this.screenshots = screenshots;
             this.installed = installed;
         }
     }
+
+    private enum CatalogState { LOADING, READY, UNAVAILABLE }
 
     private boolean animateFocus;
     private boolean childBlocked;
@@ -100,12 +97,21 @@ public final class HomeContentSettingsActivity extends Activity {
     private LinearLayout content;
     private LinearLayout tabBar;
     private LinearLayout galleryHost;
-    private TextView masterLabel;
-    private View masterDot;
     private Tab activeTab = Tab.FEATURED;
 
+    private ExtensionCatalog catalogSource;
+    private CatalogState catalogState = CatalogState.LOADING;
+    private final List<ExtensionCatalog.Entry> catalogEntries = new ArrayList<>();
     private final List<StoreEntry> catalog = new ArrayList<>();
     private final List<HomeContentRegistry.Extension> installedExtensions = new ArrayList<>();
+    private final ExecutorService imageLoader = Executors.newFixedThreadPool(2);
+    private static final class ScreenshotCache extends LruCache<String, Bitmap> {
+        ScreenshotCache() { super(4 * 1024 * 1024); }
+        @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount(); }
+    }
+    private final LruCache<String, Bitmap> screenshots = new ScreenshotCache();
+    private final PageCallbacks<HomeContentSettingsActivity> callbacks = new PageCallbacks<>(this);
+    private volatile boolean destroyed;
 
     @Override
     protected void attachBaseContext(android.content.Context base) {
@@ -123,14 +129,39 @@ public final class HomeContentSettingsActivity extends Activity {
                 || ChildLock.locked(this);
         fontMedium = UiFont.get(this, R.string.font_medium);
         fontRegular = UiFont.get(this, R.string.font_regular);
+        java.util.Locale locale = CompatApi.locale(getResources().getConfiguration());
+        catalogSource = new ExtensionCatalog(this, locale != null && "zh".equalsIgnoreCase(locale.getLanguage()));
 
         findViewById(R.id.extRoot).setBackground(new AmbientBackdropDrawable());
         content = findViewById(R.id.extContent);
 
-        seedCatalog();
         buildPageStructure();
         renderGallery(true);
+        loadCatalog();
         discoverInstalledExtensions();
+    }
+
+    private void closePage() {
+        if (destroyed) return;
+        destroyed = true;
+        catalogSource.close();
+        imageLoader.shutdownNow();
+        callbacks.close();
+        screenshots.evictAll();
+    }
+
+    @Override protected void onStop() {
+        if (isFinishing()) closePage();
+        super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        closePage();
+        ViewGroup root = findViewById(android.R.id.content);
+        PageImages.release(root);
+        galleryHost.removeAllViews();
+        root.removeAllViews();
+        super.onDestroy();
     }
 
     private HomeContentRegistry.Extension findInstalledByPackage(String pkg) {
@@ -140,96 +171,63 @@ public final class HomeContentSettingsActivity extends Activity {
         return null;
     }
 
-    private void seedCatalog() {
+    /** Shows the saved catalogue at once, then replaces it with the server's current one. */
+    private void loadCatalog() {
+        ExtensionCatalog source = catalogSource;
+        PageCallbacks<HomeContentSettingsActivity> ui = callbacks;
+        imageLoader.execute(() -> {
+            List<ExtensionCatalog.Entry> saved = source.saved();
+            if (saved != null) ui.post(page -> page.applyCatalog(saved, CatalogState.READY));
+            try {
+                List<ExtensionCatalog.Entry> fresh = source.refresh();
+                ui.post(page -> page.applyCatalog(fresh, CatalogState.READY));
+            } catch (Exception unavailable) {
+                android.util.Log.w("GenTV.Extensions", "Catalogue refresh failed", unavailable);
+                if (saved == null) ui.post(page -> page.applyCatalog(null, CatalogState.UNAVAILABLE));
+            }
+        });
+    }
+
+    private void applyCatalog(List<ExtensionCatalog.Entry> entries, CatalogState state) {
+        if (isFinishing() || destroyed) return;
+        if (entries != null) {
+            catalogEntries.clear();
+            catalogEntries.addAll(entries);
+        }
+        catalogState = state;
+        rebuildCatalog();
+        rebuildTabBar();
+        renderGallery(false);
+    }
+
+    private void rebuildCatalog() {
         catalog.clear();
-        catalog.add(new StoreEntry(
-                "gen-weather",
-                getString(R.string.ext_weather_name),
-                getString(R.string.ext_weather_sub),
-                getString(R.string.ext_weather_desc),
-                getString(R.string.ext_weather_author),
-                getString(R.string.ext_weather_tags),
-                "4.9", "1.4k", true, Tab.LIFE,
-                ExtensionPreviewView.Style.WEATHER,
-                R.drawable.ic_ext_weather, 0xFF2B7CE9, 0xFF56CCF2,
-                findInstalledByPackage("com.gentv.weather")));
-
-        catalog.add(new StoreEntry(
-                "continue-watching",
-                getString(R.string.ext_continue_name),
-                getString(R.string.ext_continue_sub),
-                getString(R.string.ext_continue_desc),
-                getString(R.string.ext_continue_author),
-                getString(R.string.ext_continue_tags),
-                "4.8", "960", false, Tab.MEDIA,
-                ExtensionPreviewView.Style.CONTINUE,
-                R.drawable.ic_ext_media, 0xFF5B63E8, 0xFF9C72F2, null));
-
-        catalog.add(new StoreEntry(
-                "daily-frame",
-                getString(R.string.ext_daily_name),
-                getString(R.string.ext_daily_sub),
-                getString(R.string.ext_daily_desc),
-                getString(R.string.ext_daily_author),
-                getString(R.string.ext_daily_tags),
-                "4.9", "1.1k", true, Tab.LIFE,
-                ExtensionPreviewView.Style.DAILY,
-                R.drawable.ic_qs_wallpaper, 0xFF2B6F8C, 0xFF72A7B8, null));
-
-        catalog.add(new StoreEntry(
-                "family-agenda",
-                getString(R.string.ext_calendar_name),
-                getString(R.string.ext_calendar_sub),
-                getString(R.string.ext_calendar_desc),
-                getString(R.string.ext_calendar_author),
-                getString(R.string.ext_calendar_tags),
-                "4.7", "520", false, Tab.LIFE,
-                ExtensionPreviewView.Style.CALENDAR,
-                R.drawable.ic_ext_calendar, 0xFFD95B7A, 0xFFF28B72, null));
-
-        catalog.add(new StoreEntry(
-                "standby-clock",
-                getString(R.string.ext_clock_name),
-                getString(R.string.ext_clock_sub),
-                getString(R.string.ext_clock_desc),
-                getString(R.string.ext_clock_author),
-                getString(R.string.ext_clock_tags),
-                "4.8", "780", false, Tab.MEDIA,
-                ExtensionPreviewView.Style.CLOCK,
-                R.drawable.ic_ext_clock, 0xFFC97B3A, 0xFFF0AD62, null));
-
-        catalog.add(new StoreEntry(
-                "home-climate",
-                getString(R.string.ext_smart_name),
-                getString(R.string.ext_smart_sub),
-                getString(R.string.ext_smart_desc),
-                getString(R.string.ext_smart_author),
-                getString(R.string.ext_smart_tags),
-                "4.6", "410", false, Tab.LIFE,
-                ExtensionPreviewView.Style.SMART,
-                R.drawable.ic_ext_smart, 0xFF1F8F75, 0xFF4CD98B, null));
+        for (ExtensionCatalog.Entry entry : catalogEntries) {
+            catalog.add(new StoreEntry(entry.name, entry.summary, entry.description, entry.author,
+                    TextUtils.join(" · ", entry.tags), entry.versionName, entry.official, true,
+                    entry.screenshots, findInstalledByPackage(entry.packageName)));
+        }
     }
 
     private void discoverInstalledExtensions() {
-        new Thread(() -> {
-            List<HomeContentRegistry.Extension> found = HomeContentRegistry.all(this);
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                installedExtensions.clear();
-                installedExtensions.addAll(found);
-                seedCatalog();
-                rebuildTabBar();
-                if (activeTab == Tab.MINE || !found.isEmpty()) {
-                    renderGallery(false);
-                }
+        android.content.Context app = getApplicationContext();
+        PageCallbacks<HomeContentSettingsActivity> ui = callbacks;
+        imageLoader.execute(() -> {
+            List<HomeContentRegistry.Extension> found = HomeContentRegistry.all(app);
+            ui.post(page -> {
+                page.installedExtensions.clear();
+                page.installedExtensions.addAll(found);
+                page.rebuildCatalog();
+                page.rebuildTabBar();
+                page.renderGallery(false);
             });
-        }, "GenTV-content-discovery").start();
+        });
     }
 
     private void buildPageStructure() {
         content.removeAllViews();
 
-        // Pure Apple TV header: quiet title on left, subtle borderless status toggle on right
+        // Quiet title only: desktop content is always on; each app is allowed on its own detail page.
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -245,38 +243,6 @@ public final class HomeContentSettingsActivity extends Activity {
         title.setSingleLine(true);
         topBar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        LinearLayout masterPill = new LinearLayout(this);
-        masterPill.setOrientation(LinearLayout.HORIZONTAL);
-        masterPill.setGravity(Gravity.CENTER_VERTICAL);
-        masterPill.setPadding(dp(14), 0, dp(15), 0);
-        masterPill.setFocusable(true);
-        masterPill.setClickable(true);
-        CompatApi.disableDefaultFocusHighlight(masterPill);
-        masterPill.setBackground(pillSurface(0x14FFFFFF, 0, 17));
-
-        masterDot = new View(this);
-        LinearLayout.LayoutParams dotLp = new LinearLayout.LayoutParams(dp(6), dp(6));
-        dotLp.setMarginEnd(dp(8));
-        masterPill.addView(masterDot, dotLp);
-
-        masterLabel = new TextView(this);
-        masterLabel.setTextSize(12f);
-        masterLabel.setTypeface(fontMedium);
-        masterLabel.setSingleLine(true);
-        masterPill.addView(masterLabel);
-        updateMasterVisual(false);
-
-        masterPill.setOnFocusChangeListener((v, focused) -> {
-            CompatApi.elevation(masterPill, focused ? dpF(8) : 0f);
-            updateMasterVisual(focused);
-            animateScale(masterPill, focused ? 1.04f : 1f);
-        });
-        masterPill.setOnClickListener(v -> {
-            boolean next = !HomeContentRegistry.enabled(this);
-            HomeContentRegistry.prefs(this).edit().putBoolean("enabled", next).apply();
-            updateMasterVisual(masterPill.isFocused());
-        });
-        topBar.addView(masterPill, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(33)));
 
         content.addView(topBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -323,19 +289,12 @@ public final class HomeContentSettingsActivity extends Activity {
         content.addView(galleryHost, hostLp);
     }
 
-    private void updateMasterVisual(boolean focused) {
-        boolean on = HomeContentRegistry.enabled(this) && !childBlocked;
-        masterLabel.setText(on ? R.string.ext_master_on : R.string.ext_master_off);
-        masterLabel.setTextColor(focused ? INK_DARK : INK_SOFT);
-        masterDot.setBackground(circleShape(on ? EMERALD : (focused ? 0x66121418 : 0x66FFFFFF), 0));
-    }
-
     private void rebuildTabBar() {
         View focused = getCurrentFocus();
         Tab focusedTab = focused != null && focused.getTag() instanceof Tab ? (Tab) focused.getTag() : null;
         tabBar.removeAllViews();
 
-        Tab[] tabs = {Tab.FEATURED, Tab.OFFICIAL, Tab.COMMUNITY, Tab.MEDIA, Tab.LIFE, Tab.MINE};
+        Tab[] tabs = {Tab.FEATURED, Tab.OFFICIAL, Tab.COMMUNITY, Tab.MINE};
         View restore = null;
         for (int i = 0; i < tabs.length; i++) {
             Tab tab = tabs[i];
@@ -382,10 +341,6 @@ public final class HomeContentSettingsActivity extends Activity {
                 return getString(R.string.ext_tab_official);
             case COMMUNITY:
                 return getString(R.string.ext_tab_community);
-            case MEDIA:
-                return getString(R.string.ext_tab_media);
-            case LIFE:
-                return getString(R.string.ext_tab_life);
             case MINE:
                 return getString(R.string.ext_tab_mine, installedExtensions.size());
         }
@@ -406,43 +361,36 @@ public final class HomeContentSettingsActivity extends Activity {
         }
     }
 
-    private List<StoreEntry> installedAsEntries(boolean excludeCatalogLinked) {
+    /** Installed GHCP 1 apps; with {@code unlistedOnly}, only those the catalogue does not list. */
+    private List<StoreEntry> installedAsEntries(boolean unlistedOnly) {
         List<StoreEntry> list = new ArrayList<>();
         for (HomeContentRegistry.Extension ext : installedExtensions) {
-            String pkg = ext.activity.getPackageName();
-            boolean isWeather = "com.gentv.weather".equals(pkg);
-            if (excludeCatalogLinked && isWeather) continue;
+            StoreEntry listed = null;
+            for (StoreEntry entry : catalog) {
+                if (entry.installed == ext) listed = entry;
+            }
+            if (listed != null) {
+                if (!unlistedOnly) list.add(listed);
+                continue;
+            }
             boolean allowed = HomeContentRegistry.allowed(this, ext);
-            list.add(new StoreEntry(
-                    ext.key(),
-                    ext.label,
-                    pkg,
-                    isWeather ? getString(R.string.ext_weather_desc) : getString(R.string.ext_meta_local_desc),
-                    isWeather ? getString(R.string.ext_weather_author) : pkg,
+            list.add(new StoreEntry(ext.label, ext.activity.getPackageName(),
+                    getString(R.string.ext_meta_local_desc), ext.activity.getPackageName(),
                     allowed ? getString(R.string.home_content_allowed) : getString(R.string.home_content_not_allowed),
-                    "GHCP 1", "", isWeather, Tab.MINE,
-                    isWeather ? ExtensionPreviewView.Style.WEATHER : ExtensionPreviewView.Style.LOCAL,
-                    isWeather ? R.drawable.ic_ext_weather : R.drawable.ic_qs_extensions,
-                    isWeather ? 0xFF2B7CE9 : 0xFF2B6CB0,
-                    isWeather ? 0xFF56CCF2 : 0xFF63B3ED, ext));
+                    "", false, false, java.util.Collections.<ExtensionCatalog.Shot>emptyList(), ext));
         }
         return list;
     }
 
     private void renderGallery(boolean focusFirstCard) {
-        boolean hadGalleryFocus = focusFirstCard || galleryHost.hasFocus();
+        // The catalogue arrives after the first frame: give the first card focus unless the user moved it.
+        View current = getCurrentFocus();
+        boolean hadGalleryFocus = focusFirstCard || galleryHost.hasFocus()
+                || current == null || current.getId() == R.id.extRoot;
         galleryHost.removeAllViews();
         View firstFocusable = null;
 
-        if (activeTab == Tab.FEATURED) {
-            firstFocusable = addThreeColumnGrid(catalog);
-
-            List<StoreEntry> locals = installedAsEntries(true);
-            if (!locals.isEmpty()) {
-                addSectionHeader(getString(R.string.ext_section_installed), String.valueOf(locals.size()));
-                addThreeColumnGrid(locals);
-            }
-        } else if (activeTab == Tab.MINE) {
+        if (activeTab == Tab.MINE) {
             List<StoreEntry> locals = installedAsEntries(false);
             if (locals.isEmpty()) {
                 galleryHost.addView(buildEmptyInstalledCard());
@@ -452,12 +400,21 @@ public final class HomeContentSettingsActivity extends Activity {
         } else {
             List<StoreEntry> filtered = new ArrayList<>();
             for (StoreEntry entry : catalog) {
-                if (activeTab == Tab.OFFICIAL && entry.official) filtered.add(entry);
-                else if (activeTab == Tab.COMMUNITY && !entry.official) filtered.add(entry);
-                else if (activeTab == Tab.MEDIA && entry.category == Tab.MEDIA) filtered.add(entry);
-                else if (activeTab == Tab.LIFE && entry.category == Tab.LIFE) filtered.add(entry);
+                if (activeTab == Tab.FEATURED
+                        || (activeTab == Tab.OFFICIAL && entry.official)
+                        || (activeTab == Tab.COMMUNITY && !entry.official)) filtered.add(entry);
             }
-            firstFocusable = addThreeColumnGrid(filtered);
+            if (filtered.isEmpty()) {
+                galleryHost.addView(buildCatalogStatusCard());
+            } else {
+                firstFocusable = addThreeColumnGrid(filtered);
+            }
+            List<StoreEntry> locals = activeTab == Tab.FEATURED ? installedAsEntries(true) : null;
+            if (locals != null && !locals.isEmpty()) {
+                addSectionHeader(getString(R.string.ext_section_installed), String.valueOf(locals.size()));
+                View firstLocal = addThreeColumnGrid(locals);
+                if (firstFocusable == null) firstFocusable = firstLocal;
+            }
         }
 
         if (hadGalleryFocus && firstFocusable != null) {
@@ -539,7 +496,7 @@ public final class HomeContentSettingsActivity extends Activity {
         FrameLayout poster = new Aspect19x10Frame(this);
         CompatApi.roundClip(poster, radius);
         CompatApi.elevation(poster, dpF(4));
-        poster.addView(new ExtensionPreviewView(this, entry.previewStyle, entry.name),
+        poster.addView(buildPoster(entry, entry.screenshots.isEmpty() ? null : entry.screenshots.get(0).url, 640),
                 new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // Subtle glass rim at rest, crisp luminous white rim on focus
@@ -583,8 +540,6 @@ public final class HomeContentSettingsActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         nameLp.setMarginEnd(dp(8));
         titleRow.addView(name, nameLp);
-
-        titleRow.addView(buildRatingInline(entry.rating));
         caption.addView(titleRow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -617,6 +572,140 @@ public final class HomeContentSettingsActivity extends Activity {
         });
         cell.setOnClickListener(v -> showDetailDialog(entry));
         return cell;
+    }
+
+    /**
+     * A real screenshot from the catalogue, cropped to fill; an installed app the catalogue does not list
+     * shows its own TV banner or icon instead. Nothing is drawn as a stand-in for missing artwork.
+     */
+    private View buildPoster(StoreEntry entry, String url, int widthPx) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0xFF1A1F2B, 0xFF10131A}));
+        ImageView image = new ImageView(this);
+        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        if (url != null) {
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            frame.addView(image, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            loadScreenshot(url, widthPx, image);
+            return frame;
+        }
+        Drawable art = null;
+        boolean banner = false;
+        if (entry.installed != null) {
+            android.content.pm.PackageManager pm = getPackageManager();
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 21) {
+                    art = pm.getActivityBanner(entry.installed.activity);
+                    if (art == null) art = pm.getApplicationBanner(entry.installed.activity.getPackageName());
+                }
+                banner = art != null;
+                if (art == null) art = pm.getActivityIcon(entry.installed.activity);
+            } catch (Exception | LinkageError missing) {
+                art = null;
+            }
+        }
+        if (art == null) return frame;
+        image.setImageDrawable(art);
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        FrameLayout.LayoutParams lp = banner
+                ? new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                : new FrameLayout.LayoutParams(dp(64), dp(64), Gravity.CENTER);
+        frame.addView(image, lp);
+        return frame;
+    }
+
+    private void loadScreenshot(String url, int widthPx, ImageView target) {
+        String key = url + "@" + widthPx;
+        target.setTag(key);
+        Bitmap cached = screenshots.get(key);
+        if (cached != null) { target.setImageBitmap(cached); return; }
+        ExtensionCatalog source = catalogSource;
+        LruCache<String, Bitmap> cache = screenshots;
+        PageCallbacks<HomeContentSettingsActivity> ui = callbacks;
+        java.lang.ref.WeakReference<ImageView> view = new java.lang.ref.WeakReference<>(target);
+        try {
+            imageLoader.execute(() -> {
+                Bitmap bitmap = cache.get(key);
+                try {
+                    if (bitmap == null) bitmap = source.screenshot(url, widthPx);
+                } catch (Exception failed) {
+                    android.util.Log.w("GenTV.Extensions", "Screenshot unavailable", failed);
+                    return;
+                }
+                Bitmap ready = bitmap;
+                ui.post(page -> {
+                    ImageView image = view.get();
+                    if (image == null || !key.equals(image.getTag())) return;
+                    page.screenshots.put(key, ready);
+                    image.setAlpha(0f);
+                    image.setImageBitmap(ready);
+                    image.animate().alpha(1f).setDuration(page.animateFocus ? 180 : 0).start();
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException closed) { /* Closing page. */ }
+    }
+
+    private void showScreenshot(StoreEntry entry, int index, FrameLayout container, TextView caption) {
+        String url = index < entry.screenshots.size() ? entry.screenshots.get(index).url : null;
+        container.removeAllViews();
+        container.addView(buildPoster(entry, url, 1100), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        String text = url == null ? "" : entry.screenshots.get(index).caption;
+        caption.setText(text);
+        caption.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    /** Loading, unreachable or empty catalogue: say so plainly instead of showing sample entries. */
+    private View buildCatalogStatusCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setGravity(Gravity.CENTER);
+        card.setPadding(dp(40), dp(40), dp(40), dp(40));
+        card.setBackground(QuickSettingsGlass.surface(dpF(24), dpF(1), true));
+
+        TextView title = new TextView(this);
+        title.setText(catalogState == CatalogState.LOADING ? R.string.ext_catalog_loading
+                : catalogState == CatalogState.UNAVAILABLE ? R.string.ext_catalog_unavailable
+                : R.string.ext_catalog_empty);
+        title.setTextColor(0xFFFFFFFF);
+        title.setTextSize(16f);
+        title.setTypeface(fontMedium);
+        title.setGravity(Gravity.CENTER);
+        card.addView(title);
+
+        if (catalogState == CatalogState.UNAVAILABLE) {
+            TextView hint = new TextView(this);
+            hint.setText(R.string.ext_catalog_unavailable_hint);
+            hint.setTextColor(INK_MUTED);
+            hint.setTextSize(13f);
+            hint.setTypeface(fontRegular);
+            hint.setLineSpacing(dpF(3), 1f);
+            hint.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams hLp = new LinearLayout.LayoutParams(
+                    dp(460), ViewGroup.LayoutParams.WRAP_CONTENT);
+            hLp.topMargin = dp(10);
+            card.addView(hint, hLp);
+
+            TextView retry = dialogPillButton(R.string.ext_catalog_retry, true);
+            retry.setPadding(dp(26), 0, dp(26), 0);
+            retry.setOnClickListener(v -> {
+                catalogState = CatalogState.LOADING;
+                renderGallery(false);
+                loadCatalog();
+            });
+            LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
+            rLp.topMargin = dp(18);
+            card.addView(retry, rLp);
+        }
+
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(18);
+        card.setLayoutParams(lp);
+        return card;
     }
 
     private View buildEmptyInstalledCard() {
@@ -677,7 +766,7 @@ public final class HomeContentSettingsActivity extends Activity {
         sheet.setPadding(dp(30), dp(28), dp(30), dp(28));
         sheet.setBackground(QuickSettingsGlass.dialogSurface(dpF(28), dpF(1)));
 
-        // Left column: identity, rating, description, tags, CTA buttons
+        // Left column: identity, source and version, description, tags, CTA buttons
         LinearLayout left = new LinearLayout(this);
         left.setOrientation(LinearLayout.VERTICAL);
         left.setClipChildren(false);
@@ -686,7 +775,7 @@ public final class HomeContentSettingsActivity extends Activity {
         LinearLayout identity = new LinearLayout(this);
         identity.setOrientation(LinearLayout.HORIZONTAL);
         identity.setGravity(Gravity.CENTER_VERTICAL);
-        identity.addView(buildAppIconBadge(entry, 50, 13), new LinearLayout.LayoutParams(dp(50), dp(50)));
+        identity.addView(buildAppIconBadge(entry, 13), new LinearLayout.LayoutParams(dp(50), dp(50)));
 
         LinearLayout titleCol = new LinearLayout(this);
         titleCol.setOrientation(LinearLayout.VERTICAL);
@@ -717,33 +806,27 @@ public final class HomeContentSettingsActivity extends Activity {
         left.addView(identity, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        LinearLayout ratingRow = new LinearLayout(this);
-        ratingRow.setOrientation(LinearLayout.HORIZONTAL);
-        ratingRow.setGravity(Gravity.CENTER_VERTICAL);
-        ratingRow.addView(buildSourceBadge(entry));
+        LinearLayout metaRow = new LinearLayout(this);
+        metaRow.setOrientation(LinearLayout.HORIZONTAL);
+        metaRow.setGravity(Gravity.CENTER_VERTICAL);
+        metaRow.addView(buildSourceBadge(entry));
 
-        if (!entry.ratingCount.isEmpty()) {
-            ImageView star = new ImageView(this);
-            star.setImageResource(R.drawable.ic_ext_star);
-            CompatApi.imageTint(star, ColorStateList.valueOf(STAR_GOLD));
-            LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(dp(13), dp(13));
-            sLp.setMarginStart(dp(12));
-            ratingRow.addView(star, sLp);
-
-            TextView score = new TextView(this);
-            score.setText(getString(R.string.ext_meta_ratings, entry.rating, entry.ratingCount));
-            score.setTextColor(INK_SOFT);
-            score.setTextSize(12f);
-            score.setTypeface(fontMedium);
-            LinearLayout.LayoutParams scLp = new LinearLayout.LayoutParams(
+        if (!entry.versionName.isEmpty()) {
+            TextView version = new TextView(this);
+            version.setText(getString(R.string.ext_meta_version, entry.versionName));
+            version.setTextColor(INK_SOFT);
+            version.setTextSize(12f);
+            version.setTypeface(fontMedium);
+            version.setSingleLine(true);
+            LinearLayout.LayoutParams vLp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            scLp.setMarginStart(dp(5));
-            ratingRow.addView(score, scLp);
+            vLp.setMarginStart(dp(12));
+            metaRow.addView(version, vLp);
         }
         LinearLayout.LayoutParams rrLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         rrLp.topMargin = dp(16);
-        left.addView(ratingRow, rrLp);
+        left.addView(metaRow, rrLp);
 
         TextView desc = new TextView(this);
         desc.setText(entry.description);
@@ -751,6 +834,8 @@ public final class HomeContentSettingsActivity extends Activity {
         desc.setTextSize(13f);
         desc.setTypeface(fontRegular);
         desc.setLineSpacing(dpF(4), 1f);
+        desc.setMaxLines(6);
+        desc.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         descLp.topMargin = dp(14);
@@ -768,9 +853,6 @@ public final class HomeContentSettingsActivity extends Activity {
         tagsLp.topMargin = dp(14);
         left.addView(tags, tagsLp);
 
-        View flexSpacer = new View(this);
-        left.addView(flexSpacer, new LinearLayout.LayoutParams(1, 0, 1f));
-
         TextView primaryFocus;
         if (entry.installed != null) {
             HomeContentRegistry.Extension ext = entry.installed;
@@ -785,7 +867,7 @@ public final class HomeContentSettingsActivity extends Activity {
                 if (allowed) {
                     HomeContentRegistry.allow(this, ext, false);
                     dialog.dismiss();
-                    seedCatalog();
+                    rebuildCatalog();
                     renderGallery(false);
                 } else {
                     dialog.dismiss();
@@ -834,7 +916,9 @@ public final class HomeContentSettingsActivity extends Activity {
             primaryFocus = closeBtn;
         }
 
-        sheet.addView(left, new LinearLayout.LayoutParams(dp(272), ViewGroup.LayoutParams.MATCH_PARENT));
+        // Include the full text and button stack when measuring the sheet.
+        // MATCH_PARENT lets the preview determine its height and cuts off the CTA.
+        sheet.addView(left, new LinearLayout.LayoutParams(dp(272), ViewGroup.LayoutParams.WRAP_CONTENT));
 
         // Right column: Large pure 1.9:1 main-content preview + 3-step onboarding strip
         LinearLayout right = new LinearLayout(this);
@@ -845,8 +929,9 @@ public final class HomeContentSettingsActivity extends Activity {
         FrameLayout bigPreview = new Aspect19x10Frame(this);
         final float previewR = dpF(18);
         CompatApi.roundClip(bigPreview, previewR);
-        bigPreview.addView(new ExtensionPreviewView(this, entry.previewStyle, entry.name),
-                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        FrameLayout bigImage = new FrameLayout(this);
+        bigPreview.addView(bigImage, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         View bigBorder = new View(this);
         bigBorder.setBackground(strokeOnly(0x38FFFFFF, 18));
         bigPreview.addView(bigBorder, new FrameLayout.LayoutParams(
@@ -855,15 +940,51 @@ public final class HomeContentSettingsActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         TextView previewCaption = new TextView(this);
-        previewCaption.setText(R.string.ext_preview_caption);
         previewCaption.setTextColor(0x78FFFFFF);
         previewCaption.setTextSize(11f);
         previewCaption.setTypeface(fontRegular);
         previewCaption.setGravity(Gravity.CENTER);
+        previewCaption.setSingleLine(true);
+        previewCaption.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams capLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         capLp.topMargin = dp(12);
         right.addView(previewCaption, capLp);
+        showScreenshot(entry, 0, bigImage, previewCaption);
+
+        if (entry.screenshots.size() > 1) {
+            LinearLayout thumbs = new LinearLayout(this);
+            thumbs.setOrientation(LinearLayout.HORIZONTAL);
+            thumbs.setGravity(Gravity.CENTER);
+            thumbs.setClipChildren(false);
+            thumbs.setClipToPadding(false);
+            for (int i = 0; i < entry.screenshots.size(); i++) {
+                final int index = i;
+                FrameLayout thumb = new FrameLayout(this);
+                thumb.setFocusable(true);
+                thumb.setClickable(true);
+                CompatApi.disableDefaultFocusHighlight(thumb);
+                CompatApi.roundClip(thumb, dpF(8));
+                thumb.addView(buildPoster(entry, entry.screenshots.get(i).url, 240), new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                View rim = createFocusRim(8);
+                thumb.addView(rim, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                thumb.setOnFocusChangeListener((v, focused) -> {
+                    rim.setVisibility(focused ? View.VISIBLE : View.INVISIBLE);
+                    animateScale(thumb, focused ? 1.06f : 1f);
+                    if (focused) showScreenshot(entry, index, bigImage, previewCaption);
+                });
+                thumb.setOnClickListener(v -> showScreenshot(entry, index, bigImage, previewCaption));
+                LinearLayout.LayoutParams tLp = new LinearLayout.LayoutParams(dp(76), dp(40));
+                if (i > 0) tLp.setMarginStart(dp(10));
+                thumbs.addView(thumb, tLp);
+            }
+            LinearLayout.LayoutParams thumbsLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            thumbsLp.topMargin = dp(10);
+            right.addView(thumbs, thumbsLp);
+        }
 
         LinearLayout steps = new LinearLayout(this);
         steps.setOrientation(LinearLayout.HORIZONTAL);
@@ -950,7 +1071,7 @@ public final class HomeContentSettingsActivity extends Activity {
         allow.setOnClickListener(v -> {
             HomeContentRegistry.allow(this, ext, true);
             dialog.dismiss();
-            seedCatalog();
+            rebuildCatalog();
             renderGallery(false);
         });
         actions.addView(allow, new LinearLayout.LayoutParams(0, dp(42), 1f));
@@ -1012,20 +1133,30 @@ public final class HomeContentSettingsActivity extends Activity {
         return button;
     }
 
-    private View buildAppIconBadge(StoreEntry entry, int sizeDp, int radiusDp) {
+    /** The installed app's own icon, or a neutral extension glyph for an app not on this TV. */
+    private View buildAppIconBadge(StoreEntry entry, int radiusDp) {
         FrameLayout box = new FrameLayout(this);
-        GradientDrawable bg = new GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                new int[]{entry.accentStart, entry.accentEnd});
-        bg.setCornerRadius(dpF(radiusDp));
-        bg.setStroke(Math.max(1, Math.round(dpF(0.75f))), 0x38FFFFFF);
-        box.setBackground(bg);
-
+        Drawable appIcon = null;
+        if (entry.installed != null) {
+            try {
+                appIcon = getPackageManager().getActivityIcon(entry.installed.activity);
+            } catch (Exception | LinkageError missing) {
+                appIcon = null;
+            }
+        }
+        if (appIcon != null) {
+            ImageView icon = new ImageView(this);
+            icon.setImageDrawable(appIcon);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            box.addView(icon, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            return box;
+        }
+        box.setBackground(roundRect(0x1FFFFFFF, 0x38FFFFFF, radiusDp));
         ImageView icon = new ImageView(this);
-        icon.setImageResource(entry.iconRes);
-        CompatApi.imageTint(icon, ColorStateList.valueOf(0xFFFFFFFF));
-        int glyphSize = Math.round(sizeDp * 0.54f);
-        box.addView(icon, new FrameLayout.LayoutParams(dp(glyphSize), dp(glyphSize), Gravity.CENTER));
+        icon.setImageResource(R.drawable.ic_qs_extensions);
+        CompatApi.imageTint(icon, ColorStateList.valueOf(INK_LIGHT));
+        box.addView(icon, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
         return box;
     }
 
@@ -1071,30 +1202,6 @@ public final class HomeContentSettingsActivity extends Activity {
         label.setTypeface(fontMedium);
         pill.addView(label);
         return pill;
-    }
-
-    private View buildRatingInline(String scoreText) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-
-        if (!"GHCP 1".equals(scoreText)) {
-            ImageView star = new ImageView(this);
-            star.setImageResource(R.drawable.ic_ext_star);
-            CompatApi.imageTint(star, ColorStateList.valueOf(STAR_GOLD));
-            LinearLayout.LayoutParams sLp = new LinearLayout.LayoutParams(dp(11), dp(11));
-            sLp.setMarginEnd(dp(4));
-            row.addView(star, sLp);
-        }
-
-        TextView score = new TextView(this);
-        score.setText(scoreText);
-        score.setTextColor(0xD8FFFFFF);
-        score.setTextSize(12f);
-        score.setTypeface(fontMedium);
-        score.setSingleLine(true);
-        row.addView(score);
-        return row;
     }
 
     private View createFocusRim(int radiusDp) {

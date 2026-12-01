@@ -1,0 +1,22 @@
+<resources>
+    <string name="file_transfer_title">Send files to TV</string>
+    <string name="file_transfer_subtitle">Phone or computer · Same local network</string>
+    <string name="file_transfer_connect">Scan the code or open this address in a browser</string>
+    <string name="file_transfer_waiting">Ready to receive</string>
+    <string name="file_transfer_receiving">Receiving %1$s</string>
+    <string name="file_transfer_received">Received: %1$s</string>
+    <string name="file_transfer_interrupted">Transfer interrupted. Retry from your browser.</string>
+    <string name="file_transfer_files">Received files</string>
+    <string name="file_transfer_empty">Your files will appear here</string>
+    <string name="file_transfer_empty_hint">Choose files on your phone or computer. Select a received file to open it on the TV.</string>
+    <string name="file_transfer_location">Saved in %1$s</string>
+    <string name="file_transfer_limit">Up to %1$s per file. Keep this screen open during transfer.</string>
+    <string name="file_transfer_retry">Reconnect</string>
+    <string name="file_transfer_back">Back</string>
+    <string name="file_transfer_no_network">Connect the TV to Wi-Fi or Ethernet, then retry.</string>
+    <string name="file_transfer_unavailable">Unable to start the receiver. Check the network and storage.</string>
+    <string name="file_transfer_open_failed">No app is available to open this file.</string>
+    <string name="file_transfer_install_permission">Allow GenTV to install apps, then select the APK again.</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_row_hint">Select to open</string>
+</resources>

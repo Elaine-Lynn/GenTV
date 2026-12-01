@@ -92,7 +92,8 @@ final class HomeContentRegistry {
         edit.apply();
     }
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
-    static boolean enabled(Context c){return supported()&&prefs(c).getBoolean("enabled",true);}
+    /** Desktop content is always on where supported; there is no global switch, only per-app consent. */
+    static boolean enabled(Context c){return supported();}
     static boolean allowed(Context c,Extension e){return e.identity().equals(prefs(c).getString(e.key(),""));}
     static String channelKey(Extension e){return "channel:"+e.key()+":"+e.signer;}
     static void allow(Context c,Extension e,boolean allow){
