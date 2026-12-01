@@ -1503,6 +1503,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             reopenToolboxIfPending();
             startPendingSettingsReorder();
             showCardPrompt();
+            // A key pressed while the screensaver faded acts here, as if Home had been in front already.
+            for (KeyEvent key : AerialScreensaverActivity.takeKeysForHome()) replayKey(key);
         }
     }
 
@@ -1616,6 +1618,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return true;
         }
         return false;
+    }
+
+    /** Delivers a key that arrived elsewhere, including the arrow-key focus move the input pipeline adds. */
+    private void replayKey(KeyEvent key) {
+        if (dispatchKeyEvent(key) || key.getAction() != KeyEvent.ACTION_DOWN) return;
+        int direction;
+        switch (key.getKeyCode()) {
+            case KeyEvent.KEYCODE_DPAD_UP: direction = View.FOCUS_UP; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: direction = View.FOCUS_DOWN; break;
+            case KeyEvent.KEYCODE_DPAD_LEFT: direction = View.FOCUS_LEFT; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: direction = View.FOCUS_RIGHT; break;
+            default: return;
+        }
+        View focused = getCurrentFocus();
+        View next = focused == null ? null : focused.focusSearch(direction);
+        if (next != null) next.requestFocus(direction);
     }
 
     // ---- reorder ---------------------------------------------------------------------------------
