@@ -53,4 +53,13 @@ public class HomeContentModelTest {
         rejects(valid().put("items",a).toString());assertEquals(6,HomeContentModel.parse(valid().put("template","media_row").put("items",a).toString()).items.size());
         a.put(new JSONObject().put("id","extra").put("title","Extra"));rejects(valid().put("template","media_row").put("items",a).toString());
     }
+    @Test public void mediaGridTakesNineWithListHeadings() throws Exception {
+        JSONArray a=new JSONArray();for(int i=0;i<9;i++)a.put(new JSONObject().put("id","item"+i).put("title","Item")
+                .put("image","content://com.example.images/covers/"+i+"/v1").put("group",i<3?"":i<6?"星标榜":"本周黑马"));
+        HomeContentModel grid=HomeContentModel.parse(valid().put("template",HomeContentModel.MEDIA_GRID).put("items",a).toString());
+        assertEquals(HomeContentModel.MEDIA_GRID,grid.template);assertEquals(9,grid.items.size());
+        assertEquals("星标榜",grid.items.get(3).group);assertEquals("",grid.items.get(0).group);
+        JSONObject long_=valid();long_.getJSONArray("items").getJSONObject(0).put("group","一二三四五六七八九十一二三四五六七八九十一二三四五");rejects(long_.toString());
+        a.put(new JSONObject().put("id","extra").put("title","Extra"));rejects(valid().put("template",HomeContentModel.MEDIA_GRID).put("items",a).toString());
+    }
 }

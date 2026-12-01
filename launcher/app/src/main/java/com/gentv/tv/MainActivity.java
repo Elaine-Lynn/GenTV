@@ -1667,10 +1667,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             return true;
         }
-        // Retained content stays on screen after Up to the top bar; Down from there goes back to its source
-        // icon instead of dropping into the content.
+        // Retained content stays on screen after Up to the top bar. Down from there enters it when it has cards to
+        // focus (back to the one that went up, else the one below the button); display-only content is skipped and
+        // focus goes back to its source icon.
         if (!reordering && homeContent != null && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_DOWN
                 && homeContent.sourceKey() != null && homeContent.hasContentPixels() && inTopBar(getCurrentFocus())) {
+            if (homeContent.canEnterFromTop()) {
+                if (event.getAction() == KeyEvent.ACTION_DOWN) homeContent.enterFromTop(getCurrentFocus());
+                return true;
+            }
             int at = adapter.positionOf(homeContent.sourceKey());
             if (at >= 0) {
                 if (event.getAction() == KeyEvent.ACTION_DOWN) focusTile(at);

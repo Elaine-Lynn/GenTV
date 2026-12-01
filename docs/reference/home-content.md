@@ -92,7 +92,7 @@ A provider must verify the host using `sendingUid` and PackageManager, never a s
 |---|---|
 | protocolMajor | Required integer 1; incompatible versions are not reinterpreted |
 | snapshotId | Required nonempty string, at most 80 characters |
-| template | `media_row`, `summary`, or `feature` |
+| template | `media_row`, `summary`, or `feature`; also `channel_preview` or `media_grid` when the host advertises it |
 | title | Required nonempty string, at most 80 characters |
 | subtitle | Optional string, at most 160 characters |
 | privacy | Required `public` or `personal`; both stay in memory only |
@@ -106,8 +106,9 @@ A provider must verify the host using `sendingUid` and PackageManager, never a s
 | item.progress | Optional finite number 0–1 |
 | item.activity | Optional flattened exported activity component in the provider's package; makes the item a focusable action (see [Focus](#focus-display-only-or-actionable)) |
 | item.actionId | Optional opaque string, at most 80 characters; requires activity |
+| item.group | Optional string, at most 24 characters; `media_grid` list heading, ignored elsewhere |
 
-Maximum items: `media_row` 6, `summary` 3, `feature` 1. Media cards scroll horizontally and all accepted actions are reachable. Missing actions make an item informational; they do not cause the host to guess a deep link. Source attribution always comes from installed app identity. Text controls and bidi override/isolate characters are refused. Duplicate keys/IDs, excessive nesting (over 12), oversized strings, invalid types and trailing payload are rejected. Unknown optional keys are ignored. Future required capabilities must use a compatible extension/major-version contract; GHCP 1 does not accept arbitrary new templates.
+Maximum items: `media_row` 6, `media_grid` 9, `summary` 3, `feature` 1. Media cards scroll horizontally and all accepted actions are reachable. Missing actions make an item informational; they do not cause the host to guess a deep link. Source attribution always comes from installed app identity. Text controls and bidi override/isolate characters are refused. Duplicate keys/IDs, excessive nesting (over 12), oversized strings, invalid types and trailing payload are rejected. Unknown optional keys are ignored. Future required capabilities must use a compatible extension/major-version contract; GHCP 1 does not accept arbitrary new templates.
 
 Each response is a complete snapshot, not a patch. Omitted background never inherits a prior snapshot's image. Different `snapshotId` does not grant an application more privileges. Revisions should use stable item IDs to help preserve focus.
 
@@ -138,7 +139,7 @@ The normative [presentation contract](home-content-presentation.zh-CN.md) applie
 - Rapid navigation cancels old work/animations; late images cannot replace the current source. At most two temporary background layers during fading.
 - Reduced motion removes movement and uses a short fade; disabled system animations snap to final state.
 - Up from a first-row icon enters actionable content; Left/Right navigate; Down/Back returns to source; Up from content reaches the top bar. Back's key-up is consumed so it cannot also trigger the screensaver.
-- Leaving the first row does not hide content. Up to the top bar keeps it as it is, and Down from the top bar returns to the source icon. Moving to a lower row scrolls the content up together with the first row, clipped below the header. Focusing another first-row icon replaces it.
+- Leaving the first row does not hide content. Up to the top bar keeps it as it is. Down from the top bar enters content that has actions (back to the item that went up, else the top-edge item nearest the focused button); display-only and channel-preview content is skipped and focus returns to the source icon. Moving to a lower row scrolls the content up together with the first row, clipped below the header. Focusing another first-row icon replaces it.
 - Leaving Home, losing window focus, opening menus/screen saver, revoking consent or changing packages clears the active session. Personal content is hidden immediately at expiry/revocation.
 
 ### Focus: display-only or actionable
@@ -153,7 +154,7 @@ Focus is decided by the data. An item with `activity` is an action and the host 
 
 The official Gen Weather follows this rule and never takes focus. Gen Extensions catalogue review checks it too.
 
-The current native preview renderer does not implement every exploratory screenshot layout. Summary, media row and feature are the base templates. A host advertising the optional Boolean `channelPreview` in REQUEST also accepts the [channel preview extension](home-content-development.zh-CN.md#55-可选频道预览). A host advertising `itemIcon` accepts an optional item `icon` (same URI rules as `image`, a white glyph on transparent) and draws such summary items, and media-row items without `image`, as text cards with a large glyph ([item icons](home-content-development.zh-CN.md#56-可选条目图标)). Media-row items with a cover are one rounded glass card: cover, then title and subtitle; the whole card takes focus, and progress is a thin line on the cover. Runtime images are memory-only; return-to-Home fetches a fresh snapshot.
+The current native preview renderer does not implement every exploratory screenshot layout. Summary, media row and feature are the base templates. A host advertising the optional Boolean `channelPreview` in REQUEST also accepts the [channel preview extension](home-content-development.zh-CN.md#55-可选频道预览). A host advertising `itemIcon` accepts an optional item `icon` (same URI rules as `image`, a white glyph on transparent) and draws such summary items, and media-row items without `image`, as text cards with a large glyph ([item icons](home-content-development.zh-CN.md#56-可选条目图标)). Media-row items with a cover are one rounded glass card: cover, then title and subtitle; the whole card takes focus, and progress is a thin line on the cover. A host advertising `mediaGrid` accepts the [grid](home-content-development.zh-CN.md#57-可选宫格) `media_grid` (up to 9 items, up to four columns, centred with margins): item 1 is a tall lead card (about 4:5, cover decoded within 600 × 600, title and subtitle at its top left), items 2–3 two stacked 16:10 cover-only cards, items 4–9 up to two lists of three rows on glass panels (small 16:10 thumbnail, one line of title, one of subtitle). Consecutive rows sharing the optional item string `group` (at most 24 characters) form one list headed by it. Columns are equal height (at most about 280 dp); slots never stretch. Only the snapshot title is shown (the subtitle only when there is ample height). Up/Down move within a column (top bar above, dock below), Left/Right to the nearest item of the next column; the dock enters the lead card. Return `media_row` to hosts that do not advertise it. Runtime images are memory-only; return-to-Home fetches a fresh snapshot.
 
 ## 6. Build and verify
 

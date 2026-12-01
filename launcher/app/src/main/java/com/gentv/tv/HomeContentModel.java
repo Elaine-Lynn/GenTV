@@ -13,8 +13,11 @@ import java.util.Set;
 /** Bounded GHCP 1 JSON. No Android views, intents or app-defined Parcelables cross this boundary. */
 final class HomeContentModel {
     static final String CHANNEL_PREVIEW = "channel_preview";
+    /** Optional (capability {@code mediaGrid}): a lead card, two stacked cards and up to two titled lists of three. */
+    static final String MEDIA_GRID = "media_grid";
     static final int MAX_BYTES = 65536;
     static final int MAX_ITEMS = 6;
+    static final int MAX_GRID_ITEMS = 9;
     static final int MAX_TTL_SECONDS = 300;
     final String id, template, title, subtitle, privacy, background;
     final int ttlSeconds;
@@ -22,10 +25,12 @@ final class HomeContentModel {
     static final class Item {
         /** {@code icon}: optional monochrome glyph (capability {@code itemIcon}); empty when absent. */
         final String id, title, subtitle, image, icon, activity, actionId, video;
+        /** {@code group}: heading of the media-grid list this row belongs to; empty when absent. */
+        final String group;
         final double progress;
-        Item(String id, String title, String subtitle, String image, String icon, String activity, String actionId, double progress, String video) {
+        Item(String id, String title, String subtitle, String image, String icon, String activity, String actionId, double progress, String video, String group) {
             this.id=id; this.title=title; this.subtitle=subtitle; this.image=image; this.icon=icon;
-            this.activity=activity; this.actionId=actionId; this.progress=progress; this.video=video;
+            this.activity=activity; this.actionId=actionId; this.progress=progress; this.video=video; this.group=group;
         }
     }
     private HomeContentModel(String id, String template, String title, String subtitle, String privacy,
@@ -44,7 +49,7 @@ final class HomeContentModel {
         JSONObject root=(JSONObject)value;
         if (integer(root,"protocolMajor",1,1)!=1) throw new JSONException("major");
         String id=text(root,"snapshotId",80,true), template=text(root,"template",20,true);
-        if (!template.equals("media_row")&&!template.equals("summary")&&!template.equals("feature")&&!template.equals(CHANNEL_PREVIEW)) throw new JSONException("template");
+        if (!template.equals("media_row")&&!template.equals("summary")&&!template.equals("feature")&&!template.equals(CHANNEL_PREVIEW)&&!template.equals(MEDIA_GRID)) throw new JSONException("template");
         String privacy=text(root,"privacy",12,true);
         if (!privacy.equals("public")&&!privacy.equals("personal")) throw new JSONException("privacy");
         int ttl=integer(root,"ttlSeconds",1,MAX_TTL_SECONDS);
@@ -54,7 +59,7 @@ final class HomeContentModel {
         if (!(raw instanceof JSONArray)) throw new JSONException("items");
         JSONArray array=(JSONArray)raw;
         boolean channels=template.equals(CHANNEL_PREVIEW);
-        int max=template.equals("media_row")?6:template.equals("summary")||channels?3:1;
+        int max=template.equals(MEDIA_GRID)?MAX_GRID_ITEMS:template.equals("media_row")?6:template.equals("summary")||channels?3:1;
         if (channels && (!privacy.equals("public") || !background.isEmpty())) throw new JSONException("channel preview scope");
         if (array.length()>max) throw new JSONException("item count");
         List<Item> items=new ArrayList<>(); Set<String> ids=new HashSet<>();
@@ -75,7 +80,7 @@ final class HomeContentModel {
             if (channels && (!video.matches("android\\.resource://[A-Za-z0-9_.]+/[1-9][0-9]{0,9}")
                     || !activity.isEmpty())) throw new JSONException("channel preview item");
             items.add(new Item(itemId,text(item,"title",80,true),text(item,"subtitle",160,false),
-                    image(item,"image"),channels?"":image(item,"icon"),activity,action,progress,video));
+                    image(item,"image"),channels?"":image(item,"icon"),activity,action,progress,video,text(item,"group",24,false)));
         }
         return new HomeContentModel(id,template,title,subtitle,privacy,background,ttl,items);
     }
