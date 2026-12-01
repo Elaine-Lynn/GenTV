@@ -12,7 +12,6 @@
     <string name="share_code_clear">清空</string>
     <string name="share_code_open">打开</string>
     <string name="share_code_delete">删除上一位</string>
-    <string name="share_code_hold_to_delete">长按确认键删除</string>
     <string name="share_code_not_found">没有找到这个分享码，请核对后重试</string>
     <string name="share_code_server_failed">暂时连不上 GenTV 服务器，请检查网络后重试</string>
     <string name="share_code_my_codes">我的分享码</string>

@@ -57,7 +57,6 @@ final class ShareCodeEntryView extends LinearLayout {
     private final Button firstKey;
     private final Button addButton;
     private final LinearLayout savedCards;
-    private final TextView savedHint;
     private final Runnable open;
     private final Consumer<ShareCodeLinks.Link> openSaved;
     private final Consumer<ShareCodeLinks.Link> deleteSaved;
@@ -146,10 +145,6 @@ final class ShareCodeEntryView extends LinearLayout {
         headingTitle.setText(R.string.share_code_my_codes);
         CompatApi.letterSpacing(headingTitle, 0.02f);
         heading.addView(headingTitle, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        savedHint = label(11, INK_CAPTION, fontRegular);
-        savedHint.setText(R.string.share_code_hold_to_delete);
-        heading.addView(savedHint, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
 
         savedCards = row();
         savedCards.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
@@ -402,7 +397,6 @@ final class ShareCodeEntryView extends LinearLayout {
         for (int index = 0; index < Math.min(links.size(), ShareCodeLinks.MAX_LINKS); index++) {
             addSavedCard(savedCard(links.get(index)));
         }
-        savedHint.setVisibility(links.isEmpty() ? View.INVISIBLE : View.VISIBLE);
         if (focusSavedRow) savedCards.getChildAt(0).requestFocusFromTouch();
     }
 

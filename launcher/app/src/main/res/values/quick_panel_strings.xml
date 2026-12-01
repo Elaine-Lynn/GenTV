@@ -12,7 +12,6 @@
     <string name="share_code_clear">Clear</string>
     <string name="share_code_open">Open</string>
     <string name="share_code_delete">Delete last character</string>
-    <string name="share_code_hold_to_delete">Hold OK to delete</string>
     <string name="share_code_not_found">No share code matches. Check it and try again.</string>
     <string name="share_code_server_failed">Could not reach the GenTV server. Check the network and try again.</string>
     <string name="share_code_my_codes">My share codes</string>
