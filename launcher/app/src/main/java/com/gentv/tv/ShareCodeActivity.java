@@ -237,7 +237,7 @@ public final class ShareCodeActivity extends Activity {
     protected void onResume() {
         super.onResume();
         // Home blurs behind the sheet, as it does behind the Control Center.
-        ToolboxBackdrop.visible(true);
+        ToolboxBackdrop.visible(this, true);
         refreshInstalledApps();
     }
 
@@ -254,7 +254,7 @@ public final class ShareCodeActivity extends Activity {
 
     @Override
     protected void onPause() {
-        if (isFinishing()) ToolboxBackdrop.visible(false);
+        if (isFinishing()) ToolboxBackdrop.visible(this, false);
         super.onPause();
     }
 

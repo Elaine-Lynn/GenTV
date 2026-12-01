@@ -38,6 +38,7 @@ import java.util.Map;
  * companion task so playback or Home behind it stays intact; Back or tapping outside dismisses it.
  */
 public final class QuickSettingsActivity extends Activity {
+    static final String EXTRA_RESTORE_STATE = "gentv_restore_toolbox";
     private static final int INK_DARK = 0xFF121418;
     private static final int INK_DARK_MUTED = 0x99121418;
     private static final int INK_LIGHT = 0xFFF5F7FA;
@@ -51,6 +52,9 @@ public final class QuickSettingsActivity extends Activity {
     /** Keep the panel alive while one of its own child pages is open. */
     private boolean awaitingPage;
     private View pageReturnFocus;
+    private ImageView wallpaperThumbnail;
+    private String wallpaperSelection;
+    private int pageReturnFocusIndex = -1;
     private boolean animateFocus;
     private Typeface fontMedium;
     private Typeface fontRegular;
@@ -66,8 +70,11 @@ public final class QuickSettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
-        awaitingPage = state != null && state.getBoolean("toolboxAwaitingPage", false);
-        if (state != null) navigationAnchor = state.getFloat("toolboxNavigationAnchor", Float.NaN);
+        final Bundle restoredState = state != null ? state : getIntent().getBundleExtra(EXTRA_RESTORE_STATE);
+        wallpaperSelection = BundledWallpapers.selected(this);
+        awaitingPage = restoredState != null && restoredState.getBoolean("toolboxAwaitingPage", false);
+        if (restoredState != null) navigationAnchor = restoredState.getFloat("toolboxNavigationAnchor", Float.NaN);
+        if (restoredState != null) pageReturnFocusIndex = restoredState.getInt("toolboxPageFocus", -1);
         setContentView(R.layout.activity_quick_settings);
         Config appearance = Config.load(this);
         animateFocus = appearance.animations && !appearance.reducedMotion;
@@ -94,7 +101,7 @@ public final class QuickSettingsActivity extends Activity {
             applyLeftEdgePosition(glassPanel);
         }
 
-        if (animateFocus) {
+        if (animateFocus && !getIntent().hasExtra(EXTRA_RESTORE_STATE)) {
             scrim.setAlpha(0f);
             scrim.animate().alpha(1f).setDuration(200)
                     .setInterpolator(CompatApi.easeOut()).start();
@@ -161,12 +168,13 @@ public final class QuickSettingsActivity extends Activity {
         rows.addView(buildUtilityPlate());
 
         // Wait for attachment so a touch-opened panel can leave touch mode and establish focus.
-        firstFocus.post(firstFocus::requestFocusFromTouch);
-        if (state != null) {
-            int selected = state.getInt("toolboxFocus", 0);
+        if (restoredState == null) firstFocus.post(firstFocus::requestFocusFromTouch);
+        else {
+            int selected = restoredState.getInt("toolboxFocus", 0);
             rows.post(() -> {
                 java.util.ArrayList<View> choices = rows.getFocusables(View.FOCUS_FORWARD);
                 if (selected >= 0 && selected < choices.size()) choices.get(selected).requestFocusFromTouch();
+                else firstFocus.requestFocusFromTouch();
             });
         }
     }
@@ -175,14 +183,33 @@ public final class QuickSettingsActivity extends Activity {
         ViewGroup rows = findViewById(R.id.rows);
         state.putInt("toolboxFocus", rows.getFocusables(View.FOCUS_FORWARD).indexOf(getCurrentFocus()));
         state.putBoolean("toolboxAwaitingPage", awaitingPage);
+        state.putInt("toolboxPageFocus", pageReturnFocusIndex);
         state.putFloat("toolboxNavigationAnchor", navigationAnchor);
         super.onSaveInstanceState(state);
     }
 
     @Override protected void onResume() {
         super.onResume();
+        if (isFinishing()) return;
+        String current = BundledWallpapers.selected(this);
+        if (!awaitingPage && !wallpaperSelection.equals(current)) {
+            wallpaperSelection = current;
+            // Some TVs leave the visible Home STOPPED behind this translucent Activity. Hand it
+            // control to apply the new wallpaper, then restore this panel and its navigation focus.
+            ViewGroup rows = findViewById(R.id.rows);
+            Bundle navigation = new Bundle();
+            int selected = pageReturnFocusIndex >= 0 ? pageReturnFocusIndex
+                    : rows.getFocusables(View.FOCUS_FORWARD).indexOf(getCurrentFocus());
+            navigation.putInt("toolboxFocus", selected);
+            navigation.putFloat("toolboxNavigationAnchor", navigationAnchor);
+            startActivity(new Intent(this, MainActivity.class)
+                    .putExtra(MainActivity.EXTRA_REOPEN_TOOLBOX, navigation));
+            overridePendingTransition(0, 0);
+            return;
+        }
         // Home supplies the blurred live backdrop; keep this panel's smoked-glass surface.
-        ToolboxBackdrop.visible(true);
+        ToolboxBackdrop.visible(this, true);
+        if (wallpaperThumbnail != null) WallpaperThumbnail.load(this, wallpaperThumbnail::setImageBitmap);
     }
 
     /** Settings pressed again while the panel is up. */
@@ -360,8 +387,8 @@ public final class QuickSettingsActivity extends Activity {
         CompatApi.roundClip(thumbFrame, thumbRadius);
         thumbFrame.setBackground(roundRect(0x1FFFFFFF, 0, 9));
         ImageView thumb = new ImageView(this);
+        wallpaperThumbnail = thumb;
         thumb.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        WallpaperThumbnail.load(this, thumb::setImageBitmap);
         thumbFrame.addView(thumb, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -702,6 +729,8 @@ public final class QuickSettingsActivity extends Activity {
     private void openPage(Intent target, int request) {
         awaitingPage = true;
         pageReturnFocus = getCurrentFocus();
+        ViewGroup rows = findViewById(R.id.rows);
+        pageReturnFocusIndex = rows.getFocusables(View.FOCUS_FORWARD).indexOf(pageReturnFocus);
         try {
             startActivityForResult(target, request);
         } catch (ActivityNotFoundException | SecurityException error) {
@@ -765,12 +794,12 @@ public final class QuickSettingsActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (memoryAnimation != null) memoryAnimation.dispose();
-        if (isFinishing()) ToolboxBackdrop.visible(false);
+        if (isFinishing()) ToolboxBackdrop.visible(this, false);
         super.onDestroy();
     }
 
     @Override protected void onStop() {
-        if (!awaitingPage) ToolboxBackdrop.visible(false);
+        if (!awaitingPage) ToolboxBackdrop.visible(this, false);
         super.onStop();
         // The panel is transient: leaving it for Home, an app or another page closes it, so it never lingers in a
         // background task and resurfaces later. Keep it while a cleanup waits on ADB authorization,

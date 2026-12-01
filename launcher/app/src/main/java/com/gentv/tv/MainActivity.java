@@ -112,6 +112,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private static final int LAUNCHER_SETTINGS_REQUEST = 42;
     /** Sent by QuickSettingsActivity: open Launcher settings from here so Home rebuilds when they close. */
     static final String ACTION_LAUNCHER_SETTINGS = "com.gentv.tv.action.LAUNCHER_SETTINGS";
+    static final String EXTRA_REOPEN_TOOLBOX = "gentv_reopen_toolbox";
     /** The system input switcher, forwarded here by InputsRequestActivity while handle_view_inputs is on. */
     static final String ACTION_VIEW_INPUTS = "com.android.tv.action.VIEW_INPUTS";
     /** Tiles per row and dock slots (res/values/config.xml, columns). Set in onCreate. */
@@ -172,6 +173,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private final ExecutorService wallpaperBlurWorker = Executors.newSingleThreadExecutor();
     private int wallpaperBlurGeneration;
     private boolean wallpaperBlurred;
+    private boolean wallpaperBlurReady;
+    private long wallpaperRevision;
+    private boolean toolboxRestoreOpening;
+    private boolean restoringWallpaperLayout;
+    private boolean wallpaperLayoutPending;
     private final Runnable toolboxBackdropChanged = this::updateWallpaperScrollState;
     private GlassView glass;
     private View ambient;
@@ -382,6 +388,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        restoringWallpaperLayout = getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX);
         // Keep Home awake while it is visible; the system may otherwise enter
         // its own ambient mode independently of GenTV's idle screensaver.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -602,7 +609,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 singleRow, cfg.dockBandAll));
         if (cfg.fadeRows) TopFade.attach(grid, 48 * density);
         // Reduced motion: the tiles are simply there, with no entrance (reloadApps skips it there too).
-        if (animations && !reducedMotion) {
+        if (animations && !reducedMotion && !restoringWallpaperLayout) {
             grid.setLayoutAnimation(new LayoutAnimationController(
                     AnimationUtils.loadAnimation(this, R.anim.tile_enter), 0.06f));
         }
@@ -652,6 +659,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // 7dp gap and 22dp label item_app.xml keeps for them would only lift the row: sit it that much lower.
             if (singleRow && !cfg.alwaysShowNames) want += (int) (29 * density);
             if (grid.getPaddingTop() != want) {
+                if (restoringWallpaperLayout) wallpaperLayoutPending = true;
                 grid.setPadding(grid.getPaddingLeft(), want, grid.getPaddingRight(), grid.getPaddingBottom());
                 // A vertical grid parks the dock on the new padding line by scrolling (onTileFocused); a sideways
                 // row cannot scroll vertically, and the layout request made from inside this layout pass is
@@ -675,6 +683,26 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // padding, leaving the glass at the XML design size until a key is pressed.
             grid.post(this::refitGlass);
         });
+
+        if (restoringWallpaperLayout) grid.getViewTreeObserver().addOnPreDrawListener(
+                new ViewTreeObserver.OnPreDrawListener() {
+                    @Override public boolean onPreDraw() {
+                        // setPadding during layout needs another pass. Do not paint the row at
+                        // the XML padding and then animate it down to the dock's final position.
+                        if (wallpaperLayoutPending || grid.isLayoutRequested()) {
+                            wallpaperLayoutPending = false;
+                            grid.requestLayout();
+                            return false;
+                        }
+                        if (grid.getChildCount() == 0) return true;
+                        grid.stopScroll();
+                        refitGlass();
+                        grid.getViewTreeObserver().removeOnPreDrawListener(this);
+                        restoringWallpaperLayout = false;
+                        root.postOnAnimation(MainActivity.this::reopenToolboxIfPending);
+                        return true;
+                    }
+                });
 
         // Keep the glass glued to its tile while the grid scrolls.
         grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -997,6 +1025,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         if (childLock.showIfLocked()) return;
+        if (intent != null && intent.hasExtra(EXTRA_REOPEN_TOOLBOX)) {
+            toolboxRestoreOpening = false;
+            getIntent().putExtra(EXTRA_REOPEN_TOOLBOX, intent.getBundleExtra(EXTRA_REOPEN_TOOLBOX));
+            return;
+        }
         if (intent != null && intent.getBooleanExtra(LauncherSettingsActivity.EXTRA_REORDER, false)) {
             getIntent().putExtra(LauncherSettingsActivity.EXTRA_REORDER, true);
             grid.post(this::startPendingSettingsReorder);
@@ -1018,6 +1051,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void setUpWallpapers(Config cfg) {
+        wallpaperRevision = settingsRevision();
         wallpaperPlayer = new WallpaperPlayer(this, root, cfg);
         videoWallpaper = new VideoWallpaperPlayer(this, root);
         String wallpaperEndpoint=TvCloud.enabled()?TvCloud.BASE+"wallpaper":"";
@@ -1156,6 +1190,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // A returning window can lay out the dock at a new position while the
         // tile size stays unchanged; align the highlight after that layout.
         grid.post(this::refitGlass);
+        root.post(this::reopenToolboxIfPending);
         handler.postDelayed(minuteTick, MINUTE_MS);
         if (festive && diya != null) {
             diya.start();
@@ -1170,6 +1205,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Launcher settings' change count (Config.SETTINGS_REVISION_KEY); onResume rebuilds Home when it moved. */
     private long settingsRevision() {
         return getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE).getLong(Config.SETTINGS_REVISION_KEY, 0);
+    }
+
+    /** Rebuild Home with the new settings before restoring its translucent panel. */
+    private void reopenToolboxIfPending() {
+        if (toolboxRestoreOpening || !headerResumed || !hasWindowFocus() || isFinishing() || isDestroyed()
+                || Config.settingsChanged(settingsRevision, settingsRevision())) return;
+        if (restoringWallpaperLayout) return;
+        Bundle state = getIntent().getBundleExtra(EXTRA_REOPEN_TOOLBOX);
+        if (state == null) return;
+        if (!wallpaperBlurred || !wallpaperBlurReady) {
+            updateWallpaperScrollState();
+            return;
+        }
+        ToolboxBackdrop.visible(this, true);
+        toolboxRestoreOpening = true;
+        QuickSettingsGlass.open(this, state);
     }
 
     /**
@@ -1227,7 +1278,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             heroArt.setAlpha(0f);
         }
         if (rebuild) reloadTiles();
-        if (animate && entrance && animations && !reducedMotion) {
+        if (animate && entrance && animations && !reducedMotion && !restoringWallpaperLayout) {
+            if (grid.getLayoutAnimation() == null) grid.setLayoutAnimation(new LayoutAnimationController(
+                    AnimationUtils.loadAnimation(this, R.anim.tile_enter), 0.06f));
             grid.scheduleLayoutAnimation();
             // A rebuild redraws the grid anyway; without one the entrance needs a draw to start.
             if (!rebuild) grid.invalidate();
@@ -1347,7 +1400,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             remoteWallpaper.stop();
             // Small-heap TVs use the already prepared wallpaper preview for other pages.
             // Capturing and blurring a live frame while leaving Home adds avoidable allocations.
-            Bitmap videoFrame = videoWallpaper.usesSmallHeap() ? null : videoWallpaper.frameForBlur();
+            Bitmap videoFrame = videoWallpaper.usesSmallHeap()
+                    || Config.settingsChanged(wallpaperRevision, settingsRevision())
+                    ? null : videoWallpaper.frameForBlur();
+            String backdropSource = WallpaperBackdrop.sourceKey(this);
             // Keep the decoder ready behind a translucent toolbox on TVs with enough memory,
             // as when the Home grid moves to its second screen. onStop releases it if Home
             // actually becomes hidden; small heaps still release it immediately.
@@ -1357,7 +1413,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 try {
                     Bitmap backdrop = WallpaperBlur.fromFrame(videoFrame);
                     if (backdrop != null) {
-                        WallpaperBackdrop.fromHome(this, backdrop);
+                        WallpaperBackdrop.fromHome(this, backdrop, backdropSource);
                         backdrop.recycle();
                     }
                 } catch (RuntimeException | OutOfMemoryError failure) {
@@ -1433,6 +1489,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (!hasFocus && toolboxRestoreOpening) {
+            toolboxRestoreOpening = false;
+            getIntent().removeExtra(EXTRA_REOPEN_TOOLBOX);
+        }
         updateWallpaperScrollState();
         restartIdleScreensaver();
         if (homeContent != null) {
@@ -1440,6 +1500,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             else root.post(this::resumeHomeContent);
         }
         if (hasFocus) {
+            reopenToolboxIfPending();
             startPendingSettingsReorder();
             showCardPrompt();
         }
@@ -1467,13 +1528,19 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void updateWallpaperScrollState(int focused) {
+        // These players still belong to the previous choice until Home is rebuilt.
+        if (Config.settingsChanged(wallpaperRevision, settingsRevision())) return;
         if (grid == null || blurredWallpaper == null || videoWallpaper == null) return;
         boolean dockFocused = focused >= 0 && (singleRow || focused < COLUMNS);
         boolean gridFocused = !singleRow && focused >= COLUMNS;
-        boolean blur = ToolboxBackdrop.visible() && !hasWindowFocus() || gridFocused || (!dockFocused
+        boolean blur = getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX)
+                || ToolboxBackdrop.visible() && !hasWindowFocus() || gridFocused || (!dockFocused
                 && grid.computeVerticalScrollOffset() > Math.round(40 * density));
         if (blur == wallpaperBlurred) return;
+        android.util.Log.d("GenTV.Wallpaper", "Home blur=" + blur + " toolbox=" + ToolboxBackdrop.visible()
+                + " focus=" + hasWindowFocus() + " restoring=" + getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX));
         wallpaperBlurred = blur;
+        wallpaperBlurReady = false;
         int generation = ++wallpaperBlurGeneration;
         blurredWallpaper.animate().cancel();
         if (!blur) {
@@ -1486,6 +1553,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }).start();
             return;
         }
+        String backdropSource = WallpaperBackdrop.sourceKey(this);
         Bitmap frame = videoWallpaper.frameForBlur();
         if (videoWallpaper.usesSmallHeap()) videoWallpaper.stop();
         else videoWallpaper.pause();
@@ -1501,18 +1569,33 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             } catch (OutOfMemoryError exhausted) {
                 // Blur is optional. Keep Home usable when an older TV runs short of bitmap heap.
                 if (frame != null && !frame.isRecycled()) frame.recycle();
+                root.post(() -> {
+                    if (!isDestroyed() && generation == wallpaperBlurGeneration) {
+                        wallpaperBlurReady = true;
+                        reopenToolboxIfPending();
+                    }
+                });
                 return;
             }
             Bitmap ready = result;
             root.post(() -> {
-                if (isDestroyed() || !wallpaperBlurred || generation != wallpaperBlurGeneration) {
+                if (isDestroyed() || !wallpaperBlurred || generation != wallpaperBlurGeneration
+                        || !backdropSource.equals(WallpaperBackdrop.sourceKey(this))) {
                     if (ready != null) ready.recycle();
                     return;
                 }
-                if (ready == null) { blurredWallpaper.setVisibility(View.GONE); return; }
+                wallpaperBlurReady = true;
+                if (ready == null) {
+                    blurredWallpaper.setVisibility(View.GONE);
+                    root.post(this::reopenToolboxIfPending);
+                    return;
+                }
                 blurredWallpaper.setImageBitmap(ready);
-                WallpaperBackdrop.fromHome(this, ready);
-                blurredWallpaper.animate().alpha(1f).setDuration(220).start();
+                WallpaperBackdrop.fromHome(this, ready, backdropSource);
+                if (getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX)) {
+                    blurredWallpaper.setAlpha(1f);
+                    root.postOnAnimation(this::reopenToolboxIfPending);
+                } else blurredWallpaper.animate().alpha(1f).setDuration(220).start();
             });
         });
     }
@@ -2169,7 +2252,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (animations && !reducedMotion) glass.animate().alpha(1f).setDuration(180).start();
             else glass.setAlpha(1f);
             glassShown = true;
-        } else if (!animations) {
+        } else if (!animations || restoringWallpaperLayout) {
             springX.cancel();
             springY.cancel();
             glass.setTranslationX(x);
@@ -2189,7 +2272,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // actually off; reduced motion does it in one jump so it does not fight the highlight.
             boolean scroll = !singleRow && Math.abs(dy) > (int) (8 * density);
             if (scroll) {
-                if (!animations || reducedMotion) grid.scrollBy(0, dy);
+                if (!animations || reducedMotion || restoringWallpaperLayout) grid.scrollBy(0, dy);
                 else grid.smoothScrollBy(0, dy);
             }
             contentDockTop = scroll ? r.top - dy : r.top;
