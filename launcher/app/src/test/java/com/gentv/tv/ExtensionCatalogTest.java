@@ -56,4 +56,64 @@ public class ExtensionCatalogTest {
         }
         assertFalse(ExtensionCatalog.allowedImage(SHOT, ""));
     }
+
+    private static final String SHA = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static final String CERT = "fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210";
+
+    private static String withDownload(String repository, String apk) {
+        return catalog("").replace("\"versionName\":\"1.0.0\",",
+                "\"versionName\":\"1.0.0\"," + (repository == null ? "" : "\"repository\":" + repository + ",")
+                        + (apk == null ? "" : "\"apk\":" + apk + ","));
+    }
+
+    private static String apk(String url) {
+        return "{\"url\":\"" + url + "\",\"fileName\":\"a.apk\",\"size\":9,\"sha256\":\"" + SHA
+                + "\",\"versionName\":\"v0.2\",\"signingCertificateSha256\":\"" + CERT + "\"}";
+    }
+
+    private static final String REPO = "{\"url\":\"https://github.com/Owner/Demo\",\"fullName\":\"Owner/Demo\","
+            + "\"description\":\"A demo\",\"stars\":5,\"forks\":1,\"license\":\"MIT\",\"pushedAt\":\"2026-12-01T01:00:00Z\"}";
+
+    @Test public void readsHostedDownloads() throws Exception {
+        ExtensionCatalog.Entry entry = ExtensionCatalog.parse(
+                withDownload(null, apk(BASE + "releases/gen-weather-v1.0.0-code1.apk")), BASE, true).get(0);
+        assertNull(entry.repository);
+        assertEquals(BASE + "releases/gen-weather-v1.0.0-code1.apk", entry.apk.url);
+        assertEquals(9, entry.apk.size);
+        assertEquals(SHA, entry.apk.sha256);
+        assertEquals(CERT, entry.apk.certificate);
+        assertEquals("v0.2", entry.versionName);
+    }
+
+    @Test public void readsCommunityRepositoriesAndTheirReleases() throws Exception {
+        String url = "https://github.com/Owner/Demo/releases/download/v0.2/Demo-v0.2.apk";
+        ExtensionCatalog.Entry entry = ExtensionCatalog.parse(withDownload(REPO, apk(url)), BASE, true).get(0);
+        assertEquals("https://github.com/Owner/Demo", entry.repository.url);
+        assertEquals("Owner/Demo", entry.repository.fullName);
+        assertEquals(5, entry.repository.stars);
+        assertEquals("MIT", entry.repository.license);
+        assertTrue(entry.repository.detailed);
+        assertEquals(url, entry.apk.url);
+        ExtensionCatalog.Entry bare = ExtensionCatalog.parse(withDownload(
+                "{\"url\":\"https://github.com/Owner/Demo\",\"fullName\":\"Owner/Demo\"}", null), BASE, true).get(0);
+        assertFalse(bare.repository.detailed);
+        assertNull(bare.apk);
+    }
+
+    @Test public void refusesDownloadsFromAnywhereElse() throws Exception {
+        String[] urls = {"https://evil.example/tv/releases/a.apk", BASE + "releases/../a.apk", BASE + "extensions/a.apk",
+                "http://api.example.com/tv/releases/a.apk", "https://github.com/Other/Demo/releases/download/v1/a.apk",
+                "https://github.com/Owner/Demo/archive/a.apk", BASE + "releases/a.apk?x=1"};
+        for (String url : urls) {
+            assertNull(url, ExtensionCatalog.parse(withDownload(REPO, apk(url)), BASE, true).get(0).apk);
+        }
+        // A GitHub asset is only trusted for the entry's own repository.
+        assertNull(ExtensionCatalog.parse(withDownload(null,
+                apk("https://github.com/Owner/Demo/releases/download/v1/a.apk")), BASE, true).get(0).apk);
+        // Hash and signer are both required.
+        assertNull(ExtensionCatalog.parse(withDownload(null,
+                apk(BASE + "releases/a.apk").replace(CERT, "")), BASE, true).get(0).apk);
+        assertNull(ExtensionCatalog.parse(withDownload("{\"url\":\"https://github.com/x/y\",\"fullName\":\"Owner/Demo\"}",
+                null), BASE, true).get(0).repository);
+    }
 }

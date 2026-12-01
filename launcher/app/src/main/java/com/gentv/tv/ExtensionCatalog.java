@@ -37,19 +37,53 @@ final class ExtensionCatalog {
         Shot(String url, String caption) { this.url = url; this.caption = caption; }
     }
 
+    /** A community app's public GitHub repository; the counts are absent while the server could not read GitHub. */
+    static final class Repository {
+        final String url, fullName, description, license, pushedAt;
+        final int stars, forks;
+        final boolean detailed;
+
+        Repository(String fullName, String description, String license, String pushedAt, int stars, int forks,
+                   boolean detailed) {
+            this.url = "https://github.com/" + fullName; this.fullName = fullName; this.description = description;
+            this.license = license; this.pushedAt = pushedAt; this.stars = stars; this.forks = forks;
+            this.detailed = detailed;
+        }
+    }
+
+    /** The APK the TV may download for an entry, with the hash and signer it must match. */
+    static final class Apk {
+        final String url, fileName, versionName, publishedAt, sha256, certificate;
+        final long size;
+
+        Apk(String url, String fileName, String versionName, String publishedAt, long size, String sha256,
+            String certificate) {
+            this.url = url; this.fileName = fileName; this.versionName = versionName; this.publishedAt = publishedAt;
+            this.size = size; this.sha256 = sha256; this.certificate = certificate;
+        }
+    }
+
     static final class Entry {
         final String id, packageName, name, summary, description, author, versionName;
         final boolean official;
         final List<String> tags;
         final List<Shot> screenshots;
+        final Repository repository;
+        final Apk apk;
 
         Entry(String id, String packageName, boolean official, String name, String summary, String description,
-              String author, String versionName, List<String> tags, List<Shot> screenshots) {
+              String author, String versionName, List<String> tags, List<Shot> screenshots,
+              Repository repository, Apk apk) {
             this.id = id; this.packageName = packageName; this.official = official; this.name = name;
             this.summary = summary; this.description = description; this.author = author;
             this.versionName = versionName; this.tags = tags; this.screenshots = screenshots;
+            this.repository = repository; this.apk = apk;
         }
     }
+
+    private static final java.util.regex.Pattern REPOSITORY =
+            java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}");
+    private static final java.util.regex.Pattern SHA256 = java.util.regex.Pattern.compile("[0-9a-f]{64}");
 
     private final File cacheFile, imageDirectory;
     private final String base;
@@ -120,12 +154,73 @@ final class ExtensionCatalog {
                 if (!tag.isEmpty() && tag.length() <= 24) tags.add(tag);
             }
             String version = item.optString("versionName", "");
+            Repository repository = repository(item.optJSONObject("repository"));
+            Apk apk = apk(item.optJSONObject("apk"), base, repository);
+            if (apk != null && !apk.versionName.isEmpty()) version = apk.versionName;
             entries.add(new Entry(id, pkg, "official".equals(source), name,
                     text(item, "summary", chinese, 120), text(item, "description", chinese, 600),
                     text(item, "author", chinese, 60), version.length() > 32 ? "" : version,
-                    Collections.unmodifiableList(tags), Collections.unmodifiableList(shots)));
+                    Collections.unmodifiableList(tags), Collections.unmodifiableList(shots), repository, apk));
         }
         return entries;
+    }
+
+    static Repository repository(JSONObject raw) {
+        if (raw == null) return null;
+        String fullName = raw.optString("fullName", "");
+        if (!REPOSITORY.matcher(fullName).matches() || !("https://github.com/" + fullName).equals(raw.optString("url"))) {
+            return null;
+        }
+        boolean detailed = raw.has("stars");
+        return new Repository(fullName, clip(raw.optString("description", ""), 200), clip(raw.optString("license", ""), 40),
+                clip(raw.optString("pushedAt", ""), 32), Math.max(0, raw.optInt("stars", 0)),
+                Math.max(0, raw.optInt("forks", 0)), detailed);
+    }
+
+    /**
+     * Only two download places are accepted: a single file under {@code <API>/releases/}, or a release asset of the
+     * entry's own GitHub repository. Either way the hash and signing certificate are pinned by the catalogue.
+     */
+    static Apk apk(JSONObject raw, String base, Repository repository) {
+        if (raw == null) return null;
+        String url = raw.optString("url", ""), sha = raw.optString("sha256", "");
+        String certificate = raw.optString("signingCertificateSha256", "");
+        long size = raw.optLong("size", 0);
+        if (!SHA256.matcher(sha).matches() || !SHA256.matcher(certificate).matches()
+                || size <= 0 || size > UpdatePackage.MAX_APK_BYTES) return null;
+        if (!allowedApk(url, base, repository)) return null;
+        String fileName = clip(raw.optString("fileName", ""), 120);
+        if (fileName.isEmpty()) fileName = url.substring(url.lastIndexOf('/') + 1);
+        return new Apk(url, fileName, clip(raw.optString("versionName", ""), 32),
+                clip(raw.optString("publishedAt", ""), 32), size, sha, certificate);
+    }
+
+    static boolean allowedApk(String value, String base, Repository repository) {
+        try {
+            URI uri = new URI(value);
+            if (value.length() > 1024 || !"https".equals(uri.getScheme()) || uri.getUserInfo() != null
+                    || uri.getRawQuery() != null || uri.getFragment() != null || uri.getPath() == null) return false;
+            String path = uri.getPath();
+            if (repository != null && "github.com".equalsIgnoreCase(uri.getHost()) && uri.getPort() == -1) {
+                String prefix = "/" + repository.fullName + "/releases/download/";
+                if (!path.startsWith(prefix)) return false;
+                String rest = path.substring(prefix.length());
+                return rest.matches("[A-Za-z0-9._+-]{1,64}/[A-Za-z0-9._+-]{1,120}\\.apk") && !rest.contains("..");
+            }
+            URI root = new URI(base);
+            if (base.isEmpty() || !root.getHost().equalsIgnoreCase(uri.getHost()) || root.getPort() != uri.getPort()) {
+                return false;
+            }
+            String prefix = root.getPath() + "releases/";
+            return path.startsWith(prefix) && path.substring(prefix.length()).matches("[a-z0-9][a-z0-9._-]{0,94}\\.apk");
+        } catch (Exception invalid) {
+            return false;
+        }
+    }
+
+    private static String clip(String value, int limit) {
+        value = value.trim();
+        return value.length() > limit ? value.substring(0, limit) : value;
     }
 
     private static String text(JSONObject item, String key, boolean chinese, int limit) {

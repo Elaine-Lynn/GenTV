@@ -26,6 +26,11 @@ final class ApkSessionInstaller {
 
     /** Copies the APK into a new session and commits it; the result arrives as {@link #ACTION_RESULT}. */
     static void commit(Context context, File apk) throws IOException {
+        commit(context, apk, ACTION_RESULT);
+    }
+
+    /** As {@link #commit(Context, File)}, with the result broadcast as {@code resultAction} for one page to hear. */
+    static void commit(Context context, File apk, String resultAction) throws IOException {
         PackageInstaller installer = context.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
@@ -50,7 +55,7 @@ final class ApkSessionInstaller {
             // The system fills in the status extras, so the result intent has to stay mutable on Android 12+.
             int flags = PendingIntent.FLAG_UPDATE_CURRENT
                     | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
-            Intent result = new Intent(ACTION_RESULT).setPackage(context.getPackageName());
+            Intent result = new Intent(resultAction).setPackage(context.getPackageName());
             PendingIntent sender = PendingIntent.getBroadcast(context, id, result, flags);
             session.commit(sender.getIntentSender());
             committed = true;

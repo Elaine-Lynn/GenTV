@@ -38,6 +38,10 @@
             <action android:name="android.settings.SETTINGS" />
         </intent>
         <intent>
+            <action android:name="android.settings.MANAGE_UNKNOWN_APP_SOURCES" />
+            <data android:scheme="package" />
+        </intent>
+        <intent>
             <action android:name="android.intent.action.DELETE" />
             <data android:scheme="package" />
         </intent>
