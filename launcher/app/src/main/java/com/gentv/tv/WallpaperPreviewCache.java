@@ -29,6 +29,7 @@ final class WallpaperPreviewCache {
     private static final int MAX_BYTES = 8 * 1024 * 1024;
     private static final Charset UTF_8 = Charset.forName("UTF-8");
     private static LruCache<String, Bitmap> memory;
+    private static final PreviewCacheEpoch epoch = new PreviewCacheEpoch();
 
     private WallpaperPreviewCache() { }
 
@@ -49,17 +50,24 @@ final class WallpaperPreviewCache {
         return bitmap != null && !bitmap.isRecycled() ? bitmap : null;
     }
 
-    static void remember(String key, Bitmap bitmap) {
-        if (key != null && bitmap != null) memory().put(key, bitmap);
+    static long ticket() { return epoch.ticket(); }
+
+    static void remember(String key, Bitmap bitmap, long ticket) {
+        if (key != null && bitmap != null) epoch.publish(ticket, () -> memory().put(key, bitmap));
+    }
+
+    static void releaseForMemoryPressure() {
+        epoch.trim(() -> memory().evictAll());
     }
 
     /** The poster saved on disk for a gallery asset path, decoded and remembered; null when there is none. */
     static Bitmap cached(Context context, String path, int maxSide) {
+        long ticket = ticket();
         File file = file(context, path);
         if (!file.isFile()) return null;
         Bitmap bitmap = decode(file.getPath(), maxSide);
         if (bitmap == null) { delete(file); return null; }
-        remember(path, bitmap);
+        remember(path, bitmap, ticket);
         return bitmap;
     }
 
@@ -78,6 +86,7 @@ final class WallpaperPreviewCache {
      * or null when the saved one is still current or the request failed (the saved one stays).
      */
     static Bitmap refresh(Context context, String path, String url, int maxSide, PageConnections requests) {
+        long ticket = ticket();
         File file = file(context, path);
         File tags = new File(file.getPath() + ".tag");
         boolean saved = file.isFile();
@@ -102,7 +111,7 @@ final class WallpaperPreviewCache {
                 write(tags, (header(connection, "ETag") + "\n" + header(connection, "Last-Modified")).getBytes(UTF_8));
                 prune(directory, file);
             }
-            remember(path, bitmap);
+            remember(path, bitmap, ticket);
             return bitmap;
         } catch (IOException | RuntimeException | OutOfMemoryError failure) {
             return null;

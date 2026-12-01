@@ -23,21 +23,25 @@ final class WallpaperBackdrop {
 
     private WallpaperBackdrop() { }
 
-    static void fromHome(Context context, Bitmap frame) {
-        if (frame == null || frame.isRecycled()) return;
+    static void fromHome(Context context, Bitmap frame, String source) {
+        if (frame == null || frame.isRecycled() || !source.equals(sourceKey(context))) return;
         Bitmap copy;
         try { copy = frame.copy(Bitmap.Config.ARGB_8888, false); }
         catch (OutOfMemoryError exhausted) { return; }
         if (copy == null) return;
         synchronized (WallpaperBackdrop.class) {
+            if (!source.equals(sourceKey(context))) {
+                copy.recycle();
+                return;
+            }
             cached = copy;
-            cachedKey = key(context);
+            cachedKey = source;
         }
     }
 
     static void prepare(Context context) {
         Context app = context.getApplicationContext();
-        String wanted = key(context);
+        String wanted = sourceKey(context);
         synchronized (WallpaperBackdrop.class) {
             if (wanted.equals(cachedKey) && cached != null) return;
         }
@@ -45,7 +49,7 @@ final class WallpaperBackdrop {
             Bitmap result = decode(app);
             if (result == null) return;
             synchronized (WallpaperBackdrop.class) {
-                if (!wanted.equals(key(app)) || (wanted.equals(cachedKey) && cached != null)) {
+                if (!wanted.equals(sourceKey(app)) || (wanted.equals(cachedKey) && cached != null)) {
                     result.recycle();
                     return;
                 }
@@ -68,7 +72,7 @@ final class WallpaperBackdrop {
     }
 
     private static void apply(Activity activity, View target, boolean image, boolean overlay) {
-        String wanted = key(activity);
+        String wanted = sourceKey(activity);
         Bitmap ready = shared(wanted);
         if (ready != null) { show(activity, target, ready, image, overlay); return; }
         WORKER.execute(() -> {
@@ -78,8 +82,8 @@ final class WallpaperBackdrop {
                     if (decoded != null) decoded.recycle();
                     return;
                 }
-                if (!wanted.equals(key(activity))) { decoded.recycle(); return; }
-                fromHome(activity, decoded);
+                if (!wanted.equals(sourceKey(activity))) { decoded.recycle(); return; }
+                fromHome(activity, decoded, wanted);
                 show(activity, target, decoded, image, overlay);
             });
         });
@@ -97,7 +101,7 @@ final class WallpaperBackdrop {
         catch (OutOfMemoryError exhausted) { return null; }
     }
 
-    static Bitmap current(Context context) { return copy(key(context)); }
+    static Bitmap current(Context context) { return copy(sourceKey(context)); }
 
     private static void show(Activity activity, View target, Bitmap bitmap, boolean image, boolean overlay) {
         if (image) {
@@ -111,7 +115,7 @@ final class WallpaperBackdrop {
         }
     }
 
-    private static String key(Context context) {
+    static String sourceKey(Context context) {
         String selected = BundledWallpapers.selected(context);
         long revision = context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE)
                 .getLong(Config.SETTINGS_REVISION_KEY, 0);

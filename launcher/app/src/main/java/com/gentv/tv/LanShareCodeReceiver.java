@@ -134,6 +134,10 @@ final class LanShareCodeReceiver implements Closeable {
             reply(output, 400, url == null ? "url" : "name");
             return null;
         }
+        if (ShareCodeApkRepository.repositoryPath(url) == null && !ShareCodeLinks.validPlaybackUrl(url)) {
+            reply(output, 400, "source_url");
+            return null;
+        }
         ShareCodeLinks.Link saved;
         try {
             synchronized (this) {

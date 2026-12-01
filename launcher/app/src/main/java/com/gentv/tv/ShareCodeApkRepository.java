@@ -442,10 +442,29 @@ final class ShareCodeApkRepository {
 
     static File preparePlayerFile(File cache, String key) throws InterruptedIOException {
         checkInterrupted();
-        File directory = new File(new File(cache, CACHE_DIRECTORY), PLAYER_CACHE_DIRECTORY);
+        File directory = playerCache(cache);
         // The release digest or asset ID changes when a new APK is published.
         clearDownloads(directory, key);
         return new File(directory, key + ".apk");
+    }
+
+    private static File playerCache(File cache) {
+        return new File(new File(cache, CACHE_DIRECTORY), PLAYER_CACHE_DIRECTORY);
+    }
+
+    static void clearInstalledPlayerApk(File cache, File installed) throws InterruptedIOException {
+        long size = installed.length();
+        if (size == 0) return;
+        File[] candidates = playerCache(cache).listFiles(file ->
+                isCachedApkName(file.getName()) && file.isFile() && file.length() == size);
+        if (candidates == null || candidates.length == 0) return;
+        String installedHash = readHash(installed, size, Checksum.SHA256);
+        if (installedHash == null) return;
+        for (File candidate : candidates) {
+            if (installedHash.equals(readHash(candidate, size, Checksum.SHA256))) {
+                deleteCachedApk(candidate);
+            }
+        }
     }
 
     static String installerFileName(File file) {

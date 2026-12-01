@@ -47,4 +47,17 @@ public class ShareCodeLinksTest {
         assertFalse(ShareCodeLinks.validCode("O123"));
         assertFalse(ShareCodeLinks.validCode("12a4"));
     }
+
+    @Test public void tivplayAcceptsHttpsWithQueriesAndEncodedHash() {
+        assertTrue(ShareCodeLinks.validPlaybackUrl("HTTPS://example.test/live%23hd.m3u8?quality=1"));
+    }
+
+    @Test public void tivplayRejectsHttpAndFragmentsEvenThoughShareCodesAcceptThem() {
+        String http = "http://example.test/live.m3u";
+        String fragment = "https://example.test/#/list";
+        assertNotNull(ShareCodeLinks.webUrl(http));
+        assertNotNull(ShareCodeLinks.webUrl(fragment));
+        assertFalse(ShareCodeLinks.validPlaybackUrl(http));
+        assertFalse(ShareCodeLinks.validPlaybackUrl(fragment));
+    }
 }

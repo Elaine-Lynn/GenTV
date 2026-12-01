@@ -54,6 +54,9 @@ final class ExtensionCatalog {
     private final File cacheFile, imageDirectory;
     private final String base;
     private final boolean chinese;
+    private final PageConnections requests = new PageConnections(TvCloud::open);
+
+    void close() { requests.close(); }
 
     ExtensionCatalog(Context context, boolean chinese) {
         Context app = context.getApplicationContext();
@@ -77,13 +80,13 @@ final class ExtensionCatalog {
     /** Fetches the current catalogue and saves it for offline use. */
     List<Entry> refresh() throws Exception {
         if (!TvCloud.enabled()) throw new IOException("GenTV API is not configured");
-        HttpURLConnection c = TvCloud.open(base + "extensions");
+        HttpURLConnection c = requests.open(base + "extensions");
         c.setRequestProperty("Accept-Encoding", "identity");
         byte[] bytes;
         try {
             if (c.getResponseCode() != 200) throw new IOException("Extensions HTTP " + c.getResponseCode());
             bytes = TvCloud.read(c.getInputStream(), MAX_CATALOG);
-        } finally { c.disconnect(); }
+        } finally { requests.release(c); }
         List<Entry> entries = parse(new String(bytes, UTF8), base, chinese);
         write(new AtomicFile(cacheFile), bytes);
         return entries;
@@ -178,7 +181,7 @@ final class ExtensionCatalog {
             file.setLastModified(System.currentTimeMillis());
             return file;
         }
-        HttpURLConnection c = TvCloud.open(url);
+        HttpURLConnection c = requests.open(url);
         c.setRequestProperty("Accept-Encoding", "identity");
         byte[] data;
         try {
@@ -187,7 +190,7 @@ final class ExtensionCatalog {
             data = TvCloud.read(c.getInputStream(), MAX_IMAGE);
             long expected = CompatApi.contentLength(c);
             if (expected >= 0 && expected != data.length) throw new IOException("Incomplete screenshot");
-        } finally { c.disconnect(); }
+        } finally { requests.release(c); }
         File[] files = imageDirectory.listFiles((dir, name) -> name.endsWith(".image"));
         if (files != null) {
             java.util.Arrays.sort(files, java.util.Comparator.comparingLong(File::lastModified));

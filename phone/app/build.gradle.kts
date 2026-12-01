@@ -146,6 +146,10 @@ val buildHomeAssets by tasks.registering(Exec::class) {
     }, rootProject.file("../tools/build_phone_assets.py"), rootProject.file("framework/data/source-profiles.json"))
     inputs.property("apiBaseUrl", apiBaseUrl)
     inputs.property("debugSigning", signing == null)
+    if (signing == null) {
+        inputs.property("githubActions", providers.environmentVariable("GITHUB_ACTIONS").orElse("false"))
+        inputs.files(rootProject.file("keys/gentv-debug/signing.properties"), rootProject.file("keys/gentv-debug/gentv-debug.p12"))
+    }
     outputs.dir(layout.buildDirectory.dir("generated/homes"))
     val args = mutableListOf("python3", repoRoot.resolve("tools/build_phone_assets.py").absolutePath,
         "--output", layout.buildDirectory.dir("generated/homes").get().asFile.absolutePath,
