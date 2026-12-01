@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv`，GitHub Release 与升级接口已发布 3.7.20 / code42；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
+电视包 `com.gentv.tv`，GitHub Release 与升级接口已发布 3.7.21 / code43；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -11,6 +11,10 @@
 ```
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
+
+## 电视版 3.7.21
+
+从 `main`（合并 `launcher/apk-session-install` 的 `e3e65fb`）发布 `v3.7.21`，电视包为 3.7.21 / code43、最低 API 17、正式证书。新增内置分享码预设，分享链接改在小窗中解析并显示 GitHub 地址；传文件收到的 APK 在 Android 5.0+ 通过安装会话安装；屏保 0.25 秒退出且保留淡出期间的按键；修复焦点卡片裁切、降低图片内存。设置中移除「隐私与使用统计」，配置了 GenTV 服务的正式版始终开启 GenTV 与友盟统计。更新内容见[3.7.21 更新日志](release-notes-v3.7.21.md)，发布清单见[更新配置](releases/v3.7.21/config.json)。正式 APK 为 6,671,086 字节；正式版单元测试、lintRelease、仓库检查与 GitHub CI 通过。已发布 GitHub Release 与主备清单，公网 APK 已核对 SHA-256 与正式签名；3.6.x 旧客户端仍获得兼容通道。
 
 ## 电视版 3.7.20
 

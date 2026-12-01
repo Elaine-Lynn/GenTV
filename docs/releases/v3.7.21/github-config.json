@@ -1,0 +1,12 @@
+{
+  "versionCode": 43,
+  "versionName": "3.7.21",
+  "packageName": "com.gentv.tv",
+  "url": "https://github.com/Elaine-Lynn/GenTV/releases/download/v3.7.21/gentv-tv-v3.7.21-code43.apk",
+  "sha256": "14cb6748cc96eb02117235382685f7261f67a7688ad75d80a63af1c51c42c892",
+  "signingCertificateSha256": "8d5b5378f9056880f3036d44bc2f4a48322141fbb8d8bc91951d61a4652d997f",
+  "minSdk": 17,
+  "sizeBytes": 6671086,
+  "forceUpdate": false,
+  "minSupportedVersionCode": 0
+}

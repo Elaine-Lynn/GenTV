@@ -27,6 +27,6 @@
 
 ## 发布信息
 
-此更新为可选更新，`forceUpdate=false`。正式签名 APK 的大小、SHA-256 与验证结果在发布时补充。
+正式签名 APK 为 6,671,086 字节，SHA-256 为 `14cb6748cc96eb02117235382685f7261f67a7688ad75d80a63af1c51c42c892`，证书 SHA-256 与既有正式证书一致。此更新为可选更新，`forceUpdate=false`。正式版单元测试、lintRelease、仓库与品牌检查及 GitHub CI 通过；主服务器与 GitHub 附件的 APK 均已匿名下载，核对大小、SHA-256 与正式签名。当贝 DBB3 Pro 上验证的是同源码的调试签名包（设置页不再显示「隐私与使用统计」，Home 交接正常）。正式签名包的实机覆盖升级、Android 4.2 真机和完整自更新流程仍待验证。
 
 English summary: GenTV TV 3.7.21 (code 43) adds built-in share code presets, resolves share links in a compact dialog that shows the GitHub address being read, installs shared and transferred APKs in place (package sessions on Android 5.0+), leaves the screensaver in a quarter second without losing keys pressed during the fade, keeps focused edge cards from being clipped and lowers image memory use. The Privacy & usage statistics page is removed: release builds connected to the GenTV service now always share GenTV and Umeng usage statistics. The phone app is unchanged.
