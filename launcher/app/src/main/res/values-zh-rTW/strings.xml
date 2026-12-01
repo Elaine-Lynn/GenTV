@@ -29,7 +29,14 @@
     <string name="home_settings">選擇預設主畫面</string>
     <string name="launcher_settings">桌面設定</string>
     <string name="native_settings">原生設定</string>
+    <string name="tile_shape_label">圖示形狀</string>
+    <string name="tile_shape_banner">圓角矩形</string>
+    <string name="tile_shape_square">圓角正方形（應用程式圖示）</string>
+    <string name="tile_shape_circle">圓形（應用程式圖示）</string>
+    <string name="corner_radius_label">圓角大小</string>
+    <string name="corner_radius_label_circle">圓角大小（圓形沒有圓角）</string>
     <string name="columns_label">每列 app 數量</string>
+    <string name="tile_spacing_label">圖示間距</string>
     <string name="dock_opacity_label">Dock 列不透明度</string>
     <string name="animations_state">動畫效果：%1$s</string>
     <string name="advanced_effects">進階效果</string>

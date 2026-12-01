@@ -79,16 +79,35 @@ public class LanFileReceiverTest {
         return result.toString();
     }
 
-    @Test public void pageUsesTheFixedFileUploadAddress() throws Exception {
+    @Test public void addressUsesAFourDigitPortAndFallsBackWhenItIsTaken() throws Exception {
+        try (LanFileReceiver first = receiver(); LanFileReceiver second = receiver()) {
+            int a = new URL(first.url()).getPort(), b = new URL(second.url()).getPort();
+            assertTrue(a >= 1000 && a <= 9999);
+            assertTrue(b >= 1000 && b <= 9999);
+            assertNotEquals(a, b);
+        }
+        try (java.net.ServerSocket taken = new java.net.ServerSocket()) {
+            taken.bind(new java.net.InetSocketAddress("127.0.0.1", LanFileReceiver.PREFERRED_PORT));
+            try (LanFileReceiver receiver = receiver()) {
+                int port = new URL(receiver.url()).getPort();
+                assertNotEquals(LanFileReceiver.PREFERRED_PORT, port);
+                assertTrue(port >= 1000 && port <= 9999);
+            }
+        } catch (java.net.BindException preferredAlreadyInUse) {
+            // Another process on this machine holds the preferred port; the first block already covered fallback.
+        }
+    }
+
+    @Test public void pageIsServedAtTheShortRootAddress() throws Exception {
         try (LanFileReceiver receiver = receiver()) {
-            assertEquals("/file_upload", new URL(receiver.url()).getPath());
+            assertEquals("", new URL(receiver.url()).getPath());
             HttpURLConnection connection = (HttpURLConnection) new URL(receiver.url()).openConnection();
             assertEquals(200, connection.getResponseCode());
             assertTrue(connection.getContentType().startsWith("text/html"));
             assertEquals("no-store", connection.getHeaderField("Cache-Control"));
             assertTrue(connection.getHeaderField("Content-Security-Policy").contains("frame-ancestors 'none'"));
             connection.disconnect();
-            try (Socket wrong = raw(receiver, "GET", "/", "", 0)) { assertTrue(response(wrong).contains("404")); }
+            try (Socket wrong = raw(receiver, "GET", "/file_upload", "", 0)) { assertTrue(response(wrong).contains("404")); }
         }
     }
 

@@ -52,8 +52,14 @@
     <string name="home_set_success">GenTV is now the default Home</string>
     <string name="launcher_settings">Launcher settings</string>
     <string name="native_settings">Native settings</string>
+    <string name="tile_shape_label">Tile shape</string>
+    <string name="tile_shape_banner">Rounded rectangle</string>
+    <string name="tile_shape_square">Rounded square with the app icon</string>
+    <string name="tile_shape_circle">Circle with the app icon</string>
+    <string name="corner_radius_label">Corner radius</string>
+    <string name="corner_radius_label_circle">Corner radius (circles have none)</string>
     <string name="columns_label">Apps per row</string>
-    <string name="rows_below_dock_label">Rows below dock</string>
+    <string name="tile_spacing_label">Tile spacing</string>
     <string name="dock_opacity_label">Dock band opacity</string>
     <string name="wallpaper_label">Wallpaper</string>
     <string name="wallpaper_state">Wallpaper: %1$s</string>

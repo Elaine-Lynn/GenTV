@@ -19,6 +19,7 @@ import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
+import android.util.LruCache;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -103,9 +104,14 @@ public final class HomeContentSettingsActivity extends Activity {
     private final List<ExtensionCatalog.Entry> catalogEntries = new ArrayList<>();
     private final List<StoreEntry> catalog = new ArrayList<>();
     private final List<HomeContentRegistry.Extension> installedExtensions = new ArrayList<>();
-    private final ExecutorService imageLoader = Executors.newSingleThreadExecutor();
-    private final Map<String, Bitmap> screenshots = new HashMap<>();
-    private boolean destroyed;
+    private final ExecutorService imageLoader = Executors.newFixedThreadPool(2);
+    private static final class ScreenshotCache extends LruCache<String, Bitmap> {
+        ScreenshotCache() { super(4 * 1024 * 1024); }
+        @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount(); }
+    }
+    private final LruCache<String, Bitmap> screenshots = new ScreenshotCache();
+    private final PageCallbacks<HomeContentSettingsActivity> callbacks = new PageCallbacks<>(this);
+    private volatile boolean destroyed;
 
     @Override
     protected void attachBaseContext(android.content.Context base) {
@@ -135,11 +141,26 @@ public final class HomeContentSettingsActivity extends Activity {
         discoverInstalledExtensions();
     }
 
-    @Override
-    protected void onDestroy() {
+    private void closePage() {
+        if (destroyed) return;
         destroyed = true;
+        catalogSource.close();
         imageLoader.shutdownNow();
-        screenshots.clear();
+        callbacks.close();
+        screenshots.evictAll();
+    }
+
+    @Override protected void onStop() {
+        if (isFinishing()) closePage();
+        super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        closePage();
+        ViewGroup root = findViewById(android.R.id.content);
+        PageImages.release(root);
+        galleryHost.removeAllViews();
+        root.removeAllViews();
         super.onDestroy();
     }
 
@@ -152,17 +173,19 @@ public final class HomeContentSettingsActivity extends Activity {
 
     /** Shows the saved catalogue at once, then replaces it with the server's current one. */
     private void loadCatalog() {
-        new Thread(() -> {
-            List<ExtensionCatalog.Entry> saved = catalogSource.saved();
-            if (saved != null) runOnUiThread(() -> applyCatalog(saved, CatalogState.READY));
+        ExtensionCatalog source = catalogSource;
+        PageCallbacks<HomeContentSettingsActivity> ui = callbacks;
+        imageLoader.execute(() -> {
+            List<ExtensionCatalog.Entry> saved = source.saved();
+            if (saved != null) ui.post(page -> page.applyCatalog(saved, CatalogState.READY));
             try {
-                List<ExtensionCatalog.Entry> fresh = catalogSource.refresh();
-                runOnUiThread(() -> applyCatalog(fresh, CatalogState.READY));
+                List<ExtensionCatalog.Entry> fresh = source.refresh();
+                ui.post(page -> page.applyCatalog(fresh, CatalogState.READY));
             } catch (Exception unavailable) {
                 android.util.Log.w("GenTV.Extensions", "Catalogue refresh failed", unavailable);
-                if (saved == null) runOnUiThread(() -> applyCatalog(null, CatalogState.UNAVAILABLE));
+                if (saved == null) ui.post(page -> page.applyCatalog(null, CatalogState.UNAVAILABLE));
             }
-        }, "GenTV-extension-catalog").start();
+        });
     }
 
     private void applyCatalog(List<ExtensionCatalog.Entry> entries, CatalogState state) {
@@ -187,17 +210,18 @@ public final class HomeContentSettingsActivity extends Activity {
     }
 
     private void discoverInstalledExtensions() {
-        new Thread(() -> {
-            List<HomeContentRegistry.Extension> found = HomeContentRegistry.all(this);
-            runOnUiThread(() -> {
-                if (isFinishing() || destroyed) return;
-                installedExtensions.clear();
-                installedExtensions.addAll(found);
-                rebuildCatalog();
-                rebuildTabBar();
-                renderGallery(false);
+        android.content.Context app = getApplicationContext();
+        PageCallbacks<HomeContentSettingsActivity> ui = callbacks;
+        imageLoader.execute(() -> {
+            List<HomeContentRegistry.Extension> found = HomeContentRegistry.all(app);
+            ui.post(page -> {
+                page.installedExtensions.clear();
+                page.installedExtensions.addAll(found);
+                page.rebuildCatalog();
+                page.rebuildTabBar();
+                page.renderGallery(false);
             });
-        }, "GenTV-content-discovery").start();
+        });
     }
 
     private void buildPageStructure() {
@@ -596,31 +620,31 @@ public final class HomeContentSettingsActivity extends Activity {
         String key = url + "@" + widthPx;
         target.setTag(key);
         Bitmap cached = screenshots.get(key);
-        if (cached != null) {
-            target.setImageBitmap(cached);
-            return;
-        }
+        if (cached != null) { target.setImageBitmap(cached); return; }
+        ExtensionCatalog source = catalogSource;
+        LruCache<String, Bitmap> cache = screenshots;
+        PageCallbacks<HomeContentSettingsActivity> ui = callbacks;
+        java.lang.ref.WeakReference<ImageView> view = new java.lang.ref.WeakReference<>(target);
         try {
             imageLoader.execute(() -> {
-                Bitmap bitmap;
+                Bitmap bitmap = cache.get(key);
                 try {
-                    bitmap = catalogSource.screenshot(url, widthPx);
+                    if (bitmap == null) bitmap = source.screenshot(url, widthPx);
                 } catch (Exception failed) {
                     android.util.Log.w("GenTV.Extensions", "Screenshot unavailable", failed);
                     return;
                 }
-                runOnUiThread(() -> {
-                    if (destroyed) return;
-                    screenshots.put(key, bitmap);
-                    if (!key.equals(target.getTag())) return;
-                    target.setAlpha(0f);
-                    target.setImageBitmap(bitmap);
-                    target.animate().alpha(1f).setDuration(animateFocus ? 180 : 0).start();
+                Bitmap ready = bitmap;
+                ui.post(page -> {
+                    ImageView image = view.get();
+                    if (image == null || !key.equals(image.getTag())) return;
+                    page.screenshots.put(key, ready);
+                    image.setAlpha(0f);
+                    image.setImageBitmap(ready);
+                    image.animate().alpha(1f).setDuration(page.animateFocus ? 180 : 0).start();
                 });
             });
-        } catch (java.util.concurrent.RejectedExecutionException closed) {
-            // The page is closing.
-        }
+        } catch (java.util.concurrent.RejectedExecutionException closed) { /* Closing page. */ }
     }
 
     private void showScreenshot(StoreEntry entry, int index, FrameLayout container, TextView caption) {

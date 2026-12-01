@@ -3,4 +3,5 @@
     <string name="desktop_move_folder">移至資料夾</string>
     <string name="desktop_original_image">使用應用程式原始圖示</string>
     <string name="desktop_folder_new">新增資料夾</string>
+    <string name="system_folder">系統應用程式</string>
 </resources>

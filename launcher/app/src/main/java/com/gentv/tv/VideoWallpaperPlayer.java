@@ -220,9 +220,11 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     private void play() {
         if (!active || closed || player != null || surface == null || !surface.isValid()) return;
         ExoPlayer.Builder builder = new ExoPlayer.Builder(context);
-        if (constrainedHeap) builder.setLoadControl(new DefaultLoadControl.Builder()
+        // These clips are local files, not network streams. The default ~50-second video buffer
+        // can retain tens of MiB while paused behind a page, even for a short looping wallpaper.
+        builder.setLoadControl(new DefaultLoadControl.Builder()
                 .setBufferDurationsMs(1000, 5000, 500, 1000)
-                .setTargetBufferBytes(8 * 1024 * 1024)
+                .setTargetBufferBytes((constrainedHeap ? 8 : 12) * 1024 * 1024)
                 .setPrioritizeTimeOverSizeThresholds(false)
                 .build());
         ExoPlayer next = builder.build();

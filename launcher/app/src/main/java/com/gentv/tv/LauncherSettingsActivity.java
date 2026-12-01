@@ -5,6 +5,8 @@ import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
@@ -21,8 +23,16 @@ public final class LauncherSettingsActivity extends Activity {
 
     static final String EXTRA_REORDER = "com.gentv.tv.extra.REORDER_FROM_SETTINGS";
     private SharedPreferences choices;
-    private final TextView[] columnChoices = new TextView[4];
-    private final TextView[] rowChoices = new TextView[4];
+    private static final int[] SHAPES = {TileStyle.BANNER, TileStyle.SQUARE, TileStyle.CIRCLE};
+    private final TextView[] shapeChoices = new TextView[SHAPES.length];
+    private final ShapeGlyph[] shapeGlyphs = new ShapeGlyph[SHAPES.length];
+    private final TextView[] cornerChoices = new TextView[TileStyle.CORNERS_DP.length];
+    private TextView cornerLabel;
+    private final TextView[] spacingChoices = new TextView[TileStyle.MAX_SPACING];
+    private int spacing;
+    private int tileShape;
+    private int cornerDp;
+    private final TextView[] columnChoices = new TextView[5];
     private static final int[] DOCK_OPACITIES = {100, 70, 50, 30};
     private final TextView[] dockChoices = new TextView[DOCK_OPACITIES.length];
     private TextView animationsChoice;
@@ -52,8 +62,45 @@ public final class LauncherSettingsActivity extends Activity {
         dockOpacity = config.dockOpacity;
         animations = config.animations;
         advancedEffects = config.animations && config.advancedEffects;
+        // Read the saved choices, not TileStyle's: Home keeps drawing with its own until it rebuilds on the way back.
+        int savedShape = choices.getInt(TileStyle.SHAPE_KEY, TileStyle.BANNER);
+        tileShape = TileStyle.validShape(savedShape) ? savedShape : TileStyle.BANNER;
+        int savedCorner = choices.getInt(TileStyle.CORNER_KEY, TileStyle.DEFAULT_CORNER_DP);
+        cornerDp = TileStyle.validCorner(savedCorner) ? savedCorner : TileStyle.DEFAULT_CORNER_DP;
+        int savedSpacing = choices.getInt(TileStyle.SPACING_KEY, TileStyle.MAX_SPACING);
+        spacing = TileStyle.validSpacing(savedSpacing) ? savedSpacing : TileStyle.MAX_SPACING;
 
-        int[] ids = {R.id.columns4, R.id.columns5, R.id.columns6, R.id.columns7};
+        float density = getResources().getDisplayMetrics().density;
+        int[] shapeIds = {R.id.shapeBanner, R.id.shapeSquare, R.id.shapeCircle};
+        for (int i = 0; i < shapeIds.length; i++) {
+            final int value = SHAPES[i];
+            shapeChoices[i] = findViewById(shapeIds[i]);
+            shapeGlyphs[i] = new ShapeGlyph(value, density);
+            // The shape is drawn over the choice's own background, which keeps its focused and selected looks.
+            shapeChoices[i].setBackground(new LayerDrawable(new Drawable[]{shapeChoices[i].getBackground(), shapeGlyphs[i]}));
+            shapeChoices[i].setOnClickListener(v -> {
+                if (tileShape == value) return;
+                tileShape = value;
+                choices.edit().putInt(TileStyle.SHAPE_KEY, value).apply();
+                changed();
+                refresh();
+            });
+        }
+        cornerLabel = findViewById(R.id.cornerLabel);
+        int[] cornerIds = {R.id.corner0, R.id.corner16, R.id.corner22, R.id.corner30, R.id.corner40};
+        for (int i = 0; i < cornerIds.length; i++) {
+            final int value = TileStyle.CORNERS_DP[i];
+            cornerChoices[i] = findViewById(cornerIds[i]);
+            cornerChoices[i].setOnClickListener(v -> {
+                if (cornerDp == value) return;
+                cornerDp = value;
+                choices.edit().putInt(TileStyle.CORNER_KEY, value).apply();
+                changed();
+                refresh();
+            });
+        }
+
+        int[] ids = {R.id.columns4, R.id.columns5, R.id.columns6, R.id.columns7, R.id.columns8};
         for (int i = 0; i < ids.length; i++) {
             final int value = i + 4;
             columnChoices[i] = findViewById(ids[i]);
@@ -65,14 +112,14 @@ public final class LauncherSettingsActivity extends Activity {
                 refresh();
             });
         }
-        int[] rowIds = {R.id.rows0, R.id.rows1, R.id.rows2, R.id.rows3};
-        for (int i = 0; i < rowIds.length; i++) {
-            final int value = i;
-            rowChoices[i] = findViewById(rowIds[i]);
-            rowChoices[i].setOnClickListener(v -> {
-                if (rowsBelowDock == value) return;
-                rowsBelowDock = value;
-                choices.edit().putInt(Config.ROWS_BELOW_DOCK_KEY, value).apply();
+        int[] spacingIds = {R.id.spacing1, R.id.spacing2, R.id.spacing3, R.id.spacing4};
+        for (int i = 0; i < spacingIds.length; i++) {
+            final int value = i + TileStyle.MIN_SPACING;
+            spacingChoices[i] = findViewById(spacingIds[i]);
+            spacingChoices[i].setOnClickListener(v -> {
+                if (spacing == value) return;
+                spacing = value;
+                choices.edit().putInt(TileStyle.SPACING_KEY, value).apply();
                 changed();
                 refresh();
             });
@@ -94,8 +141,10 @@ public final class LauncherSettingsActivity extends Activity {
         if (getResources().getBoolean(R.bool.rtl_menu_bar))
             findViewById(android.R.id.content).setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         if (getResources().getBoolean(R.bool.rtl_app_grid)) {
+            reverseRow(shapeChoices);
+            reverseRow(cornerChoices);
             reverseRow(columnChoices);
-            reverseRow(rowChoices);
+            reverseRow(spacingChoices);
             reverseRow(dockChoices);
         }
         animationsChoice = findViewById(R.id.animationsChoice);
@@ -126,7 +175,7 @@ public final class LauncherSettingsActivity extends Activity {
                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
         refresh();
         if (config.launcherSettingsButton) reorderChoice.requestFocus();
-        else columnChoices[Math.max(0, Math.min(columns - 4, 3))].requestFocus();
+        else shapeChoices[Math.max(0, java.util.Arrays.binarySearch(SHAPES, tileShape))].requestFocus();
     }
 
     private void reverseRow(TextView[] views) {
@@ -153,12 +202,25 @@ public final class LauncherSettingsActivity extends Activity {
     }
 
     private void refresh() {
-        ((SettingsPreview) findViewById(R.id.settingsPreview)).update(columns, rowsBelowDock, dockOpacity);
+        ((SettingsPreview) findViewById(R.id.settingsPreview)).update(columns, rowsBelowDock, dockOpacity, tileShape, cornerDp, spacing);
+        for (int i = 0; i < shapeChoices.length; i++) {
+            shapeChoices[i].setSelected(tileShape == SHAPES[i]);
+            shapeGlyphs[i].setCornerDp(cornerDp);
+        }
+        // A circle has no corners: the radius row stays visible with the saved choice, but rests until another shape.
+        boolean corners = tileShape != TileStyle.CIRCLE;
+        cornerLabel.setText(corners ? R.string.corner_radius_label : R.string.corner_radius_label_circle);
+        for (int i = 0; i < cornerChoices.length; i++) {
+            cornerChoices[i].setSelected(cornerDp == TileStyle.CORNERS_DP[i]);
+            cornerChoices[i].setEnabled(corners);
+            cornerChoices[i].setFocusable(corners);
+            cornerChoices[i].setAlpha(corners ? 1f : 0.4f);
+        }
         for (int i = 0; i < columnChoices.length; i++) {
             columnChoices[i].setSelected(columns == i + 4);
         }
-        for (int i = 0; i < rowChoices.length; i++) {
-            rowChoices[i].setSelected(rowsBelowDock == i);
+        for (int i = 0; i < spacingChoices.length; i++) {
+            spacingChoices[i].setSelected(spacing == i + TileStyle.MIN_SPACING);
         }
         for (int i = 0; i < dockChoices.length; i++) {
             dockChoices[i].setSelected(dockOpacity == DOCK_OPACITIES[i]);

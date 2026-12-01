@@ -149,10 +149,6 @@ public final class QuickSettingsActivity extends Activity {
                     () -> openLauncher(null));
         }
 
-        LinearLayout transferRow = horizontalRow(rows, 8);
-        bentoTile(transferRow, R.drawable.ic_qs_file_upload, R.string.file_transfer_title,
-                () -> launch(new Intent(this, FileTransferActivity.class)));
-
         LinearLayout coreRow2 = horizontalRow(rows, 8);
         if (extensions) {
             bentoTile(coreRow2, R.drawable.ic_qs_sliders, R.string.quick_gentv_settings,
@@ -451,7 +447,7 @@ public final class QuickSettingsActivity extends Activity {
         card.setOnClickListener(v -> { v.requestFocusFromTouch(); action.run(); });
     }
 
-    /** Unified translucent grouped plate holding the 6 secondary system & utility actions. */
+    /** Unified translucent grouped plate holding the 7 secondary system & utility actions. */
     private View buildUtilityPlate() {
         LinearLayout plate = new LinearLayout(this);
         plate.setOrientation(LinearLayout.VERTICAL);
@@ -465,27 +461,37 @@ public final class QuickSettingsActivity extends Activity {
         plateParams.topMargin = dp(10);
         plate.setLayoutParams(plateParams);
 
-        // Reading order: share code, startup app, default Home, screen time, update, about.
+        // Reading order: share code, file transfer, startup app, default Home, child mode, update, about.
         LinearLayout r1 = plateRow(plate);
         utilityItem(r1, R.drawable.ic_qs_share_code, R.string.quick_share_code,
                 () -> launch(new Intent(this, ShareCodeActivity.class)));
-        utilityItem(r1, R.drawable.ic_qs_startup, R.string.quick_start_app,
-                () -> OpenOnStart.showPicker(this));
+        utilityItem(r1, R.drawable.ic_qs_file_upload, R.string.file_transfer_title,
+                () -> launch(new Intent(this, FileTransferActivity.class)));
 
         addHairlineDivider(plate);
 
         LinearLayout r2 = plateRow(plate);
+        utilityItem(r2, R.drawable.ic_qs_startup, R.string.quick_start_app,
+                () -> OpenOnStart.showPicker(this));
         utilityItem(r2, R.drawable.ic_qs_home, R.string.quick_default_home,
                 () -> launch(new Intent(this, HomeSettingsActivity.class)));
-        utilityItem(r2, R.drawable.ic_qs_shield, R.string.quick_child,
-                () -> launch(new Intent(this, ChildSettingsActivity.class)));
 
         addHairlineDivider(plate);
 
         LinearLayout r3 = plateRow(plate);
+        utilityItem(r3, R.drawable.ic_qs_shield, R.string.quick_child,
+                () -> launch(new Intent(this, ChildSettingsActivity.class)));
         utilityItem(r3, R.drawable.ic_qs_update, R.string.cloud_settings,
                 () -> launch(new Intent(this, CloudSettingsActivity.class)));
-        utilityItem(r3, R.drawable.ic_qs_info, R.string.quick_about, this::showAbout);
+
+        addHairlineDivider(plate);
+
+        // About stays in the left column; an empty half keeps the two columns aligned.
+        LinearLayout r4 = plateRow(plate);
+        utilityItem(r4, R.drawable.ic_qs_info, R.string.quick_about, this::showAbout);
+        LinearLayout.LayoutParams spacer = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        spacer.setMarginStart(dp(4));
+        r4.addView(new View(this), spacer);
 
         return plate;
     }
