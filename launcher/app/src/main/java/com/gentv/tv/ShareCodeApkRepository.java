@@ -9,6 +9,9 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
+import android.os.Build;
+import android.os.SystemClock;
+import android.util.AtomicFile;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -21,6 +24,7 @@ import java.io.DataOutputStream;
 import java.io.EOFException;
 import java.io.File;
 import java.io.FileInputStream;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -33,6 +37,7 @@ import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.net.URL;
+import java.net.UnknownHostException;
 import java.nio.charset.Charset;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -46,9 +51,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
+
+import javax.net.ssl.SSLException;
 
 /** Reads the remote APK catalog and prepares verified APKs for the system installer. */
 final class ShareCodeApkRepository {
@@ -57,8 +65,15 @@ final class ShareCodeApkRepository {
 
     private static final String TAG = "ShareCodeApkRepository";
     private static final String PACKAGE_PREFS = "share_code_packages";
+    private static final String CATALOG_CACHE_DIRECTORY = "share-code-catalogs";
+    private static final String PLAYER_CACHE_DIRECTORY = "player";
     private static final String API_URL = "https://api.github.com/repos/";
+    private static final String PLAYTV_REPOSITORY = "earthpanda/Tivplay";
+    private static final String PLAYTV_API = API_URL + PLAYTV_REPOSITORY;
+    private static final String PLAYTV_ASSETS = PLAYTV_API + "/releases/assets/";
     private static final String RAW_URL = "https://raw.githubusercontent.com/";
+    private static final String FAST_GITHUB_MIRROR = "https://ghfast.top/";
+    private static final String GITHUB_MIRROR = "https://gh-proxy.com/";
     private static final Charset UTF_8 = Charset.forName("UTF-8");
     private static final int MAX_RECONNECTS = 3;
     private static final int RELEASE_PAGE_SIZE = 30;
@@ -68,6 +83,9 @@ final class ShareCodeApkRepository {
     private static final Pattern RELEASE_DIGEST = Pattern.compile("sha256:([a-f0-9]{64})");
     private static final Pattern CACHE_KEY = Pattern.compile("[a-f0-9]{40}|[a-f0-9]{64}|release-[1-9][0-9]*");
     private static final Pattern CONTENT_RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)");
+    private static final Pattern APK_ABI = Pattern.compile(
+            "(?<![a-z0-9])(arm64-v8a|armeabi-v7a|armeabi|x86_64|x86|riscv64)(?![a-z0-9])");
+    private static volatile long catalogRetryAt;
 
     private ShareCodeApkRepository() {}
 
@@ -92,15 +110,114 @@ final class ShareCodeApkRepository {
         }
     }
 
-    static List<Apk> list(String repository) throws IOException, JSONException {
+    static Catalog loadCatalog(Context context, String repository) throws IOException, JSONException {
+        AtomicFile cache = new AtomicFile(new File(new File(context.getCacheDir(), CATALOG_CACHE_DIRECTORY),
+                repository.toLowerCase(Locale.ROOT) + ".json"));
+        try {
+            List<Apk> apks = list(repository);
+            checkInterrupted();
+            saveCatalog(cache, apks);
+            return new Catalog(apks, 0);
+        } catch (CatalogRateLimit error) {
+            checkInterrupted();
+            List<Apk> apks = readCachedCatalog(cache);
+            if (apks.isEmpty()) throw error;
+            return new Catalog(apks, error.retryAt);
+        }
+    }
+
+    private static synchronized List<Apk> readCachedCatalog(AtomicFile cache) {
+        try {
+            return decodeCatalog(new JSONArray(new String(cache.readFully(), UTF_8)));
+        } catch (FileNotFoundException missing) {
+            return Collections.emptyList();
+        } catch (IOException | JSONException error) {
+            Log.w(TAG, "Could not read the cached APK catalog", error);
+            cache.delete();
+            return Collections.emptyList();
+        }
+    }
+
+    private static synchronized void saveCatalog(AtomicFile cache, List<Apk> apks) {
+        // Catalog metadata is independent of the APK files removed when the list closes.
+        if (apks.isEmpty()) {
+            cache.delete();
+            return;
+        }
+        FileOutputStream output = null;
+        try {
+            byte[] data = encodeCatalog(apks).toString().getBytes(UTF_8);
+            output = cache.startWrite();
+            output.write(data);
+            cache.finishWrite(output);
+        } catch (IOException | JSONException error) {
+            if (output != null) cache.failWrite(output);
+            Log.w(TAG, "Could not save the APK catalog", error);
+        }
+    }
+
+    static JSONArray encodeCatalog(List<Apk> apks) throws JSONException {
+        JSONArray catalog = new JSONArray();
+        for (Apk apk : apks) {
+            catalog.put(new JSONObject().put("path", apk.path).put("size", apk.size)
+                    .put("key", apk.cacheKey).put("url", apk.downloadUrl.toString()));
+        }
+        return catalog;
+    }
+
+    static List<Apk> decodeCatalog(JSONArray catalog) throws IOException, JSONException {
+        List<Apk> apks = new ArrayList<>();
+        for (int index = 0; index < catalog.length(); index++) {
+            JSONObject item = catalog.getJSONObject(index);
+            String path = item.getString("path");
+            long size = item.getLong("size");
+            String key = item.getString("key");
+            URL url = new URL(item.getString("url"));
+            if (!path.toLowerCase(Locale.ROOT).endsWith(".apk") || size <= 0
+                    || !CACHE_KEY.matcher(key).matches() || !"https".equals(url.getProtocol())
+                    || url.getUserInfo() != null) throw new IOException("Invalid cached APK entry");
+            Checksum checksum = null;
+            if (!key.startsWith("release-")) checksum = key.length() == 40 ? Checksum.GIT_BLOB : Checksum.SHA256;
+            apks.add(new Apk(path, size, key, url, checksum));
+        }
+        return apks;
+    }
+
+    private static List<Apk> list(String repository) throws IOException, JSONException {
         String api = API_URL + repository;
         List<Apk> apks = listTree(repository, api);
-        if (apks.isEmpty()) apks = listReleases(api);
+        if (apks.isEmpty()) apks = listReleases(api, null);
         if (apks.size() > 1) {
             Collections.sort(apks, Comparator.comparing((Apk apk) -> apk.fileName, String.CASE_INSENSITIVE_ORDER)
                     .thenComparing(apk -> apk.path));
         }
         return apks;
+    }
+
+    @SuppressWarnings("deprecation")
+    static Apk findPlayTvApk() throws IOException, JSONException {
+        String[] deviceAbis = Build.VERSION.SDK_INT >= 21 ? Build.SUPPORTED_ABIS
+                : new String[]{Build.CPU_ABI, Build.CPU_ABI2};
+        // Prefer published builds, then check for APKs committed to the repository.
+        Apk release = selectPlayerApk(listReleases(PLAYTV_API, PLAYTV_ASSETS), deviceAbis);
+        return release != null ? release : selectPlayerApk(listTree(PLAYTV_REPOSITORY, PLAYTV_API), deviceAbis);
+    }
+
+    static Apk selectPlayerApk(List<Apk> apks, String[] deviceAbis) {
+        Apk best = null;
+        int bestRank = Integer.MAX_VALUE;
+        for (Apk apk : apks) {
+            Matcher abi = APK_ABI.matcher(apk.fileName.toLowerCase(Locale.ROOT));
+            if (!abi.find()) return apk;
+            for (int index = 0; index < deviceAbis.length && index < bestRank; index++) {
+                if (abi.group(1).equals(deviceAbis[index])) {
+                    best = apk;
+                    bestRank = index;
+                    break;
+                }
+            }
+        }
+        return best;
     }
 
     private static List<Apk> listTree(String repository, String api) throws IOException, JSONException {
@@ -137,18 +254,22 @@ final class ShareCodeApkRepository {
         return apks;
     }
 
-    private static List<Apk> listReleases(String api) throws IOException, JSONException {
+    private static List<Apk> listReleases(String api, String assetApi) throws IOException, JSONException {
         for (int page = 1; ; page++) {
             String json = readCatalogResponse(api + "/releases?per_page=" + RELEASE_PAGE_SIZE + "&page=" + page);
             if (json == null) return Collections.emptyList();
             JSONArray releases = new JSONArray(json);
-            List<Apk> apks = releaseApks(releases);
+            List<Apk> apks = releaseApks(releases, assetApi);
             if (!apks.isEmpty() || releases.length() < RELEASE_PAGE_SIZE) return apks;
         }
     }
 
-    // Show the first release with APKs so older versions do not duplicate the same apps.
     static List<Apk> releaseApks(JSONArray releases) throws JSONException, IOException {
+        return releaseApks(releases, null);
+    }
+
+    // Show the first release with APKs so older versions do not duplicate the same apps.
+    private static List<Apk> releaseApks(JSONArray releases, String assetApi) throws JSONException, IOException {
         List<Apk> apks = new ArrayList<>();
         for (int index = 0; index < releases.length(); index++) {
             JSONObject release = releases.getJSONObject(index);
@@ -161,14 +282,15 @@ final class ShareCodeApkRepository {
                 long size = asset.optLong("size");
                 if (!name.toLowerCase(Locale.ROOT).endsWith(".apk") || id <= 0 || size <= 0
                         || !"uploaded".equals(asset.optString("state"))) continue;
-                URL url = new URL(asset.getString("browser_download_url"));
-                if (!"https".equals(url.getProtocol()) || !"github.com".equalsIgnoreCase(url.getHost())
-                        || url.getUserInfo() != null || !url.getPath().contains("/releases/download/")) continue;
+                URL publicUrl = new URL(asset.getString("browser_download_url"));
+                if (!isPublicGitHubUrl(publicUrl) || !"github.com".equalsIgnoreCase(publicUrl.getHost())
+                        || !publicUrl.getPath().contains("/releases/download/")) continue;
+                URL url = assetApi == null ? publicUrl : new URL(assetApi + id);
                 Matcher digest = RELEASE_DIGEST.matcher(asset.optString("digest").toLowerCase(Locale.ROOT));
                 if (digest.matches()) {
-                    apks.add(new Apk(name, size, digest.group(1), url, Checksum.SHA256));
+                    apks.add(new Apk(name, size, digest.group(1), url, Checksum.SHA256, publicUrl));
                 } else {
-                    apks.add(new Apk(name, size, "release-" + id, url, null));
+                    apks.add(new Apk(name, size, "release-" + id, url, null, null));
                 }
             }
             if (!apks.isEmpty()) break;
@@ -177,14 +299,39 @@ final class ShareCodeApkRepository {
     }
 
     private static String readCatalogResponse(String url) throws IOException {
+        URL source = new URL(url);
+        return readCatalogResponse(source, githubMirror(source));
+    }
+
+    static String readCatalogResponse(URL source, URL mirror) throws IOException {
         checkInterrupted();
-        HttpURLConnection connection = connect(new URL(url));
+        long retryAt = catalogRetryAt;
+        if (retryAt != 0 && retryAt > SystemClock.elapsedRealtime()) throw new CatalogRateLimit(retryAt);
+        try {
+            return fetchCatalogResponse(source, true);
+        } catch (IOException error) {
+            checkInterrupted();
+            if (mirror == null || !canUseMirror(error)) throw error;
+            return fetchCatalogResponse(mirror, false);
+        }
+    }
+
+    private static String fetchCatalogResponse(URL url, boolean official) throws IOException {
+        HttpURLConnection connection = connect(url);
+        connection.setRequestProperty("Cache-Control", "no-cache");
         try {
             int status = connection.getResponseCode();
             if (status == HttpURLConnection.HTTP_NOT_FOUND || status == HttpURLConnection.HTTP_CONFLICT) {
                 return null;
             }
-            if (status != HttpURLConnection.HTTP_OK) throw new IOException("GitHub catalog HTTP " + status);
+            if (status != HttpURLConnection.HTTP_OK) {
+                long delay = catalogRetryDelay(status, connection.getHeaderField("X-RateLimit-Remaining"),
+                        connection.getHeaderField("X-RateLimit-Reset"), connection.getHeaderField("Retry-After"),
+                        connection.getHeaderFieldDate("Date", System.currentTimeMillis()));
+                if (official && delay > 0) throw rememberCatalogRateLimit(delay);
+                throw githubHttpError("catalog", status);
+            }
+            if (isHtml(connection.getContentType())) throw new GitHubUnavailable("Unexpected GitHub catalog response");
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(
                     connection.getInputStream(), UTF_8))) {
                 StringBuilder json = new StringBuilder();
@@ -201,11 +348,48 @@ final class ShareCodeApkRepository {
         }
     }
 
-    static void download(Apk apk, File apkFile, Progress progress) throws IOException {
-        download(apk, apkFile, progress, apk.downloadUrl);
+    static long catalogRetryDelay(int status, String remaining, String reset, String retryAfter, long serverTime) {
+        boolean exhausted = "0".equals(remaining);
+        boolean forbiddenByLimit = status == HttpURLConnection.HTTP_FORBIDDEN && (exhausted || retryAfter != null);
+        if (status != 429 && !forbiddenByLimit) return 0;
+        // The response Date avoids a wrong TV clock skewing GitHub's reset time.
+        long resetDelay = exhausted ? headerMilliseconds(reset) - serverTime : 0;
+        long delay = Math.max(resetDelay, headerMilliseconds(retryAfter));
+        return delay > 0 ? delay + 1000 : TimeUnit.MINUTES.toMillis(1);
     }
 
-    static void download(Apk apk, File apkFile, Progress progress, URL url) throws IOException {
+    private static long headerMilliseconds(String seconds) {
+        if (seconds == null) return 0;
+        try {
+            return TimeUnit.SECONDS.toMillis(Math.max(0, Integer.parseInt(seconds.trim())));
+        } catch (NumberFormatException invalid) {
+            return 0;
+        }
+    }
+
+    private static synchronized CatalogRateLimit rememberCatalogRateLimit(long delay) {
+        // The same anonymous quota applies to every public repository request.
+        catalogRetryAt = Math.max(catalogRetryAt, SystemClock.elapsedRealtime() + delay);
+        return new CatalogRateLimit(catalogRetryAt);
+    }
+
+    static void download(Apk apk, File apkFile, Progress progress) throws IOException {
+        download(apk, apkFile, progress, downloadUrls(apk));
+    }
+
+    static List<URL> downloadUrls(Apk apk) throws IOException {
+        // Only use third-party download routes when the final APK can be checked against a pinned hash.
+        if (apk.checksum == null || apk.mirrorSource == null || !isPublicGitHubUrl(apk.mirrorSource)) {
+            return Collections.singletonList(apk.downloadUrl);
+        }
+        List<URL> urls = new ArrayList<>(3);
+        urls.add(new URL(FAST_GITHUB_MIRROR + apk.mirrorSource));
+        urls.add(new URL(GITHUB_MIRROR + apk.mirrorSource));
+        urls.add(apk.downloadUrl);
+        return urls;
+    }
+
+    static void download(Apk apk, File apkFile, Progress progress, List<URL> urls) throws IOException {
         checkInterrupted();
         File directory = apkFile.getParentFile();
         if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) {
@@ -225,17 +409,24 @@ final class ShareCodeApkRepository {
             deleteCachedApk(apkFile);
         }
         try {
-            transfer(apk, partial, etagFile, progress, url);
-        } catch (InterruptedIOException | SocketException | EOFException | ProtocolException error) {
-            // Keep written bytes after cancellation or a connection failure so a new task can resume.
-            if (partial.length() == 0) {
+            try {
+                transfer(apk, partial, etagFile, progress, urls);
+            } catch (InvalidApk error) {
+                if (urls.size() == 1) throw error;
+                // A failed integrity check cannot identify which source supplied the bad bytes.
+                if (!partial.delete() && partial.exists()) throw error;
+                deleteCachedApk(etagFile);
+                progress.update(0, 0);
+                transfer(apk, partial, etagFile, progress, Collections.singletonList(urls.get(urls.size() - 1)));
+            }
+        } catch (IOException error) {
+            // Player downloads keep their prefix across network errors, even after the dialog closes.
+            boolean canResume = error instanceof InterruptedIOException || canUseMirror(error)
+                    || (PLAYER_CACHE_DIRECTORY.equals(directory.getName()) && !(error instanceof InvalidApk));
+            if (!canResume || partial.length() == 0) {
                 deleteCachedApk(partial);
                 deleteCachedApk(etagFile);
             }
-            throw error;
-        } catch (IOException error) {
-            deleteCachedApk(partial);
-            deleteCachedApk(etagFile);
             throw error;
         }
         checkInterrupted();
@@ -249,6 +440,31 @@ final class ShareCodeApkRepository {
         return new File(new File(cache, CACHE_DIRECTORY), key + ".apk");
     }
 
+    static File preparePlayerFile(File cache, String key) throws InterruptedIOException {
+        checkInterrupted();
+        File directory = new File(new File(cache, CACHE_DIRECTORY), PLAYER_CACHE_DIRECTORY);
+        // The release digest or asset ID changes when a new APK is published.
+        clearDownloads(directory, key);
+        return new File(directory, key + ".apk");
+    }
+
+    static String installerFileName(File file) {
+        String name = file.getName();
+        return PLAYER_CACHE_DIRECTORY.equals(file.getParentFile().getName())
+                ? PLAYER_CACHE_DIRECTORY + "/" + name : name;
+    }
+
+    static File restoreInstallerFile(File cache, String name) {
+        if (name == null) return null;
+        File directory = new File(cache, CACHE_DIRECTORY);
+        String prefix = PLAYER_CACHE_DIRECTORY + "/";
+        if (name.startsWith(prefix)) {
+            directory = new File(directory, PLAYER_CACHE_DIRECTORY);
+            name = name.substring(prefix.length());
+        }
+        return isCachedApkName(name) ? new File(directory, name) : null;
+    }
+
     static boolean isCachedApkName(String name) {
         return name != null && name.endsWith(".apk")
                 && CACHE_KEY.matcher(name.substring(0, name.length() - 4)).matches();
@@ -256,9 +472,13 @@ final class ShareCodeApkRepository {
 
     /** Removes APKs and download fragments when the shared app list is closed. */
     static void clearCache(File cache) {
-        File directory = new File(cache, CACHE_DIRECTORY);
+        clearDownloads(new File(cache, CACHE_DIRECTORY), null);
+    }
+
+    private static void clearDownloads(File directory, String keepKey) {
         File[] files = directory.listFiles((parent, name) ->
-                name.endsWith(".apk") || name.endsWith(".part") || name.endsWith(".part.etag"));
+                (keepKey == null || !name.startsWith(keepKey + "."))
+                        && (name.endsWith(".apk") || name.endsWith(".part") || name.endsWith(".part.etag")));
         if (files == null) return;
         for (File file : files) deleteCachedApk(file);
     }
@@ -363,13 +583,15 @@ final class ShareCodeApkRepository {
         }
     }
 
-    private static void transfer(Apk apk, File file, File etagFile, Progress progress, URL url)
+    private static void transfer(Apk apk, File file, File etagFile, Progress progress, List<URL> urls)
             throws IOException {
         MessageDigest digest = apk.checksum == null ? null : apk.checksum.start(apk.size);
         byte[] buffer = new byte[64 * 1024];
         long offset = file.length();
-        if (offset > apk.size) throw new IOException("Cached APK exceeds the expected length");
-        String validator = offset > 0 ? readEtag(etagFile) : null;
+        if (offset > apk.size) throw new InvalidApk("Cached APK exceeds the expected length");
+        // ETags belong to one origin. A pinned hash validates bytes across download routes.
+        boolean useEtag = urls.size() == 1;
+        String validator = offset > 0 && useEtag ? readEtag(etagFile) : null;
         // Older release assets may lack a hash. Resume those only with a strong HTTP validator.
         if (offset > 0 && digest == null && validator == null) {
             if (!file.delete() && file.exists()) throw new IOException("Cannot restart unverified APK download");
@@ -378,60 +600,88 @@ final class ShareCodeApkRepository {
         if (offset > 0) progress.update(downloadPercent(offset, apk.size), offset);
         // Rebuild the hash from the saved prefix before appending any new bytes.
         if (offset > 0 && digest != null && !hashFile(file, offset, digest, buffer)) {
-            throw new IOException("Cached APK changed during download");
+            throw new InvalidApk("Cached APK changed during download");
         }
         int reconnects = 0;
+        int sourceIndex = 0;
         while ((offset = file.length()) < apk.size) {
             checkInterrupted();
-            HttpURLConnection connection = connect(url);
-            connection.setRequestProperty("Accept-Encoding", "identity");
-            boolean requestRange = offset > 0 && (digest != null || validator != null);
-            if (requestRange) {
-                connection.setRequestProperty("Range", "bytes=" + offset + "-");
-                if (validator != null) connection.setRequestProperty("If-Range", validator);
-            }
+            URL url = urls.get(sourceIndex);
+            boolean hasFallback = sourceIndex < urls.size() - 1;
+            HttpURLConnection connection = null;
             try {
+                connection = connect(url);
+                connection.setRequestProperty("Accept-Encoding", "identity");
+                if (url.toString().startsWith(PLAYTV_ASSETS)) {
+                    // Request the binary so GitHub can redirect directly to its release asset host.
+                    connection.setRequestProperty("Accept", "application/octet-stream");
+                }
+                boolean requestRange = offset > 0 && (digest != null || validator != null);
+                if (requestRange) {
+                    connection.setRequestProperty("Range", "bytes=" + offset + "-");
+                    if (validator != null) connection.setRequestProperty("If-Range", validator);
+                }
                 int status = connection.getResponseCode();
                 long end;
                 boolean append = status == HttpURLConnection.HTTP_PARTIAL && requestRange;
                 String etag = connection.getHeaderField("ETag");
                 if (append) {
                     end = rangeEnd(connection.getHeaderField("Content-Range"), offset, apk.size);
+                    if (end < 0) {
+                        String message = "Unexpected APK Content-Range";
+                        if (hasFallback) throw new GitHubUnavailable(message);
+                        throw new InvalidApk(message);
+                    }
                     if (validator != null && etag != null && !validator.equals(etag)) {
-                        throw new IOException("APK changed during download");
+                        throw new InvalidApk("APK changed during download");
                     }
                 } else if (status == HttpURLConnection.HTTP_OK) {
                     end = apk.size;
                 } else if (status == HttpURLConnection.HTTP_CLIENT_TIMEOUT
                         || status == HttpURLConnection.HTTP_GATEWAY_TIMEOUT) {
                     throw new SocketTimeoutException("APK download HTTP " + status);
+                } else if (hasFallback) {
+                    throw new GitHubUnavailable("APK download HTTP " + status);
                 } else {
-                    throw new IOException("APK download HTTP " + status);
+                    throw githubHttpError("APK download", status);
+                }
+                String contentType = connection.getContentType();
+                if (isHtml(contentType) || (contentType != null && contentType.contains("json"))) {
+                    throw new GitHubUnavailable("Download returned a page or metadata instead of an APK");
                 }
 
-                try (InputStream input = connection.getInputStream();
-                     FileOutputStream output = new FileOutputStream(file, append)) {
-                    if (!append || validator == null) {
-                        validator = strongEtag(etag);
-                        writeEtag(etagFile, validator);
+                try (InputStream input = connection.getInputStream()) {
+                    if (!append && offset > 0 && digest != null) {
+                        // Keep the saved bytes if the server ignores Range. The final hash verifies
+                        // the saved prefix and the newly downloaded suffix together.
+                        discardResponsePrefix(input, buffer, offset);
+                        append = true;
                     }
-                    if (!append) {
-                        if (offset > 0) {
-                            // A full response to a range request replaces both the partial file and its hash.
-                            if (apk.checksum != null) digest = apk.checksum.start(apk.size);
+                    try (FileOutputStream output = new FileOutputStream(file, append)) {
+                        if (useEtag && (!append || validator == null)) {
+                            validator = strongEtag(etag);
+                            writeEtag(etagFile, validator);
+                        }
+                        if (!append && offset > 0) {
                             progress.update(0, 0);
                             offset = 0;
                         }
+                        copyResponse(input, output, digest, buffer, offset, end, apk.size, progress);
                     }
-                    copyResponse(input, output, digest, buffer, offset, end, apk.size, progress);
                 }
                 continue;
-            } catch (SocketTimeoutException | SocketException | EOFException | ProtocolException error) {
+            } catch (IOException error) {
                 checkInterrupted();
+                if (!canUseMirror(error)) throw error;
                 if (file.length() == apk.size) break;
                 if (reconnects >= MAX_RECONNECTS) throw error;
+                if (hasFallback) {
+                    sourceIndex++;
+                } else if (!isReconnectable(error)) {
+                    throw error;
+                }
             } finally {
-                connection.disconnect();
+                if (connection != null) connection.disconnect();
             }
             progress.reconnecting(++reconnects, MAX_RECONNECTS);
             try {
@@ -444,12 +694,12 @@ final class ShareCodeApkRepository {
         checkInterrupted();
         if (file.length() != apk.size || (digest == null ? !hasManifest(file)
                 : !apk.cacheKey.equals(UpdatePackage.hex(digest.digest())))) {
-            throw new IOException("APK does not match the GitHub listing");
+            throw new InvalidApk("APK does not match the GitHub listing");
         }
     }
 
-    /** Returns the exclusive end offset of a response that starts exactly where the local file ends. */
-    private static long rangeEnd(String contentRange, long offset, long size) throws IOException {
+    /** Returns the exclusive end offset, or -1 when the response is incompatible with the saved bytes. */
+    private static long rangeEnd(String contentRange, long offset, long size) {
         Matcher range = CONTENT_RANGE.matcher(String.valueOf(contentRange));
         if (range.matches()) {
             try {
@@ -462,7 +712,7 @@ final class ShareCodeApkRepository {
                 // Reject lengths outside the supported range.
             }
         }
-        throw new IOException("Unexpected APK Content-Range");
+        return -1;
     }
 
     private static String strongEtag(String value) {
@@ -485,6 +735,17 @@ final class ShareCodeApkRepository {
         }
     }
 
+    private static void discardResponsePrefix(InputStream input, byte[] buffer, long remaining)
+            throws IOException {
+        while (remaining > 0) {
+            checkInterrupted();
+            int count = input.read(buffer, 0, (int) Math.min(buffer.length, remaining));
+            if (count == -1) throw new EOFException("Incomplete APK response");
+            remaining -= count;
+        }
+        checkInterrupted();
+    }
+
     private static void copyResponse(InputStream input, FileOutputStream output, MessageDigest digest,
                                      byte[] buffer, long received, long end, long size, Progress progress)
             throws IOException {
@@ -497,7 +758,7 @@ final class ShareCodeApkRepository {
                 return;
             }
             checkInterrupted();
-            if (count > end - received) throw new IOException("APK response exceeds the expected length");
+            if (count > end - received) throw new InvalidApk("APK response exceeds the expected length");
             output.write(buffer, 0, count);
             if (digest != null) digest.update(buffer, 0, count);
             received += count;
@@ -530,6 +791,37 @@ final class ShareCodeApkRepository {
         return connection;
     }
 
+    static URL githubMirror(URL url) throws IOException {
+        return isPublicGitHubUrl(url) ? new URL(GITHUB_MIRROR + url) : null;
+    }
+
+    private static boolean isPublicGitHubUrl(URL url) {
+        String host = url.getHost().toLowerCase(Locale.ROOT);
+        return "https".equals(url.getProtocol()) && url.getUserInfo() == null && url.getRef() == null
+                && (url.getPort() == -1 || url.getPort() == 443)
+                && ("api.github.com".equals(host) || "github.com".equals(host) || "raw.githubusercontent.com".equals(host));
+    }
+
+    private static boolean isHtml(String contentType) {
+        return contentType != null && contentType.startsWith("text/html");
+    }
+
+    private static IOException githubHttpError(String request, int status) {
+        String message = "GitHub " + request + " HTTP " + status;
+        return status == 403 || status == 404 || status == 408 || status == 429 || status >= 500
+                ? new GitHubUnavailable(message) : new IOException(message);
+    }
+
+    private static boolean canUseMirror(IOException error) {
+        return isReconnectable(error) || error instanceof GitHubUnavailable
+                || error instanceof UnknownHostException || error instanceof SSLException;
+    }
+
+    private static boolean isReconnectable(IOException error) {
+        return error instanceof SocketTimeoutException || error instanceof SocketException
+                || error instanceof EOFException || error instanceof ProtocolException;
+    }
+
     private static void checkInterrupted() throws InterruptedIOException {
         if (Thread.currentThread().isInterrupted()) throw new InterruptedIOException();
     }
@@ -538,6 +830,37 @@ final class ShareCodeApkRepository {
         void update(int percent, long received);
 
         default void reconnecting(int attempt, int maximum) {}
+    }
+
+    static final class Catalog {
+        final List<Apk> apks;
+        final long retryAt;
+
+        Catalog(List<Apk> apks, long retryAt) {
+            this.apks = apks;
+            this.retryAt = retryAt;
+        }
+    }
+
+    static final class CatalogRateLimit extends IOException {
+        final long retryAt;
+
+        CatalogRateLimit(long retryAt) {
+            super("GitHub catalog rate limit reached");
+            this.retryAt = retryAt;
+        }
+    }
+
+    private static final class InvalidApk extends IOException {
+        InvalidApk(String message) {
+            super(message);
+        }
+    }
+
+    private static final class GitHubUnavailable extends IOException {
+        GitHubUnavailable(String message) {
+            super(message);
+        }
     }
 
     private enum Checksum {
@@ -564,6 +887,7 @@ final class ShareCodeApkRepository {
         final String cacheKey;
         final URL downloadUrl;
         private final Checksum checksum;
+        private final URL mirrorSource;
 
         Apk(String path, long size, String sha) {
             this(path, size, sha, null);
@@ -574,12 +898,17 @@ final class ShareCodeApkRepository {
         }
 
         private Apk(String path, long size, String cacheKey, URL downloadUrl, Checksum checksum) {
+            this(path, size, cacheKey, downloadUrl, checksum, downloadUrl);
+        }
+
+        private Apk(String path, long size, String cacheKey, URL downloadUrl, Checksum checksum, URL mirrorSource) {
             this.path = path;
             this.fileName = path.substring(path.lastIndexOf('/') + 1);
             this.size = size;
             this.cacheKey = cacheKey;
             this.downloadUrl = downloadUrl;
             this.checksum = checksum;
+            this.mirrorSource = mirrorSource;
         }
     }
 }
