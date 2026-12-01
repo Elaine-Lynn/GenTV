@@ -18,9 +18,12 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.text.format.Formatter;
+import android.text.style.ForegroundColorSpan;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.util.LruCache;
@@ -122,6 +125,7 @@ public final class ShareCodeActivity extends Activity {
     private boolean appsOnly;
     private View catalogHeader;
     private TextView catalogSubtitle;
+    private TextView sourceNotice;
     private boolean motion;
     private View previousPageFocus;
     private ArrayAdapter<ShareCodeApkRepository.Apk> appsAdapter;
@@ -648,6 +652,7 @@ public final class ShareCodeActivity extends Activity {
         float radius = entry.size(30);
         panel.setBackground(QuickSettingsGlass.dialogSurface(radius, Math.max(1, dp(1))));
         CompatApi.roundClip(panel, radius);
+        // The padding is the room a focused card or key grows into; the rounded outline still clips the sheet.
         panel.setClipChildren(false);
         panel.setClipToPadding(false);
         CompatApi.elevation(panel, dp(PANEL_ELEVATION_DP));
@@ -735,6 +740,17 @@ public final class ShareCodeActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
         layout.topMargin = entry.size(16);
         panel.addView(results, layout);
+        // Stays under every state of the list: where the content comes from and who owns it.
+        sourceNotice = catalogLabel(11, ShareCodeEntryView.INK_CAPTION, false);
+        sourceNotice.setText(R.string.share_code_source_notice);
+        sourceNotice.setMaxLines(2);
+        sourceNotice.setEllipsize(TextUtils.TruncateAt.END);
+        sourceNotice.setLineSpacing(entry.size(3), 1f);
+        LinearLayout.LayoutParams noticeParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        noticeParams.topMargin = entry.size(12);
+        noticeParams.leftMargin = noticeParams.rightMargin = entry.size(24);
+        panel.addView(sourceNotice, noticeParams);
     }
 
     /** Back on the left; the shared link's name and its source centred, as on the add page. */
@@ -810,8 +826,10 @@ public final class ShareCodeActivity extends Activity {
         } else {
             panel.removeView(results);
             panel.removeView(catalogHeader);
+            panel.removeView(sourceNotice);
         }
         results = null;
+        sourceNotice = null;
         catalogHeader = null;
         catalogSubtitle = null;
         catalogBack = null;
@@ -951,11 +969,13 @@ public final class ShareCodeActivity extends Activity {
                 entry.size(17), action);
     }
 
+    /** While the link resolves; once a GitHub address is known it is shown in a glass capsule. */
     private void showLoading() {
         ignoreConfirmDownTimeThrough = SystemClock.uptimeMillis();
         LinearLayout status = resolutionStatus();
+        String address = appsUrl;
         TextView message = catalogLabel(16, ShareCodeEntryView.INK_LIGHT, true);
-        message.setText(R.string.share_code_loading);
+        message.setText(address == null ? R.string.share_code_loading : R.string.share_code_resolving);
         if (motion) {
             ProgressBar spinner = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
             spinner.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -964,7 +984,39 @@ public final class ShareCodeActivity extends Activity {
             status.addView(spinner, spinnerLayout);
         }
         status.addView(message);
+        if (address != null) {
+            status.setContentDescription(getString(R.string.share_code_resolving_source, address));
+            TextView source = catalogLabel(13, ShareCodeEntryView.INK_LIGHT, false);
+            source.setText(addressText(address));
+            source.setSingleLine(true);
+            // Owner and repository sit at the end of the address, so the middle gives way first.
+            source.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+            source.setPadding(entry.size(14), 0, entry.size(14), 0);
+            source.setBackground(ShareCodeEntryView.surface(entry.size(16), 0x0DFFFFFF, Math.max(1, dp(1)), 0x1AFFFFFF));
+            LinearLayout.LayoutParams sourceParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, entry.size(32));
+            sourceParams.topMargin = entry.size(14);
+            status.addView(source, sourceParams);
+            status.announceForAccessibility(status.getContentDescription());
+        }
         addStatusAction(status, R.string.share_code_back, this::closeApps);
+    }
+
+    /** The scheme recedes and the host steps back, so the owner and repository carry the address. */
+    private static CharSequence addressText(String address) {
+        SpannableString text = new SpannableString(address);
+        int scheme = address.indexOf("://");
+        int hostStart = scheme < 0 ? 0 : scheme + 3;
+        if (scheme > 0) {
+            text.setSpan(new ForegroundColorSpan(ShareCodeEntryView.INK_CAPTION), 0, hostStart,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        int path = address.indexOf('/', hostStart);
+        if (path > hostStart) {
+            text.setSpan(new ForegroundColorSpan(ShareCodeEntryView.INK_MUTED), hostStart, path,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return text;
     }
 
     private LinearLayout resolutionStatus() {

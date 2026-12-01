@@ -80,6 +80,17 @@ def api_optional(path):
     return json.loads(result.stdout)
 
 
+def release_by_tag(tag):
+    """The release for a tag, drafts included, or None.
+
+    GET releases/tags/{tag} answers 404 for a draft, so a draft made by publish() (or left by an earlier run) could
+    not be found again. The release list includes drafts for an account that can push; releases come newest first,
+    so a draft for the version being published is on the first page.
+    """
+    releases = json.loads(gh('api', f'repos/{REPO}/releases?per_page=100'))
+    return next((release for release in releases if release.get('tag_name') == tag), None)
+
+
 def verify_public_apk(metadata):
     request = Request(metadata['url'], headers={'User-Agent': 'GenTV-Release/1'})
     with urlopen(request, timeout=30) as response:
@@ -109,12 +120,14 @@ def publish(metadata, files):
         if old['versionCode'] == metadata['versionCode'] and old.get('sha256') != metadata['sha256']:
             raise ValueError('Same version must keep the same APK bytes')
     tag = 'v' + metadata['versionName']
-    release = api_optional(f'repos/{REPO}/releases/tags/{tag}')
+    release = release_by_tag(tag)
     if release is None:
         target = subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
         gh('release', 'create', tag, '--repo', REPO, '--draft', '--target', target,
            '--title', 'GenTV TV ' + tag, '--notes', 'GenTV TV official signed release. See repository release notes.')
-        release = json.loads(gh('api', f'repos/{REPO}/releases/tags/{tag}'))
+        release = release_by_tag(tag)
+        if release is None:
+            raise RuntimeError('Created draft release ' + tag + ' is not listed; check GitHub permissions')
     assets = {asset['name']: asset for asset in release['assets']}
     for file in files:
         if file.name in assets:

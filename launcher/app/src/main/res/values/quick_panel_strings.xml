@@ -12,7 +12,6 @@
     <string name="share_code_clear">Clear</string>
     <string name="share_code_open">Open</string>
     <string name="share_code_delete">Delete last character</string>
-    <string name="share_code_hold_to_delete">Hold OK to delete</string>
     <string name="share_code_not_found">No share code matches. Check it and try again.</string>
     <string name="share_code_server_failed">Could not reach the GenTV server. Check the network and try again.</string>
     <string name="share_code_my_codes">My share codes</string>
@@ -39,6 +38,9 @@
     <string name="share_code_add_more">Add another</string>
     <string name="share_code_return_home">Back to Home</string>
     <string name="share_code_apps">Shared apps</string>
+    <string name="share_code_resolving">Reading the GitHub address</string>
+    <string name="share_code_resolving_source">Reading the GitHub address: %1$s</string>
+    <string name="share_code_source_notice">Content is read live from the GitHub address you entered and is not stored on GenTV servers. Copyright belongs to the original authors; contact us to have infringing content removed.</string>
     <string name="share_code_loading">Checking shared link…</string>
     <string name="share_code_playtv_name" translatable="false">Tivplay</string>
     <string name="share_code_playtv_download_prompt">Download Tivplay?</string>

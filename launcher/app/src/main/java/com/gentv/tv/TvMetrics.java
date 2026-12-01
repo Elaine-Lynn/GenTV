@@ -16,7 +16,7 @@ import java.nio.charset.Charset;
 import java.util.ArrayDeque;
 import java.util.UUID;
 
-/** Opt-in schema 3: optional factory MAC, installation ID fallback, no app names or input text. */
+/** Schema 3, always on when the GenTV API is configured: optional factory MAC, installation ID fallback, no app names or input text. */
 public final class TvMetrics extends Application implements Application.ActivityLifecycleCallbacks {
     private static TvMetrics instance;
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -44,21 +44,10 @@ public final class TvMetrics extends Application implements Application.Activity
         UmengMetrics.prepare(this);
         registerActivityLifecycleCallbacks(this);
     }
-    static boolean enabled(Context c) { return TvCloud.enabled() && TvCloud.prefs(c).getBoolean("metrics_v3", false); }
+    static boolean enabled(Context c) { return TvCloud.enabled(); }
     static boolean emulator() {
         return Build.FINGERPRINT.startsWith("generic") || Build.FINGERPRINT.contains("emulator")
                 || Build.MODEL.contains("sdk_gphone") || Build.MODEL.contains("Emulator") || Build.PRODUCT.contains("sdk");
-    }
-    static void consent(Context c, boolean enabled) {
-        // Preserve an explicit user choice independently of the default.
-        TvCloud.prefs(c).edit().putBoolean("metrics_v3", enabled).putBoolean("metrics_v2", false).putBoolean("statistics", false).apply();
-        if (!enabled) TvCloud.prefs(c).edit().remove("metrics_install").apply();
-        if (instance == null) return;
-        instance.pending.clear(); instance.session = UUID.randomUUID().toString(); instance.sequence = 0;
-        if (enabled && instance.visible != null) {
-            instance.clock.start(SystemClock.elapsedRealtime());
-            instance.event("app_open", "", 0); instance.event("screen_view", screen(instance.visible), 0); instance.flush();
-        } else instance.clock.stop();
     }
     static void action(Context c, String value) {
         UmengMetrics.action(c, value);
@@ -69,7 +58,6 @@ public final class TvMetrics extends Application implements Application.Activity
         if (a instanceof LauncherSettingsActivity || a instanceof HomeSettingsActivity) return "launcher_settings";
         if (a instanceof QuickSettingsActivity) return "quick_settings";
         if (a instanceof CloudSettingsActivity) return "update";
-        if (a instanceof MetricsSettingsActivity) return "privacy";
         return "other";
     }
 
@@ -99,7 +87,7 @@ public final class TvMetrics extends Application implements Application.Activity
             String body = new JSONObject().put("schema_version", 3).put("app", "gentv_tv")
                     .put("app_version", BuildConfig.VERSION_NAME).put("android_sdk", Build.VERSION.SDK_INT)
                     .put("install_id", install).put("mac_address", DeviceMac.read()).put("session_id", current)
-                    .put("traffic", BuildConfig.DEBUG || emulator() || TvCloud.prefs(this).getBoolean("metrics_test", false) ? "test" : "production")
+                    .put("traffic", BuildConfig.DEBUG || emulator() ? "test" : "production")
                     .put("events", events).toString();
             sending = true;
             TvCloud.IO.execute(() -> {

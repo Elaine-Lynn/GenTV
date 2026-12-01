@@ -2,9 +2,12 @@ package com.gentv.tv;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageInstaller;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Color;
@@ -22,6 +25,7 @@ import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.util.Log;
 import android.text.TextUtils;
 import android.text.format.Formatter;
 import android.view.Gravity;
@@ -54,6 +58,7 @@ import java.util.concurrent.Executors;
 
 /** Receive files from a phone or computer while this page is visible; opening files stays a user action. */
 public final class FileTransferActivity extends Activity {
+    private static final String TAG = "GenTVTransfer";
     private static final int INK = 0xFFF5F7FA, SOFT = 0xD1F5F7FA, MUTED = 0xA6DDE3ED, FAINT = 0x6BDDE3ED, DARK = 0xFF15191F;
     private static final int SIGNAL = 0xFF9CD4FF, DONE = 0xFF86E3B2, ALERT = 0xFFFFC27A;
     /** The QR, its caption, the address plate and the progress line all share this width. */
@@ -76,6 +81,25 @@ public final class FileTransferActivity extends Activity {
     private ClipDrawable progressFill;
     private VerticalGridView fileList;
 
+    /** Session installs report back here: a confirmation screen to show, or how the install ended. */
+    private final BroadcastReceiver installResult = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            int result = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+            Log.i(TAG, "APK session status " + result);
+            if (result == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                if (confirm == null) return;
+                try { startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+                catch (RuntimeException unavailable) {
+                    Toast.makeText(FileTransferActivity.this, R.string.file_transfer_open_failed, Toast.LENGTH_LONG).show();
+                }
+            } else if (result != PackageInstaller.STATUS_SUCCESS && result != PackageInstaller.STATUS_FAILURE_ABORTED) {
+                Log.w(TAG, "APK session failed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+                Toast.makeText(FileTransferActivity.this, R.string.file_transfer_open_failed, Toast.LENGTH_LONG).show();
+            }
+        }
+    };
+
     @Override protected void attachBaseContext(Context base) { super.attachBaseContext(LauncherLocale.wrap(base)); }
 
     @Override protected void onCreate(Bundle state) {
@@ -86,6 +110,10 @@ public final class FileTransferActivity extends Activity {
         medium = UiFont.get(this, R.string.font_medium);
         regular = UiFont.get(this, R.string.font_regular);
         build();
+        if (Build.VERSION.SDK_INT >= 21) {
+            IntentFilter filter = new IntentFilter(ApkSessionInstaller.ACTION_RESULT);
+            listenForInstallResults(filter);
+        }
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
@@ -317,6 +345,13 @@ public final class FileTransferActivity extends Activity {
         return empty;
     }
 
+    // Below Android 13 there is no export flag; the result intent is explicit to this package either way.
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private void listenForInstallResults(IntentFilter filter) {
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(installResult, filter, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(installResult, filter);
+    }
+
     @Override protected void onStart() { super.onStart(); active = true; restart(); }
 
     private void restart() {
@@ -475,7 +510,11 @@ public final class FileTransferActivity extends Activity {
         super.onStop();
     }
 
-    @Override protected void onDestroy() { disk.shutdownNow(); super.onDestroy(); }
+    @Override protected void onDestroy() {
+        if (Build.VERSION.SDK_INT >= 21) unregisterReceiver(installResult);
+        disk.shutdownNow();
+        super.onDestroy();
+    }
 
     private void open(File file) {
         if (!file.isFile()) { reloadFiles(); return; }
@@ -488,6 +527,24 @@ public final class FileTransferActivity extends Activity {
             catch (RuntimeException unavailable) { Toast.makeText(this, R.string.file_transfer_open_failed, Toast.LENGTH_LONG).show(); }
             return;
         }
+        if (apk && Build.VERSION.SDK_INT >= 21) {
+            // A session install skips the vendor's file-based install screen; fall back to it if the session fails.
+            disk.execute(() -> {
+                try {
+                    ApkSessionInstaller.commit(getApplicationContext(), file);
+                } catch (Exception | OutOfMemoryError failure) {
+                    Log.w(TAG, "APK session unavailable: " + failure.getClass().getSimpleName());
+                    main.post(() -> { if (!isDestroyed()) openWithSystem(file, true); });
+                }
+            });
+            return;
+        }
+        openWithSystem(file, apk);
+    }
+
+    private void openWithSystem(File file, boolean apk) {
+        String name = file.getName();
+        String extension = extension(name);
         String mime = apk ? "application/vnd.android.package-archive" : MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
         try {
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".updates", file);

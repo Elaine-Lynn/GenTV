@@ -129,7 +129,8 @@ final class HomeContentController {
     void followGrid(int scrolled){
         int shift=Math.max(0,scrolled);
         content.setTranslationY(-shift);
-        if(android.os.Build.VERSION.SDK_INT>=18)content.setClipBounds(shift==0?null:new android.graphics.Rect(0,shift,Math.max(1,content.getWidth()),Math.max(shift,content.getHeight())));
+        // Only the top edge is clipped: the sides keep room for a focused edge card's scale.
+        if(android.os.Build.VERSION.SDK_INT>=18)content.setClipBounds(shift==0?null:new android.graphics.Rect(-dp(24),shift,Math.max(1,content.getWidth())+dp(24),Math.max(shift,content.getHeight())+dp(24)));
         else content.setAlpha(content.getHeight()<=0?1f:Math.max(0f,1f-shift/(float)content.getHeight()));
     }
     boolean canMoveDown(){return channelPreview!=null&&channelPreview.canMoveDown();}
