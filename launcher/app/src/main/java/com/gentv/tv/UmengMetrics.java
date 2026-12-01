@@ -7,10 +7,9 @@ import android.util.Log;
 import com.umeng.analytics.MobclickAgent;
 import com.umeng.commonsdk.UMConfigure;
 
-/** Optional U-App metrics, with consent separate from the GenTV-hosted metrics endpoint. */
+/** U-App metrics, always on alongside the GenTV-hosted metrics endpoint. */
 final class UmengMetrics {
     private static final String CHANNEL = "GenTV_TV";
-    private static final String CONSENT_KEY = "umeng_metrics_v1";
     private static final String TAG = "GenTV/Umeng";
     private static boolean prepared;
     private static boolean initialized;
@@ -44,15 +43,6 @@ final class UmengMetrics {
             initialized = true;
         } catch (RuntimeException | LinkageError error) {
             Log.w(TAG, "Umeng initialization failed", error);
-        }
-    }
-
-    static void setConsent(Context context, boolean enabled, Activity visible) {
-        if (!enabled) onActivityPaused(visible);
-        TvCloud.prefs(context).edit().putBoolean(CONSENT_KEY, enabled).apply();
-        if (enabled && available()) {
-            initialize(context);
-            onActivityResumed(visible, "privacy");
         }
     }
 
