@@ -2,6 +2,12 @@ plugins {
     id 'com.android.application'
 }
 
+// Published builds use GenTV's production certificate from the private phone/keys/signing.properties;
+// without it the release build stays unsigned and cannot be listed in Gen Extensions.
+def releaseSecrets = new Properties()
+def signingFile = rootProject.file('../phone/keys/signing.properties')
+if (signingFile.exists()) signingFile.withInputStream { releaseSecrets.load(it) }
+
 android {
     namespace 'com.gentv.weather'
     compileSdk 34
@@ -14,8 +20,20 @@ android {
         versionName '1.0.0'
     }
 
+    signingConfigs {
+        production {
+            if (!releaseSecrets.isEmpty()) {
+                storeFile rootProject.file('../phone/keys/' + releaseSecrets.getProperty('storeFile'))
+                storePassword releaseSecrets.getProperty('storePassword')
+                keyAlias releaseSecrets.getProperty('keyAlias')
+                keyPassword releaseSecrets.getProperty('keyPassword')
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (!releaseSecrets.isEmpty()) signingConfig signingConfigs.production
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')

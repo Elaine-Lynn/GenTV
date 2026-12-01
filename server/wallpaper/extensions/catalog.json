@@ -36,7 +36,15 @@
           "caption": "应用内：逐小时预报与空气质量",
           "captionEn": "In the app: hourly forecast and air quality"
         }
-      ]
+      ],
+      "signingCertificateSha256": "8d5b5378f9056880f3036d44bc2f4a48322141fbb8d8bc91951d61a4652d997f",
+      "apk": {
+        "file": "gen-weather-v1.0.0-code1.apk",
+        "versionName": "1.0.0",
+        "versionCode": 1,
+        "size": 121840,
+        "sha256": "87b234483eaf28f4072f93b35165b7ba0d31f07ef635fd73a8d8eb7fbd0c8298"
+      }
     },
     {
       "id": "tivplay",
@@ -62,14 +70,15 @@
         "On demand",
         "Share codes"
       ],
-      "versionName": "0.1.0",
       "screenshots": [
         {
           "file": "tivplay-home.jpg",
           "caption": "桌面内容：最近直播、来源与快捷入口",
           "captionEn": "On Home: recent channel, source and shortcuts"
         }
-      ]
+      ],
+      "repository": "earthpanda/Tivplay",
+      "signingCertificateSha256": "20776ca326f6f330ee2197bec5dad235132a2d38ae4a954186f8bd6c2db4e989"
     }
   ]
 }

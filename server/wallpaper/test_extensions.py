@@ -38,7 +38,7 @@ class ExtensionsTest(unittest.TestCase):
         (self.root / 'catalog.json').write_text(json.dumps({'extensions': list(entries)}), encoding='utf-8')
 
     def test_shipped_catalog_lists_only_the_released_extensions(self):
-        result = extensions.manifest('https://api.gentv.app/tv', SHIPPED)['extensions']
+        result = extensions.manifest('https://api.gentv.app/tv', SHIPPED, self.root, lambda repository: None)['extensions']
         self.assertEqual([e['package'] for e in result], ['com.gentv.weather', 'com.ai.playtv'])
         self.assertEqual([e['source'] for e in result], ['official', 'community'])
         for item in result:
@@ -90,6 +90,88 @@ class ExtensionsTest(unittest.TestCase):
             self.assertEqual(call('/tv/extensions/catalog.json')[0], '404 Not Found')
             self.assertEqual(call('/tv/extensions/../app.py')[0], '404 Not Found')
             self.assertEqual(call('/tv/extensions', 'POST')[0], '405 Method Not Allowed')
+
+
+    def test_hosted_apk_is_listed_only_while_its_file_is_there(self):
+        sha = 'a' * 64
+        self.write(entry(apk={'file': 'demo-v1.apk', 'size': 4, 'sha256': sha, 'versionName': '1.0', 'versionCode': 3},
+                         signingCertificateSha256='b' * 64))
+        releases = self.root / 'releases'
+        releases.mkdir()
+        self.assertNotIn('apk', extensions.manifest('https://x/tv', self.root, releases)['extensions'][0])
+        (releases / 'demo-v1.apk').write_bytes(b'APK!')
+        apk = extensions.manifest('https://x/tv', self.root, releases)['extensions'][0]['apk']
+        self.assertEqual(apk, {'url': 'https://x/tv/releases/demo-v1.apk', 'fileName': 'demo-v1.apk', 'size': 4,
+                               'sha256': sha, 'versionName': '1.0', 'versionCode': 3,
+                               'signingCertificateSha256': 'b' * 64})
+        (releases / 'demo-v1.apk').write_bytes(b'APK!!')
+        self.assertNotIn('apk', extensions.manifest('https://x/tv', self.root, releases)['extensions'][0])
+
+    def test_downloads_need_a_pinned_certificate_and_valid_metadata(self):
+        (self.root / 'releases').mkdir()
+        (self.root / 'releases' / 'demo.apk').write_bytes(b'APK!')
+        good = {'file': 'demo.apk', 'size': 4, 'sha256': 'a' * 64, 'versionCode': 1}
+        self.write(entry(apk=good),
+                   entry(id='badsha', package='com.example.badsha', apk=dict(good, sha256='A' * 64),
+                         signingCertificateSha256='b' * 64),
+                   entry(id='escape', package='com.example.escape', apk=dict(good, file='../demo.apk'),
+                         signingCertificateSha256='b' * 64),
+                   entry(id='badrepo', package='com.example.badrepo', repository='https://github.com/a/b',
+                         signingCertificateSha256='b' * 64))
+        self.assertEqual(extensions.manifest('https://x/tv', self.root, self.root / 'releases')['extensions'], [])
+
+    def test_community_repository_supplies_its_newest_release(self):
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            if url.endswith('/releases/latest'):
+                return {'tag_name': 'v0.2', 'published_at': '2026-12-01T00:00:00Z', 'assets': [
+                    {'name': 'notes.txt', 'size': 3},
+                    {'name': 'Demo-v0.2.apk', 'size': 9, 'digest': 'sha256:' + 'c' * 64,
+                     'browser_download_url': 'https://github.com/Owner/Demo/releases/download/v0.2/Demo-v0.2.apk'}]}
+            return {'full_name': 'Owner/Demo', 'description': 'A demo', 'stargazers_count': 5, 'forks_count': 1,
+                    'license': {'spdx_id': 'MIT'}, 'pushed_at': '2026-12-01T01:00:00Z'}
+
+        lookup = lambda repository: extensions.github_release(repository, fetch, now=1000.0)
+        self.write(entry(repository='Owner/Demo', signingCertificateSha256='d' * 64))
+        with patch.dict(extensions._github_cache, clear=True):
+            item = extensions.manifest('https://x/tv', self.root, self.root, lookup)['extensions'][0]
+            self.assertEqual(item['repository'], {'url': 'https://github.com/Owner/Demo', 'fullName': 'Owner/Demo',
+                                                  'description': 'A demo', 'stars': 5, 'forks': 1, 'license': 'MIT',
+                                                  'pushedAt': '2026-12-01T01:00:00Z'})
+            self.assertEqual(item['apk'], {'url': 'https://github.com/Owner/Demo/releases/download/v0.2/Demo-v0.2.apk',
+                                           'fileName': 'Demo-v0.2.apk', 'size': 9, 'sha256': 'c' * 64,
+                                           'versionName': 'v0.2', 'publishedAt': '2026-12-01T00:00:00Z',
+                                           'signingCertificateSha256': 'd' * 64})
+            extensions.manifest('https://x/tv', self.root, self.root, lookup)
+            self.assertEqual(len(calls), 2)  # cached
+
+    def test_github_failure_keeps_the_address_and_the_last_answer(self):
+        def broken(url):
+            raise OSError('offline')
+
+        self.write(entry(repository='Owner/Demo', signingCertificateSha256='d' * 64))
+        with patch.dict(extensions._github_cache, clear=True):
+            item = extensions.manifest('https://x/tv', self.root, self.root,
+                                       lambda r: extensions.github_release(r, broken, now=1.0))['extensions'][0]
+            self.assertEqual(item['repository'], {'url': 'https://github.com/Owner/Demo', 'fullName': 'Owner/Demo'})
+            self.assertNotIn('apk', item)
+            good = {'repository': {'url': 'u'}, 'apk': {'url': 'a'}}
+            extensions._github_cache['Owner/Demo'] = (0.0, good)
+            self.assertIs(extensions.github_release('Owner/Demo', broken, now=5.0), good)
+
+    def test_github_release_needs_one_apk_with_a_digest(self):
+        repo = {'full_name': 'Owner/Demo'}
+        apk = {'name': 'a.apk', 'size': 1, 'digest': 'sha256:' + 'c' * 64,
+               'browser_download_url': 'https://github.com/Owner/Demo/releases/download/v1/a.apk'}
+        for release in ({'assets': []}, {'assets': [apk, dict(apk, name='b.apk')]},
+                        {'assets': [dict(apk, digest='')]}, {'prerelease': True, 'assets': [apk]},
+                        {'assets': [dict(apk, browser_download_url='https://evil.example/a.apk')]}):
+            with self.assertRaises(ValueError):
+                extensions._github_info('Owner/Demo', repo, release)
+        with self.assertRaises(ValueError):
+            extensions._github_info('Owner/Demo', dict(repo, archived=True), {'assets': [apk]})
 
 
 if __name__ == '__main__':
