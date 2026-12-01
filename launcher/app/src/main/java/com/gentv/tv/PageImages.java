@@ -16,6 +16,11 @@ final class PageImages {
         if (y instanceof androidx.dynamicanimation.animation.DynamicAnimation)
             ((androidx.dynamicanimation.animation.DynamicAnimation<?>) y).cancel();
         if (view instanceof ImageView) ((ImageView) view).setImageDrawable(null);
+        if (view instanceof androidx.recyclerview.widget.RecyclerView) {
+            androidx.recyclerview.widget.RecyclerView list = (androidx.recyclerview.widget.RecyclerView) view;
+            list.setAdapter(null);
+            list.getRecycledViewPool().clear();
+        }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) release(group.getChildAt(i));
