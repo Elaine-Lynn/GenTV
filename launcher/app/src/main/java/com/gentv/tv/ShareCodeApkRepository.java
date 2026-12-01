@@ -72,8 +72,6 @@ final class ShareCodeApkRepository {
     private static final String PLAYTV_API = API_URL + PLAYTV_REPOSITORY;
     private static final String PLAYTV_ASSETS = PLAYTV_API + "/releases/assets/";
     private static final String RAW_URL = "https://raw.githubusercontent.com/";
-    private static final String FAST_GITHUB_MIRROR = "https://ghfast.top/";
-    private static final String GITHUB_MIRROR = "https://gh-proxy.com/";
     private static final Charset UTF_8 = Charset.forName("UTF-8");
     private static final int MAX_RECONNECTS = 3;
     private static final int RELEASE_PAGE_SIZE = 30;
@@ -299,20 +297,22 @@ final class ShareCodeApkRepository {
     }
 
     private static String readCatalogResponse(String url) throws IOException {
-        URL source = new URL(url);
-        return readCatalogResponse(source, githubMirror(source));
+        return readCatalogResponse(GitHubMirrors.routes(new URL(url)));
     }
 
-    static String readCatalogResponse(URL source, URL mirror) throws IOException {
+    /** Tries each route in turn; the last one is GitHub itself, whose rate limit and "not found" are final. */
+    static String readCatalogResponse(List<URL> routes) throws IOException {
         checkInterrupted();
         long retryAt = catalogRetryAt;
         if (retryAt != 0 && retryAt > SystemClock.elapsedRealtime()) throw new CatalogRateLimit(retryAt);
-        try {
-            return fetchCatalogResponse(source, true);
-        } catch (IOException error) {
-            checkInterrupted();
-            if (mirror == null || !canUseMirror(error)) throw error;
-            return fetchCatalogResponse(mirror, false);
+        for (int i = 0; ; i++) {
+            boolean official = i == routes.size() - 1;
+            try {
+                return fetchCatalogResponse(routes.get(i), official);
+            } catch (IOException error) {
+                checkInterrupted();
+                if (official || !canUseMirror(error)) throw error;
+            }
         }
     }
 
@@ -322,6 +322,8 @@ final class ShareCodeApkRepository {
         try {
             int status = connection.getResponseCode();
             if (status == HttpURLConnection.HTTP_NOT_FOUND || status == HttpURLConnection.HTTP_CONFLICT) {
+                // Only GitHub itself can say a repository is missing; a proxy's 404 means try the next route.
+                if (!official) throw new GitHubUnavailable("Mirror catalog HTTP " + status);
                 return null;
             }
             if (status != HttpURLConnection.HTTP_OK) {
@@ -373,6 +375,14 @@ final class ShareCodeApkRepository {
         return new CatalogRateLimit(catalogRetryAt);
     }
 
+    /**
+     * An APK whose size and SHA-256 a reviewed catalogue pins. A public GitHub release asset may then also come
+     * through the download mirrors, since the final hash decides whatever route supplied the bytes.
+     */
+    static Apk pinned(String fileName, long size, String sha256, URL url) {
+        return new Apk(fileName, size, sha256, url, Checksum.SHA256, url);
+    }
+
     static void download(Apk apk, File apkFile, Progress progress) throws IOException {
         download(apk, apkFile, progress, downloadUrls(apk));
     }
@@ -382,10 +392,12 @@ final class ShareCodeApkRepository {
         if (apk.checksum == null || apk.mirrorSource == null || !isPublicGitHubUrl(apk.mirrorSource)) {
             return Collections.singletonList(apk.downloadUrl);
         }
-        List<URL> urls = new ArrayList<>(3);
-        urls.add(new URL(FAST_GITHUB_MIRROR + apk.mirrorSource));
-        urls.add(new URL(GITHUB_MIRROR + apk.mirrorSource));
-        urls.add(apk.downloadUrl);
+        List<URL> urls = new ArrayList<>(GitHubMirrors.routes(apk.mirrorSource));
+        // A release asset listed through the API downloads from its API address once the public routes fail.
+        if (!urls.contains(apk.downloadUrl)) {
+            urls.remove(apk.mirrorSource);
+            urls.add(apk.downloadUrl);
+        }
         return urls;
     }
 
@@ -623,10 +635,17 @@ final class ShareCodeApkRepository {
         }
         int reconnects = 0;
         int sourceIndex = 0;
+        int returns = 0;
+        // Bytes per second each route managed; the best one is where a download returns to.
+        long[] rates = new long[urls.size()];
+        RouteMeter meter = new RouteMeter();
         while ((offset = file.length()) < apk.size) {
             checkInterrupted();
             URL url = urls.get(sourceIndex);
             boolean hasFallback = sourceIndex < urls.size() - 1;
+            int best = bestRoute(rates);
+            meter.start(best >= 0 && best != sourceIndex ? rates[best] : 0);
+            logRoute("APK route " + (sourceIndex + 1) + "/" + urls.size() + " from " + offset + ": " + url.getHost());
             HttpURLConnection connection = null;
             try {
                 connection = connect(url);
@@ -685,7 +704,7 @@ final class ShareCodeApkRepository {
                             progress.update(0, 0);
                             offset = 0;
                         }
-                        copyResponse(input, output, digest, buffer, offset, end, apk.size, progress);
+                        copyResponse(input, output, digest, buffer, offset, end, apk.size, progress, meter);
                     }
                 }
                 continue;
@@ -693,11 +712,32 @@ final class ShareCodeApkRepository {
                 checkInterrupted();
                 if (!canUseMirror(error)) throw error;
                 if (file.length() == apk.size) break;
-                if (reconnects >= MAX_RECONNECTS) throw error;
-                if (hasFallback) {
-                    sourceIndex++;
-                } else if (!isReconnectable(error)) {
-                    throw error;
+                boolean delivered = meter.bytes > 0;
+                rates[sourceIndex] = Math.max(rates[sourceIndex], meter.rate());
+                best = bestRoute(rates);
+                logRoute("APK route " + url.getHost() + " stopped after " + meter.bytes + " bytes at "
+                        + meter.rate() + " B/s: " + error);
+                if (error instanceof SlowRoute) {
+                    // A clearly faster route worked earlier in this download: go back to it.
+                    sourceIndex = best;
+                    reconnects = 0;
+                    continue;
+                }
+                // A route that was delivering bytes resumes where it stopped instead of being dropped for good.
+                if (delivered) reconnects = 0;
+                if (!(delivered && reconnects < MAX_RECONNECTS && isReconnectable(error))) {
+                    if (hasFallback) {
+                        // Moving to the next route is not a retry: the last route keeps its full reconnect budget.
+                        sourceIndex++;
+                        continue;
+                    }
+                    if (best >= 0 && best != sourceIndex && returns < MAX_RECONNECTS) {
+                        // The later routes failed too; try again from the route that did best.
+                        returns++;
+                        sourceIndex = best;
+                        continue;
+                    }
+                    if (reconnects >= MAX_RECONNECTS || !isReconnectable(error)) throw error;
                 }
             } finally {
                 if (connection != null) connection.disconnect();
@@ -768,6 +808,12 @@ final class ShareCodeApkRepository {
     private static void copyResponse(InputStream input, FileOutputStream output, MessageDigest digest,
                                      byte[] buffer, long received, long end, long size, Progress progress)
             throws IOException {
+        copyResponse(input, output, digest, buffer, received, end, size, progress, new RouteMeter());
+    }
+
+    private static void copyResponse(InputStream input, FileOutputStream output, MessageDigest digest,
+                                     byte[] buffer, long received, long end, long size, Progress progress,
+                                     RouteMeter meter) throws IOException {
         int lastPercent = -1;
         while (true) {
             checkInterrupted();
@@ -781,12 +827,62 @@ final class ShareCodeApkRepository {
             output.write(buffer, 0, count);
             if (digest != null) digest.update(buffer, 0, count);
             received += count;
+            meter.add(count);
             // Reserve 100% for the verified APK and post updates only when the percentage changes.
             int percent = downloadPercent(received, size);
             if (percent != lastPercent) {
                 lastPercent = percent;
                 progress.update(percent, received);
             }
+        }
+    }
+
+    /** The route with the highest measured rate, or -1 before any route has delivered. */
+    static int bestRoute(long[] rates) {
+        int best = -1;
+        for (int i = 0; i < rates.length; i++) {
+            if (rates[i] > 0 && (best < 0 || rates[i] > rates[best])) best = i;
+        }
+        return best;
+    }
+
+    /**
+     * Measures one connection. When an earlier route in the same download was clearly faster, a connection that
+     * stays below {@link #SLOW_ROUTE_BYTES_PER_SECOND} for {@link #SLOW_ROUTE_GRACE_NANOS} gives way to it.
+     */
+    private static final class RouteMeter {
+        private long started;
+        private long faster;
+        long bytes;
+
+        void start(long fasterRate) {
+            started = System.nanoTime();
+            faster = fasterRate;
+            bytes = 0;
+        }
+
+        long rate() {
+            long elapsed = System.nanoTime() - started;
+            return elapsed <= 0 ? 0 : bytes * 1_000_000_000L / Math.max(elapsed, 1_000_000_000L);
+        }
+
+        void add(int count) throws SlowRoute {
+            bytes += count;
+            if (faster >= 2 * SLOW_ROUTE_BYTES_PER_SECOND && System.nanoTime() - started > SLOW_ROUTE_GRACE_NANOS
+                    && rate() < SLOW_ROUTE_BYTES_PER_SECOND) {
+                throw new SlowRoute("Route below " + SLOW_ROUTE_BYTES_PER_SECOND + " B/s");
+            }
+        }
+    }
+
+    private static final long SLOW_ROUTE_BYTES_PER_SECOND = 64 * 1024;
+    private static final long SLOW_ROUTE_GRACE_NANOS = 12_000_000_000L;
+
+    private static void logRoute(String message) {
+        try {
+            Log.i(TAG, message);
+        } catch (RuntimeException unitTest) {
+            // android.util.Log is not available to the JVM unit tests.
         }
     }
 
@@ -804,14 +900,12 @@ final class ShareCodeApkRepository {
 
     private static HttpURLConnection connect(URL url) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        // A proxy that redirects elsewhere (to its home page, say) has failed; go to the next route instead.
+        if (GitHubMirrors.isMirror(url.toString())) connection.setInstanceFollowRedirects(false);
         connection.setUseCaches(false);
         connection.setConnectTimeout(12_000);
         connection.setReadTimeout(15_000);
         return connection;
-    }
-
-    static URL githubMirror(URL url) throws IOException {
-        return isPublicGitHubUrl(url) ? new URL(GITHUB_MIRROR + url) : null;
     }
 
     private static boolean isPublicGitHubUrl(URL url) {
@@ -876,7 +970,14 @@ final class ShareCodeApkRepository {
         }
     }
 
-    private static final class GitHubUnavailable extends IOException {
+    /** A route far slower than one that already worked in this download. */
+    private static final class SlowRoute extends GitHubUnavailable {
+        SlowRoute(String message) {
+            super(message);
+        }
+    }
+
+    private static class GitHubUnavailable extends IOException {
         GitHubUnavailable(String message) {
             super(message);
         }

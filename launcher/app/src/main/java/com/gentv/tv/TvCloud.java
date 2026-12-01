@@ -56,16 +56,30 @@ final class TvCloud {
     static JSONObject backupUpdateManifest(Context context) throws Exception {
         if (!BuildConfig.UPDATE_FALLBACK_URL.equals("https://raw.githubusercontent.com/Elaine-Lynn/GenTV/update-manifest/config.json"))
             throw new IOException("Invalid backup URL");
-        HttpURLConnection connection = external(BuildConfig.UPDATE_FALLBACK_URL);
-        try {
-            if (connection.getResponseCode() != 200) throw new IOException("GitHub update HTTP " + connection.getResponseCode());
-            JSONObject fallback = new JSONObject(new String(read(connection.getInputStream(), 65536),
-                    java.nio.charset.Charset.forName("UTF-8")));
-            validate(fallback, context);
-            if (!fallback.getString("url").startsWith("https://github.com/Elaine-Lynn/GenTV/releases/download/"))
-                throw new IOException("Backup must use a GitHub asset");
-            return fallback;
-        } finally { connection.disconnect(); }
+        // The download proxies first, GitHub itself last. Whatever a route returns must still pass validate():
+        // this package, a GitHub asset of this repository and this app's own signing certificate.
+        Exception last = null;
+        for (String route : GitHubMirrors.routes(BuildConfig.UPDATE_FALLBACK_URL)) {
+            HttpURLConnection connection = external(route);
+            try {
+                if (connection.getResponseCode() != 200) throw new IOException("GitHub update HTTP " + connection.getResponseCode());
+                JSONObject fallback = new JSONObject(new String(read(connection.getInputStream(), 65536),
+                        java.nio.charset.Charset.forName("UTF-8")));
+                validate(fallback, context);
+                if (!fallback.getString("url").startsWith("https://github.com/Elaine-Lynn/GenTV/releases/download/"))
+                    throw new IOException("Backup must use a GitHub asset");
+                return fallback;
+            } catch (Exception failure) {
+                android.util.Log.w("GenTV.Update", "Backup manifest route failed: " + route, failure);
+                last = failure;
+            } finally { connection.disconnect(); }
+        }
+        throw last;
+    }
+    /** Where to download an update from, in order: the proxies before a GitHub asset, or the server alone. */
+    static java.util.List<String> updateRoutes(String url) throws IOException {
+        if (!allowedUpdateUrl(url)) throw new IOException("Unexpected update URL");
+        return GitHubMirrors.routes(url);
     }
     static HttpURLConnection external(String url) throws IOException {
         URL parsed = new URL(url);
@@ -88,6 +102,12 @@ final class TvCloud {
                 + "v[0-9]+\\.[0-9]+\\.[0-9]+/gentv-tv-(?:[0-9]+\\.[0-9]+\\.[0-9]+|v[0-9]+\\.[0-9]+\\.[0-9]+-code[0-9]+)\\.apk");
     }
     static HttpURLConnection openUpdate(String url) throws IOException {
+        if (GitHubMirrors.isMirror(url)) {
+            // A proxy serves the asset itself; it may not redirect anywhere (external() follows no redirects).
+            String asset = GitHubMirrors.unwrap(url);
+            if (!asset.startsWith("https://github.com/") || !allowedUpdateUrl(asset)) throw new IOException("Unexpected update URL");
+            return external(url);
+        }
         if (!allowedUpdateUrl(url)) throw new IOException("Unexpected update URL");
         if (url.startsWith(BASE + "releases/")) return open(url);
         return followGithubRelease(url);

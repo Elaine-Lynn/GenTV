@@ -266,21 +266,23 @@ public final class CloudSettingsActivity extends Activity {
         working(getString(R.string.update_downloading_title, name), getString(R.string.update_downloading_detail, 0));
         WORK.execute(()->{
             File file = new File(getCacheDir(),"updates/gentv.apk.part");
-            HttpURLConnection c = null;
             try {
-                file.getParentFile().mkdirs(); c = TvCloud.openUpdate(url);
-                if(c.getResponseCode()!=200) throw new IOException("Download refused");
-                long length=c.getContentLength();
-                if(length>UpdatePackage.MAX_APK_BYTES) throw new IOException("APK too large");
-                MessageDigest digest=MessageDigest.getInstance("SHA-256");
-                try(InputStream in=c.getInputStream(); OutputStream out=new FileOutputStream(file)) {
-                    byte[] buf=new byte[8192]; int n; long total=0;
-                    while((n=in.read(buf))!=-1) { total+=n; if(total>UpdatePackage.MAX_APK_BYTES) throw new IOException("APK too large"); out.write(buf,0,n); digest.update(buf,0,n);
-                        if(length>0) { final int percent=(int)(total*100/length); runOnUiThread(()->showProgress(percent)); } }
+                file.getParentFile().mkdirs();
+                // A GitHub release goes through the download proxies first; each route is downloaded and hashed on
+                // its own, so a slow, broken or redirecting proxy only moves the download to the next route.
+                Exception routeFailure = null;
+                for (String route : TvCloud.updateRoutes(url)) {
+                    try {
+                        fetchUpdate(route, file, hash, name);
+                        routeFailure = null;
+                        break;
+                    } catch (Exception failure) {
+                        android.util.Log.w("GenTV.Update", "Update route failed: " + route, failure);
+                        routeFailure = failure;
+                        file.delete();
+                    }
                 }
-                runOnUiThread(()->{ if(!isFinishing()&&!isDestroyed()) working(getString(R.string.update_downloading_title, name), getString(R.string.update_verifying)); });
-                StringBuilder actual=new StringBuilder(); for(byte b:digest.digest()) actual.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
-                if(!hash.equalsIgnoreCase(actual.toString())) throw new IOException("Checksum mismatch");
+                if (routeFailure != null) throw routeFailure;
                 PackageManager pm=getPackageManager();
                 PackageInfo apk=pm.getPackageArchiveInfo(file.getPath(),PackageManager.GET_SIGNATURES);
                 PackageInfo own=pm.getPackageInfo(getPackageName(),PackageManager.GET_SIGNATURES);
@@ -303,8 +305,27 @@ public final class CloudSettingsActivity extends Activity {
                     } catch (Exception backupError) { android.util.Log.w("GenTV.Update", "Backup download unavailable", backupError); }
                 }
                 runOnUiThread(()->failed(true, () -> download(url, hash, version, name, true))); }
-            finally { if(c!=null)c.disconnect(); }
         });
+    }
+    /** Downloads one route into {@code file} and checks the pinned SHA-256; the caller checks the package. */
+    private void fetchUpdate(String route, File file, String hash, String name) throws Exception {
+        HttpURLConnection c = TvCloud.openUpdate(route);
+        try {
+            if(c.getResponseCode()!=200) throw new IOException("Download refused");
+            String type = c.getContentType();
+            if (type != null && type.startsWith("text/html")) throw new IOException("Download returned a page");
+            long length=c.getContentLength();
+            if(length>UpdatePackage.MAX_APK_BYTES) throw new IOException("APK too large");
+            MessageDigest digest=MessageDigest.getInstance("SHA-256");
+            try(InputStream in=c.getInputStream(); OutputStream out=new FileOutputStream(file)) {
+                byte[] buf=new byte[8192]; int n; long total=0;
+                while((n=in.read(buf))!=-1) { total+=n; if(total>UpdatePackage.MAX_APK_BYTES) throw new IOException("APK too large"); out.write(buf,0,n); digest.update(buf,0,n);
+                    if(length>0) { final int percent=(int)(total*100/length); runOnUiThread(()->showProgress(percent)); } }
+            }
+            runOnUiThread(()->{ if(!isFinishing()&&!isDestroyed()) working(getString(R.string.update_downloading_title, name), getString(R.string.update_verifying)); });
+            StringBuilder actual=new StringBuilder(); for(byte b:digest.digest()) actual.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
+            if(!hash.equalsIgnoreCase(actual.toString())) throw new IOException("Checksum mismatch");
+        } finally { c.disconnect(); }
     }
     private void showProgress(int percent) {
         if (isFinishing() || isDestroyed()) return;
