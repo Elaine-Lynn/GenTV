@@ -82,6 +82,7 @@
     <string name="dock_edit_pick_place">Vyberte místo v doku pro tuto aplikaci a stiskněte OK. Tlačítkem Zpět zrušíte.</string>
     <string name="reorder">Seřadit aplikace</string>
     <string name="tile_move">Přesunout</string>
+    <string name="tile_uninstall">Odinstalovat</string>
     <string name="reorder_hint">OK zvedne aplikaci, šipky ji posunou, Zpět ji položí. Dalším Zpět skončíte.</string>
     <string name="reorder_not_saved">Nové pořadí se nepodařilo uložit</string>
     <string name="app_library">Knihovna aplikací</string>

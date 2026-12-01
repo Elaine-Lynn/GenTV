@@ -97,6 +97,7 @@
     <string name="dock_edit_pick_place">Scegli il posto del dock per questa app e premi OK. Indietro per annullare.</string>
     <string name="reorder">Riordina le app</string>
     <string name="tile_move">Sposta</string>
+    <string name="tile_uninstall">Disinstalla</string>
     <string name="reorder_hint">OK prende un\'app, le frecce la spostano, Indietro la posiziona. Ancora Indietro per finire.</string>
     <string name="reorder_not_saved">Impossibile salvare il nuovo ordine</string>
     <string name="app_library">Libreria app</string>

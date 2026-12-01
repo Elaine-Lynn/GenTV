@@ -71,6 +71,7 @@
     <string name="dock_edit_pick_place">Wybierz miejsce w docku dla tej aplikacji i naciśnij OK. Wstecz, aby anulować.</string>
     <string name="reorder">Zmień kolejność aplikacji</string>
     <string name="tile_move">Przenieś</string>
+    <string name="tile_uninstall">Odinstaluj</string>
     <string name="reorder_hint">OK podnosi aplikację, strzałki ją przesuwają, Wstecz ją upuszcza. Ponownie Wstecz, aby zakończyć.</string>
     <string name="reorder_not_saved">Nie udało się zapisać nowej kolejności</string>
     <string name="app_library">Biblioteka aplikacji</string>

@@ -67,6 +67,7 @@
     <string name="tile_replace_in_dock">Erstat med en anden app</string>
     <string name="reorder">Flyt apps</string>
     <string name="tile_move">Flyt</string>
+    <string name="tile_uninstall">Afinstaller</string>
     <string name="app_library">App-bibliotek</string>
     <string name="library_empty">Ingen apps fundet</string>
     <string name="library_on_home">På startskærmen</string>

@@ -80,6 +80,7 @@
     <string name="dock_edit_pick_place">Bu ilova uchun dockdagi joyni tanlab, OK ni bosing. Bekor qilish uchun Back.</string>
     <string name="reorder">Ilovalar tartibini oʻzgartirish</string>
     <string name="tile_move">Koʻchirish</string>
+    <string name="tile_uninstall">O‘chirib tashlash</string>
     <string name="reorder_hint">OK ilovani ushlaydi, strelkalar suradi, Back joyiga qoʻyadi. Tugatish uchun yana Back.</string>
     <string name="reorder_not_saved">Yangi tartib saqlanmadi</string>
     <string name="app_library">Ilovalar kutubxonasi</string>

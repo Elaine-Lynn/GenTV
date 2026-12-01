@@ -69,6 +69,7 @@
     <string name="card_state_new_label">নতুন নাম</string>
     <string name="reorder">অ্যাপ সাজান</string>
     <string name="tile_move">সরান</string>
+    <string name="tile_uninstall">আনইনস্টল করুন</string>
     <string name="dock_edit">এডিট ডক</string>
     <string name="power_menu">রিস্টার্ট করুন…</string>
     <string name="dock_edit_hint">ডকের যে জায়গাটি বদলাতে চান সেটি বেছে OK চাপুন। শেষ হলে Back চাপুন।</string>
