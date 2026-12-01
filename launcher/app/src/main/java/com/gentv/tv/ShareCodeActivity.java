@@ -9,8 +9,6 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
-import android.animation.ObjectAnimator;
-import android.animation.ValueAnimator;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -18,9 +16,12 @@ import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.text.SpannableString;
+import android.text.Spanned;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
 import android.text.format.Formatter;
+import android.text.style.ForegroundColorSpan;
 import android.util.DisplayMetrics;
 import android.util.Log;
 import android.util.LruCache;
@@ -111,7 +112,7 @@ public final class ShareCodeActivity extends Activity {
     private String appsName;
     private View catalogHeader;
     private TextView catalogSubtitle;
-    private ValueAnimator loadingPulse;
+    private TextView sourceNotice;
     private boolean motion;
     private View previousPageFocus;
     private ArrayAdapter<ShareCodeApkRepository.Apk> appsAdapter;
@@ -204,7 +205,6 @@ public final class ShareCodeActivity extends Activity {
     protected void onDestroy() {
         stopReceiver();
         cancelCatalogRetry();
-        stopLoadingPulse();
         catalogWorker.shutdownNow();
         codeWorker.shutdownNow();
         cancelDownload();
@@ -684,6 +684,17 @@ public final class ShareCodeActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
         layout.topMargin = entry.size(16);
         panel.addView(results, layout);
+        // Stays under every state of the list: where the content comes from and who owns it.
+        sourceNotice = catalogLabel(11, ShareCodeEntryView.INK_CAPTION, false);
+        sourceNotice.setText(R.string.share_code_source_notice);
+        sourceNotice.setMaxLines(2);
+        sourceNotice.setEllipsize(TextUtils.TruncateAt.END);
+        sourceNotice.setLineSpacing(entry.size(3), 1f);
+        LinearLayout.LayoutParams noticeParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        noticeParams.topMargin = entry.size(12);
+        noticeParams.leftMargin = noticeParams.rightMargin = entry.size(24);
+        panel.addView(sourceNotice, noticeParams);
         loadApps(repository);
     }
 
@@ -754,10 +765,11 @@ public final class ShareCodeActivity extends Activity {
         installedApps.clear();
         installableApks.clear();
         downloadedIcons.evictAll();
-        stopLoadingPulse();
         panel.removeView(results);
         panel.removeView(catalogHeader);
+        panel.removeView(sourceNotice);
         results = null;
+        sourceNotice = null;
         catalogHeader = null;
         catalogSubtitle = null;
         catalogBack = null;
@@ -890,79 +902,85 @@ public final class ShareCodeActivity extends Activity {
     }
 
     private void clearResults() {
-        stopLoadingPulse();
         results.removeAllViews();
     }
 
-    private void stopLoadingPulse() {
-        if (loadingPulse != null) loadingPulse.cancel();
-        loadingPulse = null;
-    }
-
-    /** Skeleton tiles in the list's own shape breathe while GitHub answers. */
+    /** While GitHub answers: a comet circling the link, and the address being read held in a glass capsule. */
     private void showLoading() {
         clearResults();
-        LinearLayout skeleton = new LinearLayout(this);
-        skeleton.setOrientation(LinearLayout.VERTICAL);
-        int inset = entry.size(6);
-        skeleton.setPadding(inset, inset, inset, inset);
-        for (int row = 0; row < 4; row++) {
-            LinearLayout line = new LinearLayout(this);
-            LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, entry.size(TILE_HEIGHT));
-            if (row > 0) lineParams.topMargin = entry.size(12);
-            skeleton.addView(line, lineParams);
-            for (int column = 0; column < 2; column++) {
-                LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-                if (column > 0) tileParams.setMarginStart(entry.size(14));
-                line.addView(skeletonTile(row * 2 + column), tileParams);
-            }
-        }
-        skeleton.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        results.addView(skeleton, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
-        TextView note = catalogLabel(12, ShareCodeEntryView.INK_MUTED, false);
-        note.setText(R.string.share_code_loading);
-        results.addView(note, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        String address = appsUrl == null ? "" : appsUrl;
+        LinearLayout loading = new LinearLayout(this);
+        loading.setOrientation(LinearLayout.VERTICAL);
+        loading.setGravity(Gravity.CENTER_HORIZONTAL);
+        loading.setContentDescription(getString(R.string.share_code_resolving_source, address));
+
+        FrameLayout mark = new FrameLayout(this);
+        GradientDrawable well = new GradientDrawable();
+        well.setShape(GradientDrawable.OVAL);
+        well.setColor(0x0AFFFFFF);
+        mark.setBackground(well);
+        mark.addView(new ShareCodeSpinner(this, Math.max(2, entry.size(2)), motion), new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        ImageView glyph = new ImageView(this);
+        glyph.setImageResource(R.drawable.ic_share_code_link);
+        CompatApi.imageTint(glyph, ColorStateList.valueOf(ShareCodeEntryView.INK_SOFT));
+        glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        mark.addView(glyph, new FrameLayout.LayoutParams(entry.size(26), entry.size(26), Gravity.CENTER));
+        loading.addView(mark, new LinearLayout.LayoutParams(entry.size(68), entry.size(68)));
+
+        TextView heading = catalogLabel(17, ShareCodeEntryView.INK_LIGHT, true);
+        heading.setText(R.string.share_code_resolving);
+        CompatApi.letterSpacing(heading, -0.01f);
+        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        headingParams.topMargin = entry.size(22);
+        loading.addView(heading, headingParams);
+
+        TextView source = catalogLabel(13, ShareCodeEntryView.INK_LIGHT, false);
+        source.setText(addressText(address));
+        source.setSingleLine(true);
+        // Owner and repository sit at the end of the address, so the middle gives way first.
+        source.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        source.setMaxWidth(entry.size(520));
+        source.setPadding(entry.size(16), 0, entry.size(16), 0);
+        source.setBackground(ShareCodeEntryView.surface(entry.size(17), 0x0DFFFFFF, Math.max(1, dp(1)), 0x1AFFFFFF));
+        LinearLayout.LayoutParams sourceParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, entry.size(34));
+        sourceParams.topMargin = entry.size(14);
+        loading.addView(source, sourceParams);
+
+        results.addView(loading, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        // A touch above centre, where the eye settles in a tall sheet.
+        float rest = -entry.size(10);
         if (motion) {
-            ObjectAnimator pulse = ObjectAnimator.ofFloat(skeleton, View.ALPHA, 1f, 0.42f);
-            pulse.setDuration(900);
-            pulse.setRepeatMode(ValueAnimator.REVERSE);
-            pulse.setRepeatCount(ValueAnimator.INFINITE);
-            pulse.setInterpolator(CompatApi.easeOut());
-            pulse.start();
-            loadingPulse = pulse;
+            // The short delay keeps a cached answer from flashing the loader.
+            loading.setAlpha(0f);
+            loading.setTranslationY(rest + entry.size(8));
+            loading.animate().alpha(1f).translationY(rest).setStartDelay(120).setDuration(320)
+                    .setInterpolator(CompatApi.easeOut()).start();
+        } else {
+            loading.setTranslationY(rest);
         }
+        results.announceForAccessibility(loading.getContentDescription());
         catalogBack.requestFocusFromTouch();
     }
 
-    private View skeletonTile(int index) {
-        LinearLayout tile = new LinearLayout(this);
-        tile.setGravity(Gravity.CENTER_VERTICAL);
-        tile.setPadding(entry.size(14), 0, entry.size(14), 0);
-        tile.setBackground(ShareCodeEntryView.surface(entry.size(18), 0x0DFFFFFF, 1, 0x14FFFFFF));
-        View icon = new View(this);
-        icon.setBackground(ShareCodeEntryView.surface(entry.size(12), 0x17FFFFFF, 0, 0));
-        tile.addView(icon, new LinearLayout.LayoutParams(entry.size(TILE_ICON), entry.size(TILE_ICON)));
-        LinearLayout bars = new LinearLayout(this);
-        bars.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams barsParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        barsParams.setMarginStart(entry.size(14));
-        tile.addView(bars, barsParams);
-        View name = new View(this);
-        name.setBackground(ShareCodeEntryView.surface(entry.size(6), 0x17FFFFFF, 0, 0));
-        // Varied widths read as names rather than a pattern.
-        bars.addView(name, new LinearLayout.LayoutParams(entry.size(new int[]{132, 104, 150, 92}[index % 4]),
-                entry.size(12)));
-        View detail = new View(this);
-        detail.setBackground(ShareCodeEntryView.surface(entry.size(5), 0x0FFFFFFF, 0, 0));
-        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(entry.size(76), entry.size(9));
-        detailParams.topMargin = entry.size(9);
-        bars.addView(detail, detailParams);
-        return tile;
+    /** The scheme recedes and the host steps back, so the owner and repository carry the address. */
+    private static CharSequence addressText(String address) {
+        SpannableString text = new SpannableString(address);
+        int scheme = address.indexOf("://");
+        int hostStart = scheme < 0 ? 0 : scheme + 3;
+        if (scheme > 0) {
+            text.setSpan(new ForegroundColorSpan(ShareCodeEntryView.INK_CAPTION), 0, hostStart,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        int path = address.indexOf('/', hostStart);
+        if (path > hostStart) {
+            text.setSpan(new ForegroundColorSpan(ShareCodeEntryView.INK_MUTED), hostStart, path,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return text;
     }
 
     private void showStatus(CharSequence message, Runnable retry) {

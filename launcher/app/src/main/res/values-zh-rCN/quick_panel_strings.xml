@@ -38,7 +38,9 @@
     <string name="share_code_add_more">继续添加</string>
     <string name="share_code_return_home">返回首页</string>
     <string name="share_code_apps">分享的应用</string>
-    <string name="share_code_loading">正在加载应用列表…</string>
+    <string name="share_code_resolving">正在解析 GitHub 地址</string>
+    <string name="share_code_resolving_source">正在解析 GitHub 地址：%1$s</string>
+    <string name="share_code_source_notice">内容实时读取自用户填写的 GitHub 地址，GenTV 服务器不做存储。版权归原作者所有，侵权请联系移除。</string>
     <string name="share_code_choose_action">打开分享链接</string>
     <string name="share_code_open_source">作为播放源打开</string>
     <string name="share_code_open_apps">查看分享的应用</string>
