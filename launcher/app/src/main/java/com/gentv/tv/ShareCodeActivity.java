@@ -212,6 +212,10 @@ public final class ShareCodeActivity extends Activity {
         if (sourceChoiceDialog != null) sourceChoiceDialog.dismiss();
         if (downloadDialog != null) downloadDialog.dismiss();
         if (isFinishing() && pendingApk == null) clearApkCache();
+        downloadedIcons.evictAll();
+        ViewGroup page = findViewById(android.R.id.content);
+        PageImages.release(page);
+        page.removeAllViews();
         super.onDestroy();
     }
 

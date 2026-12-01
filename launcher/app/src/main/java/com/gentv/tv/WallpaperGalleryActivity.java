@@ -469,6 +469,12 @@ public final class WallpaperGalleryActivity extends Activity {
             return position == 0 ? 0 : position == shelfModels.size() + 1 ? 2 : 1;
         }
         @Override public int getItemCount() { return shelfModels.size() + 2; }
+        @Override public void onDetachedFromRecyclerView(RecyclerView recycler) {
+            for (GalleryShelf shelf : shelfModels) {
+                if (shelf.view != null) PageImages.release(shelf.view);
+                shelf.view = null;
+            }
+        }
         @Override public RowHolder onCreateViewHolder(ViewGroup parent, int type) {
             FrameLayout holder = new FrameLayout(WallpaperGalleryActivity.this);
             holder.setClipChildren(false);
@@ -541,6 +547,10 @@ public final class WallpaperGalleryActivity extends Activity {
         private final android.util.LruCache<Integer, View> built = new android.util.LruCache<>(8);
         PosterAdapter(GalleryShelf shelf, TextView countPill, HorizontalGridView grid) {
             this.shelf = shelf; this.countPill = countPill; this.grid = grid;
+        }
+        @Override public void onDetachedFromRecyclerView(RecyclerView recycler) {
+            for (View card : built.snapshot().values()) PageImages.release(card);
+            built.evictAll();
         }
         @Override public int getItemCount() { return shelf.items.length(); }
         @Override public int getItemViewType(int position) {
@@ -1079,6 +1089,7 @@ public final class WallpaperGalleryActivity extends Activity {
      * frame some TV decoders give) is left out so the card keeps its glyph instead of a green square.
      */
     private void loadUserCover(String id, ImageView image) {
+        long ticket = WallpaperPreviewCache.ticket();
         File file = UserWallpaper.isVideo(id) ? UserWallpaper.videoPreview(this, id) : UserWallpaper.image(this, id);
         String key = "user:" + id + ':' + file.lastModified() + ':' + file.length();
         Bitmap ready = WallpaperPreviewCache.remembered(key);
@@ -1098,7 +1109,7 @@ public final class WallpaperGalleryActivity extends Activity {
                 options.inPreferredConfig = Bitmap.Config.RGB_565;
                 bitmap = BitmapFactory.decodeFile(file.getPath(), options);
                 if (bitmap == null || WallpaperThumbnail.flat(bitmap)) return;
-                WallpaperPreviewCache.remember(key, bitmap);
+                WallpaperPreviewCache.remember(key, bitmap, ticket);
                 Bitmap shown = bitmap;
                 postPage(() -> { if (!isDestroyed()) image.setImageBitmap(shown); });
             } catch (RuntimeException | OutOfMemoryError ignored) {
