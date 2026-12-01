@@ -5,6 +5,7 @@ import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
@@ -80,6 +81,7 @@ public final class ShareCodeActivity extends Activity {
     private static final int REQUEST_INSTALL = 1;
     private static final int REQUEST_PLAY_SOURCE = 2;
     private static final String PLAYTV_PACKAGE = "com.ai.playtv";
+    // Tivplay keeps this exported alias when it moves the internal activity.
     private static final String PLAYTV_IMPORT = "com.ai.playtv.ui.test.sourceentry.ShareSourceImportActivity";
     private static final String PLAY_SOURCE_ACTION = "com.ai.playtv.action.IMPORT_SHARED_SOURCE";
     private static final int MAX_ICON_PREVIEWS = 32;
@@ -552,7 +554,7 @@ public final class ShareCodeActivity extends Activity {
         });
         Button play = catalogButton(R.string.share_code_open_source, () -> {
             dialog.dismiss();
-            openPlaybackSource(link);
+            openPlaybackSource(link.url);
         });
         Button cancel = catalogButton(android.R.string.cancel, dialog::dismiss);
         for (Button button : new Button[]{apps, play, cancel}) {
@@ -577,26 +579,40 @@ public final class ShareCodeActivity extends Activity {
     }
 
     @SuppressWarnings("deprecation")
-    private void openPlaybackSource(ShareCodeLinks.Link link) {
-        if (!hasPlayTv()) {
+    private void openPlaybackSource(String url) {
+        if (!ShareCodeLinks.validPlaybackUrl(url)) {
+            Toast.makeText(this, R.string.share_code_source_invalid_url, Toast.LENGTH_LONG).show();
+            return;
+        }
+        PackageInfo player;
+        try {
+            player = getPackageManager().getPackageInfo(PLAYTV_PACKAGE, 0);
+        } catch (PackageManager.NameNotFoundException missing) {
             offerPlayTvDownload();
+            return;
+        }
+        // The published 0.1.1 crashes in SourceEntryActivity when this asset is missing.
+        if ("0.1.1".equals(player.versionName) && !hasPlayTvSourceForm(player.applicationInfo)) {
+            Toast.makeText(this, getString(R.string.share_code_playtv_missing_source_form,
+                    player.versionName), Toast.LENGTH_LONG).show();
             return;
         }
         Intent intent = new Intent(PLAY_SOURCE_ACTION)
                 .setClassName(PLAYTV_PACKAGE, PLAYTV_IMPORT)
-                .putExtra(Intent.EXTRA_TEXT, link.url);
+                .putExtra(Intent.EXTRA_TEXT, url);
         try {
+            // Tivplay uses the result caller to verify that GenTV selected the source.
             startActivityForResult(intent, REQUEST_PLAY_SOURCE);
         } catch (ActivityNotFoundException | SecurityException error) {
             Toast.makeText(this, R.string.share_code_playtv_unavailable, Toast.LENGTH_LONG).show();
         }
     }
 
-    private boolean hasPlayTv() {
-        try {
-            getPackageManager().getApplicationInfo(PLAYTV_PACKAGE, 0);
-            return true;
-        } catch (PackageManager.NameNotFoundException missing) {
+    private boolean hasPlayTvSourceForm(ApplicationInfo player) {
+        try (InputStream form = getPackageManager().getResourcesForApplication(player)
+                .getAssets().open("lan_source_form.html")) {
+            return form.read() != -1;
+        } catch (IOException | PackageManager.NameNotFoundException missing) {
             return false;
         }
     }
@@ -641,7 +657,7 @@ public final class ShareCodeActivity extends Activity {
         if (results != null) return;
         String repository = ShareCodeApkRepository.repositoryPath(url);
         if (repository == null) {
-            showLiveStreamToast();
+            openPlaybackSource(url);
             return;
         }
         appsUrl = url;
@@ -759,11 +775,6 @@ public final class ShareCodeActivity extends Activity {
         }
     }
 
-    private void showLiveStreamToast() {
-        if (!hasPlayTv()) offerPlayTvDownload();
-        else Toast.makeText(this, R.string.share_code_live_stream, Toast.LENGTH_SHORT).show();
-    }
-
     private void clearApkCache() {
         File cache = getCacheDir();
         cacheCleanup = FILE_WORKER.submit(() -> ShareCodeApkRepository.clearCache(cache));
@@ -778,6 +789,7 @@ public final class ShareCodeActivity extends Activity {
             showLoading();
         }
         FrameLayout loadingPage = results;
+        String sourceUrl = appsUrl;
         Future<?> cleanup = cacheCleanup;
         // Fetch the catalog while the worker clears downloads left by a previous session.
         catalogTask = catalogWorker.submit(() -> {
@@ -810,8 +822,9 @@ public final class ShareCodeActivity extends Activity {
                     installableApks.addAll(available);
                     downloadedIcons = previews;
                     if (apks.isEmpty()) {
+                        // Keep the original share URL when the catalog closes.
                         closeApps();
-                        showLiveStreamToast();
+                        if (hasWindowFocus()) openPlaybackSource(sourceUrl);
                     } else {
                         showList(apks);
                         refreshInstalledApps();

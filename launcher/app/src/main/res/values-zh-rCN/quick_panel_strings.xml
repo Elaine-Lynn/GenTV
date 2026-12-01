@@ -49,11 +49,12 @@
     <string name="share_code_playtv_lookup">正在 GitHub 查找 Tivplay…</string>
     <string name="share_code_playtv_apk_missing">GitHub 上暂未找到适用的 Tivplay APK</string>
     <string name="share_code_playtv_download_failed">从 GitHub 下载 Tivplay 失败</string>
-    <string name="share_code_source_unsupported">Tivplay 无法接收此链接，请检查链接格式及 HTTPS 协议</string>
+    <string name="share_code_playtv_missing_source_form">Tivplay %1$s 缺少导入页，请更新</string>
+    <string name="share_code_source_invalid_url">请输入不带 # 片段的 HTTPS 播放源链接</string>
+    <string name="share_code_source_unsupported">未能在 Tivplay 中导入播放源</string>
     <string name="share_code_cached_title">分享的应用（缓存）</string>
     <string name="share_code_refresh_failed">无法刷新 GitHub 列表，当前显示的是上次加载的结果。</string>
     <string name="share_code_rate_limited">GitHub 请求已达上限，将于 %1$s 自动重试。</string>
-    <string name="share_code_live_stream">转为直播流</string>
     <string name="share_code_load_failed">无法从 GitHub 加载应用列表</string>
     <string name="share_code_action_get">下载</string>
     <string name="share_code_action_install">安装</string>
