@@ -9,14 +9,14 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
-import android.animation.ObjectAnimator;
-import android.animation.ValueAnimator;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.text.format.DateFormat;
@@ -52,6 +52,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.text.NumberFormat;
 import java.util.Date;
 import java.util.HashMap;
@@ -71,6 +72,7 @@ public final class ShareCodeActivity extends Activity {
     private static final int FOCUS_TEXT_COLOR = 0xFF121418;
     private static final String STATE_APPS_URL = "appsUrl";
     private static final String STATE_APPS_NAME = "appsName";
+    private static final String STATE_APPS_ONLY = "appsOnly";
     private static final int TILE_HEIGHT = 76;
     private static final int TILE_ICON = 46;
     private static final float TILE_LIFT = 1.025f;
@@ -78,6 +80,8 @@ public final class ShareCodeActivity extends Activity {
     private static final String STATE_ADDING = "adding";
     private static final String STATE_SAVED_CODE = "savedCode";
     private static final String STATE_PENDING_APK = "pendingApk";
+    private static final String STATE_INSTALL_PACKAGE = "installPackage";
+    private static final String STATE_PLAYBACK_URL = "playbackUrl";
     private static final int REQUEST_INSTALL = 1;
     private static final int REQUEST_PLAY_SOURCE = 2;
     private static final String PLAYTV_PACKAGE = "com.ai.playtv";
@@ -85,6 +89,8 @@ public final class ShareCodeActivity extends Activity {
     private static final String PLAYTV_IMPORT = "com.ai.playtv.ui.test.sourceentry.ShareSourceImportActivity";
     private static final String PLAY_SOURCE_ACTION = "com.ai.playtv.action.IMPORT_SHARED_SOURCE";
     private static final int MAX_ICON_PREVIEWS = 32;
+    private static final int PANEL_ELEVATION_DP = 18;
+    private static final long MIN_LOADING_MS = 300;
     private static final String TAG = "ShareCodeActivity";
 
     // Serialize APK writes and cleanup across activity recreation.
@@ -93,11 +99,13 @@ public final class ShareCodeActivity extends Activity {
     private final ExecutorService catalogWorker = Executors.newSingleThreadExecutor();
     // Share-code lookups, deletes and syncs with the GenTV API, kept apart from catalog downloads.
     private final ExecutorService codeWorker = Executors.newSingleThreadExecutor();
+    private final Handler resultHandler = new Handler(Looper.getMainLooper());
     private boolean deleting;
     private final Map<String, String> packageNames = new HashMap<>();
     private final Map<String, ApplicationInfo> installedApps = new HashMap<>();
     private final Set<String> installableApks = new HashSet<>();
     private LruCache<String, Bitmap> downloadedIcons = new LruCache<>(MAX_ICON_PREVIEWS);
+    private FrameLayout scrim;
     private LinearLayout panel;
     private TextView title;
     private ShareCodeEntryView entry;
@@ -105,18 +113,19 @@ public final class ShareCodeActivity extends Activity {
     private ShareCodeAddView addPage;
     private LanShareCodeReceiver receiver;
     private ShareCodeLinks.Link savedLink;
+    private FrameLayout resolutionOverlay;
+    private long resolutionOpenedAt;
     private FrameLayout results;
     private Button catalogBack;
     private String appsUrl;
     private String appsName;
+    private boolean appsOnly;
     private View catalogHeader;
     private TextView catalogSubtitle;
-    private ValueAnimator loadingPulse;
     private boolean motion;
     private View previousPageFocus;
     private ArrayAdapter<ShareCodeApkRepository.Apk> appsAdapter;
     private Dialog confirmationDialog;
-    private Dialog sourceChoiceDialog;
     private Dialog downloadDialog;
     private Future<?> catalogTask;
     private Runnable catalogRetry;
@@ -124,6 +133,8 @@ public final class ShareCodeActivity extends Activity {
     private Future<?> downloadTask;
     private Future<?> cacheCleanup;
     private File pendingApk;
+    private String pendingInstallPackage;
+    private String pendingPlaybackUrl;
     // Compare down times so a held key and its release are treated as the same press.
     private long ignoreConfirmDownTimeThrough = -1;
     private long entryConfirmDownTime;
@@ -132,7 +143,7 @@ public final class ShareCodeActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        FrameLayout scrim = new FrameLayout(this);
+        scrim = new FrameLayout(this);
         scrim.setBackgroundColor(0x6605070C);
         scrim.setOnClickListener(view -> finish());
         // The backdrop handles outside taps without taking remote focus from the panel.
@@ -159,6 +170,11 @@ public final class ShareCodeActivity extends Activity {
         String installerFile = savedInstanceState == null
                 ? null : savedInstanceState.getString(STATE_PENDING_APK);
         pendingApk = ShareCodeApkRepository.restoreInstallerFile(cache, installerFile);
+        if (savedInstanceState != null) {
+            pendingInstallPackage = savedInstanceState.getString(STATE_INSTALL_PACKAGE);
+            pendingPlaybackUrl = savedInstanceState.getString(STATE_PLAYBACK_URL);
+        }
+        if (pendingApk == null) clearInstalledPlayerCache();
         if (savedInstanceState == null) clearApkCache();
         entry = new ShareCodeEntryView(this,
                 savedInstanceState == null ? "" : savedInstanceState.getString(STATE_CODE, ""),
@@ -184,7 +200,10 @@ public final class ShareCodeActivity extends Activity {
             if (restored != null) showSavedCode(restored);
         }
         String restoredUrl = savedInstanceState == null ? null : savedInstanceState.getString(STATE_APPS_URL);
-        if (restoredUrl != null) showApps(restoredUrl, savedInstanceState.getString(STATE_APPS_NAME));
+        if (restoredUrl != null && pendingPlaybackUrl == null) {
+            resolveLink(restoredUrl, savedInstanceState.getString(STATE_APPS_NAME),
+                    savedInstanceState.getBoolean(STATE_APPS_ONLY));
+        }
     }
 
     @Override
@@ -192,24 +211,26 @@ public final class ShareCodeActivity extends Activity {
         super.onSaveInstanceState(state);
         if (appsUrl != null) state.putString(STATE_APPS_URL, appsUrl);
         if (appsName != null) state.putString(STATE_APPS_NAME, appsName);
+        if (appsOnly) state.putBoolean(STATE_APPS_ONLY, true);
         state.putString(STATE_CODE, entry.code());
         state.putBoolean(STATE_ADDING, addPage != null);
         if (savedLink != null) state.putString(STATE_SAVED_CODE, savedLink.code);
         if (pendingApk != null) {
             state.putString(STATE_PENDING_APK, ShareCodeApkRepository.installerFileName(pendingApk));
+            state.putString(STATE_INSTALL_PACKAGE, pendingInstallPackage);
         }
+        if (pendingPlaybackUrl != null) state.putString(STATE_PLAYBACK_URL, pendingPlaybackUrl);
     }
 
     @Override
     protected void onDestroy() {
         stopReceiver();
         cancelCatalogRetry();
-        stopLoadingPulse();
         catalogWorker.shutdownNow();
         codeWorker.shutdownNow();
+        resultHandler.removeCallbacksAndMessages(null);
         cancelDownload();
         if (confirmationDialog != null) confirmationDialog.dismiss();
-        if (sourceChoiceDialog != null) sourceChoiceDialog.dismiss();
         if (downloadDialog != null) downloadDialog.dismiss();
         if (isFinishing() && pendingApk == null) clearApkCache();
         downloadedIcons.evictAll();
@@ -245,6 +266,10 @@ public final class ShareCodeActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         if (!hasFocus) return;
+        if (pendingPlaybackUrl != null) {
+            openPendingPlaybackSource();
+            return;
+        }
         if (catalogRetry != null) postCatalogRetry();
         // The installer or player can return without restoring focus to the keypad.
         if (entry != null && addPage == null && results == null && !entry.hasFocus()) {
@@ -273,8 +298,7 @@ public final class ShareCodeActivity extends Activity {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (isConfirmKey(event.getKeyCode())) {
-            if (confirmationDialog != null || sourceChoiceDialog != null
-                    || event.getDownTime() <= ignoreConfirmDownTimeThrough) return true;
+            if (confirmationDialog != null || event.getDownTime() <= ignoreConfirmDownTimeThrough) return true;
             if (addPage == null && results == null && handleEntryConfirm(event)) {
                 return true;
             }
@@ -327,7 +351,15 @@ public final class ShareCodeActivity extends Activity {
     }
 
     private void openCode() {
+        if (results != null || addPage != null || pendingPlaybackUrl != null
+                || isFinishing() || isDestroyed()) return;
         String code = entry.code();
+        ShareCodeLinks.Preset preset = links.preset(code);
+        if (preset != null) {
+            if (preset.apps) resolveLink(preset.url, preset.name, true);
+            else switchToPlaybackSource(preset.url);
+            return;
+        }
         ShareCodeLinks.Link link = links.find(code);
         if (link != null) {
             openSavedLink(link);
@@ -338,7 +370,11 @@ public final class ShareCodeActivity extends Activity {
             return;
         }
         // Codes from other TVs live on the GenTV server.
-        codeWorker.execute(() -> {
+        showResolutionPage();
+        showLoading();
+        FrameLayout loadingPage = results;
+        long showResultAt = resolutionOpenedAt + MIN_LOADING_MS;
+        catalogTask = codeWorker.submit(() -> {
             ShareCodeLinks.Link remote = null;
             int failure = 0;
             try {
@@ -350,10 +386,14 @@ public final class ShareCodeActivity extends Activity {
             }
             ShareCodeLinks.Link found = remote;
             int message = failure;
-            runOnUiThread(() -> {
-                if (isFinishing() || isDestroyed() || addPage != null || results != null) return;
-                if (found != null) openSavedLink(found);
-                else Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+            postCatalogResult(loadingPage, showResultAt, () -> {
+                catalogTask = null;
+                if (found != null) {
+                    resolveLink(found.url, found.name, false);
+                } else {
+                    closeApps();
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+                }
             });
         });
     }
@@ -530,56 +570,9 @@ public final class ShareCodeActivity extends Activity {
     }
 
     private void openSavedLink(ShareCodeLinks.Link link) {
-        if (sourceChoiceDialog != null || isFinishing() || isDestroyed()) return;
-        Dialog dialog = new Dialog(this);
-        sourceChoiceDialog = dialog;
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        dialog.setCanceledOnTouchOutside(false);
-        dialog.setOnDismissListener(window -> {
-            ignoreConfirmDownTimeThrough = SystemClock.uptimeMillis();
-            sourceChoiceDialog = null;
-        });
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(entry.size(24), entry.size(20), entry.size(24), entry.size(20));
-        content.setBackground(QuickSettingsGlass.dialogSurface(dp(20), dp(1)));
-        TextView prompt = catalogLabel(18, TEXT_COLOR, true);
-        prompt.setText(R.string.share_code_choose_action);
-        content.addView(prompt);
-        TextView name = catalogLabel(14, ShareCodeEntryView.INK_MUTED, false);
-        name.setText(link.name);
-        name.setSingleLine(true);
-        name.setEllipsize(TextUtils.TruncateAt.END);
-        content.addView(name);
-
-        Button apps = catalogButton(R.string.share_code_open_apps, () -> {
-            dialog.dismiss();
-            showApps(link.url, link.name);
-        });
-        Button play = catalogButton(R.string.share_code_open_source, () -> {
-            dialog.dismiss();
-            openPlaybackSource(link.url);
-        });
-        Button cancel = catalogButton(android.R.string.cancel, dialog::dismiss);
-        for (Button button : new Button[]{apps, play, cancel}) {
-            LinearLayout.LayoutParams row = new LinearLayout.LayoutParams(-1, entry.size(36));
-            row.topMargin = entry.size(8);
-            content.addView(button, row);
-        }
-        long openedAt = SystemClock.uptimeMillis();
-        dialog.setOnKeyListener((window, key, event) ->
-                isConfirmKey(key) && (event.getDownTime() <= openedAt
-                        || event.getRepeatCount() > 0 || event.isLongPress()));
-        dialog.setContentView(content);
-        dialog.show();
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawableResource(android.R.color.transparent);
-            window.setDimAmount(0.42f);
-            window.setLayout(Math.min(getResources().getDisplayMetrics().widthPixels - dp(48), entry.size(360)),
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
-        apps.requestFocusFromTouch();
+        if (confirmationDialog != null || downloadDialog != null || pendingApk != null
+                || isFinishing() || isDestroyed()) return;
+        showApps(link.url, link.name);
     }
 
     @SuppressWarnings("deprecation")
@@ -592,13 +585,12 @@ public final class ShareCodeActivity extends Activity {
         try {
             player = getPackageManager().getPackageInfo(PLAYTV_PACKAGE, 0);
         } catch (PackageManager.NameNotFoundException missing) {
-            offerPlayTvDownload();
+            offerPlayTvDownload(false);
             return;
         }
         // The published 0.1.1 crashes in SourceEntryActivity when this asset is missing.
         if ("0.1.1".equals(player.versionName) && !hasPlayTvSourceForm(player.applicationInfo)) {
-            Toast.makeText(this, getString(R.string.share_code_playtv_missing_source_form,
-                    player.versionName), Toast.LENGTH_LONG).show();
+            offerPlayTvDownload(true);
             return;
         }
         Intent intent = new Intent(PLAY_SOURCE_ACTION)
@@ -608,7 +600,8 @@ public final class ShareCodeActivity extends Activity {
             // Tivplay uses the result caller to verify that GenTV selected the source.
             startActivityForResult(intent, REQUEST_PLAY_SOURCE);
         } catch (ActivityNotFoundException | SecurityException error) {
-            Toast.makeText(this, R.string.share_code_playtv_unavailable, Toast.LENGTH_LONG).show();
+            Log.w(TAG, "Could not launch the Tivplay source importer", error);
+            offerPlayTvDownload(true);
         }
     }
 
@@ -621,10 +614,13 @@ public final class ShareCodeActivity extends Activity {
         }
     }
 
-    private void offerPlayTvDownload() {
+    private void offerPlayTvDownload(boolean update) {
         if (downloadDialog != null || pendingApk != null) return;
-        showConfirmation(R.string.share_code_playtv_download_prompt, getText(R.string.share_code_playtv_download_detail),
-                R.string.share_code_playtv_download, dialog -> {
+        showConfirmation(
+                update ? R.string.share_code_playtv_update_prompt : R.string.share_code_playtv_download_prompt,
+                getText(update ? R.string.share_code_playtv_update_detail : R.string.share_code_playtv_download_detail),
+                update ? R.string.share_code_playtv_download_update : R.string.share_code_playtv_download,
+                dialog -> {
                     dialog.dismiss();
                     downloadApk(null);
                 });
@@ -653,42 +649,92 @@ public final class ShareCodeActivity extends Activity {
         panel.setBackground(QuickSettingsGlass.dialogSurface(radius, Math.max(1, dp(1))));
         CompatApi.roundClip(panel, radius);
         panel.setClipChildren(false);
-        CompatApi.elevation(panel, dp(18));
+        panel.setClipToPadding(false);
+        CompatApi.elevation(panel, dp(PANEL_ELEVATION_DP));
         title.setVisibility(View.GONE);
     }
 
     private void showApps(String url, String name) {
-        if (results != null) return;
+        if (results != null || pendingPlaybackUrl != null) return;
+        resolveLink(url, name, false);
+    }
+
+    private void resolveLink(String url, String name, boolean appsOnly) {
         String repository = ShareCodeApkRepository.repositoryPath(url);
         if (repository == null) {
-            openPlaybackSource(url);
+            switchToPlaybackSource(url);
             return;
         }
         appsUrl = url;
         appsName = name;
-        // Keep the originating page available until the repository yields an APK list.
+        this.appsOnly = appsOnly;
+        if (results == null) showResolutionPage();
+        loadApps(repository);
+    }
+
+    private void switchToPlaybackSource(String url) {
+        pendingPlaybackUrl = url;
+        if (hasWindowFocus()) openPendingPlaybackSource();
+    }
+
+    private void openPendingPlaybackSource() {
+        String url = pendingPlaybackUrl;
+        pendingPlaybackUrl = null;
+        if (isFinishing() || isDestroyed()) return;
+        if (results != null) closeApps();
+        openPlaybackSource(url);
+    }
+
+    private void showResolutionPage() {
+        previousPageFocus = panel.findFocus();
+        panel.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        panel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+
+        resolutionOverlay = new FrameLayout(this);
+        resolutionOverlay.setBackgroundColor(0x3805070C);
+        resolutionOverlay.setClickable(true);
+        resolutionOverlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        CompatApi.elevation(resolutionOverlay, dp(PANEL_ELEVATION_DP + 1));
+        results = new FrameLayout(this);
+        results.setBackground(QuickSettingsGlass.dialogSurface(entry.size(24), Math.max(1, dp(1))));
+        results.setPadding(entry.size(24), entry.size(22), entry.size(24), entry.size(22));
+        int available = getResources().getDisplayMetrics().widthPixels - dp(48);
+        resolutionOverlay.addView(results, new FrameLayout.LayoutParams(Math.min(entry.size(320), available),
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        scrim.addView(resolutionOverlay, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        resolutionOpenedAt = SystemClock.uptimeMillis();
+    }
+
+    private void removeResolutionOverlay() {
+        resolutionOverlay.removeView(results);
+        scrim.removeView(resolutionOverlay);
+        resolutionOverlay = null;
+        panel.setDescendantFocusability(ViewGroup.FOCUS_BEFORE_DESCENDANTS);
+        panel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+    }
+
+    private void showCatalog(String repository) {
         View previousPage = addPage == null ? entry : addPage;
-        previousPageFocus = previousPage.findFocus();
         previousPage.setVisibility(View.GONE);
-        ignoreConfirmDownTimeThrough = SystemClock.uptimeMillis();
-        // The same glass sheet, opened wider for a two-column list.
+        removeResolutionOverlay();
+        results.setBackground(null);
+        results.setPadding(0, 0, 0, 0);
+
         DisplayMetrics metrics = getResources().getDisplayMetrics();
         FrameLayout.LayoutParams size = (FrameLayout.LayoutParams) panel.getLayoutParams();
         size.width = Math.min(entry.size(760), metrics.widthPixels - dp(32));
         size.height = Math.min(entry.size(540), metrics.heightPixels - dp(48));
         panel.setLayoutParams(size);
         panel.setPadding(entry.size(24), entry.size(22), entry.size(24), entry.size(18));
-        catalogHeader = catalogHeader(name, repository);
+        catalogHeader = catalogHeader(appsName, repository);
         panel.addView(catalogHeader, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        results = new FrameLayout(this);
-        results.setClipChildren(false);
         results.setClipToPadding(false);
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
         layout.topMargin = entry.size(16);
         panel.addView(results, layout);
-        loadApps(repository);
     }
 
     /** Back on the left; the shared link's name and its source centred, as on the add page. */
@@ -747,6 +793,7 @@ public final class ShareCodeActivity extends Activity {
     }
 
     private void closeApps() {
+        pendingPlaybackUrl = null;
         cancelCatalogRetry();
         if (catalogTask != null) {
             catalogTask.cancel(true);
@@ -758,15 +805,19 @@ public final class ShareCodeActivity extends Activity {
         installedApps.clear();
         installableApks.clear();
         downloadedIcons.evictAll();
-        stopLoadingPulse();
-        panel.removeView(results);
-        panel.removeView(catalogHeader);
+        if (resolutionOverlay != null) {
+            removeResolutionOverlay();
+        } else {
+            panel.removeView(results);
+            panel.removeView(catalogHeader);
+        }
         results = null;
         catalogHeader = null;
         catalogSubtitle = null;
         catalogBack = null;
         appsUrl = null;
         appsName = null;
+        appsOnly = false;
         ignoreConfirmDownTimeThrough = SystemClock.uptimeMillis();
         layoutEntryPanel();
         View previousPage = addPage == null ? entry : addPage;
@@ -788,12 +839,14 @@ public final class ShareCodeActivity extends Activity {
         cancelCatalogRetry();
         boolean refreshing = appsAdapter != null;
         if (!refreshing) {
-            // Consume confirmation while the list is loading.
-            ignoreConfirmDownTimeThrough = Long.MAX_VALUE;
             showLoading();
         }
         FrameLayout loadingPage = results;
+        long showResultAt = refreshing ? 0L : resolutionOpenedAt + MIN_LOADING_MS;
         String sourceUrl = appsUrl;
+        // Only general shared links use the player as a fallback when catalog lookup fails.
+        boolean playbackFallback = !refreshing && !appsOnly && appsName != null
+                && ShareCodeLinks.validPlaybackUrl(sourceUrl);
         Future<?> cleanup = cacheCleanup;
         // Fetch the catalog while the worker clears downloads left by a previous session.
         catalogTask = catalogWorker.submit(() -> {
@@ -816,8 +869,7 @@ public final class ShareCodeActivity extends Activity {
                     Bitmap icon = ShareCodeApkRepository.readArchiveIcon(this, archive);
                     if (icon != null) previews.put(apk.cacheKey, icon);
                 }
-                runOnUiThread(() -> {
-                    if (results != loadingPage || isFinishing() || isDestroyed()) return;
+                postCatalogResult(loadingPage, showResultAt, () -> {
                     catalogTask = null;
                     ignoreConfirmDownTimeThrough = SystemClock.uptimeMillis();
                     packageNames.clear();
@@ -826,10 +878,10 @@ public final class ShareCodeActivity extends Activity {
                     installableApks.addAll(available);
                     downloadedIcons = previews;
                     if (apks.isEmpty()) {
-                        // Keep the original share URL when the catalog closes.
-                        closeApps();
-                        if (hasWindowFocus()) openPlaybackSource(sourceUrl);
+                        if (appsOnly) showStatus(getText(R.string.share_code_no_apps), null);
+                        else switchToPlaybackSource(sourceUrl);
                     } else {
+                        if (!refreshing) showCatalog(repository);
                         showList(apks);
                         refreshInstalledApps();
                         if (catalog.retryAt > 0) {
@@ -843,23 +895,29 @@ public final class ShareCodeActivity extends Activity {
             } catch (IOException | JSONException | ExecutionException error) {
                 if (Thread.currentThread().isInterrupted()) return;
                 Log.w(TAG, "Could not load the shared APK list", error);
-                runOnUiThread(() -> {
-                    if (results == loadingPage && !isFinishing() && !isDestroyed()) {
-                        catalogTask = null;
-                        ignoreConfirmDownTimeThrough = SystemClock.uptimeMillis();
-                        if (error instanceof ShareCodeApkRepository.CatalogRateLimit) {
-                            long retryAt = ((ShareCodeApkRepository.CatalogRateLimit) error).retryAt;
-                            if (!refreshing) showRateLimitStatus(retryAt);
-                            scheduleCatalogRetry(repository, retryAt);
-                        } else if (refreshing) {
-                            Toast.makeText(this, R.string.share_code_refresh_failed, Toast.LENGTH_LONG).show();
-                        } else {
-                            showStatus(getText(R.string.share_code_load_failed), () -> loadApps(repository));
-                        }
+                postCatalogResult(loadingPage, showResultAt, () -> {
+                    catalogTask = null;
+                    ignoreConfirmDownTimeThrough = SystemClock.uptimeMillis();
+                    if (playbackFallback) {
+                        switchToPlaybackSource(sourceUrl);
+                    } else if (error instanceof ShareCodeApkRepository.CatalogRateLimit) {
+                        long retryAt = ((ShareCodeApkRepository.CatalogRateLimit) error).retryAt;
+                        if (!refreshing) showRateLimitStatus(retryAt);
+                        scheduleCatalogRetry(repository, retryAt);
+                    } else if (refreshing) {
+                        Toast.makeText(this, R.string.share_code_refresh_failed, Toast.LENGTH_LONG).show();
+                    } else {
+                        showStatus(getText(R.string.share_code_load_failed), () -> loadApps(repository));
                     }
                 });
             }
         });
+    }
+
+    private void postCatalogResult(FrameLayout page, long showAt, Runnable action) {
+        resultHandler.postAtTime(() -> {
+            if (results == page && !isFinishing() && !isDestroyed()) action.run();
+        }, showAt);
     }
 
     private void showRateLimitStatus(long retryAt) {
@@ -893,89 +951,34 @@ public final class ShareCodeActivity extends Activity {
                 entry.size(17), action);
     }
 
-    private void clearResults() {
-        stopLoadingPulse();
-        results.removeAllViews();
-    }
-
-    private void stopLoadingPulse() {
-        if (loadingPulse != null) loadingPulse.cancel();
-        loadingPulse = null;
-    }
-
-    /** Skeleton tiles in the list's own shape breathe while GitHub answers. */
     private void showLoading() {
-        clearResults();
-        LinearLayout skeleton = new LinearLayout(this);
-        skeleton.setOrientation(LinearLayout.VERTICAL);
-        int inset = entry.size(6);
-        skeleton.setPadding(inset, inset, inset, inset);
-        for (int row = 0; row < 4; row++) {
-            LinearLayout line = new LinearLayout(this);
-            LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, entry.size(TILE_HEIGHT));
-            if (row > 0) lineParams.topMargin = entry.size(12);
-            skeleton.addView(line, lineParams);
-            for (int column = 0; column < 2; column++) {
-                LinearLayout.LayoutParams tileParams = new LinearLayout.LayoutParams(
-                        0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-                if (column > 0) tileParams.setMarginStart(entry.size(14));
-                line.addView(skeletonTile(row * 2 + column), tileParams);
-            }
-        }
-        skeleton.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
-        results.addView(skeleton, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP));
-        TextView note = catalogLabel(12, ShareCodeEntryView.INK_MUTED, false);
-        note.setText(R.string.share_code_loading);
-        results.addView(note, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
+        ignoreConfirmDownTimeThrough = SystemClock.uptimeMillis();
+        LinearLayout status = resolutionStatus();
+        TextView message = catalogLabel(16, ShareCodeEntryView.INK_LIGHT, true);
+        message.setText(R.string.share_code_loading);
         if (motion) {
-            ObjectAnimator pulse = ObjectAnimator.ofFloat(skeleton, View.ALPHA, 1f, 0.42f);
-            pulse.setDuration(900);
-            pulse.setRepeatMode(ValueAnimator.REVERSE);
-            pulse.setRepeatCount(ValueAnimator.INFINITE);
-            pulse.setInterpolator(CompatApi.easeOut());
-            pulse.start();
-            loadingPulse = pulse;
+            ProgressBar spinner = new ProgressBar(this, null, android.R.attr.progressBarStyleSmall);
+            spinner.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams spinnerLayout = new LinearLayout.LayoutParams(entry.size(30), entry.size(30));
+            spinnerLayout.bottomMargin = entry.size(14);
+            status.addView(spinner, spinnerLayout);
         }
-        catalogBack.requestFocusFromTouch();
+        status.addView(message);
+        addStatusAction(status, R.string.share_code_back, this::closeApps);
     }
 
-    private View skeletonTile(int index) {
-        LinearLayout tile = new LinearLayout(this);
-        tile.setGravity(Gravity.CENTER_VERTICAL);
-        tile.setPadding(entry.size(14), 0, entry.size(14), 0);
-        tile.setBackground(ShareCodeEntryView.surface(entry.size(18), 0x0DFFFFFF, 1, 0x14FFFFFF));
-        View icon = new View(this);
-        icon.setBackground(ShareCodeEntryView.surface(entry.size(12), 0x17FFFFFF, 0, 0));
-        tile.addView(icon, new LinearLayout.LayoutParams(entry.size(TILE_ICON), entry.size(TILE_ICON)));
-        LinearLayout bars = new LinearLayout(this);
-        bars.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout.LayoutParams barsParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        barsParams.setMarginStart(entry.size(14));
-        tile.addView(bars, barsParams);
-        View name = new View(this);
-        name.setBackground(ShareCodeEntryView.surface(entry.size(6), 0x17FFFFFF, 0, 0));
-        // Varied widths read as names rather than a pattern.
-        bars.addView(name, new LinearLayout.LayoutParams(entry.size(new int[]{132, 104, 150, 92}[index % 4]),
-                entry.size(12)));
-        View detail = new View(this);
-        detail.setBackground(ShareCodeEntryView.surface(entry.size(5), 0x0FFFFFFF, 0, 0));
-        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(entry.size(76), entry.size(9));
-        detailParams.topMargin = entry.size(9);
-        bars.addView(detail, detailParams);
-        return tile;
-    }
-
-    private void showStatus(CharSequence message, Runnable retry) {
-        clearResults();
+    private LinearLayout resolutionStatus() {
+        results.removeAllViews();
         LinearLayout status = new LinearLayout(this);
         status.setOrientation(LinearLayout.VERTICAL);
         status.setGravity(Gravity.CENTER);
         results.addView(status, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return status;
+    }
+
+    private void showStatus(CharSequence message, Runnable retry) {
+        LinearLayout status = resolutionStatus();
         FrameLayout badge = new FrameLayout(this);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
@@ -995,7 +998,7 @@ public final class ShareCodeActivity extends Activity {
         feedbackParams.topMargin = entry.size(18);
         status.addView(feedback, feedbackParams);
         if (retry == null) {
-            catalogBack.requestFocusFromTouch();
+            addStatusAction(status, R.string.share_code_back, this::closeApps);
             return;
         }
         TextView hint = catalogLabel(12, ShareCodeEntryView.INK_MUTED, false);
@@ -1004,10 +1007,14 @@ public final class ShareCodeActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         hintParams.topMargin = entry.size(7);
         status.addView(hint, hintParams);
-        Button button = catalogButton(R.string.share_code_retry, retry);
-        LinearLayout.LayoutParams retryLayout = new LinearLayout.LayoutParams(entry.size(120), entry.size(38));
-        retryLayout.topMargin = entry.size(22);
-        status.addView(button, retryLayout);
+        addStatusAction(status, R.string.share_code_retry, retry);
+    }
+
+    private void addStatusAction(LinearLayout status, int label, Runnable action) {
+        Button button = catalogButton(label, action);
+        LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(entry.size(120), entry.size(38));
+        layout.topMargin = entry.size(22);
+        status.addView(button, layout);
         button.requestFocusFromTouch();
     }
 
@@ -1017,7 +1024,7 @@ public final class ShareCodeActivity extends Activity {
             previousPageFocus = null;
             entry.showSavedLinks(links.list(), false);
         }
-        clearResults();
+        results.removeAllViews();
         catalogSubtitle.setText(sourceLabel(ShareCodeApkRepository.repositoryPath(appsUrl), apks.size()));
 
         GridView grid = new GridView(this);
@@ -1250,7 +1257,7 @@ public final class ShareCodeActivity extends Activity {
         if (openInstalledApp(packageNames.get(apk.cacheKey))) return;
         refreshInstalledApps();
         File cached = installableApk(apk);
-        if (cached != null) openInstaller(cached);
+        if (cached != null) openInstaller(cached, packageNames.get(apk.cacheKey));
         else downloadApk(apk);
     }
 
@@ -1403,7 +1410,9 @@ public final class ShareCodeActivity extends Activity {
                     }
                     if (downloadDialog != dialog || !dialog.isShowing()) return;
                     dismissFinishedDownload(dialog);
-                    if (playTv || !openInstalledApp(archive.packageName)) openInstaller(target);
+                    if (playTv || !openInstalledApp(archive.packageName)) {
+                        openInstaller(target, archive.packageName);
+                    }
                 });
             } catch (IOException | JSONException | RuntimeException error) {
                 if (file != null && !playTv) ShareCodeApkRepository.deleteCachedApk(file);
@@ -1438,7 +1447,7 @@ public final class ShareCodeActivity extends Activity {
     }
 
     @SuppressWarnings("deprecation")
-    private void openInstaller(File apk) {
+    private void openInstaller(File apk, String packageName) {
         try {
             Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".updates", apk);
             Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE)
@@ -1446,10 +1455,12 @@ public final class ShareCodeActivity extends Activity {
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     .putExtra(Intent.EXTRA_RETURN_RESULT, true);
             pendingApk = apk;
+            pendingInstallPackage = packageName;
             startActivityForResult(install, REQUEST_INSTALL);
         } catch (RuntimeException error) {
             Log.w(TAG, "Could not open the APK installer", error);
             pendingApk = null;
+            pendingInstallPackage = null;
             refreshInstalledApps();
             Toast.makeText(this, R.string.share_code_install_failed, Toast.LENGTH_LONG).show();
         }
@@ -1466,13 +1477,36 @@ public final class ShareCodeActivity extends Activity {
             return;
         }
         if (requestCode != REQUEST_INSTALL) return;
-        // Keep the verified APK for the next click until the shared app list closes.
+        File installedApk = pendingApk;
+        boolean playerInstall = PLAYTV_PACKAGE.equals(pendingInstallPackage);
         pendingApk = null;
+        pendingInstallPackage = null;
+        if (playerInstall) {
+            if (resultCode == RESULT_OK && installedApk != null) {
+                FILE_WORKER.execute(() -> ShareCodeApkRepository.deleteCachedApk(installedApk));
+            }
+            clearInstalledPlayerCache();
+        }
         if (results == null) clearApkCache();
         refreshInstalledApps();
         if (resultCode == RESULT_FIRST_USER) {
             Toast.makeText(this, R.string.share_code_install_failed, Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void clearInstalledPlayerCache() {
+        FILE_WORKER.execute(() -> {
+            try {
+                ApplicationInfo player = getPackageManager().getApplicationInfo(PLAYTV_PACKAGE, 0);
+                if (player.sourceDir != null) {
+                    ShareCodeApkRepository.clearInstalledPlayerApk(getCacheDir(), new File(player.sourceDir));
+                }
+            } catch (PackageManager.NameNotFoundException ignored) {
+                // Keep the download for a later install.
+            } catch (InterruptedIOException interrupted) {
+                Thread.currentThread().interrupt();
+            }
+        });
     }
 
     private int dp(int value) {

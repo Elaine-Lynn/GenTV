@@ -1,0 +1,16 @@
+{
+  "6666": {
+    "type": "playback",
+    "url": "https://github.com/taizi123789/iptv-vod"
+  },
+  "7777": {
+    "type": "apps",
+    "name": "直播",
+    "url": "https://github.com/taizi123789/tvapk-live"
+  },
+  "8888": {
+    "type": "apps",
+    "name": "点播",
+    "url": "https://github.com/taizi123789/tvapk-vod"
+  }
+}

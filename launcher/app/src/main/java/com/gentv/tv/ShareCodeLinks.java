@@ -2,12 +2,14 @@ package com.gentv.tv;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.util.Log;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.nio.charset.Charset;
@@ -15,9 +17,12 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 
@@ -41,10 +46,42 @@ final class ShareCodeLinks {
     private static final SecureRandom RANDOM = new SecureRandom();
     private static final Charset UTF_8 = Charset.forName("UTF-8");
     private final SharedPreferences prefs;
+    private final Map<String, Preset> presets;
 
     ShareCodeLinks(Context context) {
         prefs = context.getSharedPreferences("share_code_links", Context.MODE_PRIVATE);
+        presets = loadPresets(context);
         migrateCodes();
+    }
+
+    private static Map<String, Preset> loadPresets(Context context) {
+        Map<String, Preset> presets = new HashMap<>();
+        try (InputStream input = context.getAssets().open("share_code_presets.json")) {
+            JSONObject table = new JSONObject(new String(TvCloud.read(input, 64 * 1024), UTF_8));
+            Iterator<String> codes = table.keys();
+            while (codes.hasNext()) {
+                String code = codes.next();
+                JSONObject item = table.optJSONObject(code);
+                if (item == null || !validCode(code)) continue;
+                String url = item.optString("url");
+                if (!validPlaybackUrl(url)) continue;
+                String type = item.optString("type");
+                String name = item.optString("name");
+                if ("playback".equals(type)) {
+                    presets.put(code, new Preset(webUrl(url), null, false));
+                } else if ("apps".equals(type) && validName(name)
+                        && ShareCodeApkRepository.repositoryPath(url) != null) {
+                    presets.put(code, new Preset(webUrl(url), name, true));
+                }
+            }
+        } catch (IOException | JSONException error) {
+            Log.w("ShareCodeLinks", "Could not load the built-in share codes", error);
+        }
+        return presets;
+    }
+
+    Preset preset(String code) {
+        return presets.get(code);
     }
 
     /** Gives links saved by a build with longer codes a code that the keypad can enter. */
@@ -60,6 +97,7 @@ final class ShareCodeLinks {
                 if (!validCode(code) || !used.add(code)) stale.add(item);
             }
             if (stale.isEmpty()) return;
+            used.addAll(presets.keySet());
             try {
                 for (JSONObject item : stale) {
                     String code = nextCode(used, RANDOM);
@@ -260,8 +298,8 @@ final class ShareCodeLinks {
         }
     }
 
-    private static Set<String> codes(JSONArray data) {
-        Set<String> codes = new HashSet<>();
+    private Set<String> codes(JSONArray data) {
+        Set<String> codes = new HashSet<>(presets.keySet());
         for (int index = 0; index < data.length(); index++) {
             JSONObject item = data.optJSONObject(index);
             if (item != null) codes.add(item.optString("code"));
@@ -358,6 +396,18 @@ final class ShareCodeLinks {
 
     static String formatted(String code) {
         return code;
+    }
+
+    static final class Preset {
+        final String url;
+        final String name;
+        final boolean apps;
+
+        Preset(String url, String name, boolean apps) {
+            this.url = url;
+            this.name = name;
+            this.apps = apps;
+        }
     }
 
     static final class Link {
