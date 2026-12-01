@@ -40,6 +40,21 @@
     <string name="share_code_return_home">Back to Home</string>
     <string name="share_code_apps">Shared apps</string>
     <string name="share_code_loading">Loading apps…</string>
+    <string name="share_code_choose_action">Open shared link</string>
+    <string name="share_code_open_source">Open as a playback source</string>
+    <string name="share_code_open_apps">View shared apps</string>
+    <string name="share_code_playtv_unavailable">Install a compatible Tivplay version to open this source</string>
+    <string name="share_code_playtv_name" translatable="false">Tivplay</string>
+    <string name="share_code_playtv_download_prompt">Download Tivplay?</string>
+    <string name="share_code_playtv_download_detail">Install Tivplay to open this playback source.</string>
+    <string name="share_code_playtv_download">Download</string>
+    <string name="share_code_playtv_lookup">Finding Tivplay on GitHub…</string>
+    <string name="share_code_playtv_apk_missing">No compatible Tivplay APK found on GitHub</string>
+    <string name="share_code_playtv_download_failed">Could not download Tivplay from GitHub</string>
+    <string name="share_code_source_unsupported">Tivplay could not accept this link. Check its format and HTTPS scheme.</string>
+    <string name="share_code_cached_title">Shared apps (cached)</string>
+    <string name="share_code_refresh_failed">Couldn’t refresh from GitHub. Showing the last loaded list.</string>
+    <string name="share_code_rate_limited">GitHub request limit reached. Retrying automatically at %1$s.</string>
     <string name="share_code_live_stream">Switch to live stream</string>
     <string name="share_code_load_failed">Unable to load apps from GitHub</string>
     <string name="share_code_action_get">Get</string>
