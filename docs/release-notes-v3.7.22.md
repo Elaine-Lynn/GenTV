@@ -20,6 +20,12 @@
 - 所有从 GitHub 下载的内容（分享码应用、Tivplay、Gen 扩展、自更新备用源）默认依次经过 ghfast.top、ghproxy.com、ghproxy.net 代理，最后才直连 GitHub；文件仍按固定哈希和签名校验。
 - 正在下载的线路断开后原线路续传，后续线路失败会回到之前最快的线路，明显过慢时切回更快的线路。
 
+### 首页内容宫格
+
+- Gen 扩展可在首页显示四栏宫格（`media_grid`，最多 9 项）：一张竖版主卡、两张上下叠放的卡片，以及最多两个带标题的三行列表。只向声明支持的 GenTV 提供，旧版仍显示单行。
+- 上下键在本栏内移动（向上到顶栏、向下回程序坞），左右键跳到相邻栏高度最接近的卡片；从程序坞进入时落在主卡。
+- 首页内容可点击时，从顶栏按下键回到刚才向上离开的卡片；只显示信息的内容和频道预览仍回到来源图标。
+
 ### 内存清理
 
 - Android 13 及以下不再需要开启网络调试，直接关闭后台应用并显示释放的内存；Android 14 及以上仍通过本机 ADB，并兼容以 root 运行的 adbd。
@@ -29,4 +35,4 @@
 
 此更新为可选更新，`forceUpdate=false`。正式签名 APK 的大小、SHA-256 与验证结果在发布时补充。
 
-English summary: GenTV TV 3.7.22 (code 44) adds Uninstall to the tile menu for apps the user installed, one-step download and install for Gen Extensions (hash, package and signing certificate checked; community entries show their GitHub repository and latest release), GitHub downloads through ghfast.top, ghproxy.com and ghproxy.net with smarter route switching, and memory cleanup without ADB on Android 13 and earlier with a quicker rocket. The phone app is unchanged.
+English summary: GenTV TV 3.7.22 (code 44) adds Uninstall to the tile menu for apps the user installed, one-step download and install for Gen Extensions (hash, package and signing certificate checked; community entries show their GitHub repository and latest release), a four-column media_grid home-content template for Gen Extensions (Down from the top bar re-enters actionable content), GitHub downloads through ghfast.top, ghproxy.com and ghproxy.net with smarter route switching, and memory cleanup without ADB on Android 13 and earlier with a quicker rocket. The phone app is unchanged.
