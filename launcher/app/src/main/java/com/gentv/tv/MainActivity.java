@@ -3508,13 +3508,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         try {
             android.view.PixelCopy.request(getWindow(), frame, result -> {
-                if (result == android.view.PixelCopy.SUCCESS) {
-                    if (rebuildFrame != null) rebuildFrame.recycle();
-                    rebuildFrame = frame;
-                } else {
+                if (isFinishing() || isDestroyed()) return;
+                if (result != android.view.PixelCopy.SUCCESS) {
                     frame.recycle();
+                    recreate();
+                    return;
                 }
-                if (!isFinishing() && !isDestroyed()) recreate();
+                rebuildFrame = frame;
+                // The curtain holds the frame on screen through the gap between this window and the rebuilt one.
+                if (!RebuildCurtain.show(this, frame, () -> {
+                    if (!isFinishing() && !isDestroyed()) recreate();
+                })) recreate();
             }, new android.os.Handler(android.os.Looper.getMainLooper()));
         } catch (RuntimeException noSurface) {   // the window has no surface (Home is not on screen)
             frame.recycle();
@@ -3555,7 +3559,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void coverRebuild() {
         Bitmap frame = rebuildFrame;
         rebuildFrame = null;
-        if (frame == null || frame.isRecycled()) return;
+        if (frame == null || frame.isRecycled()) {
+            RebuildCurtain.dismiss();
+            return;
+        }
         rebuildCover = new ImageView(this);
         rebuildCover.setScaleType(ImageView.ScaleType.FIT_XY);
         rebuildCover.setImageBitmap(frame);
@@ -3565,6 +3572,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         root.addView(rebuildCover, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         rebuildCoverSince = SystemClock.elapsedRealtime();
+        // Once this window shows the frame under its own cover, the curtain over it can go (RebuildCurtain).
+        root.getViewTreeObserver().addOnPreDrawListener(new ViewTreeObserver.OnPreDrawListener() {
+            @Override
+            public boolean onPreDraw() {
+                root.getViewTreeObserver().removeOnPreDrawListener(this);
+                root.post(RebuildCurtain::dismiss);
+                return true;
+            }
+        });
         root.postOnAnimation(this::uncoverRebuildWhenReady);
     }
 
@@ -3586,10 +3602,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         rebuildCover = null;
         Runnable remove = () -> {
             root.removeView(cover);
-            Drawable image = cover.getDrawable();
+            // Not recycled: the curtain (RebuildCurtain) may still hold the same bitmap; it is let go with both.
             cover.setImageDrawable(null);
-            if (image instanceof BitmapDrawable && ((BitmapDrawable) image).getBitmap() != null)
-                ((BitmapDrawable) image).getBitmap().recycle();
         };
         if (!animations || reducedMotion) remove.run();
         else cover.animate().alpha(0f).setDuration(220)
