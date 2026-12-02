@@ -51,4 +51,5 @@
     <string name="quick_share_code">Jakokoodi</string>
     <string name="quick_start_app">Valitse käynnistyssovellus</string>
     <string name="quick_wallpaper">Taustakuva ja näytönsäästäjä</string>
+    <string name="recent_apps_title">Viimeisimmät sovellukset</string>
 </resources>

@@ -51,4 +51,5 @@
     <string name="quick_share_code">শেয়ার কোড</string>
     <string name="quick_start_app">শুরুর অ্যাপ নির্বাচন করুন</string>
     <string name="quick_wallpaper">ওয়ালপেপার ও স্ক্রিনসেভার</string>
+    <string name="recent_apps_title">সাম্প্রতিক অ্যাপ</string>
 </resources>

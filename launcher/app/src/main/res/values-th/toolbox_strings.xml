@@ -52,4 +52,5 @@
     <string name="quick_share_code">รหัสแชร์</string>
     <string name="quick_start_app">ตั้งค่าแอปเริ่มต้น</string>
     <string name="quick_wallpaper">ภาพพื้นหลังและโปรแกรมรักษาหน้าจอ</string>
+    <string name="recent_apps_title">แอปล่าสุด</string>
 </resources>

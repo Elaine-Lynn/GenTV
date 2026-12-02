@@ -514,12 +514,11 @@ public final class QuickSettingsActivity extends Activity {
 
         addHairlineDivider(plate);
 
-        // About stays in the left column; an empty half keeps the two columns aligned.
+        // Recent apps and About complete the utility plate.
         LinearLayout r4 = plateRow(plate);
+        utilityItem(r4, R.drawable.ic_qs_recents, R.string.recent_apps_title,
+                () -> launch(new Intent(this, RecentAppsActivity.class)));
         utilityItem(r4, R.drawable.ic_qs_info, R.string.quick_about, this::showAbout);
-        LinearLayout.LayoutParams spacer = new LinearLayout.LayoutParams(0, dp(38), 1f);
-        spacer.setMarginStart(dp(4));
-        r4.addView(new View(this), spacer);
 
         return plate;
     }

@@ -51,4 +51,5 @@
     <string name="quick_share_code">Deelcode</string>
     <string name="quick_start_app">Opstartapp instellen</string>
     <string name="quick_wallpaper">Achtergrond en schermbeveiliging</string>
+    <string name="recent_apps_title">Recente apps</string>
 </resources>

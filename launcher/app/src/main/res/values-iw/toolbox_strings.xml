@@ -51,4 +51,5 @@
     <string name="quick_share_code">קוד שיתוף</string>
     <string name="quick_start_app">הגדרת אפליקציה להפעלה</string>
     <string name="quick_wallpaper">טפט ושומר מסך</string>
+    <string name="recent_apps_title">אפליקציות אחרונות</string>
 </resources>

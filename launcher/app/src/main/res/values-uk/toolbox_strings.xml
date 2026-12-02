@@ -51,4 +51,5 @@
     <string name="quick_share_code">Код спільного доступу</string>
     <string name="quick_start_app">Програма під час запуску</string>
     <string name="quick_wallpaper">Шпалери та заставка</string>
+    <string name="recent_apps_title">Нещодавні програми</string>
 </resources>

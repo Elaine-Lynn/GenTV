@@ -51,4 +51,5 @@
     <string name="quick_share_code">Delingskode</string>
     <string name="quick_start_app">Velg oppstartsapp</string>
     <string name="quick_wallpaper">Bakgrunn og skjermsparer</string>
+    <string name="recent_apps_title">Nylige apper</string>
 </resources>
