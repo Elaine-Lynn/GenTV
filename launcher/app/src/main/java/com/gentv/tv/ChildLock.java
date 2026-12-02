@@ -212,7 +212,10 @@ final class ChildLock {
             dismiss();
             overlayFallback.run();
         };
-        return () -> ChildPin.ask((Activity) home, state, false, () -> unlock(false), () -> {});
+        return () -> ChildPin.ask((Activity) home, state, false, () -> {
+            ProductEvents.send(home, "child_mode", "action", "parent_unlock");
+            unlock(false);
+        }, () -> {});
     }
 
     private void unlock(boolean resumePlayer) {
@@ -249,10 +252,12 @@ final class ChildLock {
     private void answer(boolean correct) {
         if (state.getInt(STAGE, 0) != QUESTION) return;
         if (correct) {
+            ProductEvents.send(home, "child_mode", "action", "question_passed");
             unlock(true);
             return;
         }
         int wrong = state.getInt(WRONG, 0) + 1;
+        ProductEvents.send(home, "child_mode", "action", "question_failed", "wrong", wrong);
         SharedPreferences.Editor edit = state.edit().putInt(WRONG, wrong).remove(SNAPSHOT);
         if (wrong >= 3) {
             long duration = REST_MS * Math.min(4, wrong - 2L);

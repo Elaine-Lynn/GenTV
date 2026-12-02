@@ -341,7 +341,7 @@ public final class QuickSettingsActivity extends Activity {
             label.animate().translationY(focused ? dpF(1.5f) : 0f)
                     .setDuration(animateFocus ? 140 : 0).start();
         });
-        cell.setOnClickListener(v -> { v.requestFocusFromTouch(); action.run(); });
+        cell.setOnClickListener(v -> { v.requestFocusFromTouch(); quick(labelRes); action.run(); });
         return cell;
     }
 
@@ -424,6 +424,7 @@ public final class QuickSettingsActivity extends Activity {
         });
         card.setOnClickListener(v -> {
             v.requestFocusFromTouch();
+            ProductEvents.send(this, "quick_panel", "item", "wallpaper");
             launch(new Intent(this, WallpaperGalleryActivity.class));
             if (animateFocus) overridePendingTransition(R.anim.gallery_enter, R.anim.gallery_panel_exit);
         });
@@ -471,7 +472,7 @@ public final class QuickSettingsActivity extends Activity {
             title.setTextColor(focused ? INK_DARK : INK_LIGHT);
             animateScale(view, focused ? 1.028f : 1f);
         });
-        card.setOnClickListener(v -> { v.requestFocusFromTouch(); action.run(); });
+        card.setOnClickListener(v -> { v.requestFocusFromTouch(); quick(labelRes); action.run(); });
     }
 
     /** Unified translucent grouped plate holding the 7 secondary system & utility actions. */
@@ -582,7 +583,7 @@ public final class QuickSettingsActivity extends Activity {
             title.setTypeface(focused ? fontMedium : fontRegular);
             animateScale(view, focused ? 1.024f : 1f);
         });
-        item.setOnClickListener(v -> { v.requestFocusFromTouch(); action.run(); });
+        item.setOnClickListener(v -> { v.requestFocusFromTouch(); quick(labelRes); action.run(); });
     }
 
     private void registerNavigation(ViewGroup row, View item) {
@@ -706,6 +707,11 @@ public final class QuickSettingsActivity extends Activity {
         states.addState(new int[]{android.R.attr.state_pressed}, roundRect(PRESSED_WHITE, 0, radiusDp));
         states.addState(new int[]{}, roundRect(idleFill, idleBorder, radiusDp));
         return states;
+    }
+
+    /** {@code quick_panel} event named after the entry's label resource (a fixed identifier, not its text). */
+    private void quick(int labelRes) {
+        ProductEvents.send(this, "quick_panel", "item", getResources().getResourceEntryName(labelRes));
     }
 
     private void launch(Intent target) {

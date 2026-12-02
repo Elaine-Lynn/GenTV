@@ -342,6 +342,7 @@ public final class ChildSettingsActivity extends Activity {
     private void toggle() {
         if (state.getBoolean(ENABLED, false)) {
             state.edit().putBoolean(ENABLED, false).remove(ChildWatchService.WATCHED).apply();
+            ProductEvents.send(this, "child_mode", "action", "disable");
             updateSummary();
             return;
         }
@@ -352,6 +353,7 @@ public final class ChildSettingsActivity extends Activity {
         // Some TV firmware omits a running service from AccessibilityManager's list.
         // Permission guidance must not prevent parents from enabling the saved mode.
         state.edit().putBoolean(ENABLED, true).apply();
+        ProductEvents.send(this, "child_mode", "action", "enable", "service", ChildWatchService.isConnected() ? "connected" : "missing");
         updateSummary();
         if (!ChildWatchService.isConnected()) {
             android.widget.Toast.makeText(this, R.string.child_lock_service_required,

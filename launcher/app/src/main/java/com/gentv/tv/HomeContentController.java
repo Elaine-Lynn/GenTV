@@ -287,6 +287,7 @@ final class HomeContentController {
         if(outgoing!=null){outgoing.animate().cancel();content.removeView(outgoing);outgoing=null;}
         View previousPane=pane;
         boolean refreshing=previousPane!=null;
+        if(!refreshing)ProductEvents.send(activity,"home_content_show","template",model.template);
         boolean channels=HomeContentModel.CHANNEL_PREVIEW.equals(model.template);
         if(channelPreview!=null){channelPreview.release();channelPreview=null;}
         movesDown.clear();topEdge.clear();topReturn=null;
@@ -434,7 +435,7 @@ final class HomeContentController {
                         if(!validAction(model,e))return;
                         submit(()->{try{HomeContentRegistry.Extension now=HomeContentRegistry.find(activity,e.key());
                             if(now==null||!now.identity().equals(e.identity()))return;
-                            Intent intent=action(item,now);main.post(()->{if(validAction(model,e))host.openContent(intent);});
+                            Intent intent=action(item,now);main.post(()->{if(validAction(model,e)){ProductEvents.send(activity,"home_content_open","template",model.template);host.openContent(intent);}});
                         }catch(Exception ignored){main.post(()->{if(current(token))stop(true);});}});
                     });
                     target.setOnKeyListener((v,code,event)->{
@@ -646,7 +647,7 @@ final class HomeContentController {
             if(!validAction(model,e))return;
             submit(()->{try{HomeContentRegistry.Extension now=HomeContentRegistry.find(activity,e.key());
                 if(now==null||!now.identity().equals(e.identity()))return;
-                Intent intent=action(item,now);main.post(()->{if(validAction(model,e))host.openContent(intent);});
+                Intent intent=action(item,now);main.post(()->{if(validAction(model,e)){ProductEvents.send(activity,"home_content_open","template",model.template);host.openContent(intent);}});
             }catch(Exception ignored){main.post(()->{if(current(token))stop(true);});}});
         });
     }

@@ -41,6 +41,7 @@ public final class TvMetrics extends Application implements Application.Activity
     @Override public void onCreate() {
         super.onCreate();
         instance = this;
+        CrashRecorder.install(this);
         UmengMetrics.prepare(this);
         registerActivityLifecycleCallbacks(this);
     }
@@ -116,7 +117,7 @@ public final class TvMetrics extends Application implements Application.Activity
     @Override public void onActivityResumed(Activity a) {
         if (a instanceof AerialScreensaverActivity) return; // passive playback is not active usage
         visible = a;
-        UmengMetrics.onActivityResumed(a, screen(a));
+        UmengMetrics.onActivityResumed(a);
         if (enabled(this)) {
             if (lastPause == 0 || SystemClock.elapsedRealtime()-lastPause >= 1800000) {
                 pending.clear(); session = UUID.randomUUID().toString(); sequence = 0; event("app_open", "", 0);

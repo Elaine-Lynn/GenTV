@@ -139,6 +139,7 @@ public final class ChildWatchService extends AccessibilityService {
                 .putBoolean(ChildLock.WORDS, words).putInt(ChildLock.LEVEL, level)
                 .putLong(ChildLock.SEED, new Random().nextLong()).putString(PLAYBACK, foreground)
                 .remove(WATCHED).commit()) {
+            ProductEvents.send(this, "child_mode", "action", "challenge_start");
             clock.reset(now);
             openChallenge(now);
         }

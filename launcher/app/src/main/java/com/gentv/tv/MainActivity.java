@@ -146,7 +146,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private final Runnable showIdleScreensaver = () -> {
         if (!screensaverIdle.due(android.os.SystemClock.elapsedRealtime())) return;
         // "Current wallpaper": Home itself steps back to the full-screen wallpaper until a key is pressed.
-        if (ScreensaverIdle.STYLE_WALLPAPER.equals(screensaverStyle)) openWallpaperMode();
+        boolean wallpaper = ScreensaverIdle.STYLE_WALLPAPER.equals(screensaverStyle);
+        ProductEvents.send(this, "screensaver_start", "trigger", "idle", "style", wallpaper ? "wallpaper" : "aerial");
+        if (wallpaper) openWallpaperMode();
         else openScreensaver();
     };
     private String liveTvAction;
@@ -2022,7 +2024,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             });
             return;
         }
-        if (screensaverMinutes > 0 && ScreensaverIdle.STYLE_AERIAL.equals(screensaverStyle)) openScreensaver();
+        boolean aerial = screensaverMinutes > 0 && ScreensaverIdle.STYLE_AERIAL.equals(screensaverStyle);
+        ProductEvents.send(this, "screensaver_start", "trigger", "back", "style", aerial ? "aerial" : "wallpaper");
+        if (aerial) openScreensaver();
         else openWallpaperMode();
     }
 
@@ -3555,6 +3559,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * vpn_pill the VPN app has its own pill, so this one always opens Wi-Fi settings.
      */
     private void openNetworkPill() {
+        ProductEvents.send(this, "top_bar", "item", "network");
         Intent nativeNetwork = SystemSettings.glowBoxNetworkIntent(this);
         if (nativeNetwork != null) {
             open(nativeNetwork);
@@ -3576,6 +3581,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * Android's VPN settings when the theme turned the library off.
      */
     private void openVpnPill() {
+        ProductEvents.send(this, "top_bar", "item", "vpn");
         Intent i = vpnAppIntent();
         if (i != null || !appLibraryEnabled) {
             open(i != null ? i : systemIntent(Settings.ACTION_VPN_SETTINGS));
@@ -4096,6 +4102,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** top_menu: the gear's dropdown, standing in for the Inputs, Wi-Fi and Settings pills. */
     private void showTopMenu() {
+        ProductEvents.send(this, "menu_open", "menu", "top");
         View anchor = findViewById(R.id.btnSettings);
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
         LinearLayout rows = panel.findViewById(R.id.rows);
@@ -4127,6 +4134,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** The header opens launcher settings directly; hold OK keeps the extra home actions available. */
     private void showSettingsMenu() {
+        ProductEvents.send(this, "menu_open", "menu", "settings");
         View anchor = findViewById(R.id.btnSettings);
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
         LinearLayout rows = panel.findViewById(R.id.rows);
@@ -4167,6 +4175,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onTileLongPress(int position, View card) {
         if (reordering) return;
+        ProductEvents.send(this, "menu_open", "menu", "tile");
         String key = adapter.keyAt(position);
         String pkg = adapter.packageAt(position);
         // Empty dock slots and the Default-home tile carry the launcher's own package: no menu for them.
@@ -4264,8 +4273,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         row.findViewById(R.id.dot).setVisibility(View.GONE);
         row.findViewById(R.id.status).setVisibility(View.GONE);
         ((TextView) row.findViewById(R.id.title)).setText(title);
+        String item = getResources().getResourceEntryName(title);
         row.setOnClickListener(v -> {
             popup.dismiss();
+            ProductEvents.send(this, "menu_item", "item", item);
             action.run();
         });
         // The OK-up after opening the menu must not activate its first row.
@@ -4280,6 +4291,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             pressed[0] = false;
             if (activate) {
                 popup.dismiss();
+                ProductEvents.send(this, "menu_item", "item", item);
                 action.run();
             }
             return true;
