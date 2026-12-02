@@ -54,7 +54,6 @@ public final class LauncherSettingsActivity extends Activity {
     private boolean animations;
     private boolean advancedEffects;
     private LinearLayout settingsRows;
-    private KeyMappingDialog keyMappingDialog;
 
     private <T extends View> T settingView(int id) {
         return settingsRows.findViewById(id);
@@ -205,8 +204,6 @@ public final class LauncherSettingsActivity extends Activity {
         });
         settingView(R.id.tvSettingsChoice).setOnClickListener(v ->
                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
-        settingView(R.id.keyMappingChoice).setOnClickListener(v ->
-                showKeyMapping());
         refresh();
         VerticalGridView list = findViewById(R.id.settingsList);
         list.setNumColumns(1);
@@ -224,39 +221,7 @@ public final class LauncherSettingsActivity extends Activity {
         list.post(() -> {
             if (config.launcherSettingsButton) reorderChoice.requestFocus();
             else shapeChoices[Math.max(0, java.util.Arrays.binarySearch(SHAPES, tileShape))].requestFocus();
-            if (state != null && state.getBoolean("keyMappingOpen")) showKeyMapping();
         });
-    }
-
-    private void showKeyMapping() {
-        if (keyMappingDialog != null && keyMappingDialog.isShowing()) return;
-        View previous = getCurrentFocus();
-        keyMappingDialog = new KeyMappingDialog(this);
-        keyMappingDialog.setOnDismissListener(ignored -> {
-            keyMappingDialog = null;
-            if (!isFinishing() && previous != null) previous.requestFocus();
-        });
-        keyMappingDialog.show();
-    }
-
-    @Override protected void onResume() {
-        super.onResume();
-        if (keyMappingDialog != null) keyMappingDialog.refreshStatus();
-    }
-
-    @Override protected void onPause() {
-        if (keyMappingDialog != null) keyMappingDialog.pauseCapture();
-        super.onPause();
-    }
-
-    @Override protected void onSaveInstanceState(Bundle state) {
-        state.putBoolean("keyMappingOpen", keyMappingDialog != null && keyMappingDialog.isShowing());
-        super.onSaveInstanceState(state);
-    }
-
-    @Override protected void onDestroy() {
-        if (keyMappingDialog != null) keyMappingDialog.dismiss();
-        super.onDestroy();
     }
 
     // Reveal-only scrolling has no public equivalent in the pinned Leanback dependency.
@@ -288,7 +253,6 @@ public final class LauncherSettingsActivity extends Activity {
         advanced.addView(takeRow());
         rows.add(advanced);
         rows.add(takeRow()); // system apps folder
-        rows.add(takeRow()); // key mapping
         rows.add(takeRow()); // TV settings
         return rows;
     }
