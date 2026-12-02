@@ -225,6 +225,7 @@ public final class QuickSettingsActivity extends Activity {
         super.onActivityResult(request, result, data);
         if (request == 701 || request == 702 || request == 703) {
             awaitingPage = false;
+            if (request == 703 && desktopGuardDialog != null) desktopGuardDialog.onPageReturned();
             View focus = pageReturnFocus;
             pageReturnFocus = null;
             if (request != 703 && focus != null) focus.post(() -> {
@@ -730,17 +731,19 @@ public final class QuickSettingsActivity extends Activity {
                 .putExtra("quick_settings_focus", focus), 701);
     }
 
-    private void openPage(Intent target, int request) {
+    private boolean openPage(Intent target, int request) {
         awaitingPage = true;
         pageReturnFocus = getCurrentFocus();
         ViewGroup rows = findViewById(R.id.rows);
         pageReturnFocusIndex = rows.getFocusables(View.FOCUS_FORWARD).indexOf(pageReturnFocus);
         try {
             startActivityForResult(target, request);
+            return true;
         } catch (ActivityNotFoundException | SecurityException error) {
             awaitingPage = false;
             pageReturnFocus = null;
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+            return false;
         }
     }
 
