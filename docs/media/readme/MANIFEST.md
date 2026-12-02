@@ -24,3 +24,12 @@
 | [screenshots/tv/07-winter.png](screenshots/tv/07-winter.png) | 1920 x 1080 | 1886522 | `19bc29c09fb48b1ff506a9e0c58c541381f10661b4a42189d353f82ad3e9e0b9` |
 | [screenshots/tv/08-aurora.png](screenshots/tv/08-aurora.png) | 1920 x 1080 | 394018 | `e4eb350c061258640b9d0ff59e53a89529f583488815db417ae4421d1272164d` |
 | [overview/01-project-cover-zh.png](overview/01-project-cover-zh.png) | 1586 x 992 | 1223849 | `71db2d593aa40b45f31b905f235b1b46b98754efe91d23ba5c0448364fc67fd3` |
+| [motion/01-hero-en.webp](motion/01-hero-en.webp) | 960 x 600 | 1789012 | `7046fd7904863451c7cb8d4b6607a6a54d4d5089625c3019675e61939c215276` |
+| [motion/01-hero-zh.webp](motion/01-hero-zh.webp) | 960 x 600 | 1858498 | `1c167c1cff6689f5f9df769b62ff1bbb90bc625bd763c88d14e64824248f877c` |
+| [motion/02-live-wallpapers.webp](motion/02-live-wallpapers.webp) | 880 x 416 | 2546312 | `4cdbdd94f31840ce31fe64db81cc4a415c92c270d12f050d0e1fd53d4e49e498` |
+| [motion/03-ad-free-compare.webp](motion/03-ad-free-compare.webp) | 900 x 502 | 2951630 | `431cd05db1c1607cdc2fe94c970b6a1a452910d87f59d2bdc781d0708f265a39` |
+| [motion/04-icon-styles.webp](motion/04-icon-styles.webp) | 840 x 460 | 3368022 | `3a68d6282e2c630abab25e7add466af38d41bdf431a318e14b5a4be65c113ba5` |
+| [motion/05-share-code.webp](motion/05-share-code.webp) | 900 x 494 | 164284 | `22283147d4f733615dd49e2c11c162b162311a9c4c42779a835d4b04a8847d2f` |
+| [motion/06-control-centre-en.webp](motion/06-control-centre-en.webp) | 960 x 330 | 461694 | `63774a6a021c332ebb31d17c6aaca988915084165e9c8794fae66f7e69835e58` |
+| [motion/06-control-centre-zh.webp](motion/06-control-centre-zh.webp) | 960 x 330 | 434280 | `0ed2d0d12d1b72415e5d4fb5aa20f32a9201e58fc6e581a9a601bb5f1b896e3b` |
+| [motion/07-closing-living-room.webp](motion/07-closing-living-room.webp) | 1920 x 768 | 108956 | `bed2ce77526772f77c769e77c4f5d291a212ee1591080bd5a8cd20e793188f19` |
