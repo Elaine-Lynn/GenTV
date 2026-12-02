@@ -58,25 +58,7 @@ final class GuardKeep {
             return;
         }
         try {
-            ComponentName mine = new ComponentName(context, HomeKeyService.class);
-            String list = Settings.Secure.getString(context.getContentResolver(),
-                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-            List<String> entries = new ArrayList<>();
-            boolean found = false;
-            if (list != null && !list.equals("null")) {
-                for (String entry : list.split(":")) {
-                    if (entry.isEmpty()) continue;
-                    ComponentName name = ComponentName.unflattenFromString(entry);
-                    if (mine.equals(name)) found = true;
-                    entries.add(entry);
-                }
-            }
-            if (!found) {
-                entries.add(mine.flattenToShortString());
-                Settings.Secure.putString(context.getContentResolver(),
-                        Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, String.join(":", entries));
-            }
-            Settings.Secure.putInt(context.getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+            DesktopGuard.writeOwnService(context, true);
         } catch (RuntimeException ignored) {
             // The settings are the system's; a refusal leaves the helper as it was.
         }

@@ -64,6 +64,7 @@ public class HomeKeyService extends AccessibilityService {
     private Map<Integer, String> appScancodes = Collections.emptyMap();
     private Map<Integer, String> holdAppKeys = Collections.emptyMap();
     private Map<Integer, String> holdAppScancodes = Collections.emptyMap();
+    private long userMappingRevision;
 
     /** Waits for the user to unlock when Android binds this service at boot; null once the config is read. */
     private BroadcastReceiver unlockReceiver;
@@ -201,6 +202,7 @@ public class HomeKeyService extends AccessibilityService {
         consumeVolumeKeys = config.consumeVolumeKeys;
         appKeys = RemoteKeys.parseAppKeys(config.appKeys);
         appScancodes = RemoteKeys.parseAppScancodes(config.appKeys);
+        userMappingRevision = RemoteKeyMappings.revision(this);
         RemoteKeys.applyKeyFilter(this, config.keyFilter || DesktopGuard.enabled(this));
         watchdogHomes.clear();
         if (DesktopGuard.enabled(this)) watchdogHomes.addAll(DesktopGuard.stockHomes(this));
@@ -266,6 +268,17 @@ public class HomeKeyService extends AccessibilityService {
 
     @Override
     protected boolean onKeyEvent(KeyEvent event) {
+        if (RemoteKeyCapture.handle(event)) return true;
+        if (userMappingRevision != RemoteKeyMappings.revision(this)) {
+            Config updated = Config.load(this);
+            appKeys = RemoteKeys.parseAppKeys(updated.appKeys);
+            appScancodes = RemoteKeys.parseAppScancodes(updated.appKeys);
+            holdAppKeys = RemoteKeys.parseHoldAppKeys(updated.appKeys);
+            holdAppScancodes = RemoteKeys.parseHoldAppScancodes(updated.appKeys);
+            frontAppKeys = RemoteKeys.parseFrontAppKeys(updated.appKeys);
+            frontAppScancodes = RemoteKeys.parseFrontAppScancodes(updated.appKeys);
+            userMappingRevision = RemoteKeyMappings.revision(this);
+        }
         // power_on_home: the first key after power-on hands the TV to the user (power and wake keys don't count).
         if (powerOnUntil != 0 && event.getAction() == KeyEvent.ACTION_DOWN
                 && event.getKeyCode() != KeyEvent.KEYCODE_POWER && event.getKeyCode() != KeyEvent.KEYCODE_WAKEUP) {

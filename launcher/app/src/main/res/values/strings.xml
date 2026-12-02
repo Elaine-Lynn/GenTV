@@ -211,7 +211,7 @@
     <string name="watchdog_description">Return to GenTV on Home or when the system launcher appears; recover the helper after process loss.</string>
     <string name="watchdog_toggle">Enable desktop guard</string>
     <string name="watchdog_running">Home guard is running. Check the recovery permissions below to complete setup.</string>
-    <string name="watchdog_needs_access">Desktop guard is enabled. System access is still required.</string>
+    <string name="watchdog_needs_access">Guard is not running. Select Process recovery access to finish setup.</string>
     <string name="watchdog_accessibility">Home button service</string>
     <string name="watchdog_revival">Process recovery access</string>
     <string name="watchdog_repair_title">Automatic recovery permission</string>
@@ -220,4 +220,17 @@
     <string name="watchdog_setup">Set up</string>
     <string name="watchdog_limitations">Set GenTV as default Home for best results. Apps, settings and inputs you open remain usable. Firmware background restrictions can affect recovery.</string>
     <string name="watchdog_back">Back</string>
+    <string name="watchdog_starting">The guard service is not connected yet. Waiting for Android; switch the guard off and on to retry.</string>
+    <string name="watchdog_basic">Home guard is running; automatic recovery still needs setup. Select Process recovery access to continue.</string>
+    <string name="watchdog_need_recovery">Home guard is running. Allow Process recovery access to recover after system cleanup.</string>
+    <string name="watchdog_connecting">Home guard is running; recovery is authorized but its service is not connected yet.</string>
+    <string name="watchdog_complete">Home guard is running and the recovery service is connected.</string>
+    <string name="watchdog_connected">Connected</string>
+    <string name="watchdog_authorized_unbound">Authorized · not connected</string>
+    <string name="watchdog_guide_title">Complete home screen setup</string>
+    <string name="watchdog_guide_service">Enable the GenTV key service in Android Accessibility settings. After returning, GenTV checks whether the service actually connected.</string>
+    <string name="watchdog_guide_repair">Automatic recovery after system cleanup requires this one-time computer authorization. Run the command, then select Check again. Notification contents are not read.</string>
+    <string name="watchdog_guide_listener">Allow GenTV in Android Notification access settings so Android can reconnect the recovery service. Notification contents are not read.</string>
+    <string name="watchdog_check_again">Check again</string>
+    <string name="watchdog_go_authorize">Open settings</string>
 </resources>

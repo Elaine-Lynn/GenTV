@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="key_mapping_step_one">第一步</string>
+    <string name="key_mapping_step_two">第二步</string>
+    <string name="key_mapping_step_three">第三步</string>
+    <string name="key_mapping_service_step">開啟按鍵服務</string>
+    <string name="key_mapping_service_enabled">按鍵服務已開啟</string>
+    <string name="key_mapping_capture_hint">請在 1 分鐘內按下要映射的按鍵。返回、首頁、電源、音量和方向鍵受保護，不可映射。</string>
+</resources>
