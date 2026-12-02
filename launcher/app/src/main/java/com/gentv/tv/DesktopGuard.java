@@ -39,19 +39,35 @@ final class DesktopGuard {
     }
 
     static void setEnabled(Context context, boolean value) {
-        boolean hadService = homeKeyEnabled(context);
         SharedPreferences preferences = prefs(context);
         boolean owned = preferences.getBoolean("owns_home_service", false);
-        if (value && !enabled(context)) owned = !hadService;
-        preferences.edit().putBoolean("enabled", value).putBoolean("owns_home_service", owned)
+        preferences.edit().putBoolean("enabled", value)
                 .putBoolean("home_visible", false).remove("visit_package").commit();
-        if (value) GuardKeep.ensureHomeKey(context);
-        else if (owned) {
-            if (securePermission(context)) writeOwnService(context, false);
-            else HomeKeyService.disableOwnedWatchdog();
+        if (value) requestRecovery(context);
+        else {
+            if (android.os.Build.VERSION.SDK_INT >= 18) GuardRevival.stopRecovery();
+        }
+        if (!value && DesktopGuardState.releaseService(owned, neededElsewhere(context))) {
             ServiceRepair.disconnected(context, HomeKeyService.class);
+            if (securePermission(context)) {
+                if (writeOwnService(context, false)) preferences.edit().remove("owns_home_service").commit();
+            } else HomeKeyService.disableOwnedWatchdog();
         }
         HomeKeyService.refreshDesktopGuard();
+    }
+
+    private static boolean neededElsewhere(Context context) {
+        Config config = Config.load(context);
+        return GuardKeep.offInStandby(context) || config.restoreKeyServices || config.keyFilter
+                || config.settingsKeycodes.length > 0 || !config.appKeys.isEmpty()
+                || !config.stockHomeRedirect.isEmpty() || config.powerOnHome || config.homeLongPressHome
+                || config.powerOnHomeAlways || config.consumeVolumeKeys || config.gamepadPassthrough;
+    }
+
+    static void requestRecovery(Context context) {
+        if (!enabled(context)) return;
+        GuardKeep.ensureHomeKey(context);
+        if (android.os.Build.VERSION.SDK_INT >= 18) GuardRevival.requestRecovery(context);
     }
 
     static boolean homeKeyEnabled(Context context) {
@@ -70,6 +86,15 @@ final class DesktopGuard {
 
     /** Preserve every other service; do not overwrite settings changed since the read. */
     static boolean writeOwnService(Context context, boolean include) {
+        return writeOwnService(context, include, true);
+    }
+
+    static void restoreSharedService(Context context) {
+        if (unlocked(context) && (!prefs(context).getBoolean("owns_home_service", false) || neededElsewhere(context)))
+            writeOwnService(context, true, false);
+    }
+
+    static boolean writeOwnService(Context context, boolean include, boolean trackOwnership) {
         if (!unlocked(context) || !securePermission(context)) return false;
         try {
             ComponentName mine = new ComponentName(context, HomeKeyService.class);
@@ -77,7 +102,14 @@ final class DesktopGuard {
             String result = DesktopGuardServices.merge(original, mine.getPackageName(), mine.getClassName(), include);
             String current = Settings.Secure.getString(context.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
             if (!(original == null ? current == null : original.equals(current))) return false;
-            if (!Settings.Secure.putString(context.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, result)) return false;
+            // Record ownership before the write can bind the service, including the default-on path.
+            boolean claimed = trackOwnership && include && enabled(context) && !contains(original, mine)
+                    && !prefs(context).getBoolean("owns_home_service", false);
+            if (claimed && !prefs(context).edit().putBoolean("owns_home_service", true).commit()) return false;
+            if (!Settings.Secure.putString(context.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, result)) {
+                if (claimed) prefs(context).edit().remove("owns_home_service").commit();
+                return false;
+            }
             if (include) Settings.Secure.putInt(context.getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, 1);
             return true;
         } catch (RuntimeException refused) { return false; }

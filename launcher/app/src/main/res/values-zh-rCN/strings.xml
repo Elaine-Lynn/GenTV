@@ -201,7 +201,7 @@
     <string name="watchdog_description">在按下 Home 或系统桌面被拉起时返回 GenTV；支持进程恢复。</string>
     <string name="watchdog_toggle">开启桌面守护</string>
     <string name="watchdog_running">基础守护运行中。请检查下方恢复权限，完成全部设置以提高可靠性。</string>
-    <string name="watchdog_needs_access">守护开关已开启，系统授权尚未完成。</string>
+    <string name="watchdog_needs_access">守护尚未运行，请通过“进程恢复权限”完成设置。</string>
     <string name="watchdog_accessibility">Home 按键服务</string>
     <string name="watchdog_revival">进程恢复权限</string>
     <string name="watchdog_repair_title">自动恢复授权</string>
@@ -210,4 +210,17 @@
     <string name="watchdog_setup">待设置</string>
     <string name="watchdog_limitations">建议先设为系统桌面。正常打开的应用、系统设置和信号源保留；不同固件的后台限制可能影响恢复。</string>
     <string name="watchdog_back">返回</string>
+    <string name="watchdog_starting">守护服务尚未连接，正在等待系统启动；可关闭后重新开启重试。</string>
+    <string name="watchdog_basic">桌面守护正在运行，自动恢复仍需授权；请通过“进程恢复权限”继续设置。</string>
+    <string name="watchdog_need_recovery">桌面守护正在运行，请开启“进程恢复权限”，以便系统清理后恢复。</string>
+    <string name="watchdog_connecting">桌面守护正在运行；进程恢复已授权，恢复服务尚未连接。</string>
+    <string name="watchdog_complete">桌面守护正在运行，进程恢复服务已连接。</string>
+    <string name="watchdog_connected">已连接</string>
+    <string name="watchdog_authorized_unbound">已授权 · 未连接</string>
+    <string name="watchdog_guide_title">完成主屏幕设置</string>
+    <string name="watchdog_guide_service">在系统无障碍设置中找到 GenTV 的按键服务并开启。返回后会检查服务是否真正连接。</string>
+    <string name="watchdog_guide_repair">系统清理后自动恢复守护，需要通过电脑完成以下一次性授权。执行后点击“重新检查”。不会读取通知内容。</string>
+    <string name="watchdog_guide_listener">请在系统“通知使用权”设置中允许 GenTV，以便系统重新连接进程恢复服务。不会读取通知内容。</string>
+    <string name="watchdog_check_again">重新检查</string>
+    <string name="watchdog_go_authorize">前往授权</string>
 </resources>

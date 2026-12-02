@@ -10,6 +10,9 @@ import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -19,19 +22,34 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
-import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /** Guard settings stay over the Control Center, including after a system permission page returns. */
 final class DesktopGuardDialog extends Dialog {
     private final Activity host;
-    private final Consumer<Intent> openPage;
+    private final Predicate<Intent> openPage;
     private TextView summary, home, revival;
     private LinearLayout toggle;
     private Switch toggleButton;
     private boolean updatingToggle;
     private View lastRow;
+    private Dialog setupHelp;
+    private boolean windowFocused, openingHome;
+    private DesktopGuardState.Step pendingStep = DesktopGuardState.Step.NONE;
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private Boolean lastRepairPermission;
+    private final Runnable update = new Runnable() {
+        @Override public void run() {
+            if (!isShowing() || !windowFocused) return;
+            boolean granted = DesktopGuard.securePermission(host);
+            if (lastRepairPermission != null && granted && !lastRepairPermission) DesktopGuard.requestRecovery(host);
+            lastRepairPermission = granted;
+            refresh();
+            ui.postDelayed(this, 750);
+        }
+    };
 
-    DesktopGuardDialog(Activity host, Consumer<Intent> openPage) {
+    DesktopGuardDialog(Activity host, Predicate<Intent> openPage) {
         super(host);
         this.host = host;
         this.openPage = openPage;
@@ -58,9 +76,9 @@ final class DesktopGuardDialog extends Dialog {
         summary = label(R.string.watchdog_description, 15);
         summary.setPadding(0, dp(9), 0, dp(12));
         panel.addView(summary);
-        home = row(panel, () -> openPage.accept(new Intent(host, HomeSettingsActivity.class)));
+        home = row(panel, () -> openingHome = openPage.test(new Intent(host, HomeSettingsActivity.class)));
         toggle = toggleRow(panel);
-        revival = row(panel, () -> openPage.accept(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")));
+        revival = row(panel, () -> guideSetup(true));
         home.setNextFocusUpId(home.getId());
         revival.setNextFocusDownId(revival.getId());
         TextView note = label(R.string.watchdog_limitations, 13);
@@ -84,14 +102,26 @@ final class DesktopGuardDialog extends Dialog {
 
     void refresh() {
         boolean enabled = DesktopGuard.enabled(host);
-        boolean active = enabled && HomeKeyService.isRunning();
-        summary.setText(!enabled ? R.string.watchdog_description
-                : active ? R.string.watchdog_running : R.string.watchdog_needs_access);
+        DesktopGuardState.Status state = DesktopGuardState.status(enabled, DesktopGuard.homeKeyEnabled(host),
+                HomeKeyService.isRunning(), DesktopGuard.securePermission(host), Build.VERSION.SDK_INT >= 18,
+                DesktopGuard.revivalEnabled(host), listenerConnected());
+        switch (state) {
+            case OFF: summary.setText(R.string.watchdog_description); break;
+            case NEED_SERVICE: summary.setText(R.string.watchdog_needs_access); break;
+            case STARTING: summary.setText(R.string.watchdog_starting); break;
+            case BASIC: summary.setText(R.string.watchdog_basic); break;
+            case NEED_RECOVERY: summary.setText(R.string.watchdog_need_recovery); break;
+            case CONNECTING: summary.setText(R.string.watchdog_connecting); break;
+            case READY: summary.setText(R.string.watchdog_complete); break;
+        }
         updatingToggle = true;
         toggleButton.setChecked(enabled);
         updatingToggle = false;
         home.setText(text(R.string.quick_default_home) + " · " + text(isDefaultHome() ? R.string.watchdog_ready : R.string.watchdog_setup));
-        revival.setText(text(R.string.watchdog_revival) + " · " + text(DesktopGuard.revivalEnabled(host) ? R.string.watchdog_ready : R.string.watchdog_setup));
+        int recoveryState = Build.VERSION.SDK_INT < 18 ? R.string.not_available
+                : !DesktopGuard.revivalEnabled(host) ? R.string.watchdog_setup
+                : listenerConnected() ? R.string.watchdog_connected : R.string.watchdog_authorized_unbound;
+        revival.setText(text(R.string.watchdog_revival) + " · " + text(recoveryState));
         revival.setEnabled(Build.VERSION.SDK_INT >= 18);
         revival.setFocusable(Build.VERSION.SDK_INT >= 18);
         if (Build.VERSION.SDK_INT < 18) {
@@ -101,7 +131,80 @@ final class DesktopGuardDialog extends Dialog {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused && summary != null) refresh();
+        windowFocused = focused;
+        ui.removeCallbacks(update);
+        if (focused && summary != null) {
+            DesktopGuard.requestRecovery(host);
+            ui.post(update);
+        }
+    }
+
+    private boolean listenerConnected() { return Build.VERSION.SDK_INT >= 18 && GuardRevival.connected(); }
+    private DesktopGuardState.Step nextStep() {
+        return DesktopGuardState.nextStep(DesktopGuard.enabled(host), HomeKeyService.isRunning(),
+                DesktopGuard.securePermission(host), Build.VERSION.SDK_INT >= 18, DesktopGuard.revivalEnabled(host));
+    }
+
+    /** Permission steps are secondary sheets; the main settings retain exactly three rows. */
+    private void guideSetup(boolean openWhenComplete) {
+        if (!isShowing() || host.isFinishing() || setupHelp != null) return;
+        DesktopGuard.requestRecovery(host);
+        DesktopGuardState.Step step = nextStep();
+        if (step == DesktopGuardState.Step.NONE) {
+            if (openWhenComplete && Build.VERSION.SDK_INT >= 18)
+                openSetupPage(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"), DesktopGuardState.Step.NOTIFICATION);
+            return;
+        }
+        int message = step == DesktopGuardState.Step.ACCESSIBILITY ? R.string.watchdog_guide_service
+                : step == DesktopGuardState.Step.REPAIR ? R.string.watchdog_guide_repair : R.string.watchdog_guide_listener;
+        String body = text(message);
+        if (step == DesktopGuardState.Step.REPAIR)
+            body += "\n\nadb shell pm grant " + host.getPackageName() + " android.permission.WRITE_SECURE_SETTINGS";
+        Dialog sheet = GlassInfoDialog.create(host, R.drawable.ic_qs_home, R.string.watchdog_guide_title, body,
+                step == DesktopGuardState.Step.REPAIR ? R.string.watchdog_check_again : R.string.watchdog_go_authorize,
+                () -> {
+                    setupHelp = null;
+                    if (step == DesktopGuardState.Step.REPAIR) {
+                        DesktopGuard.requestRecovery(host);
+                        refresh();
+                        if (DesktopGuard.securePermission(host)) guideSetup(false);
+                        else guideSetup(true);
+                    } else {
+                        openSetupPage(new Intent(step == DesktopGuardState.Step.ACCESSIBILITY
+                                ? Settings.ACTION_ACCESSIBILITY_SETTINGS : "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"), step);
+                    }
+                }, android.R.string.cancel, null);
+        setupHelp = sheet;
+        sheet.setOnDismissListener(ignored -> {
+            if (setupHelp == sheet) setupHelp = null;
+            if (isShowing() && setupHelp == null) toggle.requestFocus();
+        });
+        sheet.show();
+    }
+
+    private void openSetupPage(Intent intent, DesktopGuardState.Step step) {
+        pendingStep = openPage.test(intent) ? step : DesktopGuardState.Step.NONE;
+    }
+
+    void onPageReturned() {
+        DesktopGuard.requestRecovery(host);
+        refresh();
+        boolean fromHome = openingHome;
+        openingHome = false;
+        DesktopGuardState.Step previous = pendingStep;
+        pendingStep = DesktopGuardState.Step.NONE;
+        ui.postDelayed(() -> {
+            if (!isShowing()) return;
+            // Cancelled settings do not immediately reopen the same authorization request.
+            if (fromHome ? isDefaultHome() && DesktopGuard.enabled(host)
+                    : previous != DesktopGuardState.Step.NONE && nextStep() != previous) guideSetup(false);
+        }, 1000);
+    }
+
+    @Override public void dismiss() {
+        ui.removeCallbacksAndMessages(null);
+        if (setupHelp != null) setupHelp.dismiss();
+        super.dismiss();
     }
 
     private boolean isDefaultHome() {
@@ -161,6 +264,7 @@ final class DesktopGuardDialog extends Dialog {
             if (updatingToggle) return;
             DesktopGuard.setEnabled(host, checked);
             refresh();
+            if (checked) guideSetup(false);
         });
         row.setOnClickListener(v -> toggleButton.setChecked(!toggleButton.isChecked()));
         row.setOnFocusChangeListener((v, focused) -> title.setTextColor(focused ? 0xff111418 : Color.WHITE));
