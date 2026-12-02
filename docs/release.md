@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv`，GitHub Release 与升级接口已发布 3.7.22 / code44；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
+电视包 `com.gentv.tv`，GitHub Release 与升级接口已发布 3.7.23 / code45；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -11,6 +11,10 @@
 ```
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
+
+## 电视版 3.7.23
+
+从 `main`（合并 `launcher/umeng-appkey` 的 `c10b523`）发布 `v3.7.23`，电视包为 3.7.23 / code45、最低 API 17、正式证书。恢复友盟统计：3.7.19 至 3.7.22 的正式包构建时没有友盟 AppKey，3.7.23 使用新的 AppKey；没有 AppKey 的构建不启动友盟，发布工具核对正式包内带有配置的 AppKey（按哈希比对，不打印）。补全友盟埋点：14 个页面的页面统计、各功能步骤与失败原因事件和轻量崩溃记录，调试包走 `GenTV_TV_debug` 渠道，事件清单见[电视端友盟统计事件](analytics-events.md)，友盟后台已登记全部 20 个事件。隐私说明更新为始终开启的统计及新增事件。更新内容见[3.7.23 更新日志](release-notes-v3.7.23.md)，发布清单见[更新配置](releases/v3.7.23/config.json)。正式 APK 为 6,714,293 字节；正式版单元测试、lintRelease、仓库检查与 GitHub CI 通过。已发布 GitHub Release 与主备清单，主服务器、GitHub 附件和 ghfast.top 代理下载的 APK 均已核对 SHA-256 与正式签名；3.6.x 旧客户端仍获得兼容通道。
 
 ## 电视版 3.7.22
 

@@ -203,4 +203,17 @@
     <string name="wallpaper_picker_internal">Internal storage</string>
     <string name="wallpaper_picker_disconnected">Storage device removed. Choose another location.</string>
     <string name="wallpaper_picker_file_unavailable">This file is no longer available.</string>
+    <string name="watchdog_title">Set as home screen</string>
+    <string name="watchdog_description">Return to GenTV on Home or when the system launcher appears; recover the helper after process loss.</string>
+    <string name="watchdog_toggle">Enable desktop guard</string>
+    <string name="watchdog_running">Home guard is running. Check the recovery permissions below to complete setup.</string>
+    <string name="watchdog_needs_access">Desktop guard is enabled. System access is still required.</string>
+    <string name="watchdog_accessibility">Home button service</string>
+    <string name="watchdog_revival">Process recovery access</string>
+    <string name="watchdog_repair_title">Automatic recovery permission</string>
+    <string name="watchdog_repair_help">Restoring the Home helper after system cleanup needs this one-time permission from a computer. Notification contents are not read.</string>
+    <string name="watchdog_ready">Ready</string>
+    <string name="watchdog_setup">Set up</string>
+    <string name="watchdog_limitations">Set GenTV as default Home for best results. Apps, settings and inputs you open remain usable. Firmware background restrictions can affect recovery.</string>
+    <string name="watchdog_back">Back</string>
 </resources>

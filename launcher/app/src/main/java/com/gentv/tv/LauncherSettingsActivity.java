@@ -193,7 +193,7 @@ public final class LauncherSettingsActivity extends Activity {
         VerticalGridView list = findViewById(R.id.settingsList);
         list.setNumColumns(1);
         list.setWindowAlignment(BaseGridView.WINDOW_ALIGN_BOTH_EDGE);
-        list.setFocusScrollStrategy(BaseGridView.FOCUS_SCROLL_ITEM);
+        keepFocusedRowVisible(list);
         list.setVerticalSpacing(Math.round(8 * density));
         list.setOverScrollMode(View.OVER_SCROLL_NEVER);
         list.setItemAnimator(null);
@@ -205,6 +205,12 @@ public final class LauncherSettingsActivity extends Activity {
             if (config.launcherSettingsButton) reorderChoice.requestFocus();
             else shapeChoices[Math.max(0, java.util.Arrays.binarySearch(SHAPES, tileShape))].requestFocus();
         });
+    }
+
+    // Reveal-only scrolling has no public equivalent in the pinned Leanback dependency.
+    @android.annotation.SuppressLint("RestrictedApi")
+    private static void keepFocusedRowVisible(VerticalGridView list) {
+        list.setFocusScrollStrategy(BaseGridView.FOCUS_SCROLL_ITEM);
     }
 
     private List<View> buildRows(boolean showReorder) {

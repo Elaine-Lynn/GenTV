@@ -44,3 +44,5 @@ The local supplemental device records in `skills/gentv-tv-care/references/device
 ## Frozen TV Care maintenance bundles
 
 Frozen maintenance bundles include a Python runtime and adb-shell dependencies. Python licence text is retained in `licenses/python-runtime-LICENSE.txt`; the exact interpreter licence and installed dependency licence files are copied under `licenses/frozen-python/` in the bundle. PyInstaller licence files, including its distribution exception, are retained there. Java runtime legal files remain under `runtime/legal/`. This concerns maintenance distribution, not Android APKs.
+
+Desktop guard recovery design references Aerial (https://github.com/pengchujin/aerial-tv), commit 979e574a1edead96743b190984bd094911ee05b2, copyright (c) 2026 pengchujin, MIT licence (licenses/aerial-tv-MIT.txt). The Java implementation integrates the existing GenTV Home key helper.

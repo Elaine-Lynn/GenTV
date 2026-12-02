@@ -1,0 +1,41 @@
+package com.gentv.tv;
+
+import org.junit.Test;
+import static org.junit.Assert.*;
+
+public class DesktopGuardPolicyTest {
+    @Test public void enablingAndDisablingPreserveEveryOtherService() {
+        String others = "com.reader/.Reader:com.gentv.tv/.OtherService:com.remote/.Keys";
+        String mine = "com.gentv.tv/.HomeKeyService";
+        String full = "com.gentv.tv/com.gentv.tv.HomeKeyService";
+        assertEquals(others+":"+mine,DesktopGuardServices.merge(others,"com.gentv.tv","com.gentv.tv.HomeKeyService",true));
+        assertEquals(others,DesktopGuardServices.merge(others+":"+mine+":"+full,"com.gentv.tv","com.gentv.tv.HomeKeyService",false));
+        assertEquals(others+":"+mine,DesktopGuardServices.merge(others+":"+full,"com.gentv.tv","com.gentv.tv.HomeKeyService",true));
+        assertEquals("",DesktopGuardServices.merge(null,"com.gentv.tv","com.gentv.tv.HomeKeyService",false));
+    }
+    @Test public void defaultOffAndStandbyNeverTakeOver() {
+        assertFalse(DesktopGuardPolicy.redirect(false,true,true,false,5000,0));
+        assertFalse(DesktopGuardPolicy.redirect(true,false,true,false,5000,0));
+    }
+    @Test public void appsSettingsAndDeliberateStockVisitsRemainUsable() {
+        assertFalse(DesktopGuardPolicy.redirect(true,true,false,false,5000,0));
+        assertFalse(DesktopGuardPolicy.redirect(true,true,true,true,5000,0));
+        assertTrue(DesktopGuardPolicy.redirect(true,true,true,false,5000,0));
+    }
+    @Test public void repeatedHomeWindowsDoNotCauseLaunchLoop() {
+        assertFalse(DesktopGuardPolicy.redirect(true,true,true,false,5001,5000));
+        assertTrue(DesktopGuardPolicy.redirect(true,true,true,false,6100,5000));
+        assertFalse(DesktopGuardPolicy.redirect(true,true,true,false,1,5000));
+    }
+    @Test public void recoveryRequiresHomeToHaveBeenVisibleInThisBoot() {
+        assertTrue(DesktopGuardPolicy.recover(true,true,true,true,true,2*60*60*1000L));
+        assertFalse(DesktopGuardPolicy.recover(true,true,true,false,true,100));
+        assertFalse(DesktopGuardPolicy.recover(true,true,true,true,false,100));
+        assertFalse(DesktopGuardPolicy.recover(true,true,true,true,true,-1));
+    }
+    @Test public void recoveryDoesNotWakeLockedStandbyOrOptedOutDevice() {
+        assertFalse(DesktopGuardPolicy.recover(false,true,true,true,true,100));
+        assertFalse(DesktopGuardPolicy.recover(true,false,true,true,true,100));
+        assertFalse(DesktopGuardPolicy.recover(true,true,false,true,true,100));
+    }
+}

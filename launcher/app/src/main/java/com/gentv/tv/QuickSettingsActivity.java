@@ -49,6 +49,7 @@ public final class QuickSettingsActivity extends Activity {
     private static final int PRESSED_WHITE = 0xDDFFFFFF;
 
     private MemoryCleanupView memoryAnimation;
+    private DesktopGuardDialog desktopGuardDialog;
     /** Keep the panel alive while one of its own child pages is open. */
     private boolean awaitingPage;
     private View pageReturnFocus;
@@ -191,6 +192,7 @@ public final class QuickSettingsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (isFinishing()) return;
+        if (desktopGuardDialog != null && desktopGuardDialog.isShowing()) desktopGuardDialog.refresh();
         String current = BundledWallpapers.selected(this);
         if (!awaitingPage && !wallpaperSelection.equals(current)) {
             wallpaperSelection = current;
@@ -221,11 +223,11 @@ public final class QuickSettingsActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == 701 || request == 702) {
+        if (request == 701 || request == 702 || request == 703) {
             awaitingPage = false;
             View focus = pageReturnFocus;
             pageReturnFocus = null;
-            if (focus != null) focus.post(() -> {
+            if (request != 703 && focus != null) focus.post(() -> {
                 if (!isFinishing()) focus.requestFocusFromTouch();
             });
         }
@@ -501,8 +503,7 @@ public final class QuickSettingsActivity extends Activity {
         LinearLayout r2 = plateRow(plate);
         utilityItem(r2, R.drawable.ic_qs_startup, R.string.quick_start_app,
                 () -> OpenOnStart.showPicker(this));
-        utilityItem(r2, R.drawable.ic_qs_home, R.string.quick_default_home,
-                () -> launch(new Intent(this, HomeSettingsActivity.class)));
+        utilityItem(r2, R.drawable.ic_qs_home, R.string.watchdog_title, this::showDesktopGuard);
 
         addHairlineDivider(plate);
 
@@ -514,12 +515,9 @@ public final class QuickSettingsActivity extends Activity {
 
         addHairlineDivider(plate);
 
-        // About stays in the left column; an empty half keeps the two columns aligned.
         LinearLayout r4 = plateRow(plate);
         utilityItem(r4, R.drawable.ic_qs_info, R.string.quick_about, this::showAbout);
-        LinearLayout.LayoutParams spacer = new LinearLayout.LayoutParams(0, dp(38), 1f);
-        spacer.setMarginStart(dp(4));
-        r4.addView(new View(this), spacer);
+        r4.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
         return plate;
     }
@@ -800,6 +798,7 @@ public final class QuickSettingsActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (memoryAnimation != null) memoryAnimation.dispose();
+        if (desktopGuardDialog != null) desktopGuardDialog.dismiss();
         if (isFinishing()) ToolboxBackdrop.visible(this, false);
         super.onDestroy();
     }
@@ -822,5 +821,16 @@ public final class QuickSettingsActivity extends Activity {
         sheet.setOnDismissListener(d -> {
             if (previousFocus != null) previousFocus.requestFocus();
         });
+    }
+
+    private void showDesktopGuard() {
+        if (desktopGuardDialog != null && desktopGuardDialog.isShowing()) return;
+        View previousFocus = getCurrentFocus();
+        desktopGuardDialog = new DesktopGuardDialog(this, target -> openPage(target, 703));
+        desktopGuardDialog.setOnDismissListener(ignored -> {
+            desktopGuardDialog = null;
+            if (!isFinishing() && previousFocus != null) previousFocus.requestFocus();
+        });
+        desktopGuardDialog.show();
     }
 }

@@ -95,4 +95,5 @@
         <item quantity="other">%1$dটি অ্যাপ</item>
     </plurals>
     <string name="greeting_with_name">%1$s, %2$s</string>
+    <string name="watchdog_title">ডিফল্ট হোম করুন</string>
 </resources>
