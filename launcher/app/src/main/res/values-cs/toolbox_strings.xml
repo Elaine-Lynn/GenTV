@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Čištění na pozadí není dostupné</string>
     <string name="memory_cleanup_retry">Zapněte síťové ladění televize a povolte připojení</string>
     <string name="memory_cleanup_scope">Ukončené procesy na pozadí: %1$d · OK pro návrat</string>
+    <string name="memory_cleanup_closed">Aplikace na pozadí ukončeny · OK pro návrat</string>
+    <string name="memory_cleanup_return">OK pro návrat</string>
     <string name="open_on_start_apps">NAINSTALOVANÉ APLIKACE · %1$d</string>
     <string name="open_on_start_current">Otevře se při spuštění</string>
     <string name="open_on_start_hint">Nová volba se projeví při příštím spuštění</string>

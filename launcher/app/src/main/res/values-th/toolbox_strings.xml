@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">ไม่สามารถล้างงานเบื้องหลังได้</string>
     <string name="memory_cleanup_retry">เปิดการแก้ไขข้อบกพร่องผ่านเครือข่ายบนทีวีและอนุญาตการเชื่อมต่อ</string>
     <string name="memory_cleanup_scope">จำนวนโปรเซสเบื้องหลังที่หยุด: %1$d · กดตกลงเพื่อกลับ</string>
+    <string name="memory_cleanup_closed">ปิดแอปเบื้องหลังแล้ว · กดตกลงเพื่อกลับ</string>
+    <string name="memory_cleanup_return">กดตกลงเพื่อกลับ</string>
     <string name="open_on_start_apps">แอปที่ติดตั้ง · %1$d</string>
     <string name="open_on_start_current">เปิดเมื่อเริ่มต้น</string>
     <string name="open_on_start_hint">ตัวเลือกใหม่จะมีผลเมื่อเริ่มต้นครั้งถัดไป</string>

@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Nettoyage en arrière-plan indisponible</string>
     <string name="memory_cleanup_retry">Activez le débogage réseau du téléviseur et autorisez la connexion</string>
     <string name="memory_cleanup_scope">Processus en arrière-plan arrêtés : %1$d · OK pour revenir</string>
+    <string name="memory_cleanup_closed">Applications en arrière-plan fermées · OK pour revenir</string>
+    <string name="memory_cleanup_return">OK pour revenir</string>
     <string name="open_on_start_apps">APPLICATIONS INSTALLÉES · %1$d</string>
     <string name="open_on_start_current">S’ouvre au démarrage</string>
     <string name="open_on_start_hint">Le nouveau choix prend effet au prochain démarrage</string>

@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Limpeza em segundo plano indisponível</string>
     <string name="memory_cleanup_retry">Ative a depuração de rede da TV e autorize a ligação</string>
     <string name="memory_cleanup_scope">Processos em segundo plano terminados: %1$d · OK para voltar</string>
+    <string name="memory_cleanup_closed">Aplicações em segundo plano fechadas · OK para voltar</string>
+    <string name="memory_cleanup_return">OK para voltar</string>
     <string name="open_on_start_apps">APLICAÇÕES INSTALADAS · %1$d</string>
     <string name="open_on_start_current">Abre ao iniciar</string>
     <string name="open_on_start_hint">A nova escolha será aplicada no próximo arranque</string>

@@ -203,17 +203,25 @@ public class ShareCodeApkRepositoryTest {
     }
 
     @Test
-    public void fallsBackToTheMirrorForAnUnavailableCatalog() throws IOException {
+    public void fallsBackToGitHubWhenTheMirrorCannotServeTheCatalog() throws IOException {
         DownloadFixture fixture = new DownloadFixture(new Reply(503, null, "", false),
                 new Reply(200, null, "[]", false));
-        assertEquals("[]", ShareCodeApkRepository.readCatalogResponse(fixture.source(), fixture.mirror()));
-        assertEquals(Arrays.asList("example.test", "mirror.test"), fixture.hosts);
+        assertEquals("[]", ShareCodeApkRepository.readCatalogResponse(Arrays.asList(fixture.mirror(), fixture.source())));
+        assertEquals(Arrays.asList("mirror.test", "example.test"), fixture.hosts);
+    }
+
+    @Test
+    public void onlyGitHubItselfCanSayACatalogIsMissing() throws IOException {
+        DownloadFixture fixture = new DownloadFixture(new Reply(404, null, "", false),
+                new Reply(200, null, "[]", false));
+        assertEquals("[]", ShareCodeApkRepository.readCatalogResponse(Arrays.asList(fixture.mirror(), fixture.source())));
+        assertEquals(Arrays.asList("mirror.test", "example.test"), fixture.hosts);
     }
 
     @Test
     public void keepsAGitHubNotFoundResponse() throws IOException {
         DownloadFixture fixture = new DownloadFixture(new Reply(404, null, "", false));
-        assertNull(ShareCodeApkRepository.readCatalogResponse(fixture.source(), fixture.mirror()));
+        assertNull(ShareCodeApkRepository.readCatalogResponse(Arrays.asList(fixture.source())));
         assertEquals(Arrays.asList("example.test"), fixture.hosts);
     }
 
@@ -222,7 +230,8 @@ public class ShareCodeApkRepositoryTest {
         ShareCodeApkRepository.Apk release = releaseApk("sha256:" + ABC_SHA256);
         String source = release.downloadUrl.toString();
         assertEquals(Arrays.asList(
-                        "https://ghfast.top/" + source, "https://gh-proxy.com/" + source, source),
+                        "https://ghfast.top/" + source, "https://ghproxy.com/" + source,
+                        "https://ghproxy.net/" + source, source),
                 ShareCodeApkRepository.downloadUrls(release).stream().map(URL::toString)
                         .collect(java.util.stream.Collectors.toList()));
 
@@ -231,18 +240,52 @@ public class ShareCodeApkRepositoryTest {
     }
 
     @Test
-    public void resumesOnGitHubAfterBothMirrorsFail() throws Exception {
+    public void aRouteThatWasDeliveringResumesInsteadOfBeingDropped() throws Exception {
         DownloadFixture fixture = new DownloadFixture(new Reply(200, null, "a", true),
-                new Reply(206, "bytes 0-2/3", "abc", false),
                 new Reply(206, "bytes 1-2/3", "bc", false));
         File apk = new File(directory, "test.apk");
         ShareCodeApkRepository.download(releaseApk("sha256:" + ABC_SHA256), apk, fixture,
                 Arrays.asList(fixture.fastMirror(), fixture.mirror(), fixture.source()));
 
-        assertEquals(Arrays.asList("fast.test", "mirror.test", "example.test"), fixture.hosts);
-        assertEquals(Arrays.asList(null, "bytes=1-", "bytes=1-"), fixture.ranges);
-        assertEquals(Arrays.asList(null, null, null), fixture.validators);
+        assertEquals(Arrays.asList("fast.test", "fast.test"), fixture.hosts);
+        assertEquals(Arrays.asList(null, "bytes=1-"), fixture.ranges);
+        assertEquals(Arrays.asList(null, null), fixture.validators);
         assertArrayEquals(bytes("abc"), Files.readAllBytes(apk.toPath()));
+    }
+
+    @Test
+    public void resumesOnGitHubAfterBothMirrorsFail() throws Exception {
+        DownloadFixture fixture = new DownloadFixture(new Reply(503, null, "", false),
+                new Reply(503, null, "", false),
+                new Reply(200, null, "abc", false));
+        File apk = new File(directory, "test.apk");
+        ShareCodeApkRepository.download(releaseApk("sha256:" + ABC_SHA256), apk, fixture,
+                Arrays.asList(fixture.fastMirror(), fixture.mirror(), fixture.source()));
+
+        assertEquals(Arrays.asList("fast.test", "mirror.test", "example.test"), fixture.hosts);
+        assertArrayEquals(bytes("abc"), Files.readAllBytes(apk.toPath()));
+    }
+
+    @Test
+    public void returnsToTheRouteThatWorkedWhenTheLaterRoutesFail() throws Exception {
+        DownloadFixture fixture = new DownloadFixture(new Reply(200, null, "a", true),
+                new Reply(503, null, "", false),
+                new Reply(503, null, "", false),
+                new Reply(200, null, "", true),
+                new Reply(206, "bytes 1-2/3", "bc", false));
+        File apk = new File(directory, "test.apk");
+        ShareCodeApkRepository.download(releaseApk("sha256:" + ABC_SHA256), apk, fixture,
+                Arrays.asList(fixture.fastMirror(), fixture.mirror(), fixture.source()));
+
+        assertEquals(Arrays.asList("fast.test", "fast.test", "mirror.test", "example.test", "fast.test"), fixture.hosts);
+        assertArrayEquals(bytes("abc"), Files.readAllBytes(apk.toPath()));
+    }
+
+    @Test
+    public void picksTheFastestRouteSeen() {
+        assertEquals(-1, ShareCodeApkRepository.bestRoute(new long[]{0, 0, 0}));
+        assertEquals(2, ShareCodeApkRepository.bestRoute(new long[]{10, 0, 30}));
+        assertEquals(0, ShareCodeApkRepository.bestRoute(new long[]{30, 30, 0}));
     }
 
     @Test

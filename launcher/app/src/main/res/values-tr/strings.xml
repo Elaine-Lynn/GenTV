@@ -71,6 +71,7 @@
     <string name="dock_edit_pick_place">Bu uygulama için bir dock yeri seçip Tamam\'a basın. İptal için Geri.</string>
     <string name="reorder">Uygulamaları sırala</string>
     <string name="tile_move">Taşı</string>
+    <string name="tile_uninstall">Kaldır</string>
     <string name="reorder_hint">Tamam bir uygulamayı alır, oklar taşır, Geri bırakır. Bitirmek için tekrar Geri.</string>
     <string name="reorder_not_saved">Yeni sıra kaydedilemedi</string>
     <string name="app_library">Uygulama kitaplığı</string>

@@ -3,7 +3,13 @@ package com.gentv.tv;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageInstaller;
+import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -18,9 +24,13 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.util.LruCache;
 import android.text.TextUtils;
+import android.text.format.Formatter;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -28,6 +38,7 @@ import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -35,12 +46,18 @@ import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
+import java.io.File;
+import java.io.IOException;
+import java.net.URL;
+import java.security.MessageDigest;
+import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 /**
  * Gen Extensions gallery and local GHCP 1 permission manager. Listed extensions and their real
@@ -71,10 +88,24 @@ public final class HomeContentSettingsActivity extends Activity {
         final boolean listed;
         final List<ExtensionCatalog.Shot> screenshots;
         final HomeContentRegistry.Extension installed;
+        final String packageName;
+        final ExtensionCatalog.Repository repository;
+        final ExtensionCatalog.Apk apk;
 
         StoreEntry(String name, String subtitle, String description, String author, String tags,
                    String versionName, boolean official, boolean listed,
                    List<ExtensionCatalog.Shot> screenshots, HomeContentRegistry.Extension installed) {
+            this(name, subtitle, description, author, tags, versionName, official, listed, screenshots, installed,
+                    installed == null ? "" : installed.activity.getPackageName(), null, null);
+        }
+
+        StoreEntry(String name, String subtitle, String description, String author, String tags,
+                   String versionName, boolean official, boolean listed,
+                   List<ExtensionCatalog.Shot> screenshots, HomeContentRegistry.Extension installed,
+                   String packageName, ExtensionCatalog.Repository repository, ExtensionCatalog.Apk apk) {
+            this.packageName = packageName;
+            this.repository = repository;
+            this.apk = apk;
             this.name = name;
             this.subtitle = subtitle;
             this.description = description;
@@ -113,6 +144,43 @@ public final class HomeContentSettingsActivity extends Activity {
     private final PageCallbacks<HomeContentSettingsActivity> callbacks = new PageCallbacks<>(this);
     private volatile boolean destroyed;
 
+    private static final String TAG = "GenTV/Extensions";
+    private static final String ACTION_INSTALL_RESULT = "com.gentv.tv.action.EXTENSION_INSTALL_RESULT";
+    private static final String EXTRA_PACKAGE = "com.gentv.tv.extra.EXTENSION_PACKAGE";
+    /** Downloads run one at a time and away from the screenshot loader. */
+    private final ExecutorService installWorker = Executors.newSingleThreadExecutor();
+    private Future<?> installTask;
+    private Dialog installDialog;
+    private String installingPackage;
+    private File installingFile;
+    private boolean installReceiverRegistered;
+
+    /** Session installs report here: a confirmation screen to show, or how the install ended. */
+    private final BroadcastReceiver installResult = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+            if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
+                if (confirm == null) return;
+                try {
+                    startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (ActivityNotFoundException | SecurityException unavailable) {
+                    finishInstall(R.string.ext_install_error);
+                }
+                return;
+            }
+            if (status == PackageInstaller.STATUS_SUCCESS) {
+                finishInstall(0);
+                discoverInstalledExtensions();
+            } else if (status == PackageInstaller.STATUS_FAILURE_ABORTED) {
+                finishInstall(-1);
+            } else {
+                Log.w(TAG, "Install failed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+                finishInstall(R.string.ext_install_error);
+            }
+        }
+    };
+
     @Override
     protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(LauncherLocale.wrap(base));
@@ -139,6 +207,16 @@ public final class HomeContentSettingsActivity extends Activity {
         renderGallery(true);
         loadCatalog();
         discoverInstalledExtensions();
+        if (Build.VERSION.SDK_INT >= 21) listenForInstallResults();
+    }
+
+    // Below Android 13 there is no export flag; the result intent names this package either way.
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private void listenForInstallResults() {
+        IntentFilter filter = new IntentFilter(ACTION_INSTALL_RESULT);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(installResult, filter, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(installResult, filter);
+        installReceiverRegistered = true;
     }
 
     private void closePage() {
@@ -146,6 +224,12 @@ public final class HomeContentSettingsActivity extends Activity {
         destroyed = true;
         catalogSource.close();
         imageLoader.shutdownNow();
+        installWorker.shutdownNow();
+        if (installReceiverRegistered) {
+            unregisterReceiver(installResult);
+            installReceiverRegistered = false;
+        }
+        if (installDialog != null) installDialog.dismiss();
         callbacks.close();
         screenshots.evictAll();
     }
@@ -205,7 +289,8 @@ public final class HomeContentSettingsActivity extends Activity {
         for (ExtensionCatalog.Entry entry : catalogEntries) {
             catalog.add(new StoreEntry(entry.name, entry.summary, entry.description, entry.author,
                     TextUtils.join(" · ", entry.tags), entry.versionName, entry.official, true,
-                    entry.screenshots, findInstalledByPackage(entry.packageName)));
+                    entry.screenshots, findInstalledByPackage(entry.packageName), entry.packageName,
+                    entry.repository, entry.apk));
         }
     }
 
@@ -834,7 +919,7 @@ public final class HomeContentSettingsActivity extends Activity {
         desc.setTextSize(13f);
         desc.setTypeface(fontRegular);
         desc.setLineSpacing(dpF(4), 1f);
-        desc.setMaxLines(6);
+        desc.setMaxLines(entry.repository != null ? 3 : 6);
         desc.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams descLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -852,6 +937,8 @@ public final class HomeContentSettingsActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         tagsLp.topMargin = dp(14);
         left.addView(tags, tagsLp);
+
+        if (entry.repository != null) left.addView(buildRepositoryBlock(entry), blockParams(14));
 
         TextView primaryFocus;
         if (entry.installed != null) {
@@ -895,6 +982,31 @@ public final class HomeContentSettingsActivity extends Activity {
             oLp.topMargin = dp(10);
             left.addView(openBtn, oLp);
             primaryFocus = permBtn;
+        } else if (entry.apk != null) {
+            TextView notice = new TextView(this);
+            notice.setText(entry.repository != null
+                    ? getString(R.string.ext_install_notice_community, Formatter.formatShortFileSize(this, entry.apk.size))
+                    : getString(R.string.ext_install_notice_official, Formatter.formatShortFileSize(this, entry.apk.size)));
+            notice.setTextColor(0x88FFFFFF);
+            notice.setTextSize(10.5f);
+            notice.setTypeface(fontRegular);
+            notice.setLineSpacing(dpF(2.5f), 1f);
+            left.addView(notice, blockParams(12));
+
+            TextView installBtn = dialogPillButton(R.string.ext_action_install, true);
+            installBtn.setOnClickListener(v -> {
+                if (childBlocked) {
+                    Toast.makeText(this, R.string.home_content_child_disabled, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                dialog.dismiss();
+                startInstall(entry);
+            });
+            LinearLayout.LayoutParams iLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+            iLp.topMargin = dp(12);
+            left.addView(installBtn, iLp);
+            primaryFocus = installBtn;
         } else {
             TextView notice = new TextView(this);
             notice.setText(R.string.ext_catalog_notice);
@@ -1111,6 +1223,241 @@ public final class HomeContentSettingsActivity extends Activity {
         lp.setMargins(dp(10), 0, dp(10), 0);
         arrow.setLayoutParams(lp);
         return arrow;
+    }
+
+    private LinearLayout.LayoutParams blockParams(int topMarginDp) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(topMarginDp);
+        return params;
+    }
+
+    /** Where a community app comes from: its GitHub address, then what the repository says about itself. */
+    private View buildRepositoryBlock(StoreEntry entry) {
+        ExtensionCatalog.Repository repo = entry.repository;
+        LinearLayout block = new LinearLayout(this);
+        block.setOrientation(LinearLayout.VERTICAL);
+        block.setPadding(dp(12), dp(9), dp(12), dp(10));
+        block.setBackground(roundRect(0x0FFFFFFF, 0x18FFFFFF, 12));
+
+        TextView address = new TextView(this);
+        address.setText(getString(R.string.ext_repo_address, repo.url.substring("https://".length())));
+        address.setTextColor(INK_LIGHT);
+        address.setTextSize(11.5f);
+        address.setTypeface(fontMedium);
+        address.setSingleLine(true);
+        // Owner and repository end the address, so the middle gives way first.
+        address.setEllipsize(TextUtils.TruncateAt.MIDDLE);
+        block.addView(address);
+
+        if (!repo.description.isEmpty()) {
+            TextView about = repositoryLine(repo.description, 0xB3FFFFFF);
+            about.setMaxLines(2);
+            block.addView(about, blockParams(4));
+        }
+        List<String> facts = new ArrayList<>();
+        if (repo.detailed) facts.add(getString(R.string.ext_repo_stats, repo.stars, repo.forks));
+        if (!repo.license.isEmpty()) facts.add(getString(R.string.ext_repo_license, repo.license));
+        if (repo.pushedAt.length() >= 10) facts.add(getString(R.string.ext_repo_updated, repo.pushedAt.substring(0, 10)));
+        if (!facts.isEmpty()) block.addView(repositoryLine(TextUtils.join(" · ", facts), INK_MUTED), blockParams(4));
+        if (entry.apk != null) {
+            String version = entry.apk.versionName.isEmpty() ? entry.apk.fileName : entry.apk.versionName;
+            String release = entry.apk.publishedAt.length() >= 10
+                    ? getString(R.string.ext_repo_release_dated, version, entry.apk.publishedAt.substring(0, 10))
+                    : getString(R.string.ext_repo_release, version);
+            block.addView(repositoryLine(release + " · " + Formatter.formatShortFileSize(this, entry.apk.size),
+                    INK_MUTED), blockParams(2));
+        } else if (!repo.detailed) {
+            block.addView(repositoryLine(getString(R.string.ext_repo_unavailable), INK_MUTED), blockParams(4));
+        }
+        return block;
+    }
+
+    private TextView repositoryLine(String text, int color) {
+        TextView line = new TextView(this);
+        line.setText(text);
+        line.setTextColor(color);
+        line.setTextSize(10.5f);
+        line.setTypeface(fontRegular);
+        line.setSingleLine(true);
+        line.setEllipsize(TextUtils.TruncateAt.END);
+        return line;
+    }
+
+    /**
+     * Downloads the catalogue's APK, checks its size, SHA-256, package and signing certificate against the entry,
+     * then installs it through a package session. A failed check deletes the file.
+     */
+    private void startInstall(StoreEntry entry) {
+        if (installDialog != null || destroyed) return;
+        if (Build.VERSION.SDK_INT < 21) {
+            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        // Android 8+ asks once per installing app. Ask before downloading, not after a large download is blocked;
+        // a verified file stays cached, so the next press installs at once.
+        // Some firmware (Dangbei, for one) removes that settings page: then download anyway, so the verified file
+        // is ready the moment the permission is granted some other way.
+        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            Intent allow = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    android.net.Uri.parse("package:" + getPackageName()));
+            if (allow.resolveActivity(getPackageManager()) != null) {
+                Toast.makeText(this, R.string.ext_install_permission, Toast.LENGTH_LONG).show();
+                try {
+                    startActivity(allow);
+                    return;
+                } catch (ActivityNotFoundException | SecurityException unavailable) {
+                    // Fall through to the download.
+                }
+            }
+        }
+        ExtensionCatalog.Apk listed = entry.apk;
+        ShareCodeApkRepository.Apk apk;
+        try {
+            apk = ShareCodeApkRepository.pinned(listed.fileName, listed.size, listed.sha256, new URL(listed.url));
+        } catch (IOException invalid) {
+            Toast.makeText(this, R.string.ext_install_failed, Toast.LENGTH_LONG).show();
+            return;
+        }
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        View content = getLayoutInflater().inflate(R.layout.share_code_download_dialog, null);
+        content.setBackground(QuickSettingsGlass.dialogSurface(dp(26), dp(1)));
+        dialog.setContentView(content);
+        TextView fileName = content.findViewById(R.id.share_download_name);
+        fileName.setTypeface(fontMedium);
+        fileName.setText(entry.name);
+        ImageView icon = content.findViewById(R.id.share_download_icon);
+        icon.setImageResource(R.drawable.ic_qs_extensions);
+        ProgressBar progress = content.findViewById(R.id.share_download_progress);
+        TextView status = content.findViewById(R.id.share_download_status);
+        status.setText(entry.repository != null
+                ? getString(R.string.ext_install_from, entry.repository.fullName)
+                : getString(R.string.ext_install_downloading));
+        TextView percentage = content.findViewById(R.id.share_download_percentage);
+        percentage.setTypeface(fontMedium);
+        NumberFormat percent = NumberFormat.getPercentInstance();
+        percentage.setText(percent.format(0));
+        TextView cancel = content.findViewById(R.id.share_download_cancel);
+        cancel.setTypeface(fontMedium);
+        CompatApi.disableDefaultFocusHighlight(cancel);
+        cancel.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
+                new int[]{INK_DARK, INK_LIGHT}));
+        cancel.setOnClickListener(v -> dialog.dismiss());
+        dialog.setCanceledOnTouchOutside(false);
+        dialog.setOnDismissListener(window -> {
+            if (installDialog != dialog) return;
+            installDialog = null;
+            if (installTask != null) installTask.cancel(true);
+            installTask = null;
+        });
+        // The OK press that opened this dialog must not also activate Cancel when it is released.
+        long openedAt = SystemClock.uptimeMillis();
+        dialog.setOnKeyListener((window, key, event) -> (key == android.view.KeyEvent.KEYCODE_DPAD_CENTER
+                || key == android.view.KeyEvent.KEYCODE_ENTER) && event.getDownTime() <= openedAt);
+        installDialog = dialog;
+        dialog.show();
+        Window window = dialog.getWindow();
+        if (window != null) {
+            window.setBackgroundDrawableResource(android.R.color.transparent);
+            window.setDimAmount(0.42f);
+            int available = getResources().getDisplayMetrics().widthPixels - dp(48);
+            window.setLayout(Math.min(available, dp(380)), ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        cancel.requestFocus();
+
+        Context app = getApplicationContext();
+        File target = new File(new File(getCacheDir(), "gen-extensions-apk"), listed.sha256 + ".apk");
+        String total = Formatter.formatShortFileSize(this, listed.size);
+        PageCallbacks<HomeContentSettingsActivity> ui = callbacks;
+        installTask = installWorker.submit(() -> {
+            try {
+                ShareCodeApkRepository.download(apk, target, new ShareCodeApkRepository.Progress() {
+                    @Override public void update(int value, long received) {
+                        ui.post(page -> {
+                            if (page.installDialog != dialog) return;
+                            progress.setIndeterminate(false);
+                            progress.setProgress(value);
+                            percentage.setText(percent.format(value / 100.0));
+                            status.setText(page.getString(R.string.share_code_download_progress,
+                                    Formatter.formatShortFileSize(page, received), total));
+                        });
+                    }
+
+                    @Override public void reconnecting(int attempt, int maximum) {
+                        ui.post(page -> {
+                            if (page.installDialog == dialog) status.setText(page.getString(
+                                    R.string.share_code_download_reconnecting, attempt, maximum));
+                        });
+                    }
+                });
+                if (!matchesCatalog(app, target, entry.packageName, listed.certificate)) {
+                    ShareCodeApkRepository.deleteCachedApk(target);
+                    ui.post(page -> page.closeInstallDialog(dialog, R.string.ext_install_invalid));
+                    return;
+                }
+                ui.post(page -> {
+                    if (page.installDialog != dialog) return;
+                    status.setText(R.string.ext_install_opening);
+                    page.installingPackage = entry.packageName;
+                    page.installingFile = target;
+                });
+                ApkSessionInstaller.commit(app, target, ACTION_INSTALL_RESULT);
+            } catch (IOException | RuntimeException error) {
+                if (Thread.currentThread().isInterrupted()) return;
+                Log.w(TAG, "Extension download failed", error);
+                ui.post(page -> page.closeInstallDialog(dialog, R.string.ext_install_failed));
+            }
+        });
+    }
+
+    /** The downloaded archive must be the catalogue's package, signed by the catalogue's certificate. */
+    @SuppressWarnings("deprecation")
+    static boolean matchesCatalog(Context context, File apk, String packageName, String certificate) {
+        PackageInfo archive = context.getPackageManager().getPackageArchiveInfo(apk.getPath(),
+                PackageManager.GET_SIGNATURES);
+        if (archive == null || !packageName.equals(archive.packageName)
+                || archive.signatures == null || archive.signatures.length != 1) return false;
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256").digest(archive.signatures[0].toByteArray());
+            return certificate.equals(UpdatePackage.hex(digest));
+        } catch (java.security.NoSuchAlgorithmException unavailable) {
+            return false;
+        }
+    }
+
+    private void closeInstallDialog(Dialog dialog, int message) {
+        if (installDialog != dialog) return;
+        installTask = null;
+        installDialog = null;
+        dialog.dismiss();
+        if (message != 0) Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
+
+    /** 0: installed; -1: the person declined; otherwise a message to show. Clears the downloaded file either way. */
+    private void finishInstall(int result) {
+        File file = installingFile;
+        String pkg = installingPackage;
+        installingFile = null;
+        installingPackage = null;
+        if (file != null) installWorker.execute(() -> ShareCodeApkRepository.deleteCachedApk(file));
+        Dialog dialog = installDialog;
+        installTask = null;
+        installDialog = null;
+        if (dialog != null) dialog.dismiss();
+        if (result == 0 && pkg != null) {
+            Toast.makeText(this, getString(R.string.ext_install_done, appLabel(pkg)), Toast.LENGTH_SHORT).show();
+        } else if (result > 0) {
+            Toast.makeText(this, result, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private CharSequence appLabel(String pkg) {
+        try {
+            return getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0));
+        } catch (PackageManager.NameNotFoundException gone) {
+            return pkg;
+        }
     }
 
     private TextView dialogPillButton(int labelRes, boolean emphasized) {

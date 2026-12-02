@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Czyszczenie w tle jest niedostępne</string>
     <string name="memory_cleanup_retry">Włącz debugowanie sieciowe telewizora i zezwól na połączenie</string>
     <string name="memory_cleanup_scope">Zakończone procesy w tle: %1$d · OK, aby wrócić</string>
+    <string name="memory_cleanup_closed">Aplikacje w tle zamknięte · OK, aby wrócić</string>
+    <string name="memory_cleanup_return">OK, aby wrócić</string>
     <string name="open_on_start_apps">ZAINSTALOWANE APLIKACJE · %1$d</string>
     <string name="open_on_start_current">Otwiera się przy uruchomieniu</string>
     <string name="open_on_start_hint">Nowy wybór zadziała przy następnym uruchomieniu</string>

@@ -4,11 +4,20 @@
 app is reviewed in Git. Screenshots sit next to it and are real captures of the app on a GenTV home
 screen; ``manifest()`` turns their names into content-versioned URLs. Entries whose screenshots are
 missing are left out rather than shown with stand-in art.
+
+An entry can be installed from the TV when it names an APK and the signing certificate that APK must carry:
+``apk`` for a file GenTV hosts under ``/tv/releases/`` (pinned size and SHA-256, listed only while the file is
+there), or ``repository`` for a community app published on GitHub, whose newest release supplies the APK and
+whose public repository facts are shown next to it. GitHub answers are cached; while GitHub cannot be read the
+entry still shows its repository address but offers no download.
 """
 import hashlib
 import json
 import os
 import re
+import threading
+import time
+import urllib.request
 from pathlib import Path
 from urllib.parse import quote
 
@@ -23,6 +32,103 @@ ID = re.compile(r'[a-z0-9][a-z0-9-]{0,63}')
 PACKAGE = re.compile(r'[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+')
 SOURCES = ('official', 'community')
 TEXT_LIMITS = {'name': 40, 'summary': 120, 'description': 600, 'author': 60}
+RELEASES = Path(os.environ.get('GENTV_STATE_DIR', '/var/lib/gentv-tv')) / 'releases'
+APK_NAME = re.compile(r'[a-z0-9][a-z0-9._-]{0,94}\.apk')
+SHA256 = re.compile(r'[0-9a-f]{64}')
+REPOSITORY = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}')
+MAX_APK_BYTES = 128 * 1024 * 1024
+GITHUB_TTL = 1800
+GITHUB_RETRY = 300
+GITHUB_TIMEOUT = 6
+MAX_GITHUB_BYTES = 512 * 1024
+USER_AGENT = 'GenTV-Extensions/1.0'
+_github_cache = {}
+_github_lock = threading.Lock()
+
+
+def _github_json(url):
+    request = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': USER_AGENT})
+    with urllib.request.urlopen(request, timeout=GITHUB_TIMEOUT) as response:
+        data = response.read(MAX_GITHUB_BYTES + 1)
+    if len(data) > MAX_GITHUB_BYTES:
+        raise ValueError('GitHub answer too large')
+    return json.loads(data.decode('utf-8'))
+
+
+def _github_info(repository, repo, release):
+    """Public repository facts and the newest release's only APK, or ValueError for anything else."""
+    if not isinstance(repo, dict) or not isinstance(release, dict):
+        raise ValueError('GitHub answer')
+    if repo.get('private') or repo.get('archived') or str(repo.get('full_name', '')).lower() != repository.lower():
+        raise ValueError('repository')
+    if release.get('draft') or release.get('prerelease'):
+        raise ValueError('release')
+    apks = [a for a in release.get('assets') or [] if isinstance(a, dict) and str(a.get('name', '')).lower().endswith('.apk')]
+    if len(apks) != 1:
+        raise ValueError('a release must carry exactly one APK')
+    asset = apks[0]
+    digest, url, size = str(asset.get('digest') or ''), str(asset.get('browser_download_url') or ''), asset.get('size')
+    sha = digest[len('sha256:'):] if digest.startswith('sha256:') else ''
+    if not SHA256.fullmatch(sha) or not url.startswith(f'https://github.com/{repository}/releases/download/') \
+            or not isinstance(size, int) or not 0 < size <= MAX_APK_BYTES:
+        raise ValueError('asset')
+    licence = (repo.get('license') or {}).get('spdx_id') or ''
+    return {
+        'repository': {'url': f'https://github.com/{repository}', 'fullName': repository,
+                       'description': str(repo.get('description') or '')[:200],
+                       'stars': int(repo.get('stargazers_count') or 0), 'forks': int(repo.get('forks_count') or 0),
+                       'license': '' if licence == 'NOASSERTION' else str(licence)[:40],
+                       'pushedAt': str(repo.get('pushed_at') or '')[:32]},
+        'apk': {'url': url, 'fileName': str(asset['name'])[:120], 'size': size, 'sha256': sha,
+                'versionName': str(release.get('tag_name') or '')[:32],
+                'publishedAt': str(release.get('published_at') or '')[:32]},
+    }
+
+
+def github_release(repository, fetch=None, now=None):
+    """Cached GitHub facts for a repository; a failed refresh keeps the last good answer for a while."""
+    now = time.time() if now is None else now
+    with _github_lock:
+        cached = _github_cache.get(repository)
+        if cached and now < cached[0]:
+            return cached[1]
+    fetch = fetch or _github_json
+    try:
+        info = _github_info(repository, fetch(f'https://api.github.com/repos/{repository}'),
+                            fetch(f'https://api.github.com/repos/{repository}/releases/latest'))
+        expires = now + GITHUB_TTL
+    except (OSError, ValueError, KeyError, TypeError):
+        info, expires = (cached[1] if cached else None), now + GITHUB_RETRY
+    with _github_lock:
+        _github_cache[repository] = (expires, info)
+    return info
+
+
+def _certificate(raw):
+    value = raw.get('signingCertificateSha256') if isinstance(raw, dict) else None
+    if not isinstance(value, str) or not SHA256.fullmatch(value):
+        raise ValueError('signingCertificateSha256')
+    return value
+
+
+def _hosted_apk(raw, base, releases):
+    """An APK GenTV serves itself, listed only while the pinned file is in the releases directory."""
+    if not isinstance(raw, dict):
+        raise ValueError('apk')
+    name, size, sha = raw.get('file'), raw.get('size'), raw.get('sha256')
+    version, code = raw.get('versionName', ''), raw.get('versionCode')
+    if not isinstance(name, str) or not APK_NAME.fullmatch(name) or not isinstance(size, int) \
+            or not 0 < size <= MAX_APK_BYTES or not isinstance(sha, str) or not SHA256.fullmatch(sha) \
+            or not isinstance(version, str) or len(version) > 32 or not isinstance(code, int) or code <= 0:
+        raise ValueError('apk')
+    file = Path(releases) / name
+    try:
+        if file.is_symlink() or not file.is_file() or file.stat().st_size != size:
+            return None
+    except OSError:
+        return None
+    return {'url': f'{base}/releases/{quote(name)}', 'fileName': name, 'size': size, 'sha256': sha,
+            'versionName': version, 'versionCode': code}
 
 
 def image_file(name, root=None):
@@ -50,7 +156,7 @@ def _text(entry, key, limit_key=None):
     return value.strip()
 
 
-def _entry(raw, base, root):
+def _entry(raw, base, root, releases, github):
     if not isinstance(raw, dict):
         raise ValueError('entry')
     entry_id, package = raw.get('id'), raw.get('package')
@@ -94,12 +200,31 @@ def _entry(raw, base, root):
         version = hashlib.sha256(file.read_bytes()).hexdigest()[:16]
         result['screenshots'].append({'url': f'{base}/extensions/{quote(file.name)}?v={version}',
                                       'caption': caption, 'captionEn': caption_en})
+    repository = raw.get('repository')
+    if repository is not None:
+        if not isinstance(repository, str) or not REPOSITORY.fullmatch(repository):
+            raise ValueError('repository')
+        result['repository'] = {'url': f'https://github.com/{repository}', 'fullName': repository}
+    if 'apk' in raw or repository is not None:
+        certificate = _certificate(raw)
+        apk = _hosted_apk(raw['apk'], base, releases) if 'apk' in raw else None
+        if repository is not None:
+            info = github(repository)
+            if info:
+                result['repository'] = info['repository']
+                if 'apk' not in raw:
+                    apk = dict(info['apk'])
+        if apk:
+            apk['signingCertificateSha256'] = certificate
+            result['apk'] = apk
     return result
 
 
-def manifest(base, root=None):
+def manifest(base, root=None, releases=None, github=None):
     """The public catalogue; invalid entries are skipped so one bad edit never hides the rest."""
     root = Path(root or ROOT)
+    releases = Path(releases or RELEASES)
+    github = github or github_release
     try:
         data = (root / 'catalog.json').read_bytes()
         if len(data) > MAX_CATALOG_BYTES:
@@ -113,7 +238,7 @@ def manifest(base, root=None):
     result, seen = [], set()
     for item in entries[:MAX_ENTRIES]:
         try:
-            entry = _entry(item, base.rstrip('/'), root)
+            entry = _entry(item, base.rstrip('/'), root, releases, github)
         except (OSError, ValueError):
             continue
         if entry['id'] in seen or entry['package'] in seen:

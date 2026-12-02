@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">ניקוי ברקע אינו זמין</string>
     <string name="memory_cleanup_retry">יש להפעיל ניפוי באגים ברשת בטלוויזיה ולאפשר את החיבור</string>
     <string name="memory_cleanup_scope">תהליכי רקע שהופסקו: %1$d · אישור לחזרה</string>
+    <string name="memory_cleanup_closed">אפליקציות הרקע נסגרו · אישור לחזרה</string>
+    <string name="memory_cleanup_return">אישור לחזרה</string>
     <string name="open_on_start_apps">אפליקציות מותקנות · %1$d</string>
     <string name="open_on_start_current">נפתח בהפעלה</string>
     <string name="open_on_start_hint">הבחירה החדשה תחול מההפעלה הבאה</string>

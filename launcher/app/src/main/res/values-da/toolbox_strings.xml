@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Baggrundsrydning er ikke tilgængelig</string>
     <string name="memory_cleanup_retry">Aktivér netværksfejlfinding på tv’et, og tillad forbindelsen</string>
     <string name="memory_cleanup_scope">Afsluttede baggrundsprocesser: %1$d · OK for at gå tilbage</string>
+    <string name="memory_cleanup_closed">Baggrundsapps lukket · OK for at gå tilbage</string>
+    <string name="memory_cleanup_return">OK for at gå tilbage</string>
     <string name="open_on_start_apps">INSTALLEREDE APPS · %1$d</string>
     <string name="open_on_start_current">Åbnes ved start</string>
     <string name="open_on_start_hint">Det nye valg gælder fra næste start</string>

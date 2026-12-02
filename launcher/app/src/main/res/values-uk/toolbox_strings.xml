@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Фонове очищення недоступне</string>
     <string name="memory_cleanup_retry">Увімкніть мережеве налагодження телевізора й дозвольте підключення</string>
     <string name="memory_cleanup_scope">Завершено фонових процесів: %1$d · ОК для повернення</string>
+    <string name="memory_cleanup_closed">Фонові застосунки закрито · ОК для повернення</string>
+    <string name="memory_cleanup_return">ОК для повернення</string>
     <string name="open_on_start_apps">ВСТАНОВЛЕНІ ПРОГРАМИ · %1$d</string>
     <string name="open_on_start_current">Відкривається під час запуску</string>
     <string name="open_on_start_hint">Новий вибір почне діяти з наступного запуску</string>

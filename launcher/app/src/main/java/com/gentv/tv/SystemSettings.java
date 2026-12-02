@@ -3,6 +3,7 @@ package com.gentv.tv;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
@@ -78,6 +79,25 @@ final class SystemSettings {
     }
 
     /** The TV's App info page for pkg, or null where the firmware has none (CVTE's settings app, #1202). */
+    /**
+     * The system's uninstall confirmation for an app the user installed, or null for preinstalled apps (an update
+     * could only be rolled back, not removed) and on firmware with no uninstall screen.
+     */
+    static Intent uninstall(Context context, String pkg) {
+        PackageManager pm = context.getPackageManager();
+        try {
+            if (!userInstalled(pm.getApplicationInfo(pkg, 0).flags)) return null;
+        } catch (PackageManager.NameNotFoundException gone) {
+            return null;
+        }
+        Intent delete = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + pkg));
+        return pm.resolveActivity(delete, PackageManager.MATCH_DEFAULT_ONLY) != null ? delete : null;
+    }
+
+    static boolean userInstalled(int applicationFlags) {
+        return (applicationFlags & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) == 0;
+    }
+
     static Intent appInfo(Context context, String pkg) {
         Intent info = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + pkg));
         return context.getPackageManager().resolveActivity(info, PackageManager.MATCH_DEFAULT_ONLY) != null ? info : null;

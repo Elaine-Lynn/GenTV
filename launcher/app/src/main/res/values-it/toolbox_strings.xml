@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Pulizia in background non disponibile</string>
     <string name="memory_cleanup_retry">Attiva il debug di rete della TV e autorizza la connessione</string>
     <string name="memory_cleanup_scope">Processi in background terminati: %1$d · OK per tornare</string>
+    <string name="memory_cleanup_closed">App in background chiuse · OK per tornare</string>
+    <string name="memory_cleanup_return">OK per tornare</string>
     <string name="open_on_start_apps">APP INSTALLATE · %1$d</string>
     <string name="open_on_start_current">Si apre all’avvio</string>
     <string name="open_on_start_hint">La nuova scelta sarà applicata al prossimo avvio</string>

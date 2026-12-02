@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Taustasovellusten siivous ei ole käytettävissä</string>
     <string name="memory_cleanup_retry">Ota television verkkovirheenkorjaus käyttöön ja salli yhteys</string>
     <string name="memory_cleanup_scope">Suljettuja taustaprosesseja: %1$d · Palaa painamalla OK</string>
+    <string name="memory_cleanup_closed">Taustasovellukset suljettu · Palaa painamalla OK</string>
+    <string name="memory_cleanup_return">Palaa painamalla OK</string>
     <string name="open_on_start_apps">ASENNETUT SOVELLUKSET · %1$d</string>
     <string name="open_on_start_current">Avataan käynnistettäessä</string>
     <string name="open_on_start_hint">Uusi valinta tulee voimaan seuraavassa käynnistyksessä</string>

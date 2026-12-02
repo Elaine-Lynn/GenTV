@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">পটভূমি পরিষ্কার করা যাচ্ছে না</string>
     <string name="memory_cleanup_retry">টিভিতে নেটওয়ার্ক ডিবাগিং চালু করুন এবং সংযোগের অনুমতি দিন</string>
     <string name="memory_cleanup_scope">বন্ধ হওয়া পটভূমি প্রসেস: %1$d · ফিরতে ঠিক আছে চাপুন</string>
+    <string name="memory_cleanup_closed">পটভূমির অ্যাপ বন্ধ হয়েছে · ফিরতে ঠিক আছে চাপুন</string>
+    <string name="memory_cleanup_return">ফিরতে ঠিক আছে চাপুন</string>
     <string name="open_on_start_apps">ইনস্টল করা অ্যাপ · %1$d</string>
     <string name="open_on_start_current">চালু হলে খোলে</string>
     <string name="open_on_start_hint">নতুন নির্বাচন পরেরবার চালু হওয়া থেকে কার্যকর হবে</string>

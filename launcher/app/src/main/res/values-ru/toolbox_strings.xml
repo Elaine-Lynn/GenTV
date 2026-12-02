@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Фоновая очистка недоступна</string>
     <string name="memory_cleanup_retry">Включите сетевую отладку телевизора и разрешите подключение</string>
     <string name="memory_cleanup_scope">Завершено фоновых процессов: %1$d · ОК для возврата</string>
+    <string name="memory_cleanup_closed">Фоновые приложения закрыты · ОК для возврата</string>
+    <string name="memory_cleanup_return">ОК для возврата</string>
     <string name="open_on_start_apps">УСТАНОВЛЕННЫЕ ПРИЛОЖЕНИЯ · %1$d</string>
     <string name="open_on_start_current">Открывается при запуске</string>
     <string name="open_on_start_hint">Новый выбор вступит в силу при следующем запуске</string>

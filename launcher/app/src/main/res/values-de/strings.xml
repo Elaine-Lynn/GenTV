@@ -49,6 +49,7 @@
     <string name="dock_edit_pick_place">Wähle den Dock-Platz für diese App und drücke OK. Zurück zum Abbrechen.</string>
     <string name="reorder">Apps anordnen</string>
     <string name="tile_move">Verschieben</string>
+    <string name="tile_uninstall">Deinstallieren</string>
     <string name="reorder_hint">OK hebt eine App an, Pfeiltasten verschieben sie, Zurück legt sie ab. Nochmals Zurück zum Beenden.</string>
     <string name="reorder_not_saved">Neue Reihenfolge konnte nicht gespeichert werden</string>
     <string name="app_library">App-Bibliothek</string>

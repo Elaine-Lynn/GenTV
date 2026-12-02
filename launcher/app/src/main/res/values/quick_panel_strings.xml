@@ -98,6 +98,8 @@
     <string name="memory_cleaning">Optimizing memory</string>
     <string name="memory_cleaned">Freed %1$d MB of memory</string>
     <string name="memory_cleanup_scope">%1$d background processes exited · Press OK to return</string>
+    <string name="memory_cleanup_closed">Background apps closed · Press OK to return</string>
+    <string name="memory_cleanup_return">Press OK to return</string>
     <string name="memory_cleanup_failed">Background cleanup unavailable</string>
     <string name="memory_cleanup_retry">Enable TV network debugging and allow this device to connect</string>
 </resources>

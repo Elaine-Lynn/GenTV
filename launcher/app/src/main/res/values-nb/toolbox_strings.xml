@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">Bakgrunnsrydding er ikke tilgjengelig</string>
     <string name="memory_cleanup_retry">Aktiver nettverksfeilsøking på TV-en og tillat tilkoblingen</string>
     <string name="memory_cleanup_scope">Avsluttede bakgrunnsprosesser: %1$d · OK for å gå tilbake</string>
+    <string name="memory_cleanup_closed">Bakgrunnsapper lukket · OK for å gå tilbake</string>
+    <string name="memory_cleanup_return">OK for å gå tilbake</string>
     <string name="open_on_start_apps">INSTALLERTE APPER · %1$d</string>
     <string name="open_on_start_current">Åpnes ved oppstart</string>
     <string name="open_on_start_hint">Det nye valget gjelder fra neste oppstart</string>

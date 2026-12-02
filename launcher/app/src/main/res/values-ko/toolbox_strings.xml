@@ -29,6 +29,8 @@
     <string name="memory_cleanup_failed">백그라운드 정리를 사용할 수 없음</string>
     <string name="memory_cleanup_retry">TV의 네트워크 디버깅을 켜고 연결을 허용하세요</string>
     <string name="memory_cleanup_scope">종료된 백그라운드 프로세스: %1$d · 확인 버튼으로 돌아가기</string>
+    <string name="memory_cleanup_closed">백그라운드 앱을 종료함 · 확인 버튼으로 돌아가기</string>
+    <string name="memory_cleanup_return">확인 버튼으로 돌아가기</string>
     <string name="open_on_start_apps">설치된 앱 · %1$d</string>
     <string name="open_on_start_current">시작할 때 열림</string>
     <string name="open_on_start_hint">새 선택은 다음 시작부터 적용됩니다</string>
