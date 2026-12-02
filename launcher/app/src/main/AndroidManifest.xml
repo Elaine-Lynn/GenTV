@@ -117,6 +117,12 @@
             android:launchMode="singleTask"
             android:taskAffinity="${applicationId}.childChallenge"
             android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen" />
+        <!-- Holds Home's last frame on screen while Home rebuilds itself (RebuildCurtain). -->
+        <activity android:name=".RebuildCurtain"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.GenTV.Curtain" />
         <activity android:name=".ChildSettingsActivity" android:exported="false" />
         <activity android:name=".HomeContentSettingsActivity" android:exported="false" />
         <activity android:name=".WallpaperGalleryActivity" android:exported="false" />

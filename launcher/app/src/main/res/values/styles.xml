@@ -6,6 +6,13 @@
         <item name="android:windowAnimationStyle">@null</item>
     </style>
 
+    <!-- RebuildCurtain: translucent, so Home stays drawn behind it, and with no window animation either way. -->
+    <style name="Theme.GenTV.Curtain" parent="android:Theme.Translucent.NoTitleBar.Fullscreen">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowDisablePreview">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+    </style>
+
     <style name="Theme.GenTV.Screensaver" parent="android:Theme.Black.NoTitleBar.Fullscreen">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:backgroundDimEnabled">false</item>
