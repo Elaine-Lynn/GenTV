@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv`，GitHub Release 与升级接口已发布 3.7.23 / code45；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
+电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.24 / code46；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -11,6 +11,10 @@
 ```
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
+
+## 电视版 3.7.24
+
+从 `main`（`08e0320`，合并 #36 首页编辑、#34 与 #37 桌面守护和按键映射、#38 重建过渡及分享码粘贴链接）发布 `v3.7.24`，电视包为 3.7.24 / code46、最低 API 17、正式证书。首页「添加到首页」可在首行后增加一格并同步每行应用数量，编辑模式显示提示，系统应用收进「系统应用」文件夹，列表弹窗更轻，首页刷新不再黑屏或首行下落；控制中心「设为主屏幕」改为统一弹窗，桌面守护默认开启；GenTV 设置新增按键映射；分享码接受更多形式的 GitHub 链接。更新内容见[3.7.24 更新日志](release-notes-v3.7.24.md)，发布清单见[更新配置](releases/v3.7.24/config.json)。正式 APK 为 6,815,227 字节，SHA-256 为 `ed0e899d77e12062d211d0ae0d5dd1fa838c292225260578fca7f907933ae2fd`；Release 单元测试、lintRelease、仓库检查与 GitHub CI 通过。已发布 GitHub Release、主备清单与官网（`/var/www/gentv/releases/20261202T1330Z-tv3724`）；主服务器、GitHub 附件和 ghfast.top 代理下载的 APK 均已核对大小、SHA-256 与正式签名，3.6.x 旧客户端仍获得兼容通道。当贝 DBB3 Pro 回归测试的是同源码调试签名包；正式签名包的实机覆盖升级与完整自更新流程仍待验证。
 
 ## 电视版 3.7.23
 
