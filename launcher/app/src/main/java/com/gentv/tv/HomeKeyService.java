@@ -92,6 +92,13 @@ public class HomeKeyService extends AccessibilityService {
     private boolean steppingOut;
     /** The bound helper, so the opt-in broadcast can arm it without waiting for a new connection. */
     private static HomeKeyService running;
+    private final Set<ComponentName> watchdogHomes = new HashSet<>();
+
+    static boolean isRunning() { return running != null; }
+    static void refreshDesktopGuard() { if (running != null) running.loadConfig(); }
+    static void disableOwnedWatchdog() {
+        if (running != null && Build.VERSION.SDK_INT >= 24) running.disableSelf();
+    }
 
     @Override
     protected void onServiceConnected() {
@@ -148,6 +155,7 @@ public class HomeKeyService extends AccessibilityService {
             standbyExit = null;
         }
         if (gamepads != null) gamepads.stop();
+        handler.removeCallbacksAndMessages(null);
         if (consumeVolumeKeys) VolumeKeys.stop();
         super.onDestroy();
     }
@@ -186,14 +194,16 @@ public class HomeKeyService extends AccessibilityService {
         Config config = Config.load(this);
         // restore_key_services: note that this helper runs, so Home can put it back after a force stop. Here, not
         // in onServiceConnected: the note is in credential-protected storage too, readable only after the unlock.
-        repairRecord = config.restoreKeyServices;
+        repairRecord = config.restoreKeyServices || DesktopGuard.enabled(this);
         if (repairRecord) ServiceRepair.connected(this, getClass());
         settingsKeycodes = config.settingsKeycodes;
         settingsPanel = config.settingsKeyPanel;
         consumeVolumeKeys = config.consumeVolumeKeys;
         appKeys = RemoteKeys.parseAppKeys(config.appKeys);
         appScancodes = RemoteKeys.parseAppScancodes(config.appKeys);
-        RemoteKeys.applyKeyFilter(this, config.keyFilter);
+        RemoteKeys.applyKeyFilter(this, config.keyFilter || DesktopGuard.enabled(this));
+        watchdogHomes.clear();
+        if (DesktopGuard.enabled(this)) watchdogHomes.addAll(DesktopGuard.stockHomes(this));
         homeLongPressHome = config.homeLongPressHome;
         frontAppKeys = RemoteKeys.parseFrontAppKeys(config.appKeys);
         frontAppScancodes = RemoteKeys.parseFrontAppScancodes(config.appKeys);
@@ -222,12 +232,15 @@ public class HomeKeyService extends AccessibilityService {
         }
         // home_key_service.xml subscribes to no events, so the redirects ask for window changes only when one is on.
         AccessibilityServiceInfo info = getServiceInfo();
-        if (info != null && (!stockHome.isEmpty() || !powerOnLiveTv.isEmpty() || watchFront)) {
-            info.eventTypes |= AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+        if (info != null) {
+            boolean observe = !stockHome.isEmpty() || !powerOnLiveTv.isEmpty() || watchFront || DesktopGuard.enabled(this);
+            if (observe) info.eventTypes |= AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+            else info.eventTypes &= ~AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
             setServiceInfo(info);
         }
         if (!stockHome.isEmpty() || !powerOnLiveTv.isEmpty()) probeAtBoot();
         armStandbyExit();
+        DesktopGuard.recoverHome(this);
         holdAppKeys = RemoteKeys.parseHoldAppKeys(config.appKeys);
         holdAppScancodes = RemoteKeys.parseHoldAppScancodes(config.appKeys);
         // gamepad_passthrough, off by default. Only with key_filter on: off, the service never filters keys.
@@ -282,7 +295,8 @@ public class HomeKeyService extends AccessibilityService {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) openHome();
             return true;
         }
-        if (event.getKeyCode() == KeyEvent.KEYCODE_HOME && !stockHome.isEmpty()) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_HOME && (!stockHome.isEmpty() || DesktopGuard.enabled(this))) {
+            DesktopGuard.homePressed(this);
             redirectHomeKey(event);
             return false;
         }
@@ -301,6 +315,10 @@ public class HomeKeyService extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        if (DesktopGuard.onWindow(this, event, watchdogHomes)) {
+            openHome();
+            return;
+        }
         // app_keys "front:" entries: only activities count, so a toast or the volume bar doesn't change the app in front.
         if ((!frontAppKeys.isEmpty() || !frontAppScancodes.isEmpty())
                 && event.getPackageName() != null && event.getClassName() != null) {
@@ -428,10 +446,11 @@ public class HomeKeyService extends AccessibilityService {
      *  until that task goes (a restart or a reinstall). With this launcher or Android's chooser as Home, openHome
      *  keeps the Home intent. */
     private boolean stockHomeStays() {
-        if (stockHome.isEmpty() || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
+        if ((stockHome.isEmpty() && !DesktopGuard.enabled(this)) || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false;
         ResolveInfo home = getPackageManager().resolveActivity(
                 new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
-        return home != null && stockHomePackage.equals(home.activityInfo.packageName);
+        return home != null && home.activityInfo != null && (stockHomePackage.equals(home.activityInfo.packageName)
+                || DesktopGuard.enabled(this) && !getPackageName().equals(home.activityInfo.packageName));
     }
 
     @Override

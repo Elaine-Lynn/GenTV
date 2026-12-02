@@ -1,0 +1,198 @@
+package com.gentv.tv;
+
+import android.app.Activity;
+import android.app.Dialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+import java.util.function.Consumer;
+
+/** Guard settings stay over the Control Center, including after a system permission page returns. */
+final class DesktopGuardDialog extends Dialog {
+    private final Activity host;
+    private final Consumer<Intent> openPage;
+    private TextView summary, home, revival;
+    private LinearLayout toggle;
+    private Switch toggleButton;
+    private boolean updatingToggle;
+    private View lastRow;
+
+    DesktopGuardDialog(Activity host, Consumer<Intent> openPage) {
+        super(host);
+        this.host = host;
+        this.openPage = openPage;
+        requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        ScrollView scroll = new ScrollView(host) {
+            @Override protected void onMeasure(int width, int height) {
+                int limit = host.getResources().getDisplayMetrics().heightPixels - dp(48);
+                super.onMeasure(width, View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST));
+            }
+        };
+        scroll.setClipChildren(false);
+        scroll.setClipToPadding(false);
+        scroll.setFillViewport(false);
+        scroll.setBackground(QuickSettingsGlass.dialogSurface(dp(26), Math.max(1, dp(1))));
+        LinearLayout panel = new LinearLayout(host);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(25), dp(22), dp(25), dp(22));
+        panel.setClipChildren(false);
+        panel.setClipToPadding(false);
+        scroll.addView(panel);
+
+        panel.addView(label(R.string.watchdog_title, 25));
+        summary = label(R.string.watchdog_description, 15);
+        summary.setPadding(0, dp(9), 0, dp(12));
+        panel.addView(summary);
+        home = row(panel, () -> openPage.accept(new Intent(host, HomeSettingsActivity.class)));
+        toggle = toggleRow(panel);
+        revival = row(panel, () -> openPage.accept(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS")));
+        home.setNextFocusUpId(home.getId());
+        revival.setNextFocusDownId(revival.getId());
+        TextView note = label(R.string.watchdog_limitations, 13);
+        note.setTextColor(0xffb6c4d0);
+        note.setPadding(0, dp(16), 0, 0);
+        panel.addView(note);
+        setContentView(scroll);
+        setOnShowListener(ignored -> {
+            Window window = getWindow();
+            if (window != null) {
+                window.setBackgroundDrawableResource(android.R.color.transparent);
+                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+                window.setDimAmount(.58f);
+                window.setLayout(Math.min(dp(620), host.getResources().getDisplayMetrics().widthPixels - dp(48)),
+                        ViewGroup.LayoutParams.WRAP_CONTENT);
+            }
+            refresh();
+            home.requestFocus();
+        });
+    }
+
+    void refresh() {
+        boolean enabled = DesktopGuard.enabled(host);
+        boolean active = enabled && HomeKeyService.isRunning();
+        summary.setText(!enabled ? R.string.watchdog_description
+                : active ? R.string.watchdog_running : R.string.watchdog_needs_access);
+        updatingToggle = true;
+        toggleButton.setChecked(enabled);
+        updatingToggle = false;
+        home.setText(text(R.string.quick_default_home) + " · " + text(isDefaultHome() ? R.string.watchdog_ready : R.string.watchdog_setup));
+        revival.setText(text(R.string.watchdog_revival) + " · " + text(DesktopGuard.revivalEnabled(host) ? R.string.watchdog_ready : R.string.watchdog_setup));
+        revival.setEnabled(Build.VERSION.SDK_INT >= 18);
+        revival.setFocusable(Build.VERSION.SDK_INT >= 18);
+        if (Build.VERSION.SDK_INT < 18) {
+            toggle.setNextFocusDownId(toggle.getId());
+        }
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused && summary != null) refresh();
+    }
+
+    private boolean isDefaultHome() {
+        try {
+            ResolveInfo resolved = host.getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+            return resolved != null && resolved.activityInfo != null
+                    && host.getPackageName().equals(resolved.activityInfo.packageName);
+        } catch (RuntimeException unavailable) { return false; }
+    }
+
+    private String text(int resource) { return host.getString(resource); }
+    private TextView label(int text, int size) {
+        TextView view = new TextView(host);
+        view.setText(text);
+        view.setTextSize(size);
+        view.setTextColor(Color.WHITE);
+        view.setTypeface(UiFont.get(host, R.string.font_regular));
+        return view;
+    }
+
+    private TextView row(LinearLayout parent, Runnable click) {
+        TextView view = label(R.string.watchdog_setup, 17);
+        view.setGravity(Gravity.CENTER_VERTICAL);
+        view.setPadding(dp(18), dp(12), dp(18), dp(12));
+        view.setMinHeight(dp(48));
+        view.setTextColor(new ColorStateList(new int[][]{new int[]{android.R.attr.state_focused}, new int[]{}},
+                new int[]{0xff111418, Color.WHITE}));
+        view.setOnClickListener(v -> click.run());
+        addRow(parent, view);
+        return view;
+    }
+
+    private LinearLayout toggleRow(LinearLayout parent) {
+        LinearLayout row = new LinearLayout(host);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(18), dp(10), dp(18), dp(10));
+        row.setMinimumHeight(dp(48));
+        TextView title = label(R.string.watchdog_toggle, 17);
+        row.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        toggleButton = new Switch(host);
+        toggleButton.setTextOn("");
+        toggleButton.setTextOff("");
+        toggleButton.setSwitchMinWidth(dp(46));
+        toggleButton.setThumbTextPadding(0);
+        toggleButton.setThumbDrawable(switchShape(Color.WHITE, 22, 22));
+        StateListDrawable track = new StateListDrawable();
+        track.addState(new int[]{android.R.attr.state_checked}, switchShape(0xff36baa4, 46, 26));
+        track.addState(new int[]{}, switchShape(0xff677482, 46, 26));
+        toggleButton.setTrackDrawable(track);
+        toggleButton.setContentDescription(text(R.string.watchdog_toggle));
+        toggleButton.setFocusable(false);
+        toggleButton.setFocusableInTouchMode(false);
+        row.addView(toggleButton, new LinearLayout.LayoutParams(-2, -2));
+        toggleButton.setOnCheckedChangeListener((button, checked) -> {
+            if (updatingToggle) return;
+            DesktopGuard.setEnabled(host, checked);
+            refresh();
+        });
+        row.setOnClickListener(v -> toggleButton.setChecked(!toggleButton.isChecked()));
+        row.setOnFocusChangeListener((v, focused) -> title.setTextColor(focused ? 0xff111418 : Color.WHITE));
+        addRow(parent, row);
+        return row;
+    }
+
+    private GradientDrawable switchShape(int color, int width, int height) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(height) / 2f);
+        shape.setSize(dp(width), dp(height));
+        return shape;
+    }
+
+    private void addRow(LinearLayout parent, View view) {
+        view.setId(View.generateViewId());
+        view.setBackgroundResource(R.drawable.watchdog_row);
+        view.setFocusable(true);
+        view.setClickable(true);
+        CompatApi.disableDefaultFocusHighlight(view);
+        view.setNextFocusLeftId(view.getId());
+        view.setNextFocusRightId(view.getId());
+        if (lastRow != null) {
+            lastRow.setNextFocusDownId(view.getId());
+            view.setNextFocusUpId(lastRow.getId());
+        }
+        lastRow = view;
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(8);
+        parent.addView(view, params);
+    }
+
+    private int dp(int value) { return Math.round(value * host.getResources().getDisplayMetrics().density); }
+}
