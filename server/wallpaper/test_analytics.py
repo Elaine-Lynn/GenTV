@@ -59,12 +59,11 @@ class AnalyticsTest(unittest.TestCase):
         self.post(self.batch([self.event(0,'screen_view','home',at=yesterday)]))
         self.post(self.batch([self.event(1,'screen_view','inputs',at=yesterday+1000)]))
         self.session=str(uuid.uuid4());self.post(self.batch([self.event()]))
-        d=self.data();self.assertEqual(d['paths'][0],('screen_view:home','screen_view:inputs',1))
-        cohort=next(c for c in d['cohorts'] if c[0]=='2026-11-02')
-        # Mock report clock so the D1 target is a completed day.
+        # Mock the report clock: paths cover only the last 30 days, and the D1 target must be a completed day.
         with patch.object(analytics_report,'datetime') as clock:
             clock.now.return_value=datetime(2026,11,4,tzinfo=timezone.utc)
             clock.fromisoformat=datetime.fromisoformat;clock.combine=datetime.combine;clock.min=datetime.min
+            self.assertEqual(self.data()['paths'][0],('screen_view:home','screen_view:inputs',1))
             cohort=next(c for c in self.data()['cohorts'] if c[0]=='2026-11-02')
             self.assertEqual(cohort[2],(1,1));self.assertIsNone(cohort[3])
     def test_retention_prunes_raw_paths_but_keeps_daily_counts(self):
