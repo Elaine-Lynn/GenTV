@@ -33,6 +33,6 @@
 
 ## 发布信息
 
-此更新为可选更新，`forceUpdate=false`。正式签名 APK 的大小、SHA-256 与验证结果在发布时补充。
+正式签名 APK 为 6,697,088 字节，SHA-256 为 `062864425f691de632ab2e6608eead2fcc8aa261c3649b4fab38d1e1366ffe2a`，证书 SHA-256 与既有正式证书一致。此更新为可选更新，`forceUpdate=false`。正式版单元测试、lintRelease、仓库与品牌检查及 GitHub CI 通过；主服务器、GitHub 附件与 ghfast.top 代理下载的 APK 均已匿名下载，核对大小、SHA-256 与正式签名。当贝 DBB3 Pro 上验证的是同源码的调试签名包（卸载菜单、Gen 扩展下载安装、内存清理；宫格模板由星选 TV 扩展验证）。正式签名包的实机覆盖升级、Android 4.2 真机和完整自更新流程仍待验证。
 
 English summary: GenTV TV 3.7.22 (code 44) adds Uninstall to the tile menu for apps the user installed, one-step download and install for Gen Extensions (hash, package and signing certificate checked; community entries show their GitHub repository and latest release), a four-column media_grid home-content template for Gen Extensions (Down from the top bar re-enters actionable content), GitHub downloads through ghfast.top, ghproxy.com and ghproxy.net with smarter route switching, and memory cleanup without ADB on Android 13 and earlier with a quicker rocket. The phone app is unchanged.

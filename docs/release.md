@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv`，GitHub Release 与升级接口已发布 3.7.21 / code43；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
+电视包 `com.gentv.tv`，GitHub Release 与升级接口已发布 3.7.22 / code44；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -11,6 +11,10 @@
 ```
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
+
+## 电视版 3.7.22
+
+从 `main`（合并 `launcher/tile-uninstall` 的 `2b84002` 与 `launcher/media-grid` 的 `d95df29`，发布于 `2bdbbf0`）发布 `v3.7.22`，电视包为 3.7.22 / code44、最低 API 17、正式证书。长按应用菜单新增「卸载」（仅用户安装的应用）；Gen 扩展支持一键下载安装，核对大小、SHA-256、包名与签名证书，社区作品显示 GitHub 仓库信息；GitHub 下载默认经 ghfast.top、ghproxy.com、ghproxy.net 代理并按线路速度切换；Android 13 及以下的内存清理不再需要网络调试；首页内容新增可选的 `media_grid` 四栏宫格模板，可点击内容可从顶栏按下键进入。更新内容见[3.7.22 更新日志](release-notes-v3.7.22.md)，发布清单见[更新配置](releases/v3.7.22/config.json)。正式 APK 为 6,697,088 字节；正式版单元测试、lintRelease、仓库检查与 GitHub CI 通过。已发布 GitHub Release 与主备清单，主服务器、GitHub 附件和 ghfast.top 代理下载的 APK 均已核对 SHA-256 与正式签名；3.6.x 旧客户端仍获得兼容通道。
 
 ## 电视版 3.7.21
 

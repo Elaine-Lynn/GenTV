@@ -1,0 +1,12 @@
+{
+  "versionCode": 44,
+  "versionName": "3.7.22",
+  "packageName": "com.gentv.tv",
+  "url": "https://api.gentv.app/tv/releases/gentv-tv-3.7.22.apk",
+  "sha256": "062864425f691de632ab2e6608eead2fcc8aa261c3649b4fab38d1e1366ffe2a",
+  "signingCertificateSha256": "8d5b5378f9056880f3036d44bc2f4a48322141fbb8d8bc91951d61a4652d997f",
+  "minSdk": 17,
+  "sizeBytes": 6697088,
+  "forceUpdate": false,
+  "minSupportedVersionCode": 0
+}
