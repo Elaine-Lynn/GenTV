@@ -10,4 +10,4 @@ python3 tools/emulator_benchmark.py --serial emulator-5554 --baseline-source wor
 
 Run at least two alternating rounds with five samples per variant. Report medians, navigation frame statistics and process memory with the actual environment, settings and sample counts. A test process does not become the default Home and cannot be used to claim real-TV compatibility.
 
-Historical results and their limitations are recorded in [emulator-performance.md](../emulator-performance.md). Build commands and source identity are documented in [README.md](../../README.md). No new performance claim is made by the branding cleanup.
+Historical results and their limitations are recorded in [emulator-performance.md](../emulator-performance.md). Build commands and source identity are documented in [README.en.md](../../README.en.md). No new performance claim is made by the branding cleanup.

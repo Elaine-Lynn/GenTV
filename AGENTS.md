@@ -1,6 +1,6 @@
 # GenTV for AI assistants
 
-This file is for coding assistants (Claude Code, Codex, Gemini CLI and similar) working in this repository or installing GenTV for a user. People should start at [README.md](README.md).
+This file is for coding assistants (Claude Code, Codex, Gemini CLI and similar) working in this repository or installing GenTV for a user. People should start at [README.md](README.md) (Simplified Chinese, the default) or [README.en.md](README.en.md) (English).
 
 ## What GenTV is
 
