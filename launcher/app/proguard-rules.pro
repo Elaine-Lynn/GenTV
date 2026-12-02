@@ -7,3 +7,6 @@
 -keep class com.umeng.** { *; }
 -keep class org.repackage.** { *; }
 -keep public class com.gentv.tv.R$* { public static final int *; }
+
+# Crash sites reported by CrashRecorder include line numbers.
+-keepattributes SourceFile,LineNumberTable

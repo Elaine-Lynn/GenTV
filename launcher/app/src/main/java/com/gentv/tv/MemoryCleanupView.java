@@ -91,6 +91,8 @@ final class MemoryCleanupView extends View {
             if (disposed) return;
             operationDone = true;
             success = ok;
+            ProductEvents.send(getContext(), "memory_cleanup", "result", ok ? "ok" : "fail",
+                    "method", MemoryCleanup.needsAdb() ? "adb" : "direct", "freed_mb", Math.max(0, freed));
             reclaimedMb = freed;
             exitedProcesses = exited;
             finishCleanup();

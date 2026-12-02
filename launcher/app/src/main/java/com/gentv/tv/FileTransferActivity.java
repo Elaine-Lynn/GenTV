@@ -86,6 +86,11 @@ public final class FileTransferActivity extends Activity {
         @Override public void onReceive(Context context, Intent intent) {
             int result = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
             Log.i(TAG, "APK session status " + result);
+            if (result != PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                ProductEvents.send(context, "file_transfer", "step", "install", "result",
+                        result == PackageInstaller.STATUS_SUCCESS ? "ok" : result == PackageInstaller.STATUS_FAILURE_ABORTED ? "cancelled" : "fail",
+                        "status", Math.max(0, result));
+            }
             if (result == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
                 if (confirm == null) return;
@@ -404,6 +409,8 @@ public final class FileTransferActivity extends Activity {
                         });
                     }
                     @Override public void received(File file) {
+                        ProductEvents.send(FileTransferActivity.this, "file_transfer", "step", "receive", "result", "ok",
+                                "kind", fileKind(file.getName()), "size_mb", ProductEvents.mib(file.length()));
                         main.post(() -> {
                             if (!current(request)) return;
                             showStatus(getString(R.string.file_transfer_received, file.getName()), DONE, false);
@@ -415,6 +422,8 @@ public final class FileTransferActivity extends Activity {
                         });
                     }
                     @Override public void failed(String name, String reason) {
+                        ProductEvents.send(FileTransferActivity.this, "file_transfer", "step", "receive", "result", "interrupted",
+                                "kind", fileKind(name == null ? "" : name));
                         main.post(() -> { if (current(request)) showStatus(getString(R.string.file_transfer_interrupted), ALERT, false); });
                     }
                 });
@@ -435,6 +444,7 @@ public final class FileTransferActivity extends Activity {
                 });
             } catch (Exception | OutOfMemoryError failure) {
                 if (candidate != null) candidate.close();
+                ProductEvents.send(FileTransferActivity.this, "file_transfer", "step", "start", "result", "unavailable");
                 main.post(() -> { if (current(request)) showStatus(getString(R.string.file_transfer_unavailable), ALERT, false); });
             }
         });
@@ -521,6 +531,7 @@ public final class FileTransferActivity extends Activity {
         String name = file.getName();
         String extension = extension(name);
         boolean apk = extension.equals("apk");
+        ProductEvents.send(this, "file_transfer", "step", "open", "kind", fileKind(name));
         if (apk && Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
             Toast.makeText(this, R.string.file_transfer_install_permission, Toast.LENGTH_LONG).show();
             try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); }
@@ -558,6 +569,17 @@ public final class FileTransferActivity extends Activity {
             startActivity(open);
         } catch (RuntimeException unavailable) {
             Toast.makeText(this, R.string.file_transfer_open_failed, Toast.LENGTH_LONG).show();
+        }
+    }
+
+    /** File type for events: apk, image, video, audio or other (never the name). */
+    static String fileKind(String name) {
+        switch (extension(name)) {
+            case "apk": return "apk";
+            case "jpg": case "jpeg": case "png": case "gif": case "webp": case "bmp": case "heic": return "image";
+            case "mp4": case "mkv": case "avi": case "mov": case "ts": case "flv": case "webm": case "m4v": return "video";
+            case "mp3": case "flac": case "aac": case "wav": case "m4a": case "ogg": return "audio";
+            default: return "other";
         }
     }
 

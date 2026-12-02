@@ -3,7 +3,7 @@
 Usage: ANDROID_HOME=... GENTV_API_BASE_URL=https://your-api/tv/ python3 tools/publish_tv_release.py --host admin@host
 No private key/password is copied. Published policy remains optional unless explicitly changed server-side.
 """
-import argparse,hashlib,json,os,re,shlex,subprocess,shutil,sys
+import argparse,hashlib,json,os,re,shlex,subprocess,shutil,sys,zipfile
 from tv_update_backup import prepare, publish
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--host');p.add_argument('--ssh-option',action='append',default=[])
@@ -26,8 +26,15 @@ print(f'TV release APK size: {size:,} bytes')
 certs=subprocess.check_output([str(sdk/('build-tools/34.0.0/apksigner.bat' if os.name=='nt' else 'build-tools/34.0.0/apksigner')),'verify','--print-certs',str(apk)],text=True)
 assert 'Android Debug' not in certs,'Refusing debug-signed release'
 cert=re.search(r'Signer #1 certificate SHA-256 digest: ([0-9a-f]{64})',certs)[1]
-expected=subprocess.check_output([str(root/('launcher/gradlew.bat' if os.name=='nt' else 'launcher/gradlew')),'-p',str(root/'launcher'),'--offline','--no-daemon','-q',':app:releaseCertificateSha256'],text=True)
+expected=subprocess.check_output([str(root/('launcher/gradlew.bat' if os.name=='nt' else 'launcher/gradlew')),'-p',str(root/'launcher'),'--offline','--no-daemon','-q',':app:releaseCertificateSha256',':app:releaseUmengAppKeySha256'],text=True)
 assert 'GENTV_RELEASE_CERT='+cert in expected,'Unexpected release certificate'
+# The Umeng AppKey is build configuration; refuse an APK that does not carry the configured one (never printed).
+umeng=re.search(r'GENTV_UMENG_KEY_SHA256=([0-9a-f]{64})',expected)
+assert umeng,'Umeng AppKey is not configured'
+with zipfile.ZipFile(apk) as z:
+    dex=b''.join(z.read(n) for n in z.namelist() if re.fullmatch(r'classes[0-9]*\.dex',n))
+assert umeng[1] in {hashlib.sha256(k).hexdigest() for k in re.findall(rb'(?<![0-9A-Za-z])[0-9A-Fa-f]{24}(?![0-9A-Za-z])',dex)},'Release APK lacks the configured Umeng AppKey'
+print('Umeng AppKey: present')
 badging=subprocess.check_output([str(sdk/('build-tools/34.0.0/aapt.exe' if os.name=='nt' else 'build-tools/34.0.0/aapt')),'dump','badging',str(apk)],text=True)
 identity=re.search(r"package: name='([^']+)' versionCode='([0-9]+)' versionName='([^']+)'",badging)
 assert identity and identity[1]=='com.gentv.tv'

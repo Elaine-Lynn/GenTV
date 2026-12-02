@@ -165,10 +165,14 @@ public final class HomeContentSettingsActivity extends Activity {
                 try {
                     startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 } catch (ActivityNotFoundException | SecurityException unavailable) {
+                    ProductEvents.send(context, "extension", "step", "install", "result", "fail", "reason", "confirm_unavailable");
                     finishInstall(R.string.ext_install_error);
                 }
                 return;
             }
+            ProductEvents.send(context, "extension", "step", "install", "result",
+                    status == PackageInstaller.STATUS_SUCCESS ? "ok" : status == PackageInstaller.STATUS_FAILURE_ABORTED ? "cancelled" : "fail",
+                    "status", Math.max(0, status));
             if (status == PackageInstaller.STATUS_SUCCESS) {
                 finishInstall(0);
                 discoverInstalledExtensions();
@@ -952,6 +956,7 @@ public final class HomeContentSettingsActivity extends Activity {
                     return;
                 }
                 if (allowed) {
+                    ProductEvents.send(this, "extension", "step", "revoke");
                     HomeContentRegistry.allow(this, ext, false);
                     dialog.dismiss();
                     rebuildCatalog();
@@ -1181,6 +1186,7 @@ public final class HomeContentSettingsActivity extends Activity {
 
         TextView allow = dialogPillButton(R.string.home_content_allow, true);
         allow.setOnClickListener(v -> {
+            ProductEvents.send(this, "extension", "step", "allow");
             HomeContentRegistry.allow(this, ext, true);
             dialog.dismiss();
             rebuildCatalog();
@@ -1290,6 +1296,7 @@ public final class HomeContentSettingsActivity extends Activity {
      */
     private void startInstall(StoreEntry entry) {
         if (installDialog != null || destroyed) return;
+        ProductEvents.send(this, "extension", "step", "download", "result", "start", "source", entry.official ? "official" : "community");
         if (Build.VERSION.SDK_INT < 21) {
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
             return;
@@ -1303,6 +1310,7 @@ public final class HomeContentSettingsActivity extends Activity {
                     android.net.Uri.parse("package:" + getPackageName()));
             if (allow.resolveActivity(getPackageManager()) != null) {
                 Toast.makeText(this, R.string.ext_install_permission, Toast.LENGTH_LONG).show();
+                ProductEvents.send(this, "extension", "step", "download", "result", "needs_permission");
                 try {
                     startActivity(allow);
                     return;
@@ -1392,6 +1400,7 @@ public final class HomeContentSettingsActivity extends Activity {
                     }
                 });
                 if (!matchesCatalog(app, target, entry.packageName, listed.certificate)) {
+                    ProductEvents.send(app, "extension", "step", "download", "result", "fail", "reason", "package_mismatch");
                     ShareCodeApkRepository.deleteCachedApk(target);
                     ui.post(page -> page.closeInstallDialog(dialog, R.string.ext_install_invalid));
                     return;
@@ -1402,9 +1411,15 @@ public final class HomeContentSettingsActivity extends Activity {
                     page.installingPackage = entry.packageName;
                     page.installingFile = target;
                 });
+                ProductEvents.send(app, "extension", "step", "download", "result", "ok");
                 ApkSessionInstaller.commit(app, target, ACTION_INSTALL_RESULT);
             } catch (IOException | RuntimeException error) {
-                if (Thread.currentThread().isInterrupted()) return;
+                if (Thread.currentThread().isInterrupted()) {
+                    ProductEvents.send(app, "extension", "step", "download", "result", "cancelled");
+                    return;
+                }
+                ProductEvents.send(app, "extension", "step", "download", "result", "fail",
+                        "reason", ShareCodeActivity.downloadFailure(error));
                 Log.w(TAG, "Extension download failed", error);
                 ui.post(page -> page.closeInstallDialog(dialog, R.string.ext_install_failed));
             }

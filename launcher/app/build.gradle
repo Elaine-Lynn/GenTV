@@ -18,7 +18,7 @@ def useLocalDebugKeystore = providers.environmentVariable('GITHUB_ACTIONS').orNu
 // -PgentvApiBaseUrl=..., GENTV_API_BASE_URL, or apiBaseUrl in the private phone/keys/signing.properties.
 def apiBaseUrl = (findProperty('gentvApiBaseUrl') ?: System.getenv('GENTV_API_BASE_URL') ?: releaseSecrets.getProperty('apiBaseUrl') ?: '').trim()
 def updateFallbackUrl = 'https://raw.githubusercontent.com/Elaine-Lynn/GenTV/update-manifest/config.json'
-// Umeng uses a separate optional AppKey and an independent on-TV consent switch.
+// Umeng AppKey: Umeng stays off in builds without one; the release publisher refuses a build without it.
 def umengAppKey = (findProperty('gentvUmengAppKey') ?: System.getenv('GENTV_UMENG_APP_KEY') ?: releaseSecrets.getProperty('umengAppKey') ?: '').trim()
 if (umengAppKey && !(umengAppKey ==~ /[0-9a-fA-F]{24}/)) {
     throw new GradleException('gentvUmengAppKey must be a 24-character hexadecimal AppKey')
@@ -37,8 +37,8 @@ android {
         minSdk 17
         multiDexEnabled true
         targetSdk 34
-        versionCode 44
-        versionName '3.7.22'
+        versionCode 45
+        versionName '3.7.23'
         testInstrumentationRunner 'com.gentv.tv.DesktopIntegration'
         buildConfigField 'boolean', 'CHILD_TIMER_TEST_MODE', 'false'
         buildConfigField 'String', 'API_BASE_URL', '"' + apiBaseUrl + '"'
@@ -127,6 +127,13 @@ tasks.register('releaseCertificateSha256') {
             throw new GradleException('A formal certificate is required')
         }
         println 'GENTV_RELEASE_CERT=' + java.security.MessageDigest.getInstance('SHA-256').digest(certificate.encoded).encodeHex().toString()
+    }
+}
+// Lets the release publisher check the APK carries the configured AppKey without printing it.
+tasks.register('releaseUmengAppKeySha256') {
+    doLast {
+        if (!umengAppKey) throw new GradleException('Umeng AppKey is missing: set umengAppKey in phone/keys/signing.properties')
+        println 'GENTV_UMENG_KEY_SHA256=' + java.security.MessageDigest.getInstance('SHA-256').digest(umengAppKey.getBytes('UTF-8')).encodeHex().toString()
     }
 }
 def verifyDebugCertificate = tasks.register('verifyDebugCertificate') {

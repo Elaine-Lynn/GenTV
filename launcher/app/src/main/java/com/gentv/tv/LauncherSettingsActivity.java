@@ -81,7 +81,7 @@ public final class LauncherSettingsActivity extends Activity {
             shapeChoices[i].setOnClickListener(v -> {
                 if (tileShape == value) return;
                 tileShape = value;
-                choices.edit().putInt(TileStyle.SHAPE_KEY, value).apply();
+                choices.edit().putInt(TileStyle.SHAPE_KEY, value).apply(); setting("shape", value);
                 changed();
                 refresh();
             });
@@ -94,7 +94,7 @@ public final class LauncherSettingsActivity extends Activity {
             cornerChoices[i].setOnClickListener(v -> {
                 if (cornerDp == value) return;
                 cornerDp = value;
-                choices.edit().putInt(TileStyle.CORNER_KEY, value).apply();
+                choices.edit().putInt(TileStyle.CORNER_KEY, value).apply(); setting("corner", value);
                 changed();
                 refresh();
             });
@@ -107,7 +107,7 @@ public final class LauncherSettingsActivity extends Activity {
             columnChoices[i].setOnClickListener(v -> {
                 if (columns == value) return;
                 columns = value;
-                choices.edit().putInt("columns", value).apply();
+                choices.edit().putInt("columns", value).apply(); setting("columns", value);
                 changed();
                 refresh();
             });
@@ -119,7 +119,7 @@ public final class LauncherSettingsActivity extends Activity {
             spacingChoices[i].setOnClickListener(v -> {
                 if (spacing == value) return;
                 spacing = value;
-                choices.edit().putInt(TileStyle.SPACING_KEY, value).apply();
+                choices.edit().putInt(TileStyle.SPACING_KEY, value).apply(); setting("spacing", value);
                 changed();
                 refresh();
             });
@@ -131,7 +131,7 @@ public final class LauncherSettingsActivity extends Activity {
             dockChoices[i].setOnClickListener(v -> {
                 if (dockOpacity == value) return;
                 dockOpacity = value;
-                choices.edit().putInt(Config.DOCK_OPACITY_KEY, value).apply();
+                choices.edit().putInt(Config.DOCK_OPACITY_KEY, value).apply(); setting("dock_opacity", value);
                 changed();
                 refresh();
             });
@@ -153,6 +153,7 @@ public final class LauncherSettingsActivity extends Activity {
             if (!animations) advancedEffects = false;
             choices.edit().putBoolean("animations", animations)
                     .putBoolean("advanced_effects", advancedEffects).apply();
+            setting("animations", animations ? 1 : 0);
             changed();
             refresh();
         });
@@ -186,6 +187,11 @@ public final class LauncherSettingsActivity extends Activity {
      * A choice was saved. Home rebuilds when it next resumes because the change count moved, whether these
      * settings are left with Back or with the remote's Home button (which cancels the activity result).
      */
+    /** {@code setting_change}: which option and its new numeric value (choice index, size or 0/1). */
+    private void setting(String key, int value) {
+        ProductEvents.send(this, "setting_change", "key", key, "value", Math.max(0, value));
+    }
+
     private void changed() {
         setResult(RESULT_OK);
         choices.edit().putLong(Config.SETTINGS_REVISION_KEY,
@@ -194,7 +200,7 @@ public final class LauncherSettingsActivity extends Activity {
 
     private void setAdvanced(boolean enabled) {
         advancedEffects = enabled;
-        choices.edit().putBoolean("advanced_effects", enabled).apply();
+        choices.edit().putBoolean("advanced_effects", enabled).apply(); setting("advanced_effects", enabled ? 1 : 0);
         changed();
         refresh();
     }

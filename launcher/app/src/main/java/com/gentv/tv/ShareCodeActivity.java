@@ -360,20 +360,24 @@ public final class ShareCodeActivity extends Activity {
         String code = entry.code();
         ShareCodeLinks.Preset preset = links.preset(code);
         if (preset != null) {
+            share("enter", "source", preset.apps ? "preset_apps" : "preset_play");
             if (preset.apps) resolveLink(preset.url, preset.name, true);
             else switchToPlaybackSource(preset.url);
             return;
         }
         ShareCodeLinks.Link link = links.find(code);
         if (link != null) {
+            share("enter", "source", "saved");
             openSavedLink(link);
             return;
         }
         if (!TvCloud.enabled()) {
+            share("enter", "source", "offline");
             showApps(ShareCodeApkRepository.DEFAULT_REPOSITORY, null);
             return;
         }
         // Codes from other TVs live on the GenTV server.
+        share("enter", "source", "server");
         showResolutionPage();
         showLoading();
         FrameLayout loadingPage = results;
@@ -392,6 +396,8 @@ public final class ShareCodeActivity extends Activity {
             int message = failure;
             postCatalogResult(loadingPage, showResultAt, () -> {
                 catalogTask = null;
+                share("lookup", "result", found != null ? "ok"
+                        : message == R.string.share_code_not_found ? "not_found" : "network");
                 if (found != null) {
                     resolveLink(found.url, found.name, false);
                 } else {
@@ -429,6 +435,7 @@ public final class ShareCodeActivity extends Activity {
                         runOnUiThread(() -> {
                             if (receiver != source || isFinishing() || isDestroyed()) return;
                             receiver = null;
+                            share("add", "result", "ok");
                             showSavedCode(link);
                         }));
                 String url = receiver.url();
@@ -440,6 +447,7 @@ public final class ShareCodeActivity extends Activity {
                 stopReceiver();
             }
         }
+        share("add", "result", "unavailable");
         addPage.showUnavailable(this::closeAddPage, this::startReceiver);
     }
 
@@ -582,6 +590,7 @@ public final class ShareCodeActivity extends Activity {
     @SuppressWarnings("deprecation")
     private void openPlaybackSource(String url) {
         if (!ShareCodeLinks.validPlaybackUrl(url)) {
+            share("play_source", "result", "invalid_url");
             Toast.makeText(this, R.string.share_code_source_invalid_url, Toast.LENGTH_LONG).show();
             return;
         }
@@ -589,11 +598,13 @@ public final class ShareCodeActivity extends Activity {
         try {
             player = getPackageManager().getPackageInfo(PLAYTV_PACKAGE, 0);
         } catch (PackageManager.NameNotFoundException missing) {
+            share("play_source", "result", "not_installed");
             offerPlayTvDownload(false);
             return;
         }
         // The published 0.1.1 crashes in SourceEntryActivity when this asset is missing.
         if ("0.1.1".equals(player.versionName) && !hasPlayTvSourceForm(player.applicationInfo)) {
+            share("play_source", "result", "outdated");
             offerPlayTvDownload(true);
             return;
         }
@@ -605,6 +616,7 @@ public final class ShareCodeActivity extends Activity {
             startActivityForResult(intent, REQUEST_PLAY_SOURCE);
         } catch (ActivityNotFoundException | SecurityException error) {
             Log.w(TAG, "Could not launch the Tivplay source importer", error);
+            share("play_source", "result", "launch_failed");
             offerPlayTvDownload(true);
         }
     }
@@ -896,9 +908,11 @@ public final class ShareCodeActivity extends Activity {
                     installableApks.addAll(available);
                     downloadedIcons = previews;
                     if (apks.isEmpty()) {
+                        if (!refreshing) share("resolve", "result", appsOnly ? "empty" : "play_source");
                         if (appsOnly) showStatus(getText(R.string.share_code_no_apps), null);
                         else switchToPlaybackSource(sourceUrl);
                     } else {
+                        if (!refreshing) share("resolve", "result", "ok", "apps", apks.size());
                         if (!refreshing) showCatalog(repository);
                         showList(apks);
                         refreshInstalledApps();
@@ -916,6 +930,9 @@ public final class ShareCodeActivity extends Activity {
                 postCatalogResult(loadingPage, showResultAt, () -> {
                     catalogTask = null;
                     ignoreConfirmDownTimeThrough = SystemClock.uptimeMillis();
+                    if (!refreshing) share("resolve", "result", playbackFallback ? "play_source" : "fail",
+                            "reason", error instanceof ShareCodeApkRepository.CatalogRateLimit ? "rate_limit"
+                                    : error instanceof JSONException ? "invalid" : ProductEvents.reason(error.getCause() != null ? error.getCause() : error));
                     if (playbackFallback) {
                         switchToPlaybackSource(sourceUrl);
                     } else if (error instanceof ShareCodeApkRepository.CatalogRateLimit) {
@@ -1351,6 +1368,8 @@ public final class ShareCodeActivity extends Activity {
 
     private void downloadApk(ShareCodeApkRepository.Apk listedApk) {
         boolean playTv = listedApk == null;
+        String app = playTv ? "tivplay" : "listed";
+        share("download", "result", "start", "app", app);
         Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         View content = getLayoutInflater().inflate(R.layout.share_code_download_dialog, null);
@@ -1410,6 +1429,7 @@ public final class ShareCodeActivity extends Activity {
             try {
                 ShareCodeApkRepository.Apk apk = playTv ? ShareCodeApkRepository.findPlayTvApk() : listedApk;
                 if (apk == null) {
+                    share("download", "result", "fail", "app", app, "reason", "not_found");
                     finishDownloadWithToast(dialog, R.string.share_code_playtv_apk_missing);
                     return;
                 }
@@ -1460,6 +1480,7 @@ public final class ShareCodeActivity extends Activity {
                         if (icon != null) downloadedIcons.put(apk.cacheKey, icon);
                         refreshInstalledApps();
                     }
+                    share("download", "result", "ok", "app", app);
                     if (downloadDialog != dialog || !dialog.isShowing()) return;
                     dismissFinishedDownload(dialog);
                     if (playTv || !openInstalledApp(archive.packageName)) {
@@ -1468,12 +1489,35 @@ public final class ShareCodeActivity extends Activity {
                 });
             } catch (IOException | JSONException | RuntimeException error) {
                 if (file != null && !playTv) ShareCodeApkRepository.deleteCachedApk(file);
-                if (Thread.currentThread().isInterrupted()) return;
+                if (Thread.currentThread().isInterrupted()) {
+                    share("download", "result", "cancelled", "app", app);
+                    return;
+                }
+                share("download", "result", "fail", "app", app, "reason", downloadFailure(error));
                 Log.w(TAG, "Could not download shared APK", error);
                 finishDownloadWithToast(dialog, playTv ? R.string.share_code_playtv_download_failed
                         : R.string.share_code_download_failed);
             }
         });
+    }
+
+    /** {@code share_code} events: {@code step} plus fixed attributes (docs/analytics-events.md). */
+    private void share(String step, Object... attributes) {
+        Object[] pairs = new Object[attributes.length + 2];
+        pairs[0] = "step";
+        pairs[1] = step;
+        System.arraycopy(attributes, 0, pairs, 2, attributes.length);
+        ProductEvents.send(this, "share_code", pairs);
+    }
+
+    /** Download failure kind for {@code share_code} and {@code extension} events. */
+    static String downloadFailure(Throwable error) {
+        if (error != null && "InvalidApk".equals(error.getClass().getSimpleName())) return "hash_mismatch";
+        if (error instanceof IOException && "Downloaded APK does not match the requested app".equals(error.getMessage())) {
+            return "package_mismatch";
+        }
+        if (error instanceof JSONException) return "invalid";
+        return ProductEvents.reason(error);
     }
 
     private void finishDownloadWithToast(Dialog dialog, int message) {
@@ -1509,7 +1553,9 @@ public final class ShareCodeActivity extends Activity {
             pendingApk = apk;
             pendingInstallPackage = packageName;
             startActivityForResult(install, REQUEST_INSTALL);
+            share("install", "result", "start", "app", PLAYTV_PACKAGE.equals(packageName) ? "tivplay" : "listed");
         } catch (RuntimeException error) {
+            share("install", "result", "fail", "reason", "installer_unavailable");
             Log.w(TAG, "Could not open the APK installer", error);
             pendingApk = null;
             pendingInstallPackage = null;
@@ -1523,6 +1569,7 @@ public final class ShareCodeActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_PLAY_SOURCE) {
+            share("play_source", "result", resultCode == RESULT_OK ? "ok" : "unsupported");
             if (resultCode != RESULT_OK) {
                 Toast.makeText(this, R.string.share_code_source_unsupported, Toast.LENGTH_LONG).show();
             }
@@ -1533,6 +1580,8 @@ public final class ShareCodeActivity extends Activity {
         boolean playerInstall = PLAYTV_PACKAGE.equals(pendingInstallPackage);
         pendingApk = null;
         pendingInstallPackage = null;
+        share("install", "result", resultCode == RESULT_OK ? "ok" : resultCode == RESULT_CANCELED ? "cancelled" : "fail",
+                "app", playerInstall ? "tivplay" : "listed");
         if (playerInstall) {
             if (resultCode == RESULT_OK && installedApk != null) {
                 FILE_WORKER.execute(() -> ShareCodeApkRepository.deleteCachedApk(installedApk));

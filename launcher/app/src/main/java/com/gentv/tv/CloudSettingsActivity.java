@@ -217,6 +217,19 @@ public final class CloudSettingsActivity extends Activity {
         offer(R.string.update_retry, retry);
     }
 
+    private String trigger() { return getIntent().getBooleanExtra("check", false) ? "auto" : "manual"; }
+
+    /** Update failure kind from the exception, never its text. */
+    private static String updateFailure(Exception e) {
+        String message = e.getMessage() == null ? "" : e.getMessage();
+        if (message.equals("Checksum mismatch")) return "hash_mismatch";
+        if (message.equals("Package verification failed")) return "package_mismatch";
+        if (message.equals("Invalid update")) return "invalid";
+        if (message.equals("Incompatible signing certificate")) return "certificate";
+        if (e instanceof org.json.JSONException) return "invalid";
+        return ProductEvents.reason(e);
+    }
+
     private void check() {
         newVersion.setVisibility(View.GONE);
         working(getString(R.string.update_checking_title), getString(R.string.update_checking_detail));
@@ -227,6 +240,7 @@ public final class CloudSettingsActivity extends Activity {
                 long version = update.getLong("versionCode");
                 boolean required=UpdatePolicy.required(BuildConfig.VERSION_CODE,version,update.optLong("minSupportedVersionCode",0),update.optBoolean("forceUpdate",false));
                 if(version <= BuildConfig.VERSION_CODE) {
+                    ProductEvents.send(this, "update", "step", "check", "result", "current", "trigger", trigger());
                     TvCloud.prefs(this).edit().putLong("requiredVersion",0).apply();
                     runOnUiThread(()->{
                         if(isFinishing() || isDestroyed()) return;
@@ -241,6 +255,7 @@ public final class CloudSettingsActivity extends Activity {
                 String url = update.getString("url"), hash = update.getString("sha256");
                 if(!TvCloud.allowedUpdateUrl(url) || !hash.matches("[a-fA-F0-9]{64}")) throw new IOException("Invalid update");
                 String name = update.optString("versionName", Long.toString(version));
+                ProductEvents.send(this, "update", "step", "check", "result", "available", "trigger", trigger(), "required", required ? 1 : 0);
                 runOnUiThread(()->{
                     if(isFinishing() || isDestroyed()) return;
                     TvCloud.prefs(this).edit().putLong("requiredVersion",required?version:0).apply();
@@ -253,6 +268,7 @@ public final class CloudSettingsActivity extends Activity {
                 });
             } catch(Exception e) {
                 android.util.Log.w("GenTV.Update", "Update check failed", e);
+                ProductEvents.send(this, "update", "step", "check", "result", "fail", "trigger", trigger(), "reason", updateFailure(e));
                 runOnUiThread(()->{
                     if(isFinishing() || isDestroyed()) return;
                     mandatory(TvCloud.required(this));
@@ -264,6 +280,7 @@ public final class CloudSettingsActivity extends Activity {
     private void download(String url,String hash,long version,String name) { download(url, hash, version, name, true); }
     private void download(String url,String hash,long version,String name,boolean tryBackup) {
         working(getString(R.string.update_downloading_title, name), getString(R.string.update_downloading_detail, 0));
+        ProductEvents.send(this, "update", "step", "download", "result", "start", "route", tryBackup ? "primary" : "backup");
         WORK.execute(()->{
             File file = new File(getCacheDir(),"updates/gentv.apk.part");
             try {
@@ -291,9 +308,12 @@ public final class CloudSettingsActivity extends Activity {
                 File ready=new File(getCacheDir(),"updates/gentv.apk");
                 if(!file.renameTo(ready)) throw new IOException("Cannot commit update");
                 TvCloud.prefs(this).edit().putString("pendingHash",hash).putLong("pendingVersion",version).commit();
+                ProductEvents.send(this, "update", "step", "download", "result", "ok", "route", tryBackup ? "primary" : "backup");
                 verified=UpdatePackage.verified(this); runOnUiThread(()->{ if(!isFinishing()&&!isDestroyed()) install(); });
             } catch(Exception e) {
                 android.util.Log.w("GenTV.Update", "Update download failed", e); file.delete();
+                ProductEvents.send(this, "update", "step", "download", "result", "fail", "route", tryBackup ? "primary" : "backup",
+                        "reason", updateFailure(e));
                 if (tryBackup && url.startsWith(TvCloud.BASE + "releases/")) {
                     try {
                         JSONObject backup = TvCloud.backupUpdateManifest(this);
@@ -339,14 +359,17 @@ public final class CloudSettingsActivity extends Activity {
             if(android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
                 settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_permission_title), getString(R.string.cloud_install_permission));
                 offer(R.string.update_install_now, this::install);
+                ProductEvents.send(this, "update", "step", "install", "result", "needs_permission");
                 startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:"+getPackageName())));
                 return;
             }
             android.net.Uri uri=androidx.core.content.FileProvider.getUriForFile(this,getPackageName()+".updates",verified);
             startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            ProductEvents.send(this, "update", "step", "install", "result", "start");
             settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_ready_title), getString(R.string.cloud_install_confirm));
             offer(R.string.update_install_now, this::install);
         } catch(Exception e) {
+            ProductEvents.send(this, "update", "step", "install", "result", "fail", "reason", updateFailure(e));
             TvCloud.prefs(this).edit().remove("pendingHash").remove("pendingVersion").apply();
             failed(true, this::check);
         }

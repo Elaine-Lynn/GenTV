@@ -1119,6 +1119,7 @@ public final class WallpaperGalleryActivity extends Activity {
     }
 
     private void useUserWallpaper(String id) {
+        ProductEvents.send(this, "wallpaper", "action", "use_local");
         WallpaperShuffle.stop(this);
         saveActiveCatalogId("");
         BundledWallpapers.select(this, id);
@@ -1282,6 +1283,7 @@ public final class WallpaperGalleryActivity extends Activity {
             postPage(() -> {
                 if (isDestroyed()) return;
                 applying = false;
+                ProductEvents.send(this, "wallpaper", "action", "import_local", "result", imported == null ? "fail" : "ok");
                 if (imported == null) {
                     showStatus(getString(R.string.wallpaper_user_failed), true);
                     return;
@@ -1309,6 +1311,7 @@ public final class WallpaperGalleryActivity extends Activity {
                 String imported = id;
                 postPage(() -> {
                     if (isDestroyed()) return;
+                    ProductEvents.send(this, "wallpaper", "action", "import_lan", "result", imported == null ? "fail" : "ok");
                     if (imported == null) {
                         if (sheet != null) sheet.status(R.string.wallpaper_lan_import_failed);
                         return;
@@ -1335,6 +1338,7 @@ public final class WallpaperGalleryActivity extends Activity {
     private void apply(JSONObject item, String kind, boolean fallback, FrameLayout cover) {
         if (applying) return;
         if (fallback && item.optString("path").isEmpty()) {
+            ProductEvents.send(this, "wallpaper", "action", "apply_default");
             WallpaperShuffle.stop(this);
             saveActiveCatalogId("default");
             BundledWallpapers.select(this, "classic");
@@ -1342,6 +1346,7 @@ public final class WallpaperGalleryActivity extends Activity {
             return;
         }
         boolean shuffle = "shuffle".equals(kind);
+        String mode = shuffle ? "shuffle" : "single";
         JSONObject chosen = item;
         if (shuffle) {
             // Shuffle is a mode: the scope plays on in a shuffled order (see WallpaperShuffle). Choosing the card
@@ -1379,6 +1384,7 @@ public final class WallpaperGalleryActivity extends Activity {
         String local = WallpaperDownloads.local(this, targetId, path);
         if (local != null) {
             if (shuffle) WallpaperShuffle.showing(this, WallpaperShuffle.Item.of(target), local);
+            ProductEvents.send(this, "wallpaper", "action", "apply_online", "result", "ok", "mode", mode, "source", "cache");
             saveActiveCatalogId(targetId);
             BundledWallpapers.select(this, local);
             finish();
@@ -1449,6 +1455,8 @@ public final class WallpaperGalleryActivity extends Activity {
                 }
             } catch (Exception error) {
                 android.util.Log.w("GenTV.Wallpaper", "Wallpaper download/import failed", error);
+                ProductEvents.send(this, "wallpaper", "action", "apply_online", "result", "fail", "mode", mode,
+                        "reason", ProductEvents.reason(error));
                 if (error instanceof java.net.UnknownHostException)
                     failureMessage = copy("无法解析壁纸服务地址，请检查网络后重试", "Cannot resolve wallpaper service. Check your network and retry.");
                 else if (error instanceof java.net.SocketTimeoutException)
@@ -1473,6 +1481,7 @@ public final class WallpaperGalleryActivity extends Activity {
                         WallpaperShuffle.adopt(this, applied);
                         WallpaperShuffle.showing(this, WallpaperShuffle.Item.of(target), applied);
                     }
+                    ProductEvents.send(this, "wallpaper", "action", "apply_online", "result", "ok", "mode", mode, "source", "download");
                     saveActiveCatalogId(targetId);
                     BundledWallpapers.select(this, applied);
                     finish();
@@ -1647,6 +1656,7 @@ public final class WallpaperGalleryActivity extends Activity {
 
     /** Aerial or wallpaper turns the screensaver on (with its last start time); "" turns it off. */
     private void setScreensaverStyle(String style) {
+        ProductEvents.send(this, "screensaver_setting", "style", style.isEmpty() ? "off" : style);
         SharedPreferences prefs = settingsPrefs();
         SharedPreferences.Editor edit = prefs.edit();
         int current = currentScreensaverMinutes();
@@ -1666,6 +1676,7 @@ public final class WallpaperGalleryActivity extends Activity {
     }
 
     private void setScreensaverMinutes(int minutes) {
+        ProductEvents.send(this, "screensaver_setting", "minutes", Math.max(0, minutes));
         SharedPreferences prefs = settingsPrefs();
         prefs.edit()
                 .putInt(ScreensaverIdle.MINUTES_KEY, minutes)

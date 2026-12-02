@@ -34,7 +34,7 @@ public class HomeSettingsActivity extends Activity implements HomeSetupFlow.Plat
         flow = new HomeSetupFlow(this, state == null ? 0 : state.getInt("nextRoute"));
         waiting = state != null && state.getBoolean("waiting");
         left = state != null && state.getBoolean("left");
-        if (isDefaultHome()) complete(R.string.home_already_default);
+        if (isDefaultHome()) { home("already"); complete(R.string.home_already_default); }
         else if (state == null) advance();
         else if (!waiting) showFallback();
     }
@@ -106,10 +106,12 @@ public class HomeSettingsActivity extends Activity implements HomeSetupFlow.Plat
         } catch (PackageManager.NameNotFoundException unavailable) { return null; }
     }
 
+    private void home(String result) { ProductEvents.send(this, "default_home", "result", result); }
+
     private void advance() {
         switch (flow.advance()) {
-            case DEFAULT: complete(R.string.home_already_default); break;
-            case UNAVAILABLE: showFallback(); break;
+            case DEFAULT: home("already"); complete(R.string.home_already_default); break;
+            case UNAVAILABLE: home("unavailable"); showFallback(); break;
             default: break;
         }
     }
@@ -134,8 +136,8 @@ public class HomeSettingsActivity extends Activity implements HomeSetupFlow.Plat
         if (chooseHint != null) chooseHint.cancel();
         waiting = false;
         left = false;
-        if (flow.verified()) complete(R.string.home_set_success);
-        else showFallback();
+        if (flow.verified()) { home("ok"); complete(R.string.home_set_success); }
+        else { home("not_verified"); showFallback(); }
     }
 
     private void showFallback() {

@@ -194,12 +194,17 @@ final class TvCloud {
                 long latest=update.getLong("versionCode");
                 boolean required=UpdatePolicy.required(BuildConfig.VERSION_CODE,latest,update.optLong("minSupportedVersionCode",0),update.optBoolean("forceUpdate",false));
 
+                ProductEvents.send(activity, "update", "step", "auto_check", "result",
+                        latest <= BuildConfig.VERSION_CODE ? "current" : "available", "required", required ? 1 : 0);
                 if (latest <= BuildConfig.VERSION_CODE) return;
                 activity.runOnUiThread(() -> {
                     if (activity.isFinishing() || activity.isDestroyed() || !activity.hasWindowFocus()) return;
                     activity.startActivity(new android.content.Intent(activity, CloudSettingsActivity.class).putExtra("check",true));
                 });
-            } catch (Exception error) { android.util.Log.w("GenTV.Update", "Both update checks failed", error); }
+            } catch (Exception error) {
+                android.util.Log.w("GenTV.Update", "Both update checks failed", error);
+                ProductEvents.send(activity, "update", "step", "auto_check", "result", "fail", "reason", ProductEvents.reason(error));
+            }
         });
     }
 }
