@@ -1,10 +1,15 @@
 <p align="center">
-  <a href="https://www.gentv.me/"><img src="docs/media/readme/overview/01-project-cover.png" alt="GenTV: a free, open-source, ad-free home screen for Android TV and Google TV, with a phone app that installs it, cleans up preinstalled apps and works as a remote. No computer, no root, no account." width="800"></a>
+  <a href="https://www.gentv.me/"><img src="docs/media/readme/motion/01-hero-en.webp" alt="GenTV on a living-room TV, cycling through three scenes: a live kitten wallpaper, an ad-filled home screen being swept away to reveal GenTV, and the dock switching between banner, rounded-square and circle icons." width="100%"></a>
 </p>
 
-<h1 align="center">GenTV — Ad-free Android TV launcher</h1>
+<h1 align="center">GenTV</h1>
 
-<p align="center"><b>A clean home screen for your TV, managed from your phone. No computer, no root, no account.</b></p>
+<p align="center"><b>A fresh start for your TV. An ad-free Home.</b></p>
+
+<p align="center">
+  Live wallpapers, a home screen with nothing to sell, and a phone that sets it all up.<br>
+  Free and open source for Android TV and Google TV. No computer, no root, no account.
+</p>
 
 <p align="center">
   English · <a href="README.zh-CN.md">简体中文</a>
@@ -25,41 +30,141 @@
   <img alt="No root" src="https://img.shields.io/badge/root-not%20needed-555555?style=flat-square">
 </p>
 
-**GenTV is a free, open-source, ad-free launcher (home screen) for Android TV and Google TV, with a companion app for Android phones.** From the phone you can install GenTV on the TV, clean up preinstalled apps, clear storage, restore what you changed, and use the phone as a remote and keyboard. You don't need a computer, root access or a GenTV account.
+<p align="center">
+  <a href="#live-wallpapers">Live wallpapers</a> ·
+  <a href="#ad-free-home">Ad-free Home</a> ·
+  <a href="#customise">Customise</a> ·
+  <a href="#share-codes">Share codes</a> ·
+  <a href="#control-centre">Control centre</a> ·
+  <a href="#device-references">Compatibility</a> ·
+  <a href="#install">Install</a> ·
+  <a href="#faq">FAQ</a>
+</p>
 
-| Traditional TV | GenTV |
-|:---:|:---:|
-| <img src="docs/media/readme/comparison/01-traditional-tv.png" alt="Traditional TV home screen with a sponsored banner, recommendation rows and Premium, New and Free badges"> | <img src="docs/media/readme/comparison/02-gentv-home.png" alt="GenTV home screen: a clock, a misty forest wallpaper and one row of app tiles"> |
+**GenTV is a free, open-source, ad-free launcher (home screen) for Android TV and Google TV, with a companion app for Android phones.**
+
+You bought the TV once. Its home screen keeps selling to you: sponsored banners, "recommended for you" rows, Premium badges on things you never asked for. GenTV replaces all of that with your own apps on a wallpaper you love. The phone app installs it, tidies up the TV and doubles as a remote. Installing GenTV removes nothing, every change is recorded, and you can switch back whenever you like.
 
 Official channels are only [gentv.me](https://www.gentv.me/) and this repository.
 
-## Start here
+<sub>Animated previews are recorded from the gentv.me showcase. The scenes are composites built from development interface captures, not a promise of how every TV will look. App names and icons belong to their owners and appear only to show how they look in GenTV.</sub>
 
-| You have | Go to |
-|---|---|
-| **An Android TV or Google TV and an Android phone** | [Install from your phone](#install-from-your-phone): no computer needed |
-| **A computer, or an AI assistant that can run commands** | [Install with an AI assistant](#install-with-an-ai-assistant) |
-| **Only a USB drive** | [Install from a USB drive](#install-from-a-usb-drive) |
-| **A Samsung (Tizen), LG (webOS) or Hisense VIDAA TV** | GenTV can't run there: [why](#does-it-work-on-samsung-lg-or-vidaa-tvs) |
-| **You want to see it first** | [Screenshots](#screenshots) |
+<a id="live-wallpapers"></a>
 
-## Child viewing controls
+## Bring your TV Home to life
 
-Open **Control center → Child mode** to set a parent PIN, managed apps, question type and difficulty. Choose 5, 10, 15 or 20 minutes; the default is 10. The timer counts screen-on foreground time in selected apps and presents an offline question when due. A correct answer releases the current restriction; playback recovery depends on the player.
+The biggest screen in the house shouldn't spend its evenings showing an advert. Give it a sleepy kitten, sunlight through leaves, a quiet afternoon room or a dream under water. Or give it your own photos and videos.
+
+<p align="center">
+  <img src="docs/media/readme/motion/02-live-wallpapers.webp" alt="A carousel of GenTV home screens with live wallpapers: an arowana in a living room, a kitten in a witch's hat, two ducklings by a stream, a teddy bear at a tea party." width="100%">
+</p>
+
+- **HD live wallpapers.** Lively pets, natural light and dreamlike scenes, with the clock and your apps laid gently on top.
+- **Your photos and videos.** Send them from a phone on the same network and they become the wallpaper.
+- **A clock you can read from the sofa.** The clock screensaver is a large time and date over a slow ambient glow. It needs no network and no images, so it's light enough for a 1 GB TV.
+
+<a id="ad-free-home"></a>
+
+## A fresh start. An ad-free Home.
+
+Turn on the TV and land on what you actually watch. No sponsored hero, no "trending now", no badges. Just your apps, your wallpaper and your input sources, on tiles big enough to hit with a remote.
+
+<p align="center">
+  <img src="docs/media/readme/motion/03-ad-free-compare.webp" alt="A slider sweeps across a TV screen. On one side, a traditional home screen full of sponsored films and recommendation rows; on the other, GenTV with a leafy wallpaper and five app tiles." width="100%">
+</p>
+
+<p align="center"><sub>The traditional home screen is an illustration with fictional titles. It does not depict any manufacturer.</sub></p>
+
+| Ad-free Home | Arrange your apps | Change the wallpaper |
+|---|---|---|
+| Open your TV to the things you use. | Put your favourite apps within easy reach. | Keep a favourite scene on the big screen. |
+
+The phone app takes care of the clutter behind the screen. Check storage, clear caches, and review, disable or remove the preinstalled apps you never open. System components are protected, every change is recorded, and Restore puts things back.
+
+A full install makes GenTV your **default Home**, but only after it has opened and your remote works. The previous Home is recorded first and the stock launcher is never uninstalled. For China-market TVs, see the [FAQ](#default-home).
+
+<a id="customise"></a>
+
+## Customise your TV Home
+
+Three icon shapes. Your corners, your spacing. Up to eight apps in a row.
+
+<p align="center">
+  <img src="docs/media/readme/motion/04-icon-styles.webp" alt="The GenTV dock over a cherry-blossom wallpaper, switching between wide TV banners, rounded squares and circles." width="100%">
+</p>
+
+- **TV banners, rounded squares or circles.** Pick the look; GenTV keeps the focus clear in every one.
+- **Four to eight apps per row,** with adjustable corners and spacing.
+- **Folders and order.** Reorder, rename, hide and group apps, choose tile pictures, and save, import or export a desktop profile, from the phone or the remote.
+- **Dates and festivals.** Optional lunar (Chinese / Vietnamese / Korean) and Solar Hijri date lines, and seasonal festival themes. Off by default.
+
+<a id="share-codes"></a>
+
+## Get open-source TV apps with a share code
+
+Found a good open-source TV app on GitHub? Typing a URL with a remote is nobody's idea of fun. Send the link from your phone to the TV and GenTV turns it into a **four-character code**. Enter that code on any GenTV to find, download and install the app.
+
+<p align="center">
+  <img src="docs/media/readme/motion/05-share-code.webp" alt="GenTV's share-code panels: adding a code by scanning a QR code with the phone, and entering a four-character code with the remote." width="100%">
+</p>
+
+Android's own installer still confirms every installation. Share codes are issued by the GenTV service, which stores each code's name, link and a hash of the creating TV's key; see [Privacy](PRIVACY.md).
+
+<a id="control-centre"></a>
+
+## Everyday tools in Control centre
+
+One press of the remote, and the things you reach for are already there.
+
+<p align="center">
+  <img src="docs/media/readme/motion/06-control-centre-en.webp" alt="GenTV Control centre tools: send files to the TV, choose a startup app, set the kids' quiz lock and free memory." width="100%">
+</p>
+
+| Send files to TV | Startup app | Kids' quiz lock | Free memory |
+|---|---|---|---|
+| From a phone or computer on the same network. | Open a chosen app when the TV starts, or stay on Home. | When time's up, answer a question to keep watching. | Free up memory without leaving the sofa. |
+
+<a id="child-mode"></a>
+
+<details>
+<summary><b>How the kids' quiz lock works</b></summary>
+
+Open **Control centre → Child mode** to set a parent PIN, managed apps, question type and difficulty. Choose 5, 10, 15 or 20 minutes; the default is 10. The timer counts screen-on foreground time in selected apps and presents an offline question when due. A correct answer releases the current restriction; playback recovery depends on the player.
 
 Automatic timing requires the child timer accessibility service to be connected. On supported devices, the activation button can use local legacy ADB after you enable debugging and accept Android's prompt. Pairing-only/TLS debugging and vendor restrictions may prevent this method. Debugging can be turned off afterwards. This is not tamper-proof system parental control. See [usage and validation](docs/child-mode.md).
 
-## Why GenTV
+</details>
 
-- **Everything from your phone.** Install GenTV, clean up the TV, use the remote and keyboard, send files and rearrange the home screen from an Android phone on the same network. You don't need a computer or a cable.
-- **A home screen without ads.** GenTV shows no promotions, recommendation rows or ads. You see only your apps, wallpapers and input sources, on large tiles made for a remote.
-- **Clear out the clutter.** Check storage, clear caches, and review, disable or remove preinstalled apps you don't use. System components are protected, and every change is recorded.
-- **Undo what you changed.** Re-enable disabled apps and restore eligible preinstalled apps from the phone.
-- **Installed to be your home screen.** A full install makes GenTV the default Home once it opens and works with your remote. The previous Home is recorded first and the stock launcher is never uninstalled, so you can switch back. For China-market TVs, see the [FAQ](#default-home).
+<a id="screenshots"></a>
+
+## Your phone does the heavy lifting
+
+**GenTV Remote** is the Android phone app that installs GenTV on the TV and keeps it in shape: cleanup and restore, a D-pad and touchpad remote, keyboard input, file transfer and home-screen editing. No computer and no cable; just the same Wi-Fi.
+
+<p align="center">
+  <img src="docs/media/readme/screenshots/phone/01-home.png" width="24%" alt="GenTV Remote home with storage cleanup, app management and ad filter entries">
+  <img src="docs/media/readme/screenshots/phone/02-remote.png" width="24%" alt="GenTV Remote phone remote control">
+  <img src="docs/media/readme/screenshots/phone/03-desktop-management.png" width="24%" alt="Editing the TV home screen from the phone">
+  <img src="docs/media/readme/screenshots/phone/04-app-management.png" width="24%" alt="Reviewing and disabling TV apps from the phone">
+</p>
+
+<details>
+<summary><b>Real emulator screenshots of the TV home screen</b></summary>
+
+<p align="center">
+  <img src="docs/media/readme/screenshots/tv/01-alpine-lake.png" width="49%" alt="GenTV home screen with an alpine lake wallpaper">
+  <img src="docs/media/readme/screenshots/tv/05-milky-way.png" width="49%" alt="GenTV home screen with a Milky Way wallpaper">
+  <img src="docs/media/readme/screenshots/tv/06-autumn.png" width="49%" alt="GenTV home screen with an autumn lake wallpaper">
+  <img src="docs/media/readme/screenshots/tv/08-aurora.png" width="49%" alt="GenTV home screen with an aurora wallpaper">
+</p>
+
+These TV images are Android TV emulator captures. Phone images are UI-test renders with demonstration data. See [all eight wallpapers](docs/media/readme/overview/02-wallpaper-gallery.png) and [all images and source notes](docs/media/readme/README.md).
+
+</details>
 
 <a id="compare"></a>
 
-## How GenTV differs from other ad-removal approaches
+### How GenTV differs from other ad-removal approaches
 
 | | GenTV | Computer scripts | Guarded launchers |
 |---|---|---|---|
@@ -70,7 +175,62 @@ Automatic timing requires the child timer accessibility service to be connected.
 
 GenTV's TV home screen and device lists come from the computer-script approach (see [Project origins](#origins)). The difference is that installing, cleaning up and restoring all happen on the phone, and every change, including the Home switch, is recorded so it can be undone.
 
-## Install
+## Everything in the box
+
+| Feature | What you get |
+|---|---|
+| Ad-free home screen | Dock and app grid, large tiles for remote navigation, input source shortcuts (including Skyworth / Coocaa sources), and an app library for everything installed |
+| Live wallpapers | HD video wallpapers, your own photos and videos, local pictures and optional online collections; downloaded images are cached for offline use |
+| Icon styles and layout | Banners, rounded squares or circles; four to eight apps per row; corners and spacing |
+| Folders and personalisation | Reorder, rename, hide and group apps into folders, choose tile pictures, and save, import or export a desktop profile, from the phone or the remote |
+| Share codes | Four-character codes that bring an open-source app's GitHub link to any GenTV |
+| Control centre | Send files to the TV, startup app, kids' quiz lock and memory cleanup |
+| Clock screensaver | A clock and date over a slow ambient glow; no network or images, light enough for a 1 GB TV |
+| Dates and themes | Optional lunar (Chinese / Vietnamese / Korean) and Solar Hijri date lines, and seasonal festival themes; off by default |
+| Phone remote | D-pad, touchpad, keyboard input and file transfer |
+| Storage and app cleanup | Storage overview, cache cleanup, and reviewing, disabling or removing preinstalled apps, with protected-package checks, backups and operation records |
+| Restore | Re-enable disabled apps and restore eligible preinstalled packages removed for the TV user |
+| Ad filtering | Optional Private DNS setup on supported Android 9+ TVs to reduce ad and tracker requests |
+| Game controllers | Optional controller passthrough, so games see the controller's buttons |
+| Languages | TV interface translations for more than 25 languages |
+| Updates and privacy | Signed-package and SHA-256 checks; no account; anonymous usage statistics off by default |
+
+### What GenTV can and can't do
+
+| Can | Can't |
+|---|---|
+| Replace the ad-filled home screen with an ad-free one once GenTV is the default Home | Remove boot ads, which the TV firmware plays before any home screen starts |
+| Disable or remove preinstalled apps you pick, with records for undoing | Guarantee that every listed app is safe on your exact model; check before you change anything |
+| Reduce ad and tracker requests with Private DNS on supported TVs | Block every in-app or video ad; results depend on the app and the DNS provider |
+| Run on Android TV, Google TV, TV boxes and projectors with Android 8+ | Run on Samsung Tizen, LG webOS or Hisense VIDAA |
+
+<a id="device-references"></a>
+
+## Your TV. Start here.
+
+<table align="center">
+  <tr>
+    <td align="center" width="50%"><h2>252</h2>community device references</td>
+    <td align="center" width="50%"><h2>74</h2>brands</td>
+  </tr>
+</table>
+
+The phone app includes community cleanup references for **252 TV, box and projector models**. The largest groups are TCL (57), Sony (32), Xiaomi (29), Philips (12), Hisense (10), Skyworth (8) and Amazon Fire TV (7). Models from Redmi, FFalcon, Vidda, Xgimi, Panasonic, OnePlus, Nvidia, Sharp and others are also covered.
+
+Community experience is a reference, not a certificate. Your exact model, system and firmware decide the next step: installation, Home replacement and input switching can still be limited by the manufacturer. Look up your model in the [device index](docs/devices/README.md).
+
+<a id="install"></a>
+
+## Set up in three minutes
+
+No root. Switch back any time.
+
+| You have | Go to |
+|---|---|
+| **An Android TV or Google TV and an Android phone** | [Install from your phone](#install-from-your-phone): no computer needed |
+| **A computer, or an AI assistant that can run commands** | [Install with an AI assistant](#install-with-an-ai-assistant) |
+| **Only a USB drive** | [Install from a USB drive](#install-from-a-usb-drive) |
+| **A Samsung (Tizen), LG (webOS) or Hisense VIDAA TV** | GenTV can't run there: [why](#does-it-work-on-samsung-lg-or-vidaa-tvs) |
 
 The phone app needs **Android 8.0 (API 26) or later**. Its guided TV installation currently targets Android 8 or later. The TV launcher source can now build for **Android 4.2 (API 17)**, but that compatibility path has not yet been validated on an Android 4.2 device; use the direct ADB/source-build route below for testing. Phone management needs the TV's ADB debugging switched on and authorised.
 
@@ -128,59 +288,7 @@ When the TV asks whether to allow debugging, choose **Always allow** from this d
 
 Brand-by-brand notes for Xiaomi, TCL, FFalcon, Sony, Hisense, Vidda, Skyworth, Coocaa, Philips, Google, Nvidia, Xgimi and Fire TV, each linked to the model it was recorded on: [turn on ADB, by brand](docs/devices/adb-by-brand.md).
 
-## Screenshots
-
-<p align="center">
-  <img src="docs/media/readme/overview/05-tv-showcase.png" alt="GenTV home screen on a TV, with app tiles over a landscape wallpaper" width="800">
-</p>
-
-<p align="center">
-  <img src="docs/media/readme/screenshots/tv/01-alpine-lake.png" width="49%" alt="GenTV home screen with an alpine lake wallpaper">
-  <img src="docs/media/readme/screenshots/tv/05-milky-way.png" width="49%" alt="GenTV home screen with a Milky Way wallpaper">
-  <img src="docs/media/readme/screenshots/tv/06-autumn.png" width="49%" alt="GenTV home screen with an autumn lake wallpaper">
-  <img src="docs/media/readme/screenshots/tv/08-aurora.png" width="49%" alt="GenTV home screen with an aurora wallpaper">
-</p>
-
-**Phone companion: maintenance, remote, home-screen editing and app management**
-
-<p align="center">
-  <img src="docs/media/readme/screenshots/phone/01-home.png" width="24%" alt="GenTV Remote home with storage cleanup, app management and ad filter entries">
-  <img src="docs/media/readme/screenshots/phone/02-remote.png" width="24%" alt="GenTV Remote phone remote control">
-  <img src="docs/media/readme/screenshots/phone/03-desktop-management.png" width="24%" alt="Editing the TV home screen from the phone">
-  <img src="docs/media/readme/screenshots/phone/04-app-management.png" width="24%" alt="Reviewing and disabling TV apps from the phone">
-</p>
-
-TV images are Android TV emulator captures. Phone images are UI-test renders with demonstration data. See [all eight wallpapers](docs/media/readme/overview/02-wallpaper-gallery.png) and [all images and source notes](docs/media/readme/README.md).
-
-## Features
-
-| Feature | What you get |
-|---|---|
-| Ad-free home screen | Dock and app grid, large tiles for remote navigation, input source shortcuts (including Skyworth / Coocaa sources), and an app library for everything installed |
-| Folders and personalisation | Reorder, rename, hide and group apps into folders, choose tile pictures, and save, import or export a desktop profile, from the phone or the remote |
-| Wallpapers | Local pictures and optional online collections; downloaded images are cached for offline use |
-| Clock screensaver | A clock and date over a slow ambient glow; no network or images, light enough for a 1 GB TV |
-| Dates and themes | Optional lunar (Chinese / Vietnamese / Korean) and Solar Hijri date lines, and seasonal festival themes; off by default |
-| Phone remote | D-pad, touchpad, keyboard input and file transfer |
-| Storage and app cleanup | Storage overview, cache cleanup, and reviewing, disabling or removing preinstalled apps, with protected-package checks, backups and operation records |
-| Restore | Re-enable disabled apps and restore eligible preinstalled packages removed for the TV user |
-| Ad filtering | Optional Private DNS setup on supported Android 9+ TVs to reduce ad and tracker requests |
-| Game controllers | Optional controller passthrough, so games see the controller's buttons |
-| Languages | TV interface translations for more than 25 languages |
-| Updates and privacy | Signed-package and SHA-256 checks; no account; anonymous usage statistics off by default |
-
-### What GenTV can and can't do
-
-| Can | Can't |
-|---|---|
-| Replace the ad-filled home screen with an ad-free one once GenTV is the default Home | Remove boot ads, which the TV firmware plays before any home screen starts |
-| Disable or remove preinstalled apps you pick, with records for undoing | Guarantee that every listed app is safe on your exact model; check before you change anything |
-| Reduce ad and tracker requests with Private DNS on supported TVs | Block every in-app or video ad; results depend on the app and the DNS provider |
-| Run on Android TV, Google TV, TV boxes and projectors with Android 8+ | Run on Samsung Tizen, LG webOS or Hisense VIDAA |
-
-## Device references
-
-The phone app includes community cleanup references for **252 TV, box and projector models**. The largest groups are TCL (57), Sony (32), Xiaomi (29), Philips (12), Hisense (10), Skyworth (8) and Amazon Fire TV (7). Models from Redmi, FFalcon, Vidda, Xgimi, Panasonic, OnePlus, Nvidia, Sharp and others are also covered. These lists come from the community. They help you decide what to clean up, but they don't certify that every feature works on your model. Home replacement, input switching and installation can still be limited by the manufacturer. Look up your model in the [device index](docs/devices/README.md).
+<a id="faq"></a>
 
 ## FAQ
 
@@ -227,6 +335,21 @@ There's no GenTV account, and anonymous usage statistics are off by default. Bui
 ### How do I uninstall GenTV?
 
 Choose the original Home in the TV's settings and check that it opens. Export your desktop profile if you want to keep it, then uninstall GenTV from the TV's app settings. Turn off ADB debugging when you're done.
+
+<br>
+
+<p align="center">
+  <a href="https://www.gentv.me/"><img src="docs/media/readme/motion/07-closing-living-room.webp" alt="A dim living room at night. On the TV, GenTV shows a black kitten wallpaper above a row of app tiles." width="100%"></a>
+</p>
+
+<h3 align="center">Make room for living.</h3>
+
+<p align="center">
+  The next time you turn on the TV, something feels different.<br>
+  <a href="https://www.gentv.me/"><b>Get GenTV</b></a> · <a href="https://github.com/Elaine-Lynn/GenTV/releases/latest">GitHub Releases</a> · <a href="#install">Install guide</a>
+</p>
+
+<br>
 
 ## For developers
 
