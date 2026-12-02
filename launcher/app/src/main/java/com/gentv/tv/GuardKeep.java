@@ -49,7 +49,7 @@ final class GuardKeep {
         // The helper may already be bound. Arming only inside onServiceConnected misses an opt-in
         // that arrives after that, so the first screen-off does nothing (Philips 65PUS8102).
         HomeKeyService.applyStandbyOptIn();
-        if (!offInStandby(context)) return;
+        if (!offInStandby(context) && !DesktopGuard.enabled(context)) return;
         if (!CompatApi.permissionGranted(context, Manifest.permission.WRITE_SECURE_SETTINGS)) return;
         PowerManager power = CompatApi.service(context, PowerManager.class);
         // Still off: binding the helper again would sit on the power key. Wait for the screen.
@@ -81,6 +81,7 @@ final class GuardKeep {
             // The settings are the system's; a refusal leaves the helper as it was.
         }
     }
+
 
     /** Drops the service from the list and puts it back on the next SCREEN_ON. The process has to stay up. */
     static void stepOut(AccessibilityService service) {
