@@ -38,7 +38,7 @@ def package(frozen=False):
     # Retain source context for the assistant and the product's local-first workflow.
     for directory in ('phone/framework/core/src/main', 'phone/tv-care/src/main'):
         shutil.copytree(root / directory, output / directory, ignore=shutil.ignore_patterns('.DS_Store'))
-    for name in ('launcher/app/src/main/java/com/gentv/tv/Config.java', 'docs/getting-started.md', 'CONTRIBUTING.md', 'README.md'):
+    for name in ('launcher/app/src/main/java/com/gentv/tv/Config.java', 'docs/getting-started.md', 'CONTRIBUTING.md', 'README.md', 'README.en.md'):
         target = output / name; target.parent.mkdir(parents=True, exist_ok=True); shutil.copy2(root / name, target)
     if frozen:
         from freeze_tv_care import freeze
