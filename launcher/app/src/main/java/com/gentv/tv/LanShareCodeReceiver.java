@@ -129,7 +129,7 @@ final class LanShareCodeReceiver implements Closeable {
             return null;
         }
         String name = values.containsKey("name") ? values.get("name").trim() : "";
-        String url = values.containsKey("url") ? ShareCodeLinks.webUrl(values.get("url").trim()) : null;
+        String url = values.containsKey("url") ? ShareCodeLinks.shareUrl(values.get("url")) : null;
         if (!ShareCodeLinks.validName(name) || url == null) {
             reply(output, 400, url == null ? "url" : "name");
             return null;

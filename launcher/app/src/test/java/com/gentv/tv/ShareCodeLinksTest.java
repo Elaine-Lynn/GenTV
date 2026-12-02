@@ -52,6 +52,26 @@ public class ShareCodeLinksTest {
         assertTrue(ShareCodeLinks.validPlaybackUrl("HTTPS://example.test/live%23hd.m3u8?quality=1"));
     }
 
+    @Test public void normalizesPastedGitHubShareLinks() {
+        String repo = "https://github.com/owner/apps";
+        assertEquals(repo, ShareCodeLinks.shareUrl(" github.com/owner/apps” "));
+        assertEquals(repo, ShareCodeLinks.shareUrl("<htps://www.GitHub.com/owner/apps>"));
+        assertEquals(repo, ShareCodeLinks.shareUrl("\"https:/github.com/owner/apps\""));
+        assertEquals(repo + "/tree/main/TV#readme",
+                ShareCodeLinks.shareUrl("www.github.com/owner/apps/tree/main/TV#readme"));
+        assertEquals("http://github.com:80/owner/apps", ShareCodeLinks.shareUrl("http://www.github.com:80/owner/apps"));
+    }
+
+    @Test public void preservesOtherHostsAndPlaybackUrls() {
+        String media = "https://example.test/live.m3u8?token=a%2Fb";
+        assertEquals(media, ShareCodeLinks.shareUrl(media));
+        String impostor = "https://github.com.example.test/owner/apps";
+        assertEquals(impostor, ShareCodeLinks.shareUrl(impostor));
+        assertNull(ShareCodeLinks.shareUrl("github.com.example.test/owner/apps"));
+        assertNull(ShareCodeLinks.shareUrl("https://github.com:443@example.test/owner/apps"));
+        assertNull(ShareCodeLinks.shareUrl("https://example.test/live.m3u8\""));
+    }
+
     @Test public void tivplayRejectsHttpAndFragmentsEvenThoughShareCodesAcceptThem() {
         String http = "http://example.test/live.m3u";
         String fragment = "https://example.test/#/list";

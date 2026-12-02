@@ -75,11 +75,11 @@
     <div class="connection" id="connection">已连接电视</div>
     <main>
       <h1 id="title">把地址发送到电视</h1>
-      <p class="intro" id="intro">粘贴 GitHub 仓库地址或 HTTPS 播放源链接。</p>
+      <p class="intro" id="intro">粘贴 GitHub 仓库、目录、APK 或 Release 链接，也可粘贴 HTTPS 播放源。</p>
       <form id="share" method="post" action="/submit">
         <input type="hidden" name="token" value="__SESSION_TOKEN__">
         <label id="url-label" for="url">地址</label>
-        <textarea id="url" name="url" inputmode="url" rows="2" maxlength="2048" required autocapitalize="off" spellcheck="false">https://</textarea>
+        <textarea id="url" name="url" inputmode="url" rows="2" maxlength="2048" required autocapitalize="off" spellcheck="false" placeholder="github.com/owner/repo"></textarea>
         <label for="name"><span id="name-label">名称</span><small id="count" aria-hidden="true">0 / 15</small></label>
         <input id="name" name="name" type="text" required placeholder="例如：家庭影音库">
         <button type="submit" id="send">发送到电视</button>
@@ -92,10 +92,10 @@
     const english = !navigator.language.toLowerCase().startsWith('zh');
     const copy = english ? {
       connection: 'Connected to TV', sent: 'Sent to TV', title: 'Send a link to your TV',
-      intro: 'Paste a GitHub repository URL or an HTTPS playback source URL.',
+      intro: 'Paste a GitHub repository, folder, APK, or release link, or an HTTPS playback source.',
       urlLabel: 'Address', nameLabel: 'Name', nameExample: 'e.g. Family media library', send: 'Send to TV',
       notice: 'This page is hosted on your local network. The address goes directly to this TV.',
-      name: 'Enter a name of 1 to 15 characters.', url: 'Enter a valid HTTP or HTTPS link.',
+      name: 'Enter a name of 1 to 15 characters.', url: 'Enter a valid GitHub or HTTPS playback link.',
       source_url: 'Enter a GitHub repository URL or an HTTPS playback source URL without a # fragment.',
       session: 'Open the address currently shown on your TV.',
       request: 'Could not send. Keep the TV’s Add share code screen open and try again.',
@@ -103,10 +103,10 @@
       success: 'Saved on the TV. Share code: '
     } : {
       connection: '已连接电视', sent: '已发送到电视', title: '把地址发送到电视',
-      intro: '粘贴 GitHub 仓库地址或 HTTPS 播放源链接。',
+      intro: '粘贴 GitHub 仓库、目录、APK 或 Release 链接，也可粘贴 HTTPS 播放源。',
       urlLabel: '地址', nameLabel: '名称', nameExample: '例如：家庭影音库', send: '发送到电视',
       notice: '此页面由电视在局域网内提供，地址只发送给这台电视。',
-      name: '请输入 1 到 15 个字符的名称。', url: '请输入有效的 HTTP 或 HTTPS 链接。',
+      name: '请输入 1 到 15 个字符的名称。', url: '请输入有效的 GitHub 链接或 HTTPS 播放源。',
       source_url: '请输入 GitHub 仓库地址，或不带 # 片段的 HTTPS 播放源链接。',
       session: '请打开电视当前显示的访问地址。',
       request: '发送失败，请保持电视的添加页面打开后重试。',
@@ -126,18 +126,6 @@
     const send = document.getElementById('send');
     const status = document.getElementById('status');
     nameInput.placeholder = copy.nameExample;
-    urlInput.addEventListener('focus', () => {
-      if (urlInput.value === urlInput.defaultValue) {
-        urlInput.setSelectionRange(urlInput.value.length, urlInput.value.length);
-      }
-    });
-    urlInput.addEventListener('paste', event => {
-      const pasted = event.clipboardData && event.clipboardData.getData('text').trim();
-      if (urlInput.value === urlInput.defaultValue && /^https?:\/\//i.test(pasted || '')) {
-        event.preventDefault();
-        urlInput.value = pasted.slice(0, urlInput.maxLength);
-      }
-    });
     nameInput.addEventListener('input', () => {
       document.getElementById('count').textContent = Array.from(nameInput.value.trim()).length + ' / 15';
     });
@@ -150,7 +138,7 @@
         nameInput.focus();
         return;
       }
-      if (!/^https?:\/\/[^\s/]+[^\s]*$/i.test(urlInput.value.trim())) {
+      if (!urlInput.value.trim()) {
         status.textContent = copy.url;
         urlInput.focus();
         return;

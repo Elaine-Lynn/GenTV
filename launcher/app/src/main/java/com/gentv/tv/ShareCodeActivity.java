@@ -677,6 +677,8 @@ public final class ShareCodeActivity extends Activity {
     }
 
     private void resolveLink(String url, String name, boolean appsOnly) {
+        String normalized = ShareCodeLinks.shareUrl(url);
+        if (normalized != null) url = normalized;
         String repository = ShareCodeApkRepository.repositoryPath(url);
         if (repository == null) {
             switchToPlaybackSource(url);

@@ -75,8 +75,17 @@ final class ShareCodeApkRepository {
     private static final Charset UTF_8 = Charset.forName("UTF-8");
     private static final int MAX_RECONNECTS = 3;
     private static final int RELEASE_PAGE_SIZE = 30;
+    private static final Pattern GITHUB_URL_PREFIX = Pattern.compile(
+            "^(?:(https?|htps):/{1,2})?(?:www\\.)?(github\\.com|raw\\.githubusercontent\\.com)(?=/|:\\d+/)",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern PASTED_URL_WRAPPERS = Pattern.compile("^[\"“”<]+|[\"“”>]+$");
     private static final Pattern REPOSITORY_PATH =
-            Pattern.compile("/([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+)/?");
+            Pattern.compile("/([A-Za-z0-9-]+)/([A-Za-z0-9_.-]+)(/.*)?");
+    private static final Pattern CATALOG_PAGE = Pattern.compile(
+            "/(?:tree/[^/]+(?:/.*)?|releases(?:/?|/latest/?|/tag/[^/].*))");
+    private static final Pattern APK_PAGE = Pattern.compile(
+            "/(?:(?:blob|raw)/[^/]+/|releases/(?:latest/download/|download/[^/]+/)).+(?i:\\.apk)");
+    private static final Pattern RAW_APK_PATH = Pattern.compile("/[^/]+/.+(?i:\\.apk)");
     private static final Pattern OBJECT_ID = Pattern.compile("[a-f0-9]{40}");
     private static final Pattern RELEASE_DIGEST = Pattern.compile("sha256:([a-f0-9]{64})");
     private static final Pattern CACHE_KEY = Pattern.compile("[a-f0-9]{40}|[a-f0-9]{64}|release-[1-9][0-9]*");
@@ -87,18 +96,35 @@ final class ShareCodeApkRepository {
 
     private ShareCodeApkRepository() {}
 
+    static String normalizeGitHubUrl(String url) {
+        String trimmed = url.trim();
+        String unwrapped = PASTED_URL_WRAPPERS.matcher(trimmed).replaceAll("").trim();
+        Matcher prefix = GITHUB_URL_PREFIX.matcher(unwrapped);
+        if (!prefix.find()) return trimmed;
+        String scheme = "http".equalsIgnoreCase(prefix.group(1)) ? "http" : "https";
+        return scheme + "://" + prefix.group(2).toLowerCase(Locale.ROOT) + unwrapped.substring(prefix.end());
+    }
+
     static String repositoryPath(String url) {
         try {
             URI uri = new URI(url);
             String scheme = uri.getScheme();
+            boolean raw = "raw.githubusercontent.com".equalsIgnoreCase(uri.getHost());
             if (!("https".equalsIgnoreCase(scheme) || "http".equalsIgnoreCase(scheme))
-                    || !"github.com".equalsIgnoreCase(uri.getHost()) || uri.getUserInfo() != null) {
+                    || !(raw || "github.com".equalsIgnoreCase(uri.getHost())) || uri.getUserInfo() != null) {
                 return null;
             }
             int defaultPort = "https".equalsIgnoreCase(scheme) ? 443 : 80;
             if (uri.getPort() != -1 && uri.getPort() != defaultPort) return null;
             Matcher path = REPOSITORY_PATH.matcher(uri.getRawPath());
             if (!path.matches()) return null;
+            String suffix = path.group(3);
+            if (raw) {
+                if (suffix == null || !RAW_APK_PATH.matcher(suffix).matches()) return null;
+            } else if (suffix != null && !"/".equals(suffix)
+                    && !CATALOG_PAGE.matcher(suffix).matches() && !APK_PAGE.matcher(suffix).matches()) {
+                return null;
+            }
             String name = path.group(2);
             if (name.endsWith(".git")) name = name.substring(0, name.length() - 4);
             if (name.isEmpty() || ".".equals(name) || "..".equals(name)) return null;

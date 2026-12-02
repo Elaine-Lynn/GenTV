@@ -55,11 +55,28 @@ public class ShareCodeApkRepositoryTest {
     }
 
     @Test
+    public void resolvesGitHubCatalogAndApkPagesToTheirRepository() {
+        String repo = "https://github.com/owner/apps";
+        for (String path : Arrays.asList("/tree/main", "/tree/main/TV#readme", "/releases/", "/releases/latest",
+                "/releases/tag/v1", "/releases/download/v1/app.apk", "/releases/latest/download/app.apk",
+                "/blob/main/TV/app.APK?raw=true", "/raw/main/TV/my%20app.apk")) {
+            assertEquals(path, "owner/apps", ShareCodeApkRepository.repositoryPath(repo + path));
+        }
+        assertEquals("owner/apps", ShareCodeApkRepository.repositoryPath(
+                "https://raw.githubusercontent.com/owner/apps/main/TV/app.apk"));
+    }
+
+    @Test
     public void rejectsOtherHostsAndNonRepositoryPaths() {
         assertNull(ShareCodeApkRepository.repositoryPath("https://github.com.example.org/owner/apps"));
         assertNull(ShareCodeApkRepository.repositoryPath("https://github.com/owner"));
         assertNull(ShareCodeApkRepository.repositoryPath("https://github.com/owner/.."));
         assertNull(ShareCodeApkRepository.repositoryPath("https://github.com/owner/apps%2Farchive"));
+        assertNull(ShareCodeApkRepository.repositoryPath("https://github.com:8443/owner/apps/tree/main"));
+        assertNull(ShareCodeApkRepository.repositoryPath("https://github.com/owner/apps/tree/"));
+        assertNull(ShareCodeApkRepository.repositoryPath("https://github.com/owner/apps/blob/main/live.m3u8"));
+        assertNull(ShareCodeApkRepository.repositoryPath("https://github.com/owner/apps/releases/download/v1/vod.m3u"));
+        assertNull(ShareCodeApkRepository.repositoryPath("https://raw.githubusercontent.com/owner/apps/main/live.m3u8"));
     }
 
     @Test

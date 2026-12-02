@@ -1163,6 +1163,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onResume() {
         super.onResume();
+        DesktopGuard.homeVisible(this, true);
+        GuardKeep.ensureHomeKey(this);
         if (inWallpaperMode) finishWallpaperMode();
         boolean childLocked = childLock.showIfLocked();
         if (!childLocked) TvCloud.checkOnHome(this);
@@ -1458,6 +1460,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onPause() {
+        DesktopGuard.homeVisible(this, false);
         if (inWallpaperMode) finishWallpaperMode();
         super.onPause();
         homeContentReturnKey = -1;
@@ -4283,6 +4286,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         TvMetrics.action(this, Intent.ACTION_MAIN.equals(i.getAction()) ? "launch_app" : "open_settings");
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
+            DesktopGuard.allowIntent(this, i);
             startActivity(i);
         } catch (ActivityNotFoundException | SecurityException e) {
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
