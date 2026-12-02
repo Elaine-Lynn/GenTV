@@ -63,15 +63,15 @@ final class ShareCodeLinks {
                 String code = codes.next();
                 JSONObject item = table.optJSONObject(code);
                 if (item == null || !validCode(code)) continue;
-                String url = item.optString("url");
-                if (!validPlaybackUrl(url)) continue;
+                String url = shareUrl(item.optString("url"));
+                if (url == null) continue;
                 String type = item.optString("type");
                 String name = item.optString("name");
-                if ("playback".equals(type)) {
-                    presets.put(code, new Preset(webUrl(url), null, false));
+                if ("playback".equals(type) && validPlaybackUrl(url)) {
+                    presets.put(code, new Preset(url, null, false));
                 } else if ("apps".equals(type) && validName(name)
                         && ShareCodeApkRepository.repositoryPath(url) != null) {
-                    presets.put(code, new Preset(webUrl(url), name, true));
+                    presets.put(code, new Preset(url, name, true));
                 }
             }
         } catch (IOException | JSONException error) {
@@ -201,7 +201,7 @@ final class ShareCodeLinks {
             if (status != 200) throw new ServerException("HTTP " + status);
             JSONObject body = new JSONObject(new String(TvCloud.read(connection.getInputStream(), 8192), UTF_8));
             String name = body.optString("name");
-            String url = webUrl(body.optString("url"));
+            String url = shareUrl(body.optString("url"));
             if (!code.equals(body.optString("code")) || !validName(name) || url == null) {
                 throw new ServerException("Unexpected response");
             }
@@ -373,6 +373,10 @@ final class ShareCodeLinks {
             if (Character.isISOControl(name.charAt(index))) return false;
         }
         return true;
+    }
+
+    static String shareUrl(String value) {
+        return webUrl(ShareCodeApkRepository.normalizeGitHubUrl(value));
     }
 
     static String webUrl(String value) {
