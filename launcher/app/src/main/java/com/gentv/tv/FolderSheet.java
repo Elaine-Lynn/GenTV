@@ -65,6 +65,14 @@ final class FolderSheet {
     private static final int[] DISABLED = {-android.R.attr.state_enabled};
     private static final int[] IDLE = {};
     private static final int AMBER = 0xFFF5B85A;
+    /** Rows are flat lines, not cards: no surface or rim until focus, packed close together. */
+    private static final int ROW_DP = 46;
+    /** list(): a lighter, narrower sheet with shorter rows, so a tile menu leaves more of Home in view. */
+    private static final int LIGHT_ROW_DP = 40;
+    private static final int LIGHT_WIDTH_DP = 320;
+    private static final int ROW_GAP_DP = 2;
+    /** A glyph at rest is quieter than its title; under focus both turn dark. */
+    private static final int GLYPH_IDLE = 0xB3FFFFFF;
 
     private final Activity activity;
     private final float unit;
@@ -74,9 +82,16 @@ final class FolderSheet {
     private final Dialog dialog;
     private final LinearLayout sheet;
     private final Runnable style;
+    /** The light look of list(): more see-through glass, less dimming, smaller type and padding. */
+    private final boolean light;
 
     private FolderSheet(Activity activity, int widthDp) {
+        this(activity, widthDp, false);
+    }
+
+    private FolderSheet(Activity activity, int widthDp, boolean light) {
         this.activity = activity;
+        this.light = light;
         DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
         float scale = Math.max(0.5f, Math.min(1f, (metrics.widthPixels / metrics.density - 48) / widthDp));
         unit = metrics.density * scale;
@@ -91,15 +106,20 @@ final class FolderSheet {
         // Clip to the sheet: a long list scrolls inside it instead of drawing over the actions below.
         sheet.setClipChildren(true);
         sheet.setClipToPadding(false);
-        sheet.setPadding(px(28), px(26), px(28), px(24));
-        sheet.setBackground(QuickSettingsGlass.dialogSurface(px(28), Math.max(1, px(1))));
+        if (light) {
+            sheet.setPadding(px(16), px(16), px(16), px(12));
+            sheet.setBackground(QuickSettingsGlass.lightDialogSurface(px(24), Math.max(1, px(1))));
+        } else {
+            sheet.setPadding(px(22), px(20), px(22), px(18));
+            sheet.setBackground(QuickSettingsGlass.dialogSurface(px(28), Math.max(1, px(1))));
+        }
         dialog.setContentView(sheet);
         style = () -> {
             Window window = dialog.getWindow();
             if (window != null) {
                 window.setBackgroundDrawableResource(android.R.color.transparent);
                 window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setDimAmount(.55f);
+                window.setDimAmount(light ? .2f : .35f);
                 int available = metrics.widthPixels - px(48);
                 window.setLayout(Math.min(available, px(widthDp)), ViewGroup.LayoutParams.WRAP_CONTENT);
             }
@@ -127,9 +147,9 @@ final class FolderSheet {
 
     /** A list of rows; picking one closes the sheet. */
     static Dialog list(Activity activity, String title, String subtitle, List<Row> rows, Pick pick) {
-        FolderSheet s = new FolderSheet(activity, 460);
+        FolderSheet s = new FolderSheet(activity, LIGHT_WIDTH_DP, true);
         s.header(title, subtitle);
-        LinearLayout list = s.scrollingColumn(s.px(14), 420);
+        LinearLayout list = s.scrollingColumn(s.px(8), 420);
         View first = null;
         for (int index = 0; index < rows.size(); index++) {
             int at = index;
@@ -137,8 +157,8 @@ final class FolderSheet {
                 s.dialog.dismiss();
                 pick.pick(at);
             });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, s.px(56));
-            if (index > 0) params.topMargin = s.px(8);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, s.px(LIGHT_ROW_DP));
+            if (index > 0) params.topMargin = s.px(ROW_GAP_DP);
             list.addView(row, params);
             if (first == null) first = row;
         }
@@ -148,9 +168,9 @@ final class FolderSheet {
 
     /** Rows with check marks; Done hands back the rows that are checked. */
     static Dialog choose(Activity activity, String title, String subtitle, List<Row> rows, Runnable done) {
-        FolderSheet s = new FolderSheet(activity, 520);
+        FolderSheet s = new FolderSheet(activity, 480);
         s.header(title, subtitle);
-        LinearLayout list = s.scrollingColumn(s.px(14), 360);
+        LinearLayout list = s.scrollingColumn(s.px(10), 360);
         View first = null;
         for (int index = 0; index < rows.size(); index++) {
             Row row = rows.get(index);
@@ -160,8 +180,8 @@ final class FolderSheet {
                 s.mark(view[0], row.checked);
             });
             s.mark(view[0], row.checked);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, s.px(54));
-            if (index > 0) params.topMargin = s.px(6);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, s.px(ROW_DP));
+            if (index > 0) params.topMargin = s.px(ROW_GAP_DP);
             list.addView(view[0], params);
             if (first == null) first = view[0];
         }
@@ -174,17 +194,28 @@ final class FolderSheet {
         return s.dialog;
     }
 
-    /** A name field, one-press suggestions, and Cancel / Done. Done is offered only for a usable name. */
+    /** A folder's name field, one-press suggestions, and Cancel / Done. Done is offered only for a usable name. */
     static Dialog name(Activity activity, String title, String initial, Consumer<String> done) {
+        return name(activity, title, activity.getString(R.string.folder_name_subtitle), activity.getString(R.string.folder_name_hint),
+                initial, 20, activity.getResources().getStringArray(R.array.folder_name_suggestions), false, done);
+    }
+
+    /**
+     * A name field with this subtitle, hint and length, one-press suggestions (none for an empty array), and
+     * Cancel / Done. allowEmpty hands back "" for an empty field (an app's own name again); otherwise Done is
+     * offered only for a usable name.
+     */
+    static Dialog name(Activity activity, String title, String subtitle, String hint, String initial, int maxLength,
+                       String[] names, boolean allowEmpty, Consumer<String> done) {
         FolderSheet s = new FolderSheet(activity, 500);
-        s.header(title, activity.getString(R.string.folder_name_subtitle));
+        s.header(title, subtitle);
 
         EditText field = new EditText(activity);
         field.setSingleLine(true);
-        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(20)});
+        field.setFilters(new InputFilter[]{new InputFilter.LengthFilter(maxLength)});
         field.setText(initial);
         field.setSelection(field.getText().length());
-        field.setHint(R.string.folder_name_hint);
+        field.setHint(hint);
         field.setTextColor(ShareCodeEntryView.INK_LIGHT);
         field.setHintTextColor(ShareCodeEntryView.INK_CAPTION);
         field.setTextSize(s.sp(18));
@@ -197,13 +228,12 @@ final class FolderSheet {
         fieldStates.addState(IDLE, ShareCodeEntryView.surface(s.px(16), 0x14FFFFFF, Math.max(1, s.px(1)), 0x26FFFFFF));
         field.setBackground(fieldStates);
         CompatApi.disableDefaultFocusHighlight(field);
-        s.sheet.addView(field, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(56), 18));
+        s.sheet.addView(field, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(48), 14));
 
         // Suggestions: a remote can name a folder without the on-screen keyboard.
-        String[] names = activity.getResources().getStringArray(R.array.folder_name_suggestions);
         LinearLayout chips = new LinearLayout(activity);
         chips.setClipChildren(false);
-        s.sheet.addView(chips, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(38), 14));
+        if (names.length > 0) s.sheet.addView(chips, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(38), 14));
         View firstChip = null;
         for (int index = 0; index < names.length; index++) {
             String name = names[index];
@@ -223,7 +253,7 @@ final class FolderSheet {
         Runnable submit = () -> {
             String value = field.getText().toString().trim();
             try {
-                DesktopExtras.name(value);
+                if (!(allowEmpty && value.isEmpty())) DesktopExtras.name(value);
             } catch (IllegalArgumentException invalid) {
                 return;
             }
@@ -231,7 +261,7 @@ final class FolderSheet {
             done.accept(value);
         };
         confirm.setOnClickListener(v -> submit.run());
-        Runnable refresh = () -> confirm.setEnabled(!field.getText().toString().trim().isEmpty());
+        Runnable refresh = () -> confirm.setEnabled(allowEmpty || !field.getText().toString().trim().isEmpty());
         field.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) { }
             @Override public void onTextChanged(CharSequence text, int start, int before, int count) { }
@@ -247,22 +277,32 @@ final class FolderSheet {
             return false;
         });
         refresh.run();
-        // A new folder starts on the suggestions (no keyboard pops up); a rename starts on Done.
-        View focus = initial.isEmpty() && firstChip != null ? firstChip : confirm;
+        // A new folder starts on the suggestions (no keyboard pops up); a rename starts on Done, or with no
+        // suggestions to pick and no name yet, on the field.
+        View focus = initial.isEmpty() ? (firstChip != null ? firstChip : field) : confirm;
         s.show(focus);
         return s.dialog;
     }
 
     /**
      * An open folder: its apps as tiles shaped like Home's (shape and cornerDp from TileStyle), and the way into
-     * managing it.
+     * managing it. hold (null for none) opens an app's menu on Hold OK or Menu, after closing the sheet. tip (null
+     * for none) is a one-off suggestion above the apps, which picking runs tipAction; focus still starts on the apps.
      */
     static Dialog grid(Activity activity, String title, String subtitle, List<Row> apps, Pick open, Runnable manage,
-                       int shape, int cornerDp) {
+                       Pick hold, Row tip, Runnable tipAction, int shape, int cornerDp) {
         FolderSheet s = new FolderSheet(activity, 640);
         s.tileShape = shape;
         s.tileCornerDp = cornerDp;
         s.header(title, subtitle);
+        if (tip != null) {
+            View suggestion = s.row(tip, () -> {
+                s.dialog.dismiss();
+                if (tipAction != null) tipAction.run();
+            });
+            suggestion.setFocusable(true);
+            s.sheet.addView(suggestion, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(ROW_DP), 10));
+        }
         View first = null;
         if (apps.isEmpty()) {
             TextView empty = s.text(activity.getString(R.string.desktop_folder_empty), 13, ShareCodeEntryView.INK_MUTED, s.regular);
@@ -286,6 +326,10 @@ final class FolderSheet {
                     s.dialog.dismiss();
                     open.pick(at);
                 });
+                if (hold != null) s.holdable(tile, () -> {
+                    s.dialog.dismiss();
+                    hold.pick(at);
+                });
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
                 if (index % columns > 0) params.setMarginStart(s.px(12));
                 line.addView(tile, params);
@@ -298,13 +342,13 @@ final class FolderSheet {
                 line.addView(new View(activity), params);
             }
         }
-        // A folder GenTV keeps itself (the system apps) has nothing to manage: no footer then.
+        // Nothing to manage (no manage action): no footer then.
         View manageButton = null;
         if (manage != null) {
             LinearLayout footer = new LinearLayout(activity);
             footer.setGravity(Gravity.CENTER);
             footer.setClipChildren(false);
-            s.sheet.addView(footer, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(42), 20));
+            s.sheet.addView(footer, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(38), 14));
             Button button = s.pill(activity.getString(R.string.folder_manage), false, () -> {
                 s.dialog.dismiss();
                 manage.run();
@@ -321,16 +365,16 @@ final class FolderSheet {
     // ---------------------------------------------------------------- parts
 
     private void header(String title, String subtitle) {
-        TextView heading = text(title, 20, ShareCodeEntryView.INK_LIGHT, medium);
+        TextView heading = text(title, light ? 15 : 17, ShareCodeEntryView.INK_LIGHT, medium);
         heading.setSingleLine(true);
         heading.setEllipsize(TextUtils.TruncateAt.END);
         CompatApi.letterSpacing(heading, -0.01f);
         sheet.addView(heading);
         if (subtitle != null && !subtitle.isEmpty()) {
-            TextView sub = text(subtitle, 12.5f, ShareCodeEntryView.INK_MUTED, regular);
+            TextView sub = text(subtitle, light ? 11.5f : 12, ShareCodeEntryView.INK_MUTED, regular);
             sub.setSingleLine(true);
             sub.setEllipsize(TextUtils.TruncateAt.END);
-            sheet.addView(sub, margins(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 6));
+            sheet.addView(sub, margins(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 4));
         }
     }
 
@@ -368,8 +412,8 @@ final class FolderSheet {
     private View row(Row model, Runnable action) {
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(px(14), 0, px(16), 0);
-        focusable(row, px(16), 0x10FFFFFF, 0x1AFFFFFF, action, 1.02f);
+        row.setPadding(px(12), 0, px(14), 0);
+        focusable(row, px(12), 0, 0, action, 1.0f);
         int ink = model.destructive ? AMBER : ShareCodeEntryView.INK_LIGHT;
         ColorStateList titleInk = new ColorStateList(new int[][]{FOCUSED, IDLE}, new int[]{ShareCodeEntryView.INK_DARK, ink});
         if (model.icon != null) {
@@ -381,24 +425,21 @@ final class FolderSheet {
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
             icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             if (model.glyph) {
-                StateListDrawable disc = new StateListDrawable();
-                disc.addState(FOCUSED, ShareCodeEntryView.surface(px(10), 0x14121418, 0, 0));
-                disc.addState(IDLE, ShareCodeEntryView.surface(px(10), 0x14FFFFFF, 0, 0));
-                well.setBackground(disc);
-                CompatApi.imageTint(icon, titleInk);
+                CompatApi.imageTint(icon, model.destructive ? titleInk : new ColorStateList(new int[][]{FOCUSED, IDLE},
+                        new int[]{ShareCodeEntryView.INK_DARK, GLYPH_IDLE}));
                 well.addView(icon, new FrameLayout.LayoutParams(px(18), px(18), Gravity.CENTER));
             } else {
-                well.addView(icon, new FrameLayout.LayoutParams(px(32), px(32), Gravity.CENTER));
+                well.addView(icon, new FrameLayout.LayoutParams(px(26), px(26), Gravity.CENTER));
             }
-            row.addView(well, new LinearLayout.LayoutParams(px(34), px(34)));
+            row.addView(well, new LinearLayout.LayoutParams(px(26), px(26)));
         }
-        TextView title = text(model.title, 15, ink, medium);
+        TextView title = text(model.title, light ? 15 : 14.5f, ink, regular);
         title.setDuplicateParentStateEnabled(true);
         title.setTextColor(titleInk);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        if (model.icon != null) titleParams.setMarginStart(px(14));
+        if (model.icon != null) titleParams.setMarginStart(px(12));
         row.addView(title, titleParams);
         if (model.detail != null && !model.detail.isEmpty()) {
             TextView detail = text(model.detail, 12, ShareCodeEntryView.INK_MUTED, regular);
@@ -453,7 +494,7 @@ final class FolderSheet {
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
         tile.setPadding(px(8), px(12), px(8), px(10));
-        focusable(tile, px(18), 0x10FFFFFF, 0x1AFFFFFF, action, 1.05f);
+        focusable(tile, px(16), 0, 0, action, 1.04f);
         View face = face(model);
         tile.addView(face, new LinearLayout.LayoutParams(face.getLayoutParams()));
         TextView label = text(model.title, 13, ShareCodeEntryView.INK_LIGHT, medium);
@@ -510,7 +551,7 @@ final class FolderSheet {
         LinearLayout actions = new LinearLayout(activity);
         actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         actions.setClipChildren(false);
-        sheet.addView(actions, margins(ViewGroup.LayoutParams.MATCH_PARENT, px(44), 22));
+        sheet.addView(actions, margins(ViewGroup.LayoutParams.MATCH_PARENT, px(40), 16));
         Button cancel = pill(activity.getString(secondaryRes), false, secondary);
         actions.addView(cancel, new LinearLayout.LayoutParams(px(120), ViewGroup.LayoutParams.MATCH_PARENT));
         Button confirm = pill(activity.getString(primaryRes), true, primary == null ? () -> { } : primary);
@@ -549,8 +590,23 @@ final class FolderSheet {
         view.setOnFocusChangeListener((v, focused) -> lift(v, focused, liftTo));
     }
 
+    /** Hold OK (a long click) or Menu runs action, as either opens a tile's menu on Home. */
+    private void holdable(View view, Runnable action) {
+        view.setLongClickable(true);
+        view.setOnLongClickListener(v -> {
+            action.run();
+            return true;
+        });
+        view.setOnKeyListener((v, code, event) -> {
+            if (code != KeyEvent.KEYCODE_MENU) return false;
+            if (event.getAction() == KeyEvent.ACTION_UP) action.run();
+            return true;
+        });
+    }
+
     private void lift(View view, boolean focused, float to) {
-        CompatApi.elevation(view, focused ? px(8) : 0f);
+        // Only tiles that grow under focus get a shadow; flat rows just turn white.
+        CompatApi.elevation(view, focused && to > 1f ? px(6) : 0f);
         float scale = focused ? to : 1f;
         if (motion) view.animate().scaleX(scale).scaleY(scale).setDuration(150).setInterpolator(CompatApi.easeOut()).start();
         else { view.setScaleX(scale); view.setScaleY(scale); }

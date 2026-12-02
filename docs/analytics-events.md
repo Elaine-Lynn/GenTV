@@ -38,8 +38,8 @@
 | 事件 ID | 何时上报 | 参数 |
 |---|---|---|
 | `gentv_action` | 原有事件：打开应用、打开设置类页面、切换信号源、打开信号源列表 | 取值 `launch_app` / `open_settings` / `switch_input` / `open_inputs` |
-| `menu_open` | 打开菜单 | `menu`: `tile`（长按应用）/ `settings`（长按设置按钮）/ `top`（顶栏菜单） |
-| `menu_item` | 选择菜单项 | `item`: 菜单项的字符串资源名，如 `tile_uninstall`、`tile_move`、`library_app_info`、`desktop_rename`、`open_on_start_label`、`native_settings`、`dock_edit` |
+| `menu_open` | 打开菜单 | `menu`: `tile`（长按应用）/ `folder_app`（文件夹里长按应用）/ `system_folder`（管理系统应用文件夹）/ `settings`（长按设置按钮）/ `top`（顶栏菜单） |
+| `menu_item` | 选择菜单项 | `item`: 菜单项的字符串资源名，如 `tile_uninstall`、`tile_move`、`library_app_info`、`desktop_rename`、`open_on_start_label`、`native_settings`、`dock_edit`、`folder_take_out`、`system_folder_put_back`、`system_folder_off`；系统应用文件夹的「常用」提示为 `system_folder_tip` |
 | `top_bar` | 点击顶栏胶囊 | `item`: `network` / `vpn` |
 | `quick_panel` | 点击控制中心入口 | `item`: 入口字符串资源名，如 `inputs`、`quick_network`、`quick_display`、`quick_memory`、`quick_extensions`、`quick_gentv_settings`、`tv_settings`、`quick_share_code`；壁纸卡片为 `wallpaper` |
 | `share_code` | 分享码各步骤 | `step`: `enter`（`source`: `preset_apps` / `preset_play` / `saved` / `server` / `offline`）、`lookup`（`result`: `ok` / `not_found` / `network`）、`add`（`result`: `ok` / `unavailable`）、`resolve`（`result`: `ok` / `empty` / `play_source` / `fail`，`apps` 应用数，`reason`）、`download`（`result`: `start` / `ok` / `fail` / `cancelled`，`app`: `listed` / `tivplay`，`reason`）、`install`（`result`: `start` / `ok` / `cancelled` / `fail`，`app`）、`play_source`（`result`: `ok` / `unsupported` / `invalid_url` / `not_installed` / `outdated` / `launch_failed`） |
@@ -53,7 +53,7 @@
 | `screensaver_setting` | 修改屏保设置 | `style`: `aerial` / `wallpaper` / `off`；或 `minutes` 等待分钟数 |
 | `screensaver_start` | 进入屏保 | `trigger`: `idle` / `back`，`style`: `aerial` / `wallpaper` |
 | `child_mode` | 儿童模式 | `action`: `enable`（`service`: `connected` / `missing`）/ `disable` / `challenge_start` / `question_passed` / `question_failed`（`wrong` 连续答错次数）/ `parent_unlock` |
-| `setting_change` | 修改 GenTV 设置 | `key`: `shape` / `corner` / `columns` / `spacing` / `dock_opacity` / `animations` / `advanced_effects`，`value` 新的取值（选项序号、数值或 0/1） |
+| `setting_change` | 修改 GenTV 设置 | `key`: `shape` / `corner` / `columns` / `spacing` / `dock_opacity` / `animations` / `advanced_effects` / `system_folder`，`value` 新的取值（选项序号、数值或 0/1） |
 | `default_home` | 设为默认桌面 | `result`: `already` / `ok` / `not_verified` / `unavailable` |
 | `app_crash` | 上次运行崩溃（下次启动时上报） | `type` 异常类型，`site` 第一个 GenTV 代码位置（类.方法.行号），`thread`: `main` / `background`，`version` 崩溃时的版本号 |
 

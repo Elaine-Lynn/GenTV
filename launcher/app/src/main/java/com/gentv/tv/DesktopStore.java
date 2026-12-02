@@ -68,6 +68,9 @@ final class DesktopStore {
             }
             state = new JSONObject().put("revision", 0).put("files", files)
                     .put("names", new JSONObject()).put("hidden", new JSONArray()).put("effects", "auto").put("libraryVisibilityVersion", 1);
+            // A new install (no layout from an older GenTV either) keeps well-known content apps out of the system
+            // apps folder. An existing owner's Home is never rearranged by an update.
+            if (files.length() == 0) state.put(SystemFolder.FIELD, new JSONObject().put("smart", true));
         }
         if (!state.has("pinnedSources")) state.put("pinnedSources", new JSONArray());
         for (String key : new String[]{"sourceNames", "sourceDevices", "sourceTargets", "folders", "images"}) if (!state.has(key)) state.put(key, new JSONObject());
@@ -255,7 +258,31 @@ final class DesktopStore {
         return key.matches("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+/[A-Za-z0-9_.$]+") && ComponentName.unflattenFromString(key) != null;
     }
 
+    /** A change to the TV's own system apps folder choices, made in the same transaction as the rest of the state. */
+    interface SystemFolderChange { void apply(SystemFolder.Choices choices, JSONObject state) throws Exception; }
+
+    /**
+     * Changes the system apps folder choices (and, through state, the user folders) in one transaction, which the
+     * phone can undo like any other. notify rebuilds Home now; false leaves it to the next resume.
+     */
+    static synchronized boolean systemFolder(Context ctx, boolean notify, SystemFolderChange change) {
+        try {
+            JSONObject before = observed(ctx), next = copy(before);
+            SystemFolder.Choices choices = SystemFolder.Choices.of(next);
+            change.apply(choices, next);
+            next.put(SystemFolder.FIELD, choices.json());
+            commit(ctx.getFilesDir(), before, next, false);
+            if (notify) notifyChanged(ctx);
+            return true;
+        } catch (Exception e) { android.util.Log.e("GenTV.Desktop", "System apps folder not saved", e); return false; }
+    }
+
     static synchronized JSONObject save(Context ctx, JSONObject profile, int revision) throws Exception {
+        return save(ctx, profile, revision, null);
+    }
+
+    /** @param local also changes the system apps folder choices, in the same transaction (null for none). */
+    static synchronized JSONObject save(Context ctx, JSONObject profile, int revision, SystemFolderChange local) throws Exception {
         validate(profile);
         if (editing) throw new IllegalStateException("Finish arranging on TV first");
         JSONObject before = observed(ctx);
@@ -320,6 +347,11 @@ final class DesktopStore {
         files.put("order.txt", Order.encode(new Order(Order.dockKey(cfg.dockApps), order, docked)));
         next.put("libraryVisibilityVersion", 1);
         next.put("names", profile.getJSONObject("names")).put("hidden", profile.getJSONArray("hidden")).put("effects", profile.getString("effects"));
+        if (local != null) {
+            SystemFolder.Choices choices = SystemFolder.Choices.of(next);
+            local.apply(choices, next);
+            next.put(SystemFolder.FIELD, choices.json());
+        }
         commit(ctx.getFilesDir(), before, next, false);
         notifyChanged(ctx);
         return snapshot(ctx);

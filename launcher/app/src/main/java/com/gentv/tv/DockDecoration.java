@@ -5,6 +5,9 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Rect;
 import android.graphics.RectF;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.graphics.Shader;
 import android.view.View;
 
@@ -19,6 +22,9 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
     private final Paint band = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint edge = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
+    /** setCompress: the scale the band is drawn at, and whether it is anchored at its right end. */
+    private float compress = 1f;
+    private boolean compressFromRight;
 
     /** Extra band below the tiles for their names (always_show_names), in px. */
     private final float namesRoom;
@@ -61,6 +67,42 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         edge.setColor(lightGlass ? 0x38FFFFFF : translucent ? 0x26FFFFFF : 0x1FFFFFFF);
     }
 
+    /**
+     * A round button in the dock's own look (the band's tint and edge), white while focused like the pills: edit-dock
+     * mode's + for a new dock place.
+     */
+    Drawable slotBackground() {
+        GradientDrawable plain = new GradientDrawable();
+        plain.setShape(GradientDrawable.OVAL);
+        if (lightGlass) {
+            plain.setOrientation(GradientDrawable.Orientation.TOP_BOTTOM);
+            plain.setColors(new int[]{0x24FFFFFF, 0x0DFFFFFF});
+        } else {
+            plain.setColor(band.getColor());
+        }
+        plain.setStroke(Math.max(1, Math.round(density)), edge.getColor());
+        return focusable(plain);
+    }
+
+    /** slotBackground for a Home without a dock band decoration. */
+    static Drawable plainSlotBackground(float density) {
+        GradientDrawable plain = new GradientDrawable();
+        plain.setShape(GradientDrawable.OVAL);
+        plain.setColor(0x8C141416);
+        plain.setStroke(Math.max(1, Math.round(density)), 0x1FFFFFFF);
+        return focusable(plain);
+    }
+
+    private static Drawable focusable(Drawable plain) {
+        GradientDrawable focused = new GradientDrawable();
+        focused.setShape(GradientDrawable.OVAL);
+        focused.setColor(0xF5FFFFFF);
+        StateListDrawable states = new StateListDrawable();
+        states.addState(new int[]{android.R.attr.state_focused}, focused);
+        states.addState(new int[0], plain);
+        return states;
+    }
+
     /** Concentric corners: the band's radius is the tiles' radius plus the band's padding around them. */
     static float radiusPx(float tileRadiusPx, float paddingPx) {
         return tileRadiusPx + paddingPx;
@@ -85,9 +127,45 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         }
     }
 
+    /**
+     * Edit-dock mode: the band and its tiles drawn at scale (1 is their own size), anchored at the dock's start (its
+     * right end with rtl_app_grid) and vertically centred, so a round button fits after the band. MainActivity scales
+     * the tiles the same way.
+     */
+    void setCompress(float scale, boolean fromRight) {
+        compress = scale;
+        compressFromRight = fromRight;
+    }
+
+    /** The band's rect at its own size in the grid's coordinates, from the dock tiles' layout. False with none laid out. */
+    boolean naturalBand(@NonNull RecyclerView parent, @NonNull RectF out) {
+        return measure(parent, out) >= 0;
+    }
+
     @Override
     public void onDraw(@NonNull Canvas c, @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
         if (!bandVisible) return;
+        float radius = measure(parent, rect);
+        if (radius < 0) return;
+        if (compress != 1f) {
+            float anchorX = compressFromRight ? rect.right : rect.left, anchorY = rect.centerY();
+            rect.set(anchorX + (rect.left - anchorX) * compress, anchorY + (rect.top - anchorY) * compress,
+                    anchorX + (rect.right - anchorX) * compress, anchorY + (rect.bottom - anchorY) * compress);
+            radius *= compress;
+        }
+        if (lightGlass && (rect.top != shaderTop || rect.bottom != shaderBottom)) {
+            // The pills' glass (pill_bg: white, 18% fading to 8%), a little fainter over this much larger area.
+            band.setShader(new LinearGradient(0, rect.top, 0, rect.bottom, 0x24FFFFFF, 0x0DFFFFFF,
+                    Shader.TileMode.CLAMP));
+            shaderTop = rect.top;
+            shaderBottom = rect.bottom;
+        }
+        c.drawRoundRect(rect, radius, radius, band);
+        c.drawRoundRect(rect, radius, radius, edge);
+    }
+
+    /** The band's rect (at its own size) into out; returns its corner radius, or -1 when no dock tile is laid out. */
+    private float measure(RecyclerView parent, RectF out) {
         boolean any = false;
         int cardWidth = 0;
         for (int i = 0; i < parent.getChildCount(); i++) {
@@ -103,13 +181,13 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
             float b = t + card.getHeight();
             cardWidth = card.getWidth();
             if (!any) {
-                rect.set(l, t, r, b);
+                out.set(l, t, r, b);
                 any = true;
             } else {
-                rect.union(l, t, r, b);
+                out.union(l, t, r, b);
             }
         }
-        if (!any) return;
+        if (!any) return -1f;
         float pad = 14 * density;
         // The band can only draw inside the grid, and the first and last dock tiles sit 12dp in from its
         // edges: a full 14dp at the sides sliced the rounded ends flat (#454). Keep the sides, with the
@@ -117,36 +195,28 @@ public class DockDecoration extends RecyclerView.ItemDecoration {
         // 22dp at the sides (the grid's 10dp padding makes room): a focused first or last tile grows about 7dp
         // outwards and still keeps about the band's top margin from its rounded end.
         float sidePad = 22 * density;
-        float side = Math.max(0f, Math.min(sidePad, Math.min(rect.left, parent.getWidth() - rect.right) - density));
+        float side = Math.max(0f, Math.min(sidePad, Math.min(out.left, parent.getWidth() - out.right) - density));
         float radius = AppAdapter.cornerRadius(cardWidth, density);
         if (evenPadding) {
             // The same padding on all four sides, so the band's corners are concentric with the tiles' everywhere.
             int inner = parent.getWidth() - parent.getPaddingLeft() - parent.getPaddingRight();
             // A single row's tiles can run off the screen, so only its top limits the padding; its ends are clamped below.
-            float room = (singleRow ? rect.top : Math.min(rect.top, Math.min(rect.left, parent.getWidth() - rect.right))) - density;
+            float room = (singleRow ? out.top : Math.min(out.top, Math.min(out.left, parent.getWidth() - out.right))) - density;
             float even = evenPaddingPx(inner, dockSize, cardWidth, room);
-            rect.inset(-even, -even);
+            out.inset(-even, -even);
             radius = radiusPx(radius, even);
         } else {
             // dock_even_padding off: the band as before, with its fixed 26 dp corners.
-            rect.inset(singleRow ? -sidePad : -side, -pad);
+            out.inset(singleRow ? -sidePad : -side, -pad);
             radius = 26 * density;
         }
         if (singleRow) {
             // Tiles past the screen's edge: the band stops at the grid's edge with its rounded end instead of being
             // sliced square there.
-            rect.left = Math.max(rect.left, density);
-            rect.right = Math.min(rect.right, parent.getWidth() - density);
+            out.left = Math.max(out.left, density);
+            out.right = Math.min(out.right, parent.getWidth() - density);
         }
-        rect.bottom += namesRoom;
-        if (lightGlass && (rect.top != shaderTop || rect.bottom != shaderBottom)) {
-            // The pills' glass (pill_bg: white, 18% fading to 8%), a little fainter over this much larger area.
-            band.setShader(new LinearGradient(0, rect.top, 0, rect.bottom, 0x24FFFFFF, 0x0DFFFFFF,
-                    Shader.TileMode.CLAMP));
-            shaderTop = rect.top;
-            shaderBottom = rect.bottom;
-        }
-        c.drawRoundRect(rect, radius, radius, band);
-        c.drawRoundRect(rect, radius, radius, edge);
+        out.bottom += namesRoom;
+        return radius;
     }
 }

@@ -28,4 +28,16 @@
     <string name="folder_dissolve_detail">文件夹「%1$s」会被移除，里面的应用回到首页。</string>
     <string name="folder_choose_subtitle">勾选要放进文件夹的应用</string>
     <string name="system_folder">系统应用</string>
+    <string name="folder_take_out">移出文件夹</string>
+    <string name="system_folder_added">已添加到首页，长按确定键可移动位置</string>
+    <string name="system_folder_put_back">放回系统应用</string>
+    <string name="system_folder_put_back_done">已放回「%1$s」</string>
+    <string name="system_folder_choose_subtitle">勾选的留在文件夹里，取消勾选的放到首页</string>
+    <string name="system_folder_off">不再收纳系统应用</string>
+    <string name="system_folder_off_detail">系统应用会和其他应用一样显示在首页。可在「简洁桌面设置」里重新开启。</string>
+    <string name="system_folder_state">系统应用文件夹：%1$s</string>
+    <string name="system_folder_tip_title">把「%1$s」添加到首页？</string>
+    <string name="system_folder_tip_detail">最近常用</string>
+    <string name="system_folder_off_confirm">不再收纳</string>
+    <string name="rename_app_subtitle">留空则恢复应用原名</string>
 </resources>

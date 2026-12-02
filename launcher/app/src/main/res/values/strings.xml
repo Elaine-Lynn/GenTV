@@ -128,8 +128,12 @@
     <string name="dock_edit_pick_app">Now choose the app to put there and press OK. Back to choose another place.</string>
     <string name="tile_add_to_dock">Add to dock</string>
     <string name="tile_replace_in_dock">Replace with another app</string>
+    <string name="dock_grow">Add a place</string>
+    <string name="dock_edit_pick_place_or_grow">Choose the dock place for this app and press OK, or move right past the dock to + to add a place for it at the end. Back to cancel.</string>
+    <string name="dock_grown">Added to the dock. Apps per row is now %1$d.</string>
     <string name="dock_edit_pick_place">Choose the dock place for this app and press OK. Back to cancel.</string>
     <string name="reorder">Reorder apps</string>
+    <string name="edit_mode">Edit mode</string>
     <string name="tile_move">Move</string>
     <string name="tile_uninstall">Uninstall</string>
     <string name="reorder_hint">OK picks up an app, arrows move it, Back places it. Back again to finish.</string>

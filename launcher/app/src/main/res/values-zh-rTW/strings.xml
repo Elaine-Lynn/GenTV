@@ -81,10 +81,14 @@
     <string name="power_menu">重新啟動…</string>
     <string name="dock_edit_hint">選擇要變更的 Dock 位置，然後按確定。按返回完成。</string>
     <string name="dock_edit_pick_app">現在選擇要放在那裡的應用程式，然後按確定。按返回重新選擇位置。</string>
-    <string name="tile_add_to_dock">新增至 Dock</string>
+    <string name="tile_add_to_dock">新增至首頁</string>
     <string name="tile_replace_in_dock">以其他應用程式取代</string>
-    <string name="dock_edit_pick_place">為此應用程式選擇 Dock 位置，然後按確定。按返回取消。</string>
+    <string name="dock_grow">增加一格</string>
+    <string name="dock_edit_pick_place_or_grow">選擇要取代的首頁位置後按確定，或移到後面的「＋」增加一格放在最後。按返回取消。</string>
+    <string name="dock_grown">已新增至首頁，每列 app 數量改為 %1$d</string>
+    <string name="dock_edit_pick_place">為此應用程式選擇首頁位置，然後按確定。按返回取消。</string>
     <string name="reorder">調整應用程式順序</string>
+    <string name="edit_mode">編輯模式</string>
     <string name="tile_move">移動</string>
     <string name="tile_uninstall">解除安裝</string>
     <string name="reorder_hint">按確定選取應用程式，方向鍵移動，按返回放下。再按一次返回完成。</string>
