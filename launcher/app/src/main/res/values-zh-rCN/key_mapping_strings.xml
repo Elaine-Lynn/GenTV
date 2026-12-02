@@ -1,0 +1,35 @@
+<resources>
+    <string name="key_mapping_title">按键映射</string>
+    <string name="key_mapping_model">当前电视：%1$s</string>
+    <string name="key_mapping_profile">机型配置档：%1$s</string>
+    <string name="key_mapping_choose_model">选择机型配置档</string>
+    <string name="key_mapping_detected">自动识别（%1$s）</string>
+    <string name="key_mapping_tcl_c655">TCL C655（手动适配，尚未验证）</string>
+    <string name="key_mapping_custom">输入其他机型</string>
+    <string name="key_mapping_custom_hint">机型名称</string>
+    <string name="key_mapping_profile_note">配置档用于在这台电视上保存不同的按键列表。选了某个机型名称，不代表其遥控器按键一定能传给 Android。</string>
+    <string name="key_mapping_intro">选择机型配置档，按下遥控器按键，再选择要打开的应用。映射仅在这台电视上生效。</string>
+    <string name="key_mapping_service_off">请在系统无障碍设置中开启 GenTV 按键服务，才能在其他应用中使用映射。</string>
+    <string name="key_mapping_service_on">GenTV 按键服务已开启。部分厂商按键仍可能被电视系统占用。</string>
+    <string name="key_mapping_enable_service">打开无障碍设置</string>
+    <string name="key_mapping_add">添加按键映射</string>
+    <string name="key_mapping_empty">暂无自定义按键映射</string>
+    <string name="key_mapping_capture_title">请按遥控器按键</string>
+    <string name="key_mapping_capture_hint">请在 1 分钟内按下要映射的按键。返回、主页、电源、音量和方向键受保护，不可映射。</string>
+    <string name="key_mapping_capture_timeout">未收到按键。该按键可能被电视系统拦截，无法交给 GenTV。</string>
+    <string name="key_mapping_choose_app">选择要打开的应用</string>
+    <string name="key_mapping_no_apps">没有找到可启动的应用。</string>
+    <string name="key_mapping_saved">已将按键映射到 %1$s</string>
+    <string name="key_mapping_save_failed">按键映射保存失败。</string>
+    <string name="key_mapping_limit">最多可保存 16 个按键。</string>
+    <string name="key_mapping_change">更换应用</string>
+    <string name="key_mapping_delete">删除映射</string>
+    <string name="key_mapping_removed">已删除按键映射</string>
+    <string name="key_mapping_button_to_app">%1$s → %2$s</string>
+    <string name="key_mapping_hint">确定键编辑 · 返回键退出</string>
+    <string name="key_mapping_step_one">第一步</string>
+    <string name="key_mapping_step_two">第二步</string>
+    <string name="key_mapping_step_three">第三步</string>
+    <string name="key_mapping_service_step">开启按键服务</string>
+    <string name="key_mapping_service_enabled">按键服务已开启</string>
+</resources>

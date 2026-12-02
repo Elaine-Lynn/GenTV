@@ -668,6 +668,8 @@ final class Config {
         Festival festival = json == null ? Festival.NONE : Festival.parse(string(json, "festival", ""),
                 string(json, "festival_until", ""), string(json, "greeting", ""), string(json, "accent_color", ""));
 
+        // User shortcuts take precedence over bundled device profiles and theme entries for the same button.
+        RemoteKeyMappings.addTo(ctx, appKeys);
         reducedMotion = DesktopStore.reduced(ctx, reducedMotion);
         return new Config(dock, fillDock, hidden, libraryApps, liveTv, liveTvAction, liveTvInputId, packageMap(launchActions), packageMap(appLabels),
                 packageMap(appBanners), panelService, panelAction, panelExtra, coocaaSources, inputAction, inputSources, inputUriScheme, Math.max(1, columns),

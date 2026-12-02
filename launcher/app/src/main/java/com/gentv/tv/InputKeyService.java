@@ -25,6 +25,7 @@ public class InputKeyService extends AccessibilityService {
     private Map<Integer, String> appScancodes = Collections.emptyMap();
     private Map<Integer, String> holdAppKeys = Collections.emptyMap();
     private Map<Integer, String> holdAppScancodes = Collections.emptyMap();
+    private long userMappingRevision;
     /** restore_key_services was on when the config was read: this helper is noted for ServiceRepair. */
     private boolean repairRecord;
     /** consume_volume_keys: Volume Up/Down go to VolumeKeys instead of on to the firmware. */
@@ -44,6 +45,7 @@ public class InputKeyService extends AccessibilityService {
         consumeVolumeKeys = config.consumeVolumeKeys;
         appKeys = RemoteKeys.parseAppKeys(config.appKeys);
         appScancodes = RemoteKeys.parseAppScancodes(config.appKeys);
+        userMappingRevision = RemoteKeyMappings.revision(this);
         RemoteKeys.applyKeyFilter(this, config.keyFilter);
         holdAppKeys = RemoteKeys.parseHoldAppKeys(config.appKeys);
         holdAppScancodes = RemoteKeys.parseHoldAppScancodes(config.appKeys);
@@ -62,6 +64,15 @@ public class InputKeyService extends AccessibilityService {
 
     @Override
     protected boolean onKeyEvent(KeyEvent event) {
+        if (RemoteKeyCapture.handle(event)) return true;
+        if (userMappingRevision != RemoteKeyMappings.revision(this)) {
+            Config updated = Config.load(this);
+            appKeys = RemoteKeys.parseAppKeys(updated.appKeys);
+            appScancodes = RemoteKeys.parseAppScancodes(updated.appKeys);
+            holdAppKeys = RemoteKeys.parseHoldAppKeys(updated.appKeys);
+            holdAppScancodes = RemoteKeys.parseHoldAppScancodes(updated.appKeys);
+            userMappingRevision = RemoteKeyMappings.revision(this);
+        }
         if (consumeVolumeKeys && VolumeKeys.handle(this, event)) return true;
         // A scancode entry is more specific than any keycode, so it goes first.
         if (RemoteKeys.handle(this, event, appScancodes.get(event.getScanCode()),
