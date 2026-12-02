@@ -48,6 +48,9 @@ final class Config {
      * resume when it differs, however the settings were left (see MainActivity#onResume).
      */
     static final String SETTINGS_REVISION_KEY = "settings_revision";
+    /** Launcher settings' Apps per row (also the dock's places), and the range offered there. */
+    static final String COLUMNS_KEY = "columns";
+    static final int MIN_COLUMNS = 4, MAX_COLUMNS = 8;
 
     /** True when Launcher settings changed something since Home was built at revision {@code seen}. */
     static boolean settingsChanged(long seen, long current) {
@@ -618,8 +621,8 @@ final class Config {
         SharedPreferences choices = ctx.getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE);
         // Unmounted storage looks like a theme reset; compare only once the file is readable.
         if (mounted) syncThemeChoices(choices, dir, file);
-        int chosenColumns = choices.getInt("columns", columns);
-        if (chosenColumns >= 4 && chosenColumns <= 8) columns = chosenColumns;
+        int chosenColumns = choices.getInt(COLUMNS_KEY, columns);
+        if (chosenColumns >= MIN_COLUMNS && chosenColumns <= MAX_COLUMNS) columns = chosenColumns;
         // Rows below the dock are no longer chosen on the TV: a choice saved by an older version is left unused, so
         // the theme's (or config.xml's) count applies.
         animations = choices.getBoolean("animations", animations);

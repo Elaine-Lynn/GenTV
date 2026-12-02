@@ -111,6 +111,7 @@
     <string name="dock_edit_hint">选择要更改的程序坞位置，然后按确定。按返回完成。</string>
     <string name="dock_edit_pick_app">现在选择要放在那里的应用，然后按确定。按返回重新选择位置。</string>
     <string name="reorder">调整应用顺序</string>
+    <string name="edit_mode">编辑模式</string>
     <string name="reorder_hint">按确定选中应用，方向键移动，按返回放下。再按一次返回完成。</string>
     <string name="reorder_not_saved">无法保存新顺序</string>
     <string name="app_library">应用库</string>
@@ -167,12 +168,15 @@
     <string name="shamsi_month_bahman">巴赫曼</string>
     <string name="shamsi_month_esfand">埃斯凡德</string>
 
-    <string name="dock_edit_pick_place">选择这个应用要放的程序坞位置，然后按确定。按返回取消。</string>
+    <string name="dock_edit_pick_place">选择这个应用要放的首页位置，然后按确定。按返回取消。</string>
     <string name="dock_opacity_label">程序坞透明度</string>
-    <string name="tile_add_to_dock">添加到程序坞</string>
+    <string name="tile_add_to_dock">添加到首页</string>
     <string name="tile_move">移动</string>
     <string name="tile_uninstall">卸载</string>
     <string name="tile_replace_in_dock">替换为其他应用</string>
+    <string name="dock_grow">增加一格</string>
+    <string name="dock_edit_pick_place_or_grow">选择要替换的首页位置后按确定，或移到后面的「＋」增加一格放在最后。按返回取消。</string>
+    <string name="dock_grown">已添加到首页，每行应用数量改为 %1$d</string>
     <string name="more_apps">更多应用</string>
     <string name="wallpaper_follow_current">跟随当前壁纸</string>
     <string name="wallpaper_classic">经典蓝</string>

@@ -26,6 +26,9 @@ import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.RadialGradient;
 import android.graphics.Rect;
+import android.graphics.PorterDuffColorFilter;
+import android.graphics.PorterDuff;
+import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
@@ -113,6 +116,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Sent by QuickSettingsActivity: open Launcher settings from here so Home rebuilds when they close. */
     static final String ACTION_LAUNCHER_SETTINGS = "com.gentv.tv.action.LAUNCHER_SETTINGS";
     static final String EXTRA_REOPEN_TOOLBOX = "gentv_reopen_toolbox";
+    /**
+     * A tile to focus once Home has rebuilt after a desktop change (DesktopStore's listener recreates Home): its key,
+     * whether to start editing the dock with it, a message to show, and when it was asked for (a stale one is dropped).
+     */
+    private static final String EXTRA_FOCUS_TILE = "gentv_focus_tile";
+    private static final String EXTRA_FOCUS_DOCK = "gentv_focus_dock";
+    private static final String EXTRA_FOCUS_MESSAGE = "gentv_focus_message";
+    private static final String EXTRA_FOCUS_AT = "gentv_focus_at";
+    private static final String EXTRA_FOCUS_REVISION = "gentv_focus_revision";
+    private static final long FOCUS_TILE_TIMEOUT_MS = 10_000;
     /** The system input switcher, forwarded here by InputsRequestActivity while handle_view_inputs is on. */
     static final String ACTION_VIEW_INPUTS = "com.android.tv.action.VIEW_INPUTS";
     /** Tiles per row and dock slots (res/values/config.xml, columns). Set in onCreate. */
@@ -179,6 +192,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private long wallpaperRevision;
     private boolean toolboxRestoreOpening;
     private boolean restoringWallpaperLayout;
+    /**
+     * Home just started or was rebuilt: the tiles and the focus glass stay hidden until they are laid out and the
+     * first focus has scrolled them into place, so the dock does not show mid-screen and then drop to its row.
+     */
+    private boolean settlingLayout;
+    /** A cold start plays the tiles' entrance once they are revealed (revealWhenSettled), not while hidden. */
+    private boolean entranceOnReveal;
+    private long settleSince;
+    private int settleQuietFrames;
+    private static final long SETTLE_MAX_MS = 1500;
     private boolean wallpaperLayoutPending;
     private final Runnable toolboxBackdropChanged = this::updateWallpaperScrollState;
     private GlassView glass;
@@ -217,6 +240,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean advancedEffects;
     private TextView greeting;
     private View clockBlock;
+    /** Reorder and edit-dock mode: "Edit mode" where the clock is, while the clock and the top-right controls hide. */
+    private TextView editModeLabel;
+    private boolean editChromeShown;
+    private final int[] editChromeVisibility = new int[3];
     private View btnInputs;
     /** config show_inputs_pill: false keeps the Inputs pill hidden even when the TV has inputs. */
     private boolean showInputsPill = true;
@@ -337,6 +364,30 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private int dockEditSlot = -1;
     /** Tile menu's "Add to dock": the app waiting for a dock place in edit-dock mode, or null. */
     private String dockEditAppKey;
+    /**
+     * Tile menu's "Add to dock": a round + beside the dock that grows it by one place for the app instead of replacing
+     * one. Null while not shown.
+     */
+    private View dockSizeButton;
+    private String dockSizeKey;
+    /** How far the dock is shrunk to make room for the +: 0 at its own size, 1 fully shrunk. */
+    private float dockCompress;
+    private ValueAnimator dockCompressAnim;
+    private boolean dockListening;
+    private DockDecoration dockDecoration;
+    /** The dock band's rect at its own size (grid coordinates) and the scale the dock is drawn at now. */
+    private final RectF dockBand = new RectF();
+    private float dockScale = 1f;
+    /** The gap between the shrunk dock and its round button, as a share of the button's size. */
+    private static final float DOCK_BUTTON_GAP = 0.22f;
+    /** Keeps the button and the shrunk tiles on the dock while the grid scrolls back to it or lays out again. */
+    private final RecyclerView.OnScrollListener dockSizeScroll = new RecyclerView.OnScrollListener() {
+        @Override
+        public void onScrolled(@NonNull RecyclerView view, int dx, int dy) {
+            dockLayoutChanged();
+        }
+    };
+    private final ViewTreeObserver.OnGlobalLayoutListener dockSizeLayout = this::dockLayoutChanged;
     private AppLibraryDialog appLibrary;
     private boolean appLibrarySelection;
     private boolean libraryOkOpens;
@@ -449,6 +500,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
         setUpWallpapers(cfg);
         crossfadeFromShuffle();
+        coverRebuild();
         glass = findViewById(R.id.glass);
         glass.setStyle(cfg.glassStyle);
         if (festive) glass.setAccent(festival.accentColor());
@@ -601,20 +653,29 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             @Override
             public void onChildViewAttachedToWindow(@NonNull View v) {
                 v.setAlpha(tileAlpha(grid.getChildAdapterPosition(v)));
+                // A tile shrunk for the dock's + place can come back (recycled) anywhere: shrink or reset it.
+                applyDockCompress(v);
             }
 
             @Override
             public void onChildViewDetachedFromWindow(@NonNull View v) {
             }
         });
-        if (dockRow) grid.addItemDecoration(new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, cfg.dockOpacity, cfg.dockGlass, cfg.dockEvenPadding, cfg.dockBand,
-                singleRow, cfg.dockBandAll));
-        if (cfg.fadeRows) TopFade.attach(grid, 48 * density);
-        // Reduced motion: the tiles are simply there, with no entrance (reloadApps skips it there too).
-        if (animations && !reducedMotion && !restoringWallpaperLayout) {
-            grid.setLayoutAnimation(new LayoutAnimationController(
-                    AnimationUtils.loadAnimation(this, R.anim.tile_enter), 0.06f));
+        if (dockRow) {
+            dockDecoration = new DockDecoration(COLUMNS, density, cinematic, cfg.alwaysShowNames, cfg.dockOpacity, cfg.dockGlass,
+                    cfg.dockEvenPadding, cfg.dockBand, singleRow, cfg.dockBandAll);
+            grid.addItemDecoration(dockDecoration);
         }
+        if (cfg.fadeRows) TopFade.attach(grid, 48 * density);
+        // Reduced motion: the tiles are simply there, with no entrance (reloadApps skips it there too). A rebuild
+        // (savedInstanceState) keeps them where they were; a cold start plays it once they are revealed.
+        entranceOnReveal = savedInstanceState == null && animations && !reducedMotion && !restoringWallpaperLayout
+                && rebuildCover == null;
+        settlingLayout = true;
+        settleSince = SystemClock.elapsedRealtime();
+        grid.setAlpha(0f);
+        glass.setVisibility(View.INVISIBLE);
+        root.postOnAnimation(this::revealWhenSettled);
         adapter = new AppAdapter(this, this, COLUMNS, cfg);
         dockApps = cfg.dockApps;
         fillDockLeavesSlots = !cfg.fillDock;
@@ -1089,9 +1150,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         stopped = false;
         started = true;
         ToolboxBackdrop.observe(toolboxBackdropChanged);
-        DesktopStore.listen(() -> {
-            if (DesktopStore.revision(this) != desktopRevision) recreate();
-        });
+        DesktopStore.listen(this::applyDesktopChange);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(timeReceiver, timeFilter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -1109,16 +1168,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (inWallpaperMode) finishWallpaperMode();
         boolean childLocked = childLock.showIfLocked();
         if (!childLocked) TvCloud.checkOnHome(this);
-        int currentDesktopRevision = DesktopStore.revision(this);
-        if (desktopRevision >= 0 && currentDesktopRevision != desktopRevision) {
-            desktopRevision = currentDesktopRevision;
-            recreate();
-            return;
-        }
-        desktopRevision = currentDesktopRevision;
+        if (desktopRevision >= 0) applyDesktopChange();
+        desktopRevision = DesktopStore.revision(this);
         // A festival that started or ended while Home was in the background: rebuild with or without it.
         if (festive != festival.active(LocalDate.now())) {
-            recreate();
+            rebuildHome();
             return;
         }
         // Shuffle: a wallpaper whose time ran out while Home was hidden changes now, with the rebuild below.
@@ -1128,7 +1182,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // delivered their RESULT_OK; Home (the remote's button) clears them off this task and the result comes
         // back cancelled, so a new wallpaper or layout waited for the next process start.
         if (Config.settingsChanged(settingsRevision, settingsRevision())) {
-            recreate();
+            rebuildHome();
             return;
         }
         headerResumed = true;
@@ -1138,7 +1192,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (isFinishing() || isDestroyed() || !hasWindowFocus() || inWallpaperMode || reordering
                     || appLibrary != null || (openPopup != null && openPopup.isShowing())) return;
             settingsRevision = settingsRevision();
-            recreate();
+            rebuildHome();
         });
         root.removeCallbacks(shuffleTick);
         if (WallpaperShuffle.active(this)) {
@@ -1240,7 +1294,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // The old activity must not consume the pending action, or rebuild a second time in onResume.
             settingsRecreationPending = true;
             settingsRevision = settingsRevision();
-            recreate();
+            rebuildHome();
         }
     }
 
@@ -1282,7 +1336,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             heroArt.setAlpha(0f);
         }
         if (rebuild) reloadTiles();
-        if (animate && entrance && animations && !reducedMotion && !restoringWallpaperLayout) {
+        if (animate && entrance && animations && !reducedMotion && !restoringWallpaperLayout && rebuildCover == null
+                && !settlingLayout) {
             if (grid.getLayoutAnimation() == null) grid.setLayoutAnimation(new LayoutAnimationController(
                     AnimationUtils.loadAnimation(this, R.anim.tile_enter), 0.06f));
             grid.scheduleLayoutAnimation();
@@ -1301,6 +1356,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // A newly installed app may have brought a card with it.
             tilesReady = true;
             startPendingSettingsReorder();
+            startPendingTileFocus();
             showCardPrompt();
         }
     }
@@ -1348,6 +1404,25 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /**
+     * The desktop (folders, names, images, the system apps folder, apps on Home) changed: the tiles read it on every
+     * reload, so they are rebuilt in place, with focus back on the app it was on or the one the change was for
+     * (pendingTile). Rebuilding the whole Activity for it blanked the screen for a moment. Only reduced motion,
+     * which the Activity reads once at start, still needs that.
+     */
+    private void applyDesktopChange() {
+        int revision = DesktopStore.revision(this);
+        if (revision == desktopRevision || isFinishing() || isDestroyed()) return;
+        if (DesktopStore.reduced(this, reducedMotion) != reducedMotion) {
+            rebuildHome();
+            return;
+        }
+        desktopRevision = revision;
+        DesktopExtras.clearImages();   // a reset or new tile image must not come back from the cache
+        reloadTiles();
+        restoreFocus();
+    }
+
+    /**
      * Return to the app we left from, or the same slot if that app is gone. Always refocus: after
      * reload() the view that holds focus may no longer show the app it had.
      */
@@ -1359,6 +1434,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             focusTile(pos >= 0 ? pos : returnSlot);
             tilesReady = true;
             startPendingSettingsReorder();
+            startPendingTileFocus();
             showCardPrompt();
         });
     }
@@ -1507,6 +1583,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (hasFocus) {
             reopenToolboxIfPending();
             startPendingSettingsReorder();
+            startPendingTileFocus();
             showCardPrompt();
             // A key pressed while the screensaver faded acts here, as if Home had been in front already.
             for (KeyEvent key : AerialScreensaverActivity.takeKeysForHome()) replayKey(key);
@@ -1693,8 +1770,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (tileMenuEnabled && !reordering && openPopup == null && cardPrompt == null
                 && event.getKeyCode() == KeyEvent.KEYCODE_MENU) {
             int position = focusedTilePosition();
+            String focusedKey = adapter.keyAt(position);
             if (position >= 0 && position < adapter.appCount()
-                    && !getPackageName().equals(adapter.packageAt(position))) {
+                    && (!getPackageName().equals(adapter.packageAt(position))
+                    || DesktopExtras.folder(focusedKey) || SystemFolder.is(this, focusedKey))) {
                 if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
                     onTileLongPress(position, getCurrentFocus());
                 }
@@ -1766,6 +1845,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         adapter.setReordering(true);
         if (adapter.hasEmptySlots()) reloadTiles();   // every position must hold a tile that can move
         reordering = true;
+        showEditChrome(true);
         DesktopStore.editing(true);
         orderAtStart = adapter.movableKeys();
         glass.setAccent(REORDER_ACCENT);
@@ -1801,6 +1881,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 } else if (dockEditSlot >= 0) {
                     int slot = dockEditSlot;
                     dockEditSlot = -1;
+                    hideDockSizeButton(true);   // it was for the app in that place
                     dimOthers();
                     focusTile(slot);
                 } else {
@@ -1810,6 +1891,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return true;
         }
         int pos = focusedTilePosition();
+        if (dockSizeButtonShown() && dispatchDockSizeButton(event, code, ok, pos)) return true;
         if (ok && pos >= 0) {
             if (!down) {
                 int n = adapter.movableCount();
@@ -1838,13 +1920,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /**
      * Edit-dock mode started from the tile menu. A dock app: its place is already chosen, so focus goes to the grid
      * for the app to put there. A grid app: it is already chosen, so focus goes to the dock for the place.
+     * With grow ("Add to dock") a round + beside the dock also adds a place at its end for the app, which changes Apps
+     * per row; at the widest row only a place can be replaced.
      */
-    private void startDockEditFor(String key, boolean inDock) {
+    private void startDockEditFor(String key, boolean inDock, boolean grow) {
         if (reordering) endReorder();
         if (!beginReorder()) return;
         dockEditing = true;
         int pos = adapter.positionOf(key);   // beginReorder can rebuild the tiles
         int n = adapter.movableCount();
+        boolean resize = grow && !inDock && canGrowDock();
         if (pos < 0) {
             endReorder();
         } else if (inDock) {
@@ -1855,8 +1940,276 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         } else {
             dockEditAppKey = key;
             focusTile(0);
-            Toast.makeText(this, R.string.dock_edit_pick_place, Toast.LENGTH_LONG).show();
+            if (resize) showDockSizeButton(key);
+            Toast.makeText(this, resize ? R.string.dock_edit_pick_place_or_grow : R.string.dock_edit_pick_place,
+                    Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** Whether the dock can grow by a place: Apps per row stays within Launcher settings' choices. */
+    private boolean canGrowDock() {
+        return dockRow && !singleRow && COLUMNS < Config.MAX_COLUMNS;
+    }
+
+    /**
+     * The grow button: the dock's tiles and band shrink (animated) towards the dock's start, and a round + as tall as
+     * the band takes the room freed after it, a separate button beside the dock.
+     */
+    private void showDockSizeButton(String key) {
+        hideDockSizeButton(false);
+        ImageView button = new ImageView(this);
+        button.setImageResource(R.drawable.ic_dock_plus);
+        button.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        button.setBackground(dockDecoration != null ? dockDecoration.slotBackground()
+                : DockDecoration.plainSlotBackground(density));
+        button.setColorFilter(0xFFFFFFFF);
+        button.setOnFocusChangeListener((v, focused) -> button.setColorFilter(focused ? 0xFF111111 : 0xFFFFFFFF));
+        button.setContentDescription(getString(R.string.dock_grow));
+        button.setFocusable(true);
+        button.setClickable(true);
+        button.setOnClickListener(v -> growDock());
+        button.setVisibility(View.INVISIBLE);
+        root.addView(button, new FrameLayout.LayoutParams(1, 1));
+        dockSizeButton = button;
+        dockSizeKey = key;
+        startDockListening();
+        animateDockCompress(1f, null);
+    }
+
+    private void startDockListening() {
+        if (dockListening) return;
+        dockListening = true;
+        grid.addOnScrollListener(dockSizeScroll);
+        root.getViewTreeObserver().addOnGlobalLayoutListener(dockSizeLayout);
+    }
+
+    private void stopDockListening() {
+        if (!dockListening) return;
+        dockListening = false;
+        grid.removeOnScrollListener(dockSizeScroll);
+        root.getViewTreeObserver().removeOnGlobalLayoutListener(dockSizeLayout);
+    }
+
+    private void dockLayoutChanged() {
+        applyDockCompress();
+        placeDockSizeButton();
+    }
+
+    /** Animates the dock's shrink to target (1 shrunk, 0 its own size), then runs done. */
+    private void animateDockCompress(float target, Runnable done) {
+        if (dockCompressAnim != null) dockCompressAnim.cancel();
+        dockCompressAnim = null;
+        if (!animations || reducedMotion || dockCompress == target) {
+            dockCompress = target;
+            dockLayoutChanged();
+            if (done != null) done.run();
+            return;
+        }
+        ValueAnimator anim = ValueAnimator.ofFloat(dockCompress, target);
+        anim.setDuration(260);
+        anim.setInterpolator(new android.view.animation.DecelerateInterpolator());
+        anim.addUpdateListener(a -> {
+            dockCompress = (float) a.getAnimatedValue();
+            dockLayoutChanged();
+        });
+        anim.addListener(new AnimatorListenerAdapter() {
+            private boolean cancelled;
+
+            @Override
+            public void onAnimationCancel(Animator animation) {
+                cancelled = true;
+            }
+
+            @Override
+            public void onAnimationEnd(Animator animation) {
+                if (dockCompressAnim == animation) dockCompressAnim = null;
+                if (!cancelled && done != null) done.run();
+            }
+        });
+        dockCompressAnim = anim;
+        anim.start();
+    }
+
+    /**
+     * The dock's scale when fully shrunk: the band at that scale, a gap and a round button as tall as the band
+     * together take the band's own width.
+     */
+    private static float dockShrunkScale(RectF band) {
+        return band.width() / (band.width() + (1f + DOCK_BUTTON_GAP) * band.height());
+    }
+
+    /**
+     * Shrinks the band (DockDecoration) and each dock tile around the band's start edge and middle; resets every other
+     * tile (they are recycled). The glass follows a focused dock tile.
+     */
+    private void applyDockCompress() {
+        boolean band = dockCompress > 0 && dockDecoration != null && dockDecoration.naturalBand(grid, dockBand);
+        dockScale = band ? 1f + (dockShrunkScale(dockBand) - 1f) * dockCompress : 1f;
+        if (dockDecoration != null) {
+            dockDecoration.setCompress(dockScale, rtlAppGrid);
+            grid.invalidate();
+        }
+        for (int i = 0; i < grid.getChildCount(); i++) applyDockCompress(grid.getChildAt(i));
+        View focused = getCurrentFocus();
+        int pos = focusedTilePosition();
+        if (focused != null && pos >= 0 && pos < COLUMNS && dockScale != 1f) placeGlass(pos, focused);
+    }
+
+    private void applyDockCompress(View child) {
+        int pos = grid.getChildAdapterPosition(child);
+        boolean dock = dockScale != 1f && pos >= 0 && pos < Math.min(COLUMNS, adapter.movableCount());
+        float scale = dock ? dockScale : 1f;
+        if (dock) {
+            // Scaled about the band's start edge and middle, the tiles keep their places inside the shrunk band.
+            float anchorX = rtlAppGrid ? dockBand.right : dockBand.left;
+            child.setPivotX(anchorX - child.getLeft() - child.getTranslationX());
+            child.setPivotY(dockBand.centerY() - child.getTop() - child.getTranslationY());
+        }
+        if (child.getScaleX() != scale) {
+            child.setScaleX(scale);
+            child.setScaleY(scale);
+        }
+    }
+
+    /** The round button, as tall as the fully shrunk band, a gap after its end and level with its middle. */
+    private void placeDockSizeButton() {
+        View button = dockSizeButton;
+        if (button == null) return;
+        if (dockDecoration == null || !dockDecoration.naturalBand(grid, dockBand)) {
+            // Not laid out yet, or the dock scrolled out of view: hidden (and out of reach) until it is back.
+            if (button.isFocused()) focusTile(Math.max(0, Math.min(COLUMNS, adapter.movableCount()) - 1));
+            button.setVisibility(View.INVISIBLE);
+            return;
+        }
+        float shrunk = dockShrunkScale(dockBand);
+        float size = dockBand.height() * shrunk;
+        int px = Math.round(size);
+        ViewGroup.LayoutParams lp = button.getLayoutParams();
+        if (lp.width != px) {
+            lp.width = px;
+            lp.height = px;
+            button.setLayoutParams(lp);
+            int inset = Math.round(px * 0.3f);
+            button.setPadding(inset, inset, inset, inset);
+        }
+        Rect offset = new Rect(0, 0, grid.getWidth(), grid.getHeight());
+        root.offsetDescendantRectToMyCoords(grid, offset);
+        float gap = DOCK_BUTTON_GAP * size;
+        float bandEnd = rtlAppGrid ? dockBand.right - dockBand.width() * shrunk : dockBand.left + dockBand.width() * shrunk;
+        float centerX = offset.left + (rtlAppGrid ? bandEnd - gap - size / 2f : bandEnd + gap + size / 2f);
+        float centerY = offset.top + dockBand.centerY();
+        button.setX(centerX - size / 2f);
+        button.setY(centerY - size / 2f);
+        button.setAlpha(dockCompress);
+        float grow = 0.6f + 0.4f * dockCompress;
+        button.setScaleX(grow);
+        button.setScaleY(grow);
+        button.setVisibility(centerY - size / 2f < 0 ? View.INVISIBLE : View.VISIBLE);
+    }
+
+    /** Takes the button away; shrunk dock tiles go back to their size (animated when animate). */
+    private void hideDockSizeButton(boolean animate) {
+        if (dockSizeButton != null) {
+            // Focus on the button would fall to the top bar once it is gone: back to the dock's last tile.
+            if (dockSizeButton.hasFocus()) focusTile(Math.max(0, Math.min(COLUMNS, adapter.movableCount()) - 1));
+            root.removeView(dockSizeButton);
+        }
+        dockSizeButton = null;
+        dockSizeKey = null;
+        if (dockCompress > 0 || dockCompressAnim != null) {
+            Runnable restored = () -> {
+                stopDockListening();
+                applyDockCompress();
+                View focused = getCurrentFocus();
+                int pos = focusedTilePosition();
+                if (focused != null && pos >= 0) placeGlass(pos, focused);
+            };
+            if (animate) {
+                startDockListening();
+                animateDockCompress(0f, restored);
+            } else {
+                if (dockCompressAnim != null) dockCompressAnim.cancel();
+                dockCompressAnim = null;
+                dockCompress = 0f;
+                restored.run();
+            }
+        } else {
+            stopDockListening();
+        }
+    }
+
+    private boolean dockSizeButtonShown() {
+        return dockSizeButton != null && dockSizeButton.getVisibility() == View.VISIBLE;
+    }
+
+    /**
+     * The +: puts the app right after the dock apps and makes the dock one place wider, so it is the dock's last app.
+     * The dock is as wide as a grid row, so this is Launcher settings' Apps per row, saved there; Home rebuilds.
+     */
+    private void growDock() {
+        String key = dockSizeKey;
+        if (!reordering || key == null || !canGrowDock()) {
+            endReorder();
+            return;
+        }
+        List<String> keys = adapter.movableKeys();   // reorder mode: no empty dock slots among them
+        int at = keys.indexOf(key);
+        // fill_dock false keeps the dock apps the owner placed (dockedAtStart); else the dock is the first row.
+        int dockEnd = Math.min(fillDockLeavesSlots ? dockedAtStart : COLUMNS, keys.size());
+        if (at < dockEnd) {   // gone, or already in the dock
+            endReorder();
+            return;
+        }
+        keys.remove(at);
+        keys.add(dockEnd, key);
+        int columns = COLUMNS + 1;
+        int docked = fillDockLeavesSlots ? Math.min(dockEnd + 1, columns) : -1;
+        leaveReorderMode(false);   // Home is rebuilt at the new size right away
+        dockInSession = null;
+        orderAtStart = null;
+        if (!Order.save(Order.file(this), new Order(Order.dockKey(dockApps), keys, docked))) {
+            Toast.makeText(this, R.string.reorder_not_saved, Toast.LENGTH_SHORT).show();
+            if (fillDockLeavesSlots) reloadTiles();
+            return;
+        }
+        SharedPreferences choices = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
+        choices.edit().putInt(Config.COLUMNS_KEY, columns)
+                .putLong(Config.SETTINGS_REVISION_KEY, choices.getLong(Config.SETTINGS_REVISION_KEY, 0) + 1).apply();
+        ProductEvents.send(this, "setting_change", "key", "columns", "value", columns);
+        // Focus the app in its new place on the rebuilt Home and say what changed.
+        pendingTile(key, false, getString(R.string.dock_grown, columns));
+        getIntent().putExtra(EXTRA_FOCUS_REVISION, DesktopStore.revision(this));
+        settingsRecreationPending = true;
+        settingsRevision = settingsRevision();
+        rebuildHome();
+    }
+
+    /**
+     * The grow button in edit-dock mode: Right (Left with rtl_app_grid) from the last dock tile reaches it;
+     * OK on it resizes the dock; Down or towards the dock goes back to the last dock tile.
+     */
+    private boolean dispatchDockSizeButton(KeyEvent event, int code, boolean ok, int pos) {
+        boolean down = event.getAction() == KeyEvent.ACTION_DOWN;
+        int lastDock = Math.min(COLUMNS, adapter.movableCount()) - 1;
+        int outward = rtlAppGrid ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT;
+        int inward = rtlAppGrid ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
+        if (dockSizeButton.isFocused()) {
+            if (ok) {
+                if (!down) growDock();
+                return true;
+            }
+            if (code == KeyEvent.KEYCODE_DPAD_DOWN || code == inward) {
+                if (down) focusTile(lastDock);
+                return true;
+            }
+            return code == KeyEvent.KEYCODE_DPAD_UP || code == outward;   // nothing further out
+        }
+        // The button sits after the dock, so the way out of the row from its last tile reaches it.
+        if (pos == lastDock && code == outward) {
+            if (down) dockSizeButton.requestFocus();
+            return true;
+        }
+        return false;
     }
 
     /** Puts the app at pos into dock place slot, and the app that was there where the chosen one was; then saves. */
@@ -1906,15 +2259,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Ends the mode and saves the order if it changed since the mode started. */
     private void endReorder() {
         if (!reordering) return;
-        dockEditing = false;
-        dockEditSlot = -1;
-        dockEditAppKey = null;
-        drop();
-        reordering = false;
-        DesktopStore.editing(false);
-        adapter.setReordering(false);
-        glass.setAccent(festive ? festival.accentColor() : 0);
-        btnReorder.setActivated(false);
+        leaveReorderMode(true);
         List<String> keys = adapter.movableKeys();
         List<String> before = orderAtStart;
         orderAtStart = null;
@@ -1930,11 +2275,94 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             Order order = new Order(Order.dockKey(dockApps), keys, docked);
             if (Order.save(Order.file(this), order)) {
                 adapter.setSavedOrder(Order.ranks(order, dockApps), Order.docked(order, dockApps));
+                // The system apps folder keeps a place the owner gave it; left last, it stays last after new apps too.
+                int folderAt = keys.indexOf(SystemFolder.key(this));
+                boolean placed = folderAt >= 0 && folderAt != keys.size() - 1;
+                if (folderAt >= 0 && placed != adapter.systemFolderChoices().placed)
+                    DesktopStore.systemFolder(this, false, (choices, state) -> choices.placed = placed);
             } else {
                 Toast.makeText(this, R.string.reorder_not_saved, Toast.LENGTH_SHORT).show();
             }
         }
         if (fillDockLeavesSlots) reloadTiles();   // the empty dock slots left out while reordering come back
+    }
+
+    /** Turns reorder and edit-dock mode off without saving anything; animateDock lets shrunk dock tiles grow back. */
+    private void leaveReorderMode(boolean animateDock) {
+        dockEditing = false;
+        dockEditSlot = -1;
+        dockEditAppKey = null;
+        hideDockSizeButton(animateDock);
+        drop();
+        reordering = false;
+        showEditChrome(false);
+        DesktopStore.editing(false);
+        adapter.setReordering(false);
+        glass.setAccent(festive ? festival.accentColor() : 0);
+        btnReorder.setActivated(false);
+    }
+
+    /** The views that hide in edit mode, besides the clock block: the top-right controls, the brand and the stats line. */
+    private View[] editChrome() {
+        return new View[]{findViewById(R.id.topButtons), greeting, stats};
+    }
+
+    /**
+     * Edit mode (reorder or edit dock) says so where the clock is, and hides the clock and the top-right controls: the
+     * keys move tiles then, so Home should not look as usual. Leaving the mode puts them back as they were.
+     */
+    private void showEditChrome(boolean on) {
+        if (on == editChromeShown) return;
+        editChromeShown = on;
+        View[] chrome = editChrome();
+        if (on) {
+            for (int i = 0; i < chrome.length; i++) {
+                editChromeVisibility[i] = chrome[i].getVisibility();
+                if (editChromeVisibility[i] == View.VISIBLE) chrome[i].setVisibility(View.INVISIBLE);
+            }
+            clockBlock.setVisibility(View.INVISIBLE);
+            if (editModeLabel == null) editModeLabel = createEditModeLabel();
+            editModeLabel.setVisibility(View.VISIBLE);
+        } else {
+            for (int i = 0; i < chrome.length; i++) {
+                if (editChromeVisibility[i] == View.VISIBLE && chrome[i].getVisibility() == View.INVISIBLE)
+                    chrome[i].setVisibility(View.VISIBLE);
+            }
+            if (statsThread != null) stats.setVisibility(View.VISIBLE);   // started while the mode was on
+            if (editModeLabel != null) editModeLabel.setVisibility(View.GONE);
+            updateClockVisibility();
+        }
+    }
+
+    /** "Edit mode" with a pencil in the reorder accent, in the header where the clock is, level with its row. */
+    private TextView createEditModeLabel() {
+        TextView label = new TextView(this);
+        label.setText(R.string.edit_mode);
+        label.setTextColor(Color.WHITE);
+        label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 34);
+        label.setTypeface(UiFont.get(this, R.string.font_medium));
+        label.setIncludeFontPadding(false);
+        label.setSingleLine(true);
+        label.setGravity(Gravity.CENTER_VERTICAL);
+        Drawable pencil = CompatApi.drawable(this, R.drawable.ic_folder_rename);
+        if (pencil != null) {
+            pencil = pencil.mutate();
+            int size = Math.round(30 * density);
+            pencil.setBounds(0, 0, size, size);
+            pencil.setColorFilter(new PorterDuffColorFilter(REORDER_ACCENT, PorterDuff.Mode.SRC_IN));
+            label.setCompoundDrawables(pencil, null, null, null);
+            label.setCompoundDrawablePadding(Math.round(14 * density));
+        }
+        label.setFocusable(false);
+        label.setVisibility(View.GONE);
+        RelativeLayout header = (RelativeLayout) clockBlock.getParent();
+        RelativeLayout.LayoutParams params = new RelativeLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.addRule(RelativeLayout.ALIGN_START, R.id.leftBlock);
+        params.addRule(RelativeLayout.ALIGN_TOP, R.id.leftBlock);
+        params.addRule(RelativeLayout.ALIGN_BOTTOM, R.id.leftBlock);
+        header.addView(label, params);
+        return label;
     }
 
     /**
@@ -2243,16 +2671,75 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             });
             return;
         }
-        // Tile rect in root coordinates, using layout positions (ignores the scale animation).
+        Rect r = placeGlass(position, card);
+        float pad = 6f * density;        // matches GlassView's glow inset
+        View item = (View) card.getParent();
+
+        float contentDockTop = r.top;
+        if (dockRow && (singleRow || position < COLUMNS)) {
+            // Dock: park it at the bottom of the screen and show the top shelf for this app. In a single row
+            // every tile is in the dock's row, which never scrolls vertically.
+            int decoratedTop = item.getTop() - (int) (6 * density);
+            int dy = decoratedTop - grid.getPaddingTop();
+            // A 1px mismatch used to start a scroll on every dock move. Only scroll when the row is
+            // actually off; reduced motion does it in one jump so it does not fight the highlight.
+            boolean scroll = !singleRow && Math.abs(dy) > (int) (8 * density);
+            if (scroll) {
+                if (!animations || reducedMotion || restoringWallpaperLayout || settlingLayout) grid.scrollBy(0, dy);
+                else grid.smoothScrollBy(0, dy);
+            }
+            contentDockTop = scroll ? r.top - dy : r.top;
+            lastContentDockTop = contentDockTop;
+            // A Gen extension goes straight to its content: showing its name first and then swapping it for
+            // the content was jarring. contentEnded restores the name if no content arrives.
+            if (expectsHomeContent(adapter.keyAt(position))) hideHero();
+            else showHero(position, contentDockTop);
+        } else {
+            // Below the dock (or in a plain grid) the glow follows the tile without the big name; letting it
+            // fade out left the grid on plain black.
+            showGlowOnly(position);
+            // Scroll just enough so the whole glass (not only the tile) is visible.
+            revealRect.set(0, -(int) pad * 2, item.getWidth(), item.getHeight() + (int) pad);
+            grid.requestChildRectangleOnScreen(item, revealRect, reducedMotion || settlingLayout);
+        }
+        if (homeContent != null) {
+            if (singleRow || position < COLUMNS) {
+                Rect header = new Rect();
+                clockBlock.getDrawingRect(header); root.offsetDescendantRectToMyCoords(clockBlock, header);
+                Rect tools = new Rect(); View toolbar = findViewById(R.id.topButtons);
+                toolbar.getDrawingRect(tools); root.offsetDescendantRectToMyCoords(toolbar, tools);
+                int top = Math.max(header.bottom, tools.bottom) + (int) (20 * density);
+                homeContent.focus(adapter.keyAt(position), contentDirection, top, (int) contentDockTop);
+                if (homeContent.visible()) hideHero();
+                else if (dockRow && homeContent.sourceKey() == null && !heroShown) showHero(position, contentDockTop);
+            }
+            // Below the first row the content stays and scrolls with the dock (see the grid scroll listener).
+        }
+    }
+
+    /**
+     * Moves the focus glass over a tile and returns the tile's rect in root coordinates from layout positions (which
+     * ignore the focus zoom). A dock tile shrunk for the dock's + place (dockCompress) takes the glass with it.
+     */
+    private Rect placeGlass(int position, View card) {
         Rect r = tileRect;
         r.set(0, 0, card.getWidth(), card.getHeight());
         root.offsetDescendantRectToMyCoords(card, r);
         float pad = 6f * density;        // matches GlassView's glow inset
-        float scale = adapter.focusScale();
+        View parent = (View) card.getParent();
+        float shrink = parent.getScaleX();
+        float scale = adapter.focusScale() * shrink;
         float w = card.getWidth() * scale + 2 * pad;
         float h = card.getHeight() * scale + 2 * pad;
-        float x = r.exactCenterX() - w / 2f;
-        float y = r.exactCenterY() - h / 2f - (advancedEffects ? 4f * density : 0f);
+        float cx = r.exactCenterX(), cy = r.exactCenterY();
+        if (shrink != 1f || parent.getTranslationX() != 0f) {
+            float pivotX = r.left - card.getLeft() + parent.getPivotX();
+            float pivotY = r.top - card.getTop() + parent.getPivotY();
+            cx = pivotX + (cx - pivotX) * shrink + parent.getTranslationX();
+            cy = pivotY + (cy - pivotY) * shrink;
+        }
+        float x = cx - w / 2f;
+        float y = cy - h / 2f - (advancedEffects ? 4f * density : 0f);
 
         ViewGroup.LayoutParams lp = glass.getLayoutParams();
         if (lp.width != (int) w || lp.height != (int) h || card.getWidth() != glassCardW) {
@@ -2282,7 +2769,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (animations && !reducedMotion) glass.animate().alpha(1f).setDuration(180).start();
             else glass.setAlpha(1f);
             glassShown = true;
-        } else if (!animations || restoringWallpaperLayout) {
+        } else if (!animations || restoringWallpaperLayout || settlingLayout) {
             springX.cancel();
             springY.cancel();
             glass.setTranslationX(x);
@@ -2291,47 +2778,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             springX.animateToFinalPosition(x - glassScrollShiftX);
             springY.animateToFinalPosition(y - glassScrollShift);
         }
-        View item = (View) card.getParent();
-        float contentDockTop = r.top;
-        if (dockRow && (singleRow || position < COLUMNS)) {
-            // Dock: park it at the bottom of the screen and show the top shelf for this app. In a single row
-            // every tile is in the dock's row, which never scrolls vertically.
-            int decoratedTop = item.getTop() - (int) (6 * density);
-            int dy = decoratedTop - grid.getPaddingTop();
-            // A 1px mismatch used to start a scroll on every dock move. Only scroll when the row is
-            // actually off; reduced motion does it in one jump so it does not fight the highlight.
-            boolean scroll = !singleRow && Math.abs(dy) > (int) (8 * density);
-            if (scroll) {
-                if (!animations || reducedMotion || restoringWallpaperLayout) grid.scrollBy(0, dy);
-                else grid.smoothScrollBy(0, dy);
-            }
-            contentDockTop = scroll ? r.top - dy : r.top;
-            lastContentDockTop = contentDockTop;
-            // A Gen extension goes straight to its content: showing its name first and then swapping it for
-            // the content was jarring. contentEnded restores the name if no content arrives.
-            if (expectsHomeContent(adapter.keyAt(position))) hideHero();
-            else showHero(position, contentDockTop);
-        } else {
-            // Below the dock (or in a plain grid) the glow follows the tile without the big name; letting it
-            // fade out left the grid on plain black.
-            showGlowOnly(position);
-            // Scroll just enough so the whole glass (not only the tile) is visible.
-            revealRect.set(0, -(int) pad * 2, item.getWidth(), item.getHeight() + (int) pad);
-            grid.requestChildRectangleOnScreen(item, revealRect, reducedMotion);
-        }
-        if (homeContent != null) {
-            if (singleRow || position < COLUMNS) {
-                Rect header = new Rect();
-                clockBlock.getDrawingRect(header); root.offsetDescendantRectToMyCoords(clockBlock, header);
-                Rect tools = new Rect(); View toolbar = findViewById(R.id.topButtons);
-                toolbar.getDrawingRect(tools); root.offsetDescendantRectToMyCoords(toolbar, tools);
-                int top = Math.max(header.bottom, tools.bottom) + (int) (20 * density);
-                homeContent.focus(adapter.keyAt(position), contentDirection, top, (int) contentDockTop);
-                if (homeContent.visible()) hideHero();
-                else if (dockRow && homeContent.sourceKey() == null && !heroShown) showHero(position, contentDockTop);
-            }
-            // Below the first row the content stays and scrolls with the dock (see the grid scroll listener).
-        }
+        return r;
     }
 
     private void resumeHomeContent() {
@@ -2705,7 +3152,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void startStats() {
         if (statsThread != null) return;
-        stats.setVisibility(View.VISIBLE);
+        stats.setVisibility(editChromeShown ? View.INVISIBLE : View.VISIBLE);
         cpuTotalPrev = -1;
         idlePrev = -1;
         procStatDead = false;
@@ -2997,6 +3444,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private static final long SHUFFLE_TICK_MS = 60_000L;
     /** The screen just before Shuffle changed the wallpaper on screen, faded out over the rebuilt Home. */
     private static Bitmap shuffleCrossfade;
+    /** rebuildHome: the screen as it was, held over the rebuilt Home until its tiles and wallpaper are up. */
+    private static Bitmap rebuildFrame;
+    private ImageView rebuildCover;
+    private long rebuildCoverSince;
+    private static final long REBUILD_COVER_MAX_MS = 1600;
     private final Runnable shuffleTick = this::shuffleTick;
 
     /**
@@ -3033,6 +3485,115 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         } catch (RuntimeException | OutOfMemoryError failure) {
             change.run();
         }
+    }
+
+    /**
+     * Rebuilds Home (recreate) without the blank screen in between: the screen as it is now is copied first and the
+     * rebuilt Home shows it over itself until its tiles and wallpaper are up (coverRebuild). Without PixelCopy
+     * (before Android 8) or a frame to copy, it is a plain recreate.
+     */
+    private void rebuildHome() {
+        if (isFinishing() || isDestroyed()) return;
+        View decor = getWindow().getDecorView();
+        if (Build.VERSION.SDK_INT < 26 || decor.getWidth() <= 0 || decor.getHeight() <= 0) {
+            recreate();
+            return;
+        }
+        Bitmap frame;
+        try {
+            frame = Bitmap.createBitmap(decor.getWidth(), decor.getHeight(), Bitmap.Config.ARGB_8888);
+        } catch (OutOfMemoryError tooBig) {
+            recreate();
+            return;
+        }
+        try {
+            android.view.PixelCopy.request(getWindow(), frame, result -> {
+                if (result == android.view.PixelCopy.SUCCESS) {
+                    if (rebuildFrame != null) rebuildFrame.recycle();
+                    rebuildFrame = frame;
+                } else {
+                    frame.recycle();
+                }
+                if (!isFinishing() && !isDestroyed()) recreate();
+            }, new android.os.Handler(android.os.Looper.getMainLooper()));
+        } catch (RuntimeException noSurface) {   // the window has no surface (Home is not on screen)
+            frame.recycle();
+            recreate();
+        }
+    }
+
+    /**
+     * Shows the tiles once Home has settled: the first focus is placed, nothing is laid out or scrolling for two
+     * frames in a row (or time ran out). A cold start plays the entrance then; a rebuild just fades them in.
+     */
+    private void revealWhenSettled() {
+        if (!settlingLayout || isDestroyed()) return;
+        boolean quiet = tilesReady && grid.getChildCount() > 0 && !grid.isLayoutRequested()
+                && grid.getScrollState() == RecyclerView.SCROLL_STATE_IDLE && pendingFocusScroll == null;
+        settleQuietFrames = quiet ? settleQuietFrames + 1 : 0;
+        boolean late = SystemClock.elapsedRealtime() - settleSince > SETTLE_MAX_MS;
+        if (settleQuietFrames < 2 && !late) {
+            root.postOnAnimation(this::revealWhenSettled);
+            return;
+        }
+        settlingLayout = false;
+        glass.setVisibility(View.VISIBLE);
+        if (entranceOnReveal) {
+            grid.setAlpha(1f);
+            grid.setLayoutAnimation(new LayoutAnimationController(
+                    AnimationUtils.loadAnimation(this, R.anim.tile_enter), 0.06f));
+            grid.scheduleLayoutAnimation();
+            grid.requestLayout();
+        } else if (animations && !reducedMotion && rebuildCover == null) {
+            grid.animate().alpha(1f).setDuration(160).start();
+        } else {
+            grid.setAlpha(1f);
+        }
+    }
+
+    /** The rebuilt Home starts under the copied screen (rebuildHome), which fades once Home is ready. */
+    private void coverRebuild() {
+        Bitmap frame = rebuildFrame;
+        rebuildFrame = null;
+        if (frame == null || frame.isRecycled()) return;
+        rebuildCover = new ImageView(this);
+        rebuildCover.setScaleType(ImageView.ScaleType.FIT_XY);
+        rebuildCover.setImageBitmap(frame);
+        rebuildCover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        rebuildCover.setClickable(false);
+        rebuildCover.setFocusable(false);
+        root.addView(rebuildCover, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        rebuildCoverSince = SystemClock.elapsedRealtime();
+        root.postOnAnimation(this::uncoverRebuildWhenReady);
+    }
+
+    /** Checks every frame: the tiles are laid out and the wallpaper (picture or video) is showing, or time ran out. */
+    private void uncoverRebuildWhenReady() {
+        ImageView cover = rebuildCover;
+        if (cover == null || isDestroyed()) return;
+        // Above anything added after it (the video wallpaper, the glass's late siblings).
+        if (root.indexOfChild(cover) != root.getChildCount() - 1) cover.bringToFront();
+        boolean wallpaperReady = (wallpaperPlayer == null || !wallpaperPlayer.decoding())
+                && (videoWallpaper == null || !videoWallpaper.waitingForFirstFrame());
+        boolean ready = headerResumed && tilesReady && !settlingLayout && grid.getChildCount() > 0
+                && !grid.isLayoutRequested() && wallpaperReady;
+        boolean late = SystemClock.elapsedRealtime() - rebuildCoverSince > REBUILD_COVER_MAX_MS;
+        if (!ready && !late) {
+            root.postOnAnimation(this::uncoverRebuildWhenReady);
+            return;
+        }
+        rebuildCover = null;
+        Runnable remove = () -> {
+            root.removeView(cover);
+            Drawable image = cover.getDrawable();
+            cover.setImageDrawable(null);
+            if (image instanceof BitmapDrawable && ((BitmapDrawable) image).getBitmap() != null)
+                ((BitmapDrawable) image).getBitmap().recycle();
+        };
+        if (!animations || reducedMotion) remove.run();
+        else cover.animate().alpha(0f).setDuration(220)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(remove).start();
     }
 
     /**
@@ -3170,8 +3731,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             else card.requestFocus();
             return;
         }
-        // Not laid out yet: scroll there, then focus once the scroll settles.
-        if (!animations) {
+        // Not laid out yet: scroll there, then focus once the scroll settles (in one jump while Home settles).
+        if (!animations || settlingLayout) {
             grid.scrollToPosition(pos);
             grid.post(() -> {
                 RecyclerView.ViewHolder h = grid.findViewHolderForAdapterPosition(pos);
@@ -3202,7 +3763,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void updateClockVisibility() {
         boolean valid = System.currentTimeMillis() >= TIME_VALID_AFTER_MS;
-        clockBlock.setVisibility(valid ? View.VISIBLE : View.INVISIBLE);
+        clockBlock.setVisibility(valid && !editChromeShown ? View.VISIBLE : View.INVISIBLE);
         handler.removeCallbacks(clockCheck);
         if (valid) {
             updateGreeting();
@@ -4171,8 +4732,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /**
-     * Hold OK on a tile: a glass menu next to it. Move starts reorder mode with this tile already picked up;
-     * Remove from Home takes the shortcut off (only with the app library on, where one press adds it back);
+     * Hold OK on a tile: the same glass sheet as a folder's menus, so every app menu looks alike. Rows that arrange
+     * Home come first, then the app's own settings, and the ones that take it away last. Move starts reorder mode
+     * with this tile already picked up; Remove from Home takes the shortcut off (only with the app library on, where
+     * one press adds it back);
      * App info opens the TV's page for the app, which is what holding OK used to do; Uninstall, last and only for
      * apps the user installed, hands over to the system's confirmation, and the package receiver refreshes Home.
      */
@@ -4184,16 +4747,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         String pkg = adapter.packageAt(position);
         // Empty dock slots and the Default-home tile carry the launcher's own package: no menu for them.
         if (DesktopExtras.folder(key)) { DesktopFolders.edit(this,key); return; }
+        if (SystemFolder.is(this, key)) { manageSystemFolder(); return; }
         if (key == null || pkg == null || pkg.equals(getPackageName())) return;
-        View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
-        LinearLayout rows = panel.findViewById(R.id.rows);
-        PopupWindow popup = glassPopup(panel, (int) (200 * density));
+        // The same glass sheet as a folder's menus (FolderSheet): a title, then a glyph and a title per row.
+        List<FolderSheet.Row> rows = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        String appLabel = adapter.labelAt(position);
         if (dockRow && position < adapter.movableCount()) {
             boolean inDock = position < COLUMNS;
-            addSettingsMenuRow(rows, popup, inDock ? R.string.tile_replace_in_dock : R.string.tile_add_to_dock,
-                    () -> startDockEditFor(key, inDock));
+            sheetRow(rows, actions, R.drawable.ic_menu_dock, inDock ? R.string.tile_replace_in_dock : R.string.tile_add_to_dock,
+                    null, false, () -> startDockEditFor(key, inDock, !inDock));
         }
-        if (position < adapter.movableCount()) addSettingsMenuRow(rows, popup, R.string.tile_move, () -> {
+        if (position < adapter.movableCount()) sheetRow(rows, actions, R.drawable.ic_folder_move, R.string.tile_move, null, false, () -> {
             if (!beginReorder()) return;
             int at = adapter.positionOf(key);   // beginReorder can rebuild the tiles
             if (at < 0) return;
@@ -4201,18 +4766,25 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             pickUp(at);
             Toast.makeText(this, R.string.reorder_hint, Toast.LENGTH_LONG).show();
         });
-        if (HomeContentRegistry.supported()) addSettingsMenuRow(rows, popup, R.string.home_content_title,
-                () -> startActivity(new Intent(this, HomeContentSettingsActivity.class)));
-        if (appLibraryEnabled) addSettingsMenuRow(rows, popup, R.string.library_remove_shortcut, () -> {
-            if (LibraryApps.save(this, pkg, false)) reloadApps(false);
-            else Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
-        });
+        sheetRow(rows, actions, R.drawable.ic_folder_glyph, R.string.desktop_move_folder, null, false,
+                () -> DesktopFolders.move(this, key));
+        // A system app the owner put on Home (or one the folder leaves out) can go back into the system apps folder.
+        if (!adapter.systemFolderChoices().off && adapter.systemFolderCandidate(key) && !adapter.inSystemFolder(key))
+            sheetRow(rows, actions, R.drawable.ic_folder_put_back, R.string.system_folder_put_back, null, false,
+                    () -> putBackInSystemFolder(key));
+        sheetRow(rows, actions, R.drawable.ic_folder_rename, R.string.desktop_rename, null, false,
+                () -> FolderSheet.name(this, getString(R.string.desktop_rename), getString(R.string.rename_app_subtitle),
+                        appLabel, DesktopStore.name(this, key, ""), 60, new String[0], true, value -> {
+                            if (!DesktopStore.rename(this, key, value)) Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
+                        }));
+        if (DesktopStore.inputSettings(this).optJSONObject("images").has(key))
+            sheetRow(rows, actions, R.drawable.ic_menu_image, R.string.desktop_original_image, null, false,
+                    () -> DesktopFolders.resetImage(this, key));
         String currentStart = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE)
                 .getString(OpenOnStart.KEY, "");
         boolean opensOnStart = pkg.equals(currentStart);
-        String appLabel = adapter.labelAt(position);
-        addSettingsMenuRow(rows, popup, opensOnStart ? R.string.open_on_start_remove : R.string.open_on_start_label,
-                opensOnStart ? R.drawable.ic_menu_check : 0, () -> {
+        sheetRow(rows, actions, R.drawable.ic_qs_startup, opensOnStart ? R.string.open_on_start_remove : R.string.open_on_start_label,
+                null, false, () -> {
             if (!OpenOnStart.save(this, opensOnStart ? "" : pkg)) {
                 Toast.makeText(this, R.string.open_on_start_save_failed, Toast.LENGTH_SHORT).show();
                 return;
@@ -4220,42 +4792,190 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             Toast.makeText(this, getString(opensOnStart ? R.string.open_on_start_removed
                     : R.string.open_on_start_saved, appLabel), Toast.LENGTH_SHORT).show();
         });
-        addSettingsMenuRow(rows, popup, R.string.desktop_rename, () -> {
-            android.widget.EditText input = new android.widget.EditText(this);
-            input.setSingleLine(true);
-            input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(60)});
-            input.setText(DesktopStore.name(this, key, ""));
-            new android.app.AlertDialog.Builder(this).setTitle(R.string.desktop_rename).setView(input)
-                    .setPositiveButton(android.R.string.ok, (dialog, which) -> {
-                        if (!DesktopStore.rename(this, key, input.getText().toString().trim())) Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
-                    }).setNegativeButton(android.R.string.cancel, null).show();
-        });
-        addSettingsMenuRow(rows, popup, R.string.desktop_move_folder, () -> DesktopFolders.move(this,key));
-        if (DesktopStore.inputSettings(this).optJSONObject("images").has(key))
-            addSettingsMenuRow(rows,popup,R.string.desktop_original_image,() -> DesktopFolders.resetImage(this,key));
         // Some firmware has no App info page at all; a row that only toasts "can't open" helps nobody.
         Intent info = SystemSettings.appInfo(this, pkg);
-        if (info != null) addSettingsMenuRow(rows, popup, R.string.library_app_info, () -> open(info));
+        if (info != null) sheetRow(rows, actions, R.drawable.ic_menu_info, R.string.library_app_info, null, false, () -> open(info));
+        if (appLibraryEnabled) sheetRow(rows, actions, R.drawable.ic_menu_remove, R.string.library_remove_shortcut, null, true, () -> {
+            if (LibraryApps.save(this, pkg, false)) reloadApps(false);
+            else Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
+        });
         Intent uninstall = SystemSettings.uninstall(this, pkg);
-        if (uninstall != null) addSettingsMenuRow(rows, popup, R.string.tile_uninstall, () -> open(uninstall));
-        panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-        popup.setWidth(Math.max((int) (200 * density), panel.getMeasuredWidth()));
-        // Dock tiles sit near the bottom of the screen: open the menu above the tile when it would not fit below.
-        int[] at = new int[2];
-        card.getLocationInWindow(at);
-        int gap = (int) (10 * density), height = panel.getMeasuredHeight();
-        if (at[1] + card.getHeight() + gap + height <= root.getHeight()) {
-            dropIn(popup, panel, card, Gravity.START);
+        if (uninstall != null) sheetRow(rows, actions, R.drawable.ic_menu_uninstall, R.string.tile_uninstall, null, true,
+                () -> open(uninstall));
+        FolderSheet.list(this, appLabel, null, rows, which -> actions.get(which).run());
+    }
+
+    // ---- apps in folders and the system apps folder ----------------------------------------------------------
+
+    /**
+     * Hold OK (or Menu) on an app in a folder: put it on Home or in the dock, move it to another folder, or open its
+     * system pages. Each sheet row is a glyph and a title, like the folder's own managing sheet.
+     */
+    void onFolderAppMenu(String folderKey, String folderLabel, String appKey, String appLabel, String pkg) {
+        if (reordering || appKey == null || pkg == null) return;
+        ProductEvents.send(this, "menu_open", "menu", "folder_app");
+        List<FolderSheet.Row> rows = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        // "Move out of folder" for the system apps folder too: the dock row below is the one called "Add to Home" in
+        // Chinese, and two rows with one name would not say which goes where.
+        sheetRow(rows, actions, R.drawable.ic_menu_home, R.string.folder_take_out, null, false,
+                () -> showAppOnHome(appKey, false));
+        if (dockRow) sheetRow(rows, actions, R.drawable.ic_menu_dock, R.string.tile_add_to_dock, null, false,
+                () -> showAppOnHome(appKey, true));
+        sheetRow(rows, actions, R.drawable.ic_folder_glyph, R.string.desktop_move_folder, null, false,
+                () -> DesktopFolders.move(this, appKey));
+        Intent info = SystemSettings.appInfo(this, pkg);
+        if (info != null) sheetRow(rows, actions, R.drawable.ic_menu_info, R.string.library_app_info, null, false,
+                () -> open(info));
+        Intent uninstall = SystemSettings.uninstall(this, pkg);
+        if (uninstall != null) sheetRow(rows, actions, R.drawable.ic_menu_uninstall, R.string.tile_uninstall, null, true,
+                () -> open(uninstall));
+        FolderSheet.list(this, appLabel, folderLabel, rows, which -> actions.get(which).run());
+    }
+
+    /** One row of a folder sheet menu and what picking it does (also counted, as a Home tile menu row is). */
+    private void sheetRow(List<FolderSheet.Row> rows, List<Runnable> actions, int icon, int title, String detail,
+                          boolean destructive, Runnable action) {
+        rows.add(new FolderSheet.Row(CompatApi.drawable(this, icon), true, getString(title), detail, destructive));
+        String item = getResources().getResourceEntryName(title);
+        actions.add(() -> {
+            ProductEvents.send(this, "menu_item", "item", item);
+            action.run();
+        });
+    }
+
+    /**
+     * Puts an app from a folder on Home: out of the owner's folders and, for a system app, out of the system apps
+     * folder for good. Home rebuilds with the change; then focus goes to its tile (startPendingTileFocus), or with
+     * toDock the dock edit starts with it, so the owner sees where it went.
+     */
+    void showAppOnHome(String appKey, boolean toDock) {
+        boolean system = SystemFolder.systemApp(this, appKey);
+        pendingTile(appKey, toDock, getString(R.string.system_folder_added));
+        changeSystemFolder((choices, state) -> {
+            SystemFolder.leaveFolders(state, appKey);
+            if (system) choices.showOnHome(appKey);
+        });
+    }
+
+    /** Home tile menu: a system app back into the system apps folder; focus then goes to the folder. */
+    private void putBackInSystemFolder(String appKey) {
+        String folder = SystemFolder.key(this);
+        pendingTile(folder, false, getString(R.string.system_folder_put_back_done,
+                DesktopStore.name(this, folder, getString(R.string.system_folder))));
+        changeSystemFolder((choices, state) -> choices.collect(appKey));
+    }
+
+    /** Saves a change and rebuilds Home with it; a pending tile (pendingTile) waits for that rebuild. */
+    private void changeSystemFolder(DesktopStore.SystemFolderChange change) {
+        if (DesktopStore.systemFolder(this, true, change)) {
+            // The listener's rebuild runs after this: only a Home built from this revision takes the pending tile.
+            if (getIntent().hasExtra(EXTRA_FOCUS_TILE)) getIntent().putExtra(EXTRA_FOCUS_REVISION, DesktopStore.revision(this));
         } else {
-            panel.setAlpha(0f);
-            panel.setPivotY(height);
-            panel.setScaleY(0.92f);
-            panel.setTranslationY(8 * density);
-            popup.showAtLocation(root, Gravity.NO_GRAVITY, at[0], Math.max(0, at[1] - gap - height));
-            panel.animate().alpha(1f).scaleY(1f).translationY(0f).setDuration(220)
-                    .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+            clearPendingTile();
+            Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
         }
-        rows.getChildAt(0).requestFocus();
+    }
+
+    /** The system apps folder's managing sheet: choose its apps, rename it, move it, or stop collecting system apps. */
+    void manageSystemFolder() {
+        if (reordering) return;
+        ProductEvents.send(this, "menu_open", "menu", "system_folder");
+        String key = SystemFolder.key(this);
+        String name = DesktopStore.name(this, key, getString(R.string.system_folder));
+        int held = 0;
+        for (AppAdapter.Entry e : adapter.systemFolderCandidates()) if (adapter.inSystemFolder(e.component.flattenToShortString())) held++;
+        List<FolderSheet.Row> rows = new ArrayList<>();
+        List<Runnable> actions = new ArrayList<>();
+        sheetRow(rows, actions, R.drawable.ic_qs_extensions, R.string.desktop_folder_edit,
+                getResources().getQuantityString(R.plurals.folder_app_count, held, held), false, this::chooseSystemApps);
+        sheetRow(rows, actions, R.drawable.ic_folder_rename, R.string.desktop_folder_rename, null, false,
+                () -> FolderSheet.name(this, getString(R.string.desktop_folder_rename), name, value -> {
+                    // The default name is stored as none, so it follows the TV's language.
+                    String stored = value.equals(getString(R.string.system_folder)) ? "" : value;
+                    if (!DesktopStore.rename(this, key, stored)) Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
+                }));
+        int at = adapter.positionOf(key);
+        if (at >= 0 && at < adapter.movableCount())
+            sheetRow(rows, actions, R.drawable.ic_folder_move, R.string.tile_move, null, false, () -> moveFolderTile(key));
+        sheetRow(rows, actions, R.drawable.ic_folder_dissolve, R.string.system_folder_off, null, true,
+                () -> GlassInfoDialog.create(this, R.drawable.ic_folder_dissolve, R.string.system_folder_off,
+                        getString(R.string.system_folder_off_detail), R.string.system_folder_off_confirm, () -> {
+                            changeSystemFolder((choices, state) -> choices.off = true);
+                        }, R.string.folder_cancel, null).show());
+        FolderSheet.list(this, name, getString(R.string.folder_manage), rows, which -> actions.get(which).run());
+    }
+
+    /**
+     * Every system app the folder may hold, checked when it is in the folder: unchecking one puts it on Home, checking
+     * one puts it back. Only the apps whose check changed are recorded as the owner's choice.
+     */
+    private void chooseSystemApps() {
+        List<AppAdapter.Entry> apps = adapter.systemFolderCandidates();
+        List<FolderSheet.Row> rows = new ArrayList<>();
+        List<String> keys = new ArrayList<>();
+        PackageManager pm = getPackageManager();
+        for (AppAdapter.Entry e : apps) {
+            String key = e.component.flattenToShortString();
+            Drawable icon;
+            try { icon = pm.getActivityIcon(e.component); }
+            catch (PackageManager.NameNotFoundException | RuntimeException missing) { icon = e.icon; }
+            FolderSheet.Row row = new FolderSheet.Row(icon, false, e.label, null, false);
+            row.checked = adapter.inSystemFolder(key);
+            rows.add(row);
+            keys.add(key);
+        }
+        FolderSheet.choose(this, getString(R.string.desktop_folder_edit), getString(R.string.system_folder_choose_subtitle), rows, () -> {
+            List<String> toHome = new ArrayList<>(), toFolder = new ArrayList<>();
+            for (int i = 0; i < rows.size(); i++) {
+                boolean held = adapter.inSystemFolder(keys.get(i));
+                if (rows.get(i).checked != held) (rows.get(i).checked ? toFolder : toHome).add(keys.get(i));
+            }
+            if (toHome.isEmpty() && toFolder.isEmpty()) return;
+            changeSystemFolder((choices, state) -> {
+                for (String key : toHome) choices.showOnHome(key);
+                for (String key : toFolder) choices.collect(key);
+            });
+        });
+    }
+
+    private void pendingTile(String key, boolean dock, String message) {
+        getIntent().putExtra(EXTRA_FOCUS_TILE, key).putExtra(EXTRA_FOCUS_DOCK, dock)
+                .putExtra(EXTRA_FOCUS_MESSAGE, message).putExtra(EXTRA_FOCUS_AT, SystemClock.elapsedRealtime());
+    }
+
+    private void clearPendingTile() {
+        Intent intent = getIntent();
+        for (String extra : new String[]{EXTRA_FOCUS_TILE, EXTRA_FOCUS_DOCK, EXTRA_FOCUS_MESSAGE, EXTRA_FOCUS_AT, EXTRA_FOCUS_REVISION})
+            intent.removeExtra(extra);
+    }
+
+    /**
+     * After Home rebuilt with a desktop change: focus the tile it was made for (pendingTile) and say what happened,
+     * or start the dock edit with it. Until the tile is there (the rebuild has not happened yet) it waits; a request
+     * older than a few seconds is dropped, so a later rebuild never jumps focus.
+     */
+    private void startPendingTileFocus() {
+        Intent intent = getIntent();
+        if (settingsRecreationPending || !tilesReady || !hasWindowFocus() || isFinishing() || reordering
+                || intent == null || !intent.hasExtra(EXTRA_FOCUS_TILE)) return;
+        if (SystemClock.elapsedRealtime() - intent.getLongExtra(EXTRA_FOCUS_AT, 0) > FOCUS_TILE_TIMEOUT_MS) {
+            clearPendingTile();
+            return;
+        }
+        if (desktopRevision < intent.getIntExtra(EXTRA_FOCUS_REVISION, Integer.MAX_VALUE)) return;
+        String key = intent.getStringExtra(EXTRA_FOCUS_TILE);
+        int at = adapter.positionOf(key);
+        if (at < 0) return;
+        boolean dock = intent.getBooleanExtra(EXTRA_FOCUS_DOCK, false);
+        String message = intent.getStringExtra(EXTRA_FOCUS_MESSAGE);
+        clearPendingTile();
+        if (dock && dockRow && at >= COLUMNS && at < adapter.movableCount()) {
+            startDockEditFor(key, false, true);
+            return;
+        }
+        focusTile(at);
+        if (message != null) Toast.makeText(this, message, Toast.LENGTH_LONG).show();
     }
 
     void moveFolderTile(String key) {
