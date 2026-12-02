@@ -40,6 +40,7 @@ final class LanFileReceiver implements Closeable {
     /** A short, memorable port; another four-digit one is used when something else already holds it. */
     static final int PREFERRED_PORT = 8686;
     private static final int PORT_ATTEMPTS = 16;
+    private static final long ACCEPT_EXIT_MILLIS = 1000;
     private final ServerSocket server;
     private final ReceivedFiles files;
     private final byte[] page;
@@ -54,6 +55,7 @@ final class LanFileReceiver implements Closeable {
                 return thread;
             });
     private volatile boolean closed;
+    private volatile Thread accepting;
 
     LanFileReceiver(String address, ReceivedFiles files, byte[] page, Listener listener) throws IOException {
         InetAddress local = InetAddress.getByName(address);
@@ -110,6 +112,7 @@ final class LanFileReceiver implements Closeable {
             }
         }, "gentv-file-receiver");
         accept.setDaemon(true);
+        accepting = accept;
         accept.start();
     }
 
@@ -237,5 +240,18 @@ final class LanFileReceiver implements Closeable {
         close(server);
         synchronized (clients) { for (Socket socket : clients) close(socket); }
         requests.shutdownNow();
+        awaitAcceptExit();
+    }
+
+    /**
+     * On Linux (and so Android) closing a ServerSocket while another thread is blocked in accept() only wakes
+     * that thread; the kernel keeps the port listening until the thread leaves accept(). Wait for it, so a
+     * closed receiver has really released its port and the next one can take the same short address.
+     */
+    private void awaitAcceptExit() {
+        Thread accept = accepting;
+        if (accept == null || accept == Thread.currentThread()) return;
+        try { accept.join(ACCEPT_EXIT_MILLIS); }
+        catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
     }
 }
