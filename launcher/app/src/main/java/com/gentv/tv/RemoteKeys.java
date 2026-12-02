@@ -336,6 +336,7 @@ final class RemoteKeys {
 
     private static void start(Context ctx, Intent intent) {
         try {
+            DesktopGuard.allowIntent(ctx, intent);
             ctx.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException | SecurityException ignored) {
         }
@@ -403,7 +404,9 @@ final class RemoteKeys {
         ComponentName activity = isActivity(pkg) ? ComponentName.unflattenFromString(pkg) : null;
         if (activity != null) {
             try {
-                ctx.startActivity(new Intent().setComponent(activity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                Intent intent = new Intent().setComponent(activity).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                DesktopGuard.allowIntent(ctx, intent);
+                ctx.startActivity(intent);
             } catch (ActivityNotFoundException | SecurityException ignored) {
             }
             return;
@@ -412,6 +415,7 @@ final class RemoteKeys {
         if (open == null) open = ctx.getPackageManager().getLaunchIntentForPackage(pkg);
         if (open == null) return;
         try {
+            DesktopGuard.allowIntent(ctx, open);
             ctx.startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (ActivityNotFoundException ignored) {
         }

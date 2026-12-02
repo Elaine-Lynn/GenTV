@@ -31,6 +31,8 @@ final class DesktopGuardDialog extends Dialog {
     private boolean updatingToggle;
     private View lastRow;
     private Dialog setupHelp;
+    private HomeKeyLocalAdb.Task setupTask;
+    private boolean attemptedLocalAdb;
     private boolean windowFocused, openingHome;
     private DesktopGuardState.Step pendingStep = DesktopGuardState.Step.NONE;
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -109,7 +111,8 @@ final class DesktopGuardDialog extends Dialog {
             case BASIC: setLabel(summary, text(R.string.watchdog_basic)); break;
             case NEED_RECOVERY: setLabel(summary, text(R.string.watchdog_need_recovery)); break;
             case CONNECTING: setLabel(summary, text(R.string.watchdog_connecting)); break;
-            case READY: setLabel(summary, text(R.string.watchdog_complete)); break;
+            case READY: setLabel(summary, text(Build.VERSION.SDK_INT >= 21 && !DesktopGuardUsageProbe.allowed(host)
+                    ? R.string.watchdog_need_usage : R.string.watchdog_complete)); break;
         }
         updatingToggle = true;
         if (toggleButton.isChecked() != enabled) toggleButton.setChecked(enabled);
@@ -138,8 +141,10 @@ final class DesktopGuardDialog extends Dialog {
 
     private boolean listenerConnected() { return Build.VERSION.SDK_INT >= 18 && GuardRevival.connected(); }
     private DesktopGuardState.Step nextStep() {
-        return DesktopGuardState.nextStep(DesktopGuard.enabled(host), HomeKeyService.isRunning(),
+        DesktopGuardState.Step step = DesktopGuardState.nextStep(DesktopGuard.enabled(host), HomeKeyService.isRunning(),
                 DesktopGuard.securePermission(host), Build.VERSION.SDK_INT >= 18, DesktopGuard.revivalEnabled(host));
+        return step == DesktopGuardState.Step.NONE && DesktopGuard.enabled(host) && Build.VERSION.SDK_INT >= 21
+                && !DesktopGuardUsageProbe.allowed(host) ? DesktopGuardState.Step.USAGE : step;
     }
 
     /** Permission steps are secondary sheets; the main settings retain exactly three rows. */
@@ -147,13 +152,18 @@ final class DesktopGuardDialog extends Dialog {
         if (!isShowing() || host.isFinishing() || setupHelp != null) return;
         DesktopGuard.requestRecovery(host);
         DesktopGuardState.Step step = nextStep();
+        if (!attemptedLocalAdb && (step == DesktopGuardState.Step.ACCESSIBILITY || step == DesktopGuardState.Step.REPAIR)) {
+            beginLocalAdb();
+            return;
+        }
         if (step == DesktopGuardState.Step.NONE) {
             if (openWhenComplete && Build.VERSION.SDK_INT >= 18)
                 openSetupPage(new Intent("android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"), DesktopGuardState.Step.NOTIFICATION);
             return;
         }
         int message = step == DesktopGuardState.Step.ACCESSIBILITY ? R.string.watchdog_guide_service
-                : step == DesktopGuardState.Step.REPAIR ? R.string.watchdog_guide_repair : R.string.watchdog_guide_listener;
+                : step == DesktopGuardState.Step.REPAIR ? R.string.watchdog_guide_repair
+                : step == DesktopGuardState.Step.USAGE ? R.string.watchdog_guide_usage : R.string.watchdog_guide_listener;
         String body = text(message);
         if (step == DesktopGuardState.Step.REPAIR)
             body += "\n\nadb shell pm grant " + host.getPackageName() + " android.permission.WRITE_SECURE_SETTINGS";
@@ -168,7 +178,8 @@ final class DesktopGuardDialog extends Dialog {
                         else guideSetup(true);
                     } else {
                         openSetupPage(new Intent(step == DesktopGuardState.Step.ACCESSIBILITY
-                                ? Settings.ACTION_ACCESSIBILITY_SETTINGS : "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"), step);
+                                ? Settings.ACTION_ACCESSIBILITY_SETTINGS : step == DesktopGuardState.Step.USAGE
+                                ? "android.settings.USAGE_ACCESS_SETTINGS" : "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"), step);
                     }
                 }, android.R.string.cancel, null);
         setupHelp = sheet;
@@ -177,6 +188,43 @@ final class DesktopGuardDialog extends Dialog {
             if (isShowing() && setupHelp == null) toggle.requestFocus();
         });
         sheet.show();
+    }
+
+    private void beginLocalAdb() {
+        attemptedLocalAdb = true;
+        Dialog progress = GlassInfoDialog.create(host, R.drawable.ic_qs_home, R.string.watchdog_local_title,
+                text(R.string.watchdog_local_waiting), android.R.string.cancel, null, 0, null);
+        setupHelp = progress;
+        progress.setOnDismissListener(ignored -> {
+            if (setupHelp == progress) {
+                setupHelp = null;
+                if (setupTask != null) { setupTask.cancel(); setupTask = null; }
+            }
+            if (isShowing()) toggle.requestFocus();
+        });
+        progress.show();
+        setupTask = HomeKeyLocalAdb.start(host, result -> {
+            setupTask = null;
+            if (setupHelp != progress) return;
+            setupHelp = null;
+            progress.dismiss();
+            if (!isShowing() || host.isFinishing()) return;
+            refresh();
+            if (result == HomeKeyLocalAdb.Result.CONNECTED) {
+                android.widget.Toast.makeText(host, R.string.watchdog_local_connected, android.widget.Toast.LENGTH_SHORT).show();
+                guideSetup(false);
+                return;
+            }
+            int message = result == HomeKeyLocalAdb.Result.UNAVAILABLE ? R.string.watchdog_local_unavailable
+                    : result == HomeKeyLocalAdb.Result.UNBOUND ? R.string.watchdog_local_unbound : R.string.watchdog_local_failed;
+            Dialog fallback = GlassInfoDialog.create(host, R.drawable.ic_qs_home, R.string.watchdog_local_title,
+                    text(message), R.string.watchdog_go_authorize,
+                    () -> { setupHelp = null; openSetupPage(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), DesktopGuardState.Step.ACCESSIBILITY); },
+                    android.R.string.cancel, null);
+            setupHelp = fallback;
+            fallback.setOnDismissListener(ignored -> { if (setupHelp == fallback) setupHelp = null; });
+            fallback.show();
+        });
     }
 
     private void openSetupPage(Intent intent, DesktopGuardState.Step step) {
@@ -200,6 +248,7 @@ final class DesktopGuardDialog extends Dialog {
 
     @Override public void dismiss() {
         ui.removeCallbacksAndMessages(null);
+        if (setupTask != null) { setupTask.cancel(); setupTask = null; }
         if (setupHelp != null) setupHelp.dismiss();
         super.dismiss();
     }

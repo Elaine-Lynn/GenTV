@@ -17,6 +17,8 @@ import java.util.Map;
  * Opt-in: off until the owner enables it as an accessibility service.
  */
 public class InputKeyService extends AccessibilityService {
+    private static volatile boolean running;
+    static boolean isRunning() { return running; }
 
     private static final String ACTION_VIEW_INPUTS = "com.android.tv.action.VIEW_INPUTS";
 
@@ -36,6 +38,7 @@ public class InputKeyService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        running = true;
         // From config.xml or a theme's config.json; theme.sh rebinds this service after a push.
         Config config = Config.load(this);
         // restore_key_services: note that this helper runs, so Home can put it back after a force stop.
@@ -98,6 +101,7 @@ public class InputKeyService extends AccessibilityService {
 
     @Override
     public void onDestroy() {
+        running = false;
         if (gamepads != null) gamepads.stop();
         if (consumeVolumeKeys) VolumeKeys.stop();
         super.onDestroy();

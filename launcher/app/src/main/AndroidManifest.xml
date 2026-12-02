@@ -28,6 +28,8 @@
          list (ServiceRepair). Granted over ADB with pm grant when a helper is enabled. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
+    <!-- Local foreground fallback for firmware Home screens that omit window events; separately authorized. -->
+    <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" tools:ignore="ProtectedPermissions" />
     <!-- YaOS (Yandex TV OS): HDMI, AV and the tuner all play in com.yandex.tv.live, whose activities require
          this permission (protection level normal, so it is granted at install). Ignored on other TVs. -->
     <uses-permission android:name="yandex.tv.permission.ACCESS_TV_SOURCE" />
@@ -35,6 +37,7 @@
     <!-- Android 11+ package visibility: lets the launcher list the TV apps it shows as tiles, and the
          apps that declare a module card (docs/reference/modules.md). -->
     <queries>
+        <package android:name="com.dangbei.recentstask" />
         <intent><action android:name="com.gentv.tv.home.BIND_CONTENT" /></intent>
         <!-- The standard settings handlers, so package visibility doesn't hide them and send the pills to a vendor fallback by mistake. -->
         <intent>
@@ -93,6 +96,9 @@
         <provider android:authorities="com.skyworth.tv.provider" />
         <provider android:authorities="com.skyworth.tv.sdk.provider" />
     </queries>
+
+    <permission android:name="${applicationId}.permission.GUARD_HOME_BROADCAST" android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.GUARD_HOME_BROADCAST" />
 
     <application
         android:name=".TvMetrics"

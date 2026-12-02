@@ -5,6 +5,28 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class HomeKeyServiceTest {
+    @Test public void onlyHomeDialogClosureTriggersGuardReturn() {
+        assertTrue(HomeKeyService.isHomeDialogReason("homekey"));
+        assertFalse(HomeKeyService.isHomeDialogReason("recentapps"));
+        assertFalse(HomeKeyService.isHomeDialogReason("assist"));
+        assertFalse(HomeKeyService.isHomeDialogReason(null));
+    }
+    @Test public void blockedHomeIntentFallsBackToExplicitActivity() {
+        assertTrue(HomeKeyService.homeNeedsExplicitComponent(false, false));
+        assertTrue(HomeKeyService.homeNeedsExplicitComponent(true, false));
+    }
+
+    @Test public void normalHomeAndExistingStockTaskStrategyArePreserved() {
+        assertFalse(HomeKeyService.homeNeedsExplicitComponent(false, true));
+        assertTrue(HomeKeyService.homeNeedsExplicitComponent(true, true));
+    }
+
+    @Test public void explicitGuardReturnResetsHomeButOrdinaryAppReturnDoesNot() {
+        assertTrue(HomeKeyService.isHomeReturn(false, HomeKeyService.ACTION_RETURN_HOME));
+        assertTrue(HomeKeyService.isHomeReturn(true, "android.intent.action.MAIN"));
+        assertFalse(HomeKeyService.isHomeReturn(false, "android.intent.action.MAIN"));
+        assertFalse(HomeKeyService.isHomeReturn(false, null));
+    }
     private static final long SOON = 45_000L;
 
     @Test public void aTapIsAShortPress() {

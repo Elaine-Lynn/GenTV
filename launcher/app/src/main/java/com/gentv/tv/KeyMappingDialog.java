@@ -43,6 +43,7 @@ final class KeyMappingDialog extends Dialog implements RemoteKeyCapture.Listener
     private Runnable captureTimeout;
     private int capturedKey;
     private int capturedScan;
+    private HomeKeyLocalAdb.Task setupTask;
 
     KeyMappingDialog(Activity host) {
         super(host);
@@ -95,12 +96,7 @@ final class KeyMappingDialog extends Dialog implements RemoteKeyCapture.Listener
 
         addStep(root, R.string.key_mapping_step_two, R.string.key_mapping_service_step);
         serviceButton = button(R.string.key_mapping_enable_service);
-        serviceButton.setOnClickListener(v -> {
-            try { host.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
-            catch (ActivityNotFoundException | SecurityException unavailable) {
-                Toast.makeText(host, R.string.not_available, Toast.LENGTH_SHORT).show();
-            }
-        });
+        serviceButton.setOnClickListener(v -> enableKeys());
         LinearLayout.LayoutParams serviceParams = new LinearLayout.LayoutParams(-1, dp(50));
         serviceParams.topMargin = dp(10);
         root.addView(serviceButton, serviceParams);
@@ -128,14 +124,46 @@ final class KeyMappingDialog extends Dialog implements RemoteKeyCapture.Listener
 
     void refreshStatus() {
         if (serviceButton != null) {
-            String enabled = Settings.Secure.getString(host.getContentResolver(),
-                    Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-            boolean active = enabled != null && (enabled.contains(getPackageName() + "/.HomeKeyService")
-                    || enabled.contains(getPackageName() + "/.InputKeyService")
-                    || enabled.contains(getPackageName() + "/com.gentv.tv.HomeKeyService")
-                    || enabled.contains(getPackageName() + "/com.gentv.tv.InputKeyService"));
-            serviceButton.setText(active ? R.string.key_mapping_service_enabled : R.string.key_mapping_enable_service);
+            serviceButton.setText(keysConnected() ? R.string.key_mapping_service_enabled : R.string.key_mapping_enable_auto);
         }
+    }
+
+    private boolean keysConnected() { return HomeKeyService.isRunning() || InputKeyService.isRunning(); }
+
+    private void openAccessibility() {
+        try { host.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
+        catch (ActivityNotFoundException | SecurityException unavailable) {
+            Toast.makeText(host, R.string.not_available, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void enableKeys() {
+        if (keysConnected()) { add.requestFocus(); return; }
+        if (setupTask != null) return;
+        Dialog progress = GlassInfoDialog.create(host, R.drawable.ic_settings, R.string.key_mapping_service_step,
+                getString(R.string.watchdog_local_waiting), android.R.string.cancel, null, 0, null);
+        childDialog = progress;
+        progress.setOnDismissListener(ignored -> {
+            if (childDialog == progress) {
+                childDialog = null;
+                if (setupTask != null) { setupTask.cancel(); setupTask = null; }
+            }
+            if (isShowing()) serviceButton.requestFocus();
+        });
+        progress.show();
+        setupTask = HomeKeyLocalAdb.startForMapping(host, result -> {
+            setupTask = null;
+            if (childDialog != progress) return;
+            childDialog = null;
+            progress.dismiss();
+            if (!isShowing() || host.isFinishing()) return;
+            refreshStatus();
+            if (result == HomeKeyLocalAdb.Result.CONNECTED) { add.requestFocus(); return; }
+            int message = result == HomeKeyLocalAdb.Result.UNAVAILABLE ? R.string.watchdog_local_unavailable
+                    : result == HomeKeyLocalAdb.Result.UNBOUND ? R.string.watchdog_local_unbound : R.string.watchdog_local_failed;
+            showChild(GlassInfoDialog.create(host, R.drawable.ic_settings, R.string.key_mapping_service_step,
+                    getString(message), R.string.watchdog_go_authorize, this::openAccessibility, android.R.string.cancel, null));
+        });
     }
 
     private void render() {
@@ -197,6 +225,7 @@ final class KeyMappingDialog extends Dialog implements RemoteKeyCapture.Listener
     }
 
     private void beginCapture() {
+        if (!keysConnected()) { enableKeys(); return; }
         if (RemoteKeyMappings.read(host).size() >= 16) {
             Toast.makeText(host, R.string.key_mapping_limit, Toast.LENGTH_SHORT).show();
             return;
@@ -365,6 +394,7 @@ final class KeyMappingDialog extends Dialog implements RemoteKeyCapture.Listener
 
     @Override public void dismiss() {
         pauseCapture();
+        if (setupTask != null) { setupTask.cancel(); setupTask = null; }
         if (childDialog != null) childDialog.dismiss();
         handler.removeCallbacksAndMessages(null);
         super.dismiss();

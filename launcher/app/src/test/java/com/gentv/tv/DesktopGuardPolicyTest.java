@@ -4,6 +4,25 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class DesktopGuardPolicyTest {
+    @Test public void freshHomeRequestSurvivesAProcessKillButCannotReplayAfterBootOrDelay() {
+        assertTrue(DesktopGuardPolicy.pendingHomeReturn(true, true, true, true, 1500));
+        assertTrue(DesktopGuardPolicy.pendingHomeReturn(true, true, true, true, 11000));
+        assertFalse(DesktopGuardPolicy.pendingHomeReturn(true, true, true, true, 30001));
+        assertFalse(DesktopGuardPolicy.pendingHomeReturn(true, true, true, true, -1));
+        assertFalse(DesktopGuardPolicy.pendingHomeReturn(true, true, true, false, 1500));
+    }
+
+    @Test public void pendingHomeDoesNotOverrideDisabledLockedOrSleepingState() {
+        assertFalse(DesktopGuardPolicy.pendingHomeReturn(false, true, true, true, 100));
+        assertFalse(DesktopGuardPolicy.pendingHomeReturn(true, false, true, true, 100));
+        assertFalse(DesktopGuardPolicy.pendingHomeReturn(true, true, false, true, 100));
+    }
+    @Test public void knownHomeTrampolineHasOnlyItsVerifiedMainActivityAlias() {
+        assertEquals("com.dangbei.leard.leradlauncher.ui.main.MainActivity",
+                DesktopGuardPolicy.stockHomeAlias("com.dangbei.leard.leradlauncher"));
+        assertEquals("", DesktopGuardPolicy.stockHomeAlias("com.android.settings"));
+        assertEquals("", DesktopGuardPolicy.stockHomeAlias("com.dangbei.leard.leradlauncher.fake"));
+    }
     @Test public void enablingAndDisablingPreserveEveryOtherService() {
         String others = "com.reader/.Reader:com.gentv.tv/.OtherService:com.remote/.Keys";
         String mine = "com.gentv.tv/.HomeKeyService";
