@@ -1100,7 +1100,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (openLauncherSettingsIfAsked(intent)) return;
         if (openInputsIfAsked(intent)) return;
-        if (intent == null || !intent.hasCategory(Intent.CATEGORY_HOME)) return;
+        if (intent == null || !HomeKeyService.isHomeReturn(intent.hasCategory(Intent.CATEGORY_HOME), intent.getAction())) return;
+        DesktopGuard.homeVisible(this, true);
         grid.scrollToPosition(0);
         lastFocused = 0;
         lastFocusedKey = adapter.getItemCount() > 0 ? adapter.keyAt(0) : null;

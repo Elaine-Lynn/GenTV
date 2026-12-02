@@ -136,4 +136,13 @@
     <string name="watchdog_guide_listener">請在系統「通知使用權」設定中允許 GenTV，以便系統重新連線程序恢復服務。不會讀取通知內容。</string>
     <string name="watchdog_check_again">重新檢查</string>
     <string name="watchdog_go_authorize">前往授權</string>
+    <string name="watchdog_need_usage">桌面守護正在執行；請透過「程序恢復權限」補充使用情況存取，以識別不傳送視窗事件的系統桌面。</string>
+    <string name="watchdog_guide_usage">請在系統「使用情況存取」中允許 GenTV。僅在本機識別不傳送視窗事件的系統桌面，不上傳應用程式使用記錄。</string>
+    <string name="watchdog_local_title">自動開啟桌面守護</string>
+    <string name="watchdog_local_waiting">正在連線本機 ADB 並開啟 Home 按鍵服務。如電視顯示偵錯授權提示，請確認允許。取消會停止連線，已授予的權限仍然保留。</string>
+    <string name="watchdog_local_connected">Home 按鍵服務已連線。</string>
+    <string name="watchdog_local_unavailable">本機網路 ADB 無法使用。請先在電視設定中開啟，或前往系統無障礙設定開啟 GenTV 按鍵服務。</string>
+    <string name="watchdog_local_failed">本機 ADB 未能完成開啟。請檢查網路偵錯及其授權提示，或前往系統設定開啟 GenTV 按鍵服務。</string>
+    <string name="watchdog_local_unbound">權限已授予，但系統尚未連線 Home 按鍵服務。請檢查無障礙設定中的 GenTV 按鍵服務；韌體可能限制此能力。</string>
+    <string name="key_mapping_enable_auto">自動開啟按鍵服務</string>
 </resources>

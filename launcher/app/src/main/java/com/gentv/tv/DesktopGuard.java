@@ -42,7 +42,8 @@ final class DesktopGuard {
         SharedPreferences preferences = prefs(context);
         boolean owned = preferences.getBoolean("owns_home_service", false);
         preferences.edit().putBoolean("enabled", value)
-                .putBoolean("home_visible", false).remove("visit_package").commit();
+                .putBoolean("home_visible", false).remove("visit_package")
+                .remove("home_request_at").remove("home_request_boot").commit();
         if (value) requestRecovery(context);
         else {
             if (android.os.Build.VERSION.SDK_INT >= 18) GuardRevival.stopRecovery();
@@ -128,6 +129,13 @@ final class DesktopGuard {
                     targets.add(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.name));
                     if (resolved.activityInfo.targetActivity != null)
                         targets.add(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.targetActivity));
+                    String alias = DesktopGuardPolicy.stockHomeAlias(resolved.activityInfo.packageName);
+                    if (!alias.isEmpty()) {
+                        ComponentName actualHome = new ComponentName(resolved.activityInfo.packageName, alias);
+                        try {
+                            if (context.getPackageManager().getActivityInfo(actualHome, 0).enabled) targets.add(actualHome);
+                        } catch (PackageManager.NameNotFoundException unavailable) { }
+                    }
                 }
             }
         } catch (RuntimeException unavailable) { }
@@ -140,7 +148,8 @@ final class DesktopGuard {
             ComponentName component = intent.getComponent();
             if (component == null) component = intent.resolveActivity(context.getPackageManager());
             if (component != null && !context.getPackageName().equals(component.getPackageName())) {
-                SharedPreferences.Editor change = prefs(context).edit().putBoolean("home_visible", false);
+                SharedPreferences.Editor change = prefs(context).edit().putBoolean("home_visible", false)
+                        .remove("home_request_at").remove("home_request_boot");
                 if (stockHomes(context).contains(component)) change.putString("visit_package", component.getPackageName()).putString("visit_boot", boot(context));
                 else change.remove("visit_package");
                 change.commit();
@@ -149,11 +158,20 @@ final class DesktopGuard {
     }
     static void homePressed(Context context) { if (enabled(context)) prefs(context).edit().remove("visit_package").apply(); }
 
+    static void requestHomeReturn(Context context) {
+        if (enabled(context)) prefs(context).edit().putLong("home_request_at", SystemClock.elapsedRealtime())
+                .putString("home_request_boot", boot(context)).remove("visit_package").commit();
+    }
+
     static boolean onWindow(Context context, AccessibilityEvent event, Set<ComponentName> targets) {
         if (!enabled(context)) return false;
         if (event.getPackageName() == null || event.getClassName() == null) return false;
-        String pkg = event.getPackageName().toString();
-        boolean stock = targets.contains(new ComponentName(pkg, event.getClassName().toString()));
+        return onHomeComponent(context, new ComponentName(event.getPackageName().toString(), event.getClassName().toString()), targets);
+    }
+
+    static boolean onHomeComponent(Context context, ComponentName component, Set<ComponentName> targets) {
+        String pkg = component.getPackageName();
+        boolean stock = targets.contains(component);
         boolean intentional = pkg.equals(prefs(context).getString("visit_package", ""))
                 && boot(context).equals(prefs(context).getString("visit_boot", ""));
         long now = SystemClock.elapsedRealtime();
@@ -165,16 +183,25 @@ final class DesktopGuard {
 
     static void homeVisible(Context context, boolean visible) {
         if (!enabled(context)) return;
-        prefs(context).edit().putBoolean("home_visible", visible).putString("visible_boot", boot(context))
-                .putLong("visible_at", SystemClock.elapsedRealtime()).commit();
+        SharedPreferences.Editor change = prefs(context).edit().putBoolean("home_visible", visible)
+                .putString("visible_boot", boot(context)).putLong("visible_at", SystemClock.elapsedRealtime());
+        // A fulfilled request must not reopen Home after the user has subsequently entered another app.
+        if (visible) change.remove("home_request_at").remove("home_request_boot");
+        change.commit();
         if (visible) homePressed(context);
     }
     static void recoverHome(AccessibilityService service) {
         SharedPreferences state = prefs(service);
-        if (DesktopGuardPolicy.recover(enabled(service), interactive(service), unlocked(service), state.getBoolean("home_visible", false),
-                !"unknown".equals(boot(service)) && boot(service).equals(state.getString("visible_boot", "")), SystemClock.elapsedRealtime() - state.getLong("visible_at", -1))) {
-            state.edit().putBoolean("home_visible", false).apply();
-            try { service.startActivity(new Intent(service, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)); }
+        String currentBoot = boot(service);
+        boolean recentRequest = DesktopGuardPolicy.pendingHomeReturn(enabled(service), interactive(service), unlocked(service),
+                !"unknown".equals(currentBoot) && currentBoot.equals(state.getString("home_request_boot", "")),
+                SystemClock.elapsedRealtime() - state.getLong("home_request_at", -1));
+        if (recentRequest || DesktopGuardPolicy.recover(enabled(service), interactive(service), unlocked(service), state.getBoolean("home_visible", false),
+                !"unknown".equals(currentBoot) && currentBoot.equals(state.getString("visible_boot", "")), SystemClock.elapsedRealtime() - state.getLong("visible_at", -1))) {
+            // Consume before launching: a firmware rejection must not create an endless resurrection loop.
+            state.edit().putBoolean("home_visible", false).remove("home_request_at").remove("home_request_boot").commit();
+            try { service.startActivity(new Intent(service, MainActivity.class).setAction(HomeKeyService.ACTION_RETURN_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)); }
             catch (RuntimeException unavailable) { android.util.Log.w("GenTV.Guard", "Home recovery was refused"); }
         }
     }

@@ -3,7 +3,7 @@ package com.gentv.tv;
 /** A saved switch and an allowed listener are not evidence that either service is bound. */
 final class DesktopGuardState {
     enum Status { OFF, NEED_SERVICE, STARTING, BASIC, NEED_RECOVERY, CONNECTING, READY }
-    enum Step { NONE, ACCESSIBILITY, REPAIR, NOTIFICATION }
+    enum Step { NONE, ACCESSIBILITY, REPAIR, NOTIFICATION, USAGE }
 
     static Status status(boolean enabled, boolean serviceEnabled, boolean serviceBound, boolean repair,
                          boolean recoverySupported, boolean listenerAllowed, boolean listenerConnected) {

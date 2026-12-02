@@ -27,6 +27,8 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.io.FileDescriptor;
+import java.io.PrintWriter;
 
 /**
  * Sends the remote's Home button to this launcher on remotes that emit KEYCODE_ALL_APPS for Home
@@ -50,6 +52,7 @@ import java.util.Set;
  *   settings put secure accessibility_enabled 1
  */
 public class HomeKeyService extends AccessibilityService {
+    static final String ACTION_RETURN_HOME = "com.gentv.tv.action.RETURN_HOME";
 
     /** restore_key_services was on when the config was read: this helper is noted for ServiceRepair. */
     private boolean repairRecord;
@@ -68,6 +71,9 @@ public class HomeKeyService extends AccessibilityService {
 
     /** Waits for the user to unlock when Android binds this service at boot; null once the config is read. */
     private BroadcastReceiver unlockReceiver;
+    private BroadcastReceiver homeDialogs;
+    private int homeKeyEvents, homeBroadcasts, homeWindows, homeLaunches, rejectedHomeLaunches;
+    private final Runnable returnHome = this::openHome;
     /** The stock launcher's HOME activities (stock_home_redirect), disabled ones included. */
     private final Set<String> stockHome = new HashSet<>();
     /** stock_home_redirect, the stock launcher's package. */
@@ -92,8 +98,11 @@ public class HomeKeyService extends AccessibilityService {
     /** disableSelf is how this service leaves for standby, not the user turning it off. */
     private boolean steppingOut;
     /** The bound helper, so the opt-in broadcast can arm it without waiting for a new connection. */
-    private static HomeKeyService running;
+    private static volatile HomeKeyService running;
     private final Set<ComponentName> watchdogHomes = new HashSet<>();
+    private final DesktopGuardHomeGesture homeGesture = new DesktopGuardHomeGesture();
+    private boolean directHomeKeys, doubleHomeRecents;
+    private DesktopGuardUsageProbe usageProbe;
 
     static boolean isRunning() { return running != null; }
     static void refreshDesktopGuard() { if (running != null) running.loadConfig(); }
@@ -147,6 +156,8 @@ public class HomeKeyService extends AccessibilityService {
     public void onDestroy() {
         if (running == this) running = null;
         stopWaitingForUnlock();
+        watchHomeDialogs(false);
+        if (usageProbe != null) { usageProbe.stop(); usageProbe = null; }
         if (screenOnReceiver != null) unregisterReceiver(screenOnReceiver);
         if (standbyExit != null) {
             try {
@@ -204,8 +215,22 @@ public class HomeKeyService extends AccessibilityService {
         appScancodes = RemoteKeys.parseAppScancodes(config.appKeys);
         userMappingRevision = RemoteKeyMappings.revision(this);
         RemoteKeys.applyKeyFilter(this, config.keyFilter || DesktopGuard.enabled(this));
+        watchHomeDialogs(DesktopGuard.enabled(this));
         watchdogHomes.clear();
         if (DesktopGuard.enabled(this)) watchdogHomes.addAll(DesktopGuard.stockHomes(this));
+        if (Build.VERSION.SDK_INT >= 21 && DesktopGuard.enabled(this) && usageProbe == null) {
+            usageProbe = new DesktopGuardUsageProbe(this, component -> {
+                if (DesktopGuard.onHomeComponent(this, component, watchdogHomes)) { homeWindows++; openHome(); }
+            });
+        } else if (!DesktopGuard.enabled(this) && usageProbe != null) { usageProbe.stop(); usageProbe = null; }
+        int longHome = homeBehavior("config_longPressOnHomeBehavior");
+        int doubleHome = homeBehavior("config_doubleTapOnHomeBehavior");
+        doubleHomeRecents = doubleHome == 1;
+        // Native Home can force-stop this app on firmware that excludes third-party HOME handlers.
+        // Unknown/voice-assistant/quick-settings gestures retain their existing system handling.
+        directHomeKeys = DesktopGuard.enabled(this) && DesktopGuardHomeGesture.supported(longHome, doubleHome)
+                && new Intent(Intent.ACTION_MAIN).setPackage(getPackageName()).addCategory(Intent.CATEGORY_HOME)
+                .resolveActivity(getPackageManager()) == null;
         homeLongPressHome = config.homeLongPressHome;
         frontAppKeys = RemoteKeys.parseFrontAppKeys(config.appKeys);
         frontAppScancodes = RemoteKeys.parseFrontAppScancodes(config.appKeys);
@@ -268,6 +293,7 @@ public class HomeKeyService extends AccessibilityService {
 
     @Override
     protected boolean onKeyEvent(KeyEvent event) {
+        if (event.getKeyCode() == KeyEvent.KEYCODE_HOME && event.getAction() == KeyEvent.ACTION_UP) homeKeyEvents++;
         if (RemoteKeyCapture.handle(event)) return true;
         if (userMappingRevision != RemoteKeyMappings.revision(this)) {
             Config updated = Config.load(this);
@@ -308,6 +334,20 @@ public class HomeKeyService extends AccessibilityService {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) openHome();
             return true;
         }
+        if (event.getKeyCode() == KeyEvent.KEYCODE_HOME
+                && (homeGesture.held() || directHomeKeys && DesktopGuard.enabled(this) && DesktopGuard.interactive(this))) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN) {
+                homeGesture.down(event.getEventTime(), doubleHomeRecents, ViewConfiguration.getDoubleTapTimeout());
+            } else if (event.getAction() == KeyEvent.ACTION_UP) {
+                DesktopGuardHomeGesture.Action action = homeGesture.up(event.getEventTime(), event.isCanceled());
+                if (DesktopGuard.enabled(this) && !event.isCanceled()) {
+                    DesktopGuard.homePressed(this);
+                    if (action == DesktopGuardHomeGesture.Action.HOME) openHome();
+                    else if (action == DesktopGuardHomeGesture.Action.RECENTS) openGuardRecents();
+                }
+            }
+            return true;
+        }
         if (event.getKeyCode() == KeyEvent.KEYCODE_HOME && (!stockHome.isEmpty() || DesktopGuard.enabled(this))) {
             DesktopGuard.homePressed(this);
             redirectHomeKey(event);
@@ -329,6 +369,7 @@ public class HomeKeyService extends AccessibilityService {
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         if (DesktopGuard.onWindow(this, event, watchdogHomes)) {
+            homeWindows++;
             openHome();
             return;
         }
@@ -435,7 +476,7 @@ public class HomeKeyService extends AccessibilityService {
     private void redirectHomeKey(KeyEvent event) {
         if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()
                 && isShortPress(event.getDownTime(), event.getEventTime(), ViewConfiguration.getLongPressTimeout())) {
-            handler.postDelayed(this::openHome, HOME_KEY_DELAY_MS);
+            scheduleHomeReturn();
         }
     }
 
@@ -444,17 +485,116 @@ public class HomeKeyService extends AccessibilityService {
     }
 
     private void openHome() {
-        Intent open = stockHomeStays() ? new Intent(this, MainActivity.class)
-                : new Intent(Intent.ACTION_MAIN).setPackage(getPackageName());
-        startActivity(open.addCategory(Intent.CATEGORY_HOME)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED));
+        handler.removeCallbacks(returnHome);
+        homeLaunches++;
+        DesktopGuard.requestHomeReturn(this);
+        Intent home = new Intent(Intent.ACTION_MAIN).setPackage(getPackageName()).addCategory(Intent.CATEGORY_HOME);
+        Intent direct = new Intent(this, MainActivity.class).setAction(ACTION_RETURN_HOME);
+        // Some Android 9 TV firmware hides third-party HOME handlers even though their Activity is enabled.
+        Intent open = homeNeedsExplicitComponent(stockHomeStays(), home.resolveActivity(getPackageManager()) != null)
+                ? direct : home;
+        int flags = Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED;
+        try {
+            startActivity(open.addFlags(flags));
+        } catch (ActivityNotFoundException | SecurityException refused) {
+            rejectedHomeLaunches++;
+            // Resolution and launch can disagree after a firmware/Home-role change. Retry only the explicit Activity.
+            if (open.getComponent() == null) {
+                try { startActivity(direct.addFlags(flags)); }
+                catch (ActivityNotFoundException | SecurityException unavailable) {
+                    android.util.Log.w("GenTV.Guard", "System declined the explicit Home Activity", unavailable);
+                }
+            } else android.util.Log.w("GenTV.Guard", "System declined the explicit Home Activity", refused);
+        }
+    }
+
+    static boolean homeNeedsExplicitComponent(boolean keepStockHomeTask, boolean homeResolves) {
+        return keepStockHomeTask || !homeResolves;
+    }
+
+    static boolean isHomeReturn(boolean homeCategory, String action) {
+        return homeCategory || ACTION_RETURN_HOME.equals(action);
+    }
+
+    static boolean isHomeDialogReason(String reason) { return "homekey".equals(reason); }
+
+    @android.annotation.SuppressLint("DiscouragedApi")
+    private int homeBehavior(String name) {
+        try {
+            int id = getResources().getIdentifier(name, "integer", "android");
+            return id == 0 ? -1 : getResources().getInteger(id);
+        } catch (RuntimeException unavailable) { return -1; }
+    }
+
+    private void openGuardRecents() {
+        // This firmware's SystemUI reports success but has no recents screen. Its task manager is exported.
+        ComponentName vendor = new ComponentName("com.dangbei.recentstask", "com.dangbei.recentstask.RecentsActivity");
+        try {
+            android.content.pm.ActivityInfo info = getPackageManager().getActivityInfo(vendor, 0);
+            if (info.enabled && info.applicationInfo.enabled && info.exported
+                    && (info.permission == null || CompatApi.permissionGranted(this, info.permission))) {
+                startActivity(new Intent().setComponent(vendor).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                return;
+            }
+        } catch (PackageManager.NameNotFoundException | ActivityNotFoundException | SecurityException unavailable) {
+            // Other firmwares use their normal SystemUI task manager.
+        }
+        performGlobalAction(GLOBAL_ACTION_RECENTS);
+    }
+
+    private void scheduleHomeReturn() {
+        // Persist before returning the key to Android: some TV Home handlers kill this process immediately.
+        DesktopGuard.requestHomeReturn(this);
+        handler.removeCallbacks(returnHome);
+        handler.postDelayed(returnHome, HOME_KEY_DELAY_MS);
+    }
+
+    private void watchHomeDialogs(boolean watch) {
+        if (!watch && homeDialogs != null) {
+            try { unregisterReceiver(homeDialogs); } catch (RuntimeException ignored) { }
+            homeDialogs = null;
+        } else if (watch && homeDialogs == null) {
+            BroadcastReceiver receiver = new BroadcastReceiver() {
+                @Override public void onReceive(Context context, Intent intent) {
+                    if (!DesktopGuard.enabled(context) || !DesktopGuard.interactive(context)
+                            || !isHomeDialogReason(intent.getStringExtra("reason"))) return;
+                    homeBroadcasts++;
+                    DesktopGuard.homePressed(context);
+                    scheduleHomeReturn();
+                }
+            };
+            try {
+                registerHomeDialogs(receiver);
+                homeDialogs = receiver;
+            } catch (RuntimeException refused) {
+                android.util.Log.w("GenTV.Guard", "Home broadcast observation unavailable", refused);
+            }
+        }
+    }
+
+    // API 17-32 use a signature sender permission; explicit not-exported flags are available on API 33+.
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private void registerHomeDialogs(BroadcastReceiver receiver) {
+        IntentFilter filter = new IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(receiver, filter, getPackageName() + ".permission.GUARD_HOME_BROADCAST", null);
+    }
+
+    @Override protected void dump(FileDescriptor fd, PrintWriter writer, String[] args) {
+        AccessibilityServiceInfo info = getServiceInfo();
+        writer.println("GenTV home helper: guard=" + DesktopGuard.enabled(this)
+                + " keyFilter=" + (info != null && (info.flags & AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0)
+                + " directHome=" + directHomeKeys + " doubleHomeRecents=" + doubleHomeRecents
+                + " usageFallback=" + (usageProbe != null && DesktopGuardUsageProbe.allowed(this))
+                + " homeKeys=" + homeKeyEvents + " homeBroadcasts=" + homeBroadcasts + " homeWindows=" + homeWindows
+                + " launches=" + homeLaunches + " rejected=" + rejectedHomeLaunches);
     }
 
     /** stock_home_redirect while Android's Home is still the stock launcher (launcherx on Google TV outranks this
      *  one). A Home intent would then put this launcher in the home task and make it the home process, and from
      *  Android 10 the stock launcher, no longer exempt from the limits on background activity starts, can't open
      *  apps for the remote's YouTube and Netflix buttons (#1274). openHome starts it like an app instead:
-     *  CATEGORY_HOME without ACTION_MAIN is not a Home intent, but still sends MainActivity back to the first tile.
+     *  our explicit return action avoids firmware HOME filtering and resets MainActivity to its first tile.
      *  A MainActivity already in the home task, as the install scripts' first start leaves it, is reused as it is
      *  until that task goes (a restart or a reinstall). With this launcher or Android's chooser as Home, openHome
      *  keeps the Home intent. */
