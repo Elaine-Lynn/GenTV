@@ -1,0 +1,12 @@
+{
+  "versionCode": 45,
+  "versionName": "3.7.23",
+  "packageName": "com.gentv.tv",
+  "url": "https://api.gentv.app/tv/releases/gentv-tv-3.7.23.apk",
+  "sha256": "b3f567b213c86f46745fdaae0523d64ed47997a0439b8038d3cae2da71796637",
+  "signingCertificateSha256": "8d5b5378f9056880f3036d44bc2f4a48322141fbb8d8bc91951d61a4652d997f",
+  "minSdk": 17,
+  "sizeBytes": 6714293,
+  "forceUpdate": false,
+  "minSupportedVersionCode": 0
+}
