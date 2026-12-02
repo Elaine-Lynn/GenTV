@@ -4,7 +4,7 @@ English · [简体中文](PRIVACY.zh-CN.md)
 
 This page describes the network use of official GenTV builds. Builds made from this source without a configured GenTV API base, including forks, never contact the GenTV service.
 
-GenTV has no accounts or advertising. The TV app can include the optional Umeng U-App analytics SDK. It is initialized only after you enable its separate switch in the TV privacy settings. The phone app does not use Umeng.
+GenTV has no accounts or advertising. The TV app includes the Umeng U-App analytics SDK, which runs in official release builds; there is no switch to turn it off. The phone app does not use Umeng.
 
 ## GenTV TV
 
@@ -15,8 +15,8 @@ GenTV has no accounts or advertising. The TV app can include the optional Umeng 
 | Online wallpapers | While the home screen shows online wallpapers | Requests for the wallpaper list (refreshed about every six hours) and the images. Downloaded images are cached on the TV. |
 | Default wallpaper | Once, the first time Home opens after a fresh install | Requests the wallpaper list and its first kitten video, saved as a local wallpaper. An update, or a TV where a wallpaper was already chosen, makes no request. |
 | Share codes | When you add a share code from your phone, enter one on the TV, or delete one of yours | Adding sends the name and link you entered and this TV's random share key; entering sends only the code; deleting sends the code and the share key. |
-| Usage statistics | Off by default in schema 3; enable in Settings after reviewing the revised disclosure. | When enabled: a local factory MAC if the OS permits access, a random installation ID, session ID, fixed page/action events, event time and order, app version, Android SDK and foreground duration. The ID stays local across upgrades and is reset on opt-out, clearing app data or reinstallation. Debug/emulator or manually marked reports are test traffic. |
-| Umeng U-App analytics | Separately off by default; available only when an Umeng AppKey is configured in a release build and you enable its switch in the TV privacy settings. | Umeng receives device identifiers (such as Android ID, OAID or a generated ID), network information, app version, and fixed GenTV screen/action events for usage analysis. GenTV does not pass app names or typed text as custom events. Umeng's SDK collection follows its [privacy policy](https://www.umeng.com/page/policy). Turning the switch off stops new GenTV events; restart GenTV to stop the initialized SDK. Previously sent data cannot be recalled. |
+| Usage statistics | Always on in builds connected to the GenTV service (since 3.7.21, which removed the Settings switch) | A local factory MAC if the OS permits access, a random installation ID, session ID, fixed page/action events, event time and order, app version, Android SDK and foreground duration. The ID stays local across upgrades and is reset by clearing app data or reinstalling. Debug and emulator reports are test traffic. |
+| Umeng U-App analytics | Always on in official release builds, which carry an Umeng AppKey (since 3.7.21, which removed the switch). Builds without an AppKey never start Umeng. | Umeng receives device identifiers (such as Android ID, OAID or a generated ID), network information, app version, and fixed GenTV screen/action events for usage analysis. GenTV does not pass app names or typed text as custom events. Umeng's SDK collection follows its [privacy policy](https://www.umeng.com/page/policy). Previously sent data cannot be recalled. |
 
 ## GenTV Remote (phone)
 

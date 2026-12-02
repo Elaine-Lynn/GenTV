@@ -7,7 +7,7 @@ import android.util.Log;
 import com.umeng.analytics.MobclickAgent;
 import com.umeng.commonsdk.UMConfigure;
 
-/** U-App metrics, always on alongside the GenTV-hosted metrics endpoint. */
+/** U-App metrics, always on alongside the GenTV-hosted metrics endpoint when the build carries an AppKey. */
 final class UmengMetrics {
     private static final String CHANNEL = "GenTV_TV";
     private static final String TAG = "GenTV/Umeng";
@@ -15,8 +15,9 @@ final class UmengMetrics {
     private static boolean initialized;
     private static Activity reportedActivity;
 
+    /** Builds without an AppKey (local and CI builds) leave Umeng off instead of initializing it with an empty key. */
     static boolean available() {
-        return true;
+        return !BuildConfig.UMENG_APP_KEY.isEmpty();
     }
 
     static boolean consented(Context context) {
@@ -26,6 +27,7 @@ final class UmengMetrics {
     static void prepare(Context context) {
         if (!available()) return;
         try {
+            UMConfigure.setLogEnabled(BuildConfig.DEBUG);
             UMConfigure.preInit(context, BuildConfig.UMENG_APP_KEY, CHANNEL);
             prepared = true;
         } catch (RuntimeException | LinkageError error) {
