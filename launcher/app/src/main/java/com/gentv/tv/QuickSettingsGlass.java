@@ -54,6 +54,11 @@ final class QuickSettingsGlass {
         return new GlassSurfaceDrawable(radiusPx, strokePx, 0xF0161A23, 0xF70E1118);
     }
 
+    /** dialogSurface's glass, more see-through: Home shows through a tile menu (FolderSheet.list). */
+    static Drawable lightDialogSurface(float radiusPx, float strokePx) {
+        return new GlassSurfaceDrawable(radiusPx, strokePx, 0xE0161A23, 0xE80E1118);
+    }
+
     private static final class GlassSurfaceDrawable extends Drawable {
         private final float radius;
         private final float strokeWidth;

@@ -67,4 +67,16 @@
     <string name="folder_dissolve_detail">The folder %1$s is removed and its apps return to Home.</string>
     <string name="folder_choose_subtitle">Choose the apps for this folder</string>
     <string name="system_folder">System apps</string>
+    <string name="folder_take_out">Move out of folder</string>
+    <string name="system_folder_added">Added to Home. Hold OK on it to move it.</string>
+    <string name="system_folder_put_back">Put back in System apps</string>
+    <string name="system_folder_put_back_done">Put back in %1$s</string>
+    <string name="system_folder_choose_subtitle">Checked apps stay in the folder; the others go on Home</string>
+    <string name="system_folder_off">Stop collecting system apps</string>
+    <string name="system_folder_off_detail">System apps appear on Home like your other apps. Turn the folder back on in Launcher settings.</string>
+    <string name="system_folder_state">System apps folder: %1$s</string>
+    <string name="system_folder_tip_title">Add %1$s to Home?</string>
+    <string name="system_folder_tip_detail">Opened often</string>
+    <string name="system_folder_off_confirm">Stop</string>
+    <string name="rename_app_subtitle">Leave empty to use the app’s own name</string>
 </resources>

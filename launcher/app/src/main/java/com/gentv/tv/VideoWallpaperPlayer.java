@@ -206,6 +206,11 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     }
 
     boolean isActive() { return active; }
+    /** A video is starting and its first frame is not on screen yet (nor a held frame in its place). */
+    boolean waitingForFirstFrame() {
+        return active && video.getVisibility() == View.VISIBLE && video.getAlpha() < 1f
+                && heldFrame.getVisibility() != View.VISIBLE;
+    }
     boolean usesSmallHeap() { return constrainedHeap; }
 
     void close() {

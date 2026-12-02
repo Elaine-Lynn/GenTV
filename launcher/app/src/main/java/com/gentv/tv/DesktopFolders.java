@@ -16,11 +16,23 @@ import java.util.List;
  */
 final class DesktopFolders {
     interface Change { void apply(JSONObject profile) throws Exception; }
-    private static void save(Activity ctx,JSONObject snapshot,Change change) {
+    private static void save(Activity ctx,JSONObject snapshot,Change change) { save(ctx,snapshot,change,null); }
+    /** @param local the system apps folder change that goes with it, in the same transaction (null for none). */
+    private static void save(Activity ctx,JSONObject snapshot,Change change,DesktopStore.SystemFolderChange local) {
         try {
             JSONObject p=snapshot.getJSONObject("config");change.apply(p);
-            DesktopStore.save(ctx,p,snapshot.getInt("revision"));
+            DesktopStore.save(ctx,p,snapshot.getInt("revision"),local);
         }catch(Exception e) { Toast.makeText(ctx,R.string.library_save_failed,Toast.LENGTH_LONG).show(); }
+    }
+
+    /**
+     * System apps leaving a user folder go on Home, as the folder sheets promise, instead of falling back into the
+     * system apps folder they were taken out of.
+     */
+    private static DesktopStore.SystemFolderChange toHome(Activity ctx,java.util.Collection<String> apps) {
+        List<String> system=new ArrayList<>();
+        for(String app:apps) if(SystemFolder.systemApp(ctx,app)) system.add(app);
+        return system.isEmpty()?null:(choices,state)->{ for(String app:system) choices.showOnHome(app); };
     }
     static void resetImage(Activity ctx,String key) {
         try { JSONObject snap=DesktopStore.snapshot(ctx);save(ctx,snap,p->p.getJSONObject("images").remove(key)); }
@@ -99,11 +111,16 @@ final class DesktopFolders {
                 else if(which==2) {
                     // Keep the established grid reorder interaction and stable component key.
                     ((MainActivity)ctx).moveFolderTile(key);
-                }else GlassInfoDialog.create(ctx,R.drawable.ic_folder_dissolve,R.string.desktop_folder_dissolve,
+                }else {
+                    List<String> members=new ArrayList<>();
+                    try { JSONArray apps=folder.getJSONArray("apps");for(int i=0;i<apps.length();i++)members.add(apps.getString(i)); }
+                    catch(Exception ignored) { }
+                    GlassInfoDialog.create(ctx,R.drawable.ic_folder_dissolve,R.string.desktop_folder_dissolve,
                         ctx.getString(R.string.folder_dissolve_detail,name),R.string.desktop_folder_dissolve,()->save(ctx,snap,next->{
                             next.getJSONObject("folders").remove(key);next.getJSONObject("names").remove(key);
                             for(String field:new String[]{"order","hidden"}) {JSONArray a=next.getJSONArray(field),b=new JSONArray();for(int i=0;i<a.length();i++)if(!key.equals(a.getString(i)))b.put(a.getString(i));next.put(field,b);}
-                        }),R.string.folder_cancel,null).show();
+                        },toHome(ctx,members)),R.string.folder_cancel,null).show();
+                }
             });
         }catch(Exception e) { Toast.makeText(ctx,R.string.library_save_failed,Toast.LENGTH_LONG).show(); }
     }
@@ -122,10 +139,14 @@ final class DesktopFolders {
                 row.checked=selected.contains(id);
                 ids.add(id);rows.add(row);
             }
-            FolderSheet.choose(ctx,ctx.getString(R.string.desktop_folder_edit),ctx.getString(R.string.folder_choose_subtitle),rows,()->save(ctx,snap,next->{
-                next.getJSONObject("folders").getJSONObject(key).put("apps",new JSONArray());
-                for(int i=0;i<rows.size();i++) if(rows.get(i).checked) assign(next,ids.get(i),key);
-            }));
+            FolderSheet.choose(ctx,ctx.getString(R.string.desktop_folder_edit),ctx.getString(R.string.folder_choose_subtitle),rows,()->{
+                List<String> left=new ArrayList<>();
+                for(int i=0;i<rows.size();i++) if(!rows.get(i).checked && selected.contains(ids.get(i))) left.add(ids.get(i));
+                save(ctx,snap,next->{
+                    next.getJSONObject("folders").getJSONObject(key).put("apps",new JSONArray());
+                    for(int i=0;i<rows.size();i++) if(rows.get(i).checked) assign(next,ids.get(i),key);
+                },toHome(ctx,left));
+            });
         }catch(Exception e) { Toast.makeText(ctx,R.string.library_save_failed,Toast.LENGTH_LONG).show(); }
     }
 

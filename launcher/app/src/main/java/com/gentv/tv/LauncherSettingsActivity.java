@@ -37,6 +37,9 @@ public final class LauncherSettingsActivity extends Activity {
     private final TextView[] dockChoices = new TextView[DOCK_OPACITIES.length];
     private TextView animationsChoice;
     private TextView advancedChoice;
+    private TextView systemFolderChoice;
+    /** The system apps folder collects the TV's own apps (SystemFolder.Choices.off is the opposite). */
+    private boolean systemFolderCollects;
     private int columns;
     private int rowsBelowDock;
     private int dockOpacity;
@@ -170,6 +173,20 @@ public final class LauncherSettingsActivity extends Activity {
                         .show();
             }
         });
+        // The system apps folder's own sheet can stop it collecting; this is where it comes back.
+        systemFolderChoice = findViewById(R.id.systemFolderChoice);
+        systemFolderCollects = !SystemFolder.choices(this).off;
+        systemFolderChoice.setOnClickListener(v -> {
+            boolean next = !systemFolderCollects;
+            if (!DesktopStore.systemFolder(this, false, (choices, desktop) -> choices.off = !next)) {
+                Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
+                return;
+            }
+            systemFolderCollects = next;
+            setting("system_folder", next ? 1 : 0);
+            changed();
+            refresh();
+        });
         findViewById(R.id.tvSettingsChoice).setOnClickListener(v ->
                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
         refresh();
@@ -233,6 +250,8 @@ public final class LauncherSettingsActivity extends Activity {
                 getString(animations ? R.string.on : R.string.off)));
         advancedChoice.setText(getString(R.string.advanced_effects_state,
                 getString(advancedEffects ? R.string.on : R.string.off)));
+        systemFolderChoice.setText(getString(R.string.system_folder_state,
+                getString(systemFolderCollects ? R.string.on : R.string.off)));
         advancedChoice.setEnabled(animations);
         advancedChoice.setAlpha(animations ? 1f : 0.5f);
     }

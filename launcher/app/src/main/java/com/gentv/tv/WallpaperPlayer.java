@@ -131,6 +131,8 @@ final class WallpaperPlayer {
     }
 
     boolean hasImage() { return current != null; }
+    /** A picture is being decoded for the screen (Home just started or the rotation moved on). */
+    boolean decoding() { return active && loading; }
     Bitmap blurredFrame() {
         if (displayed.isEmpty() || files.isEmpty()) return null;
         try { return WallpaperBlur.fromFile(new File(files.get(0).getParentFile(), displayed)); }

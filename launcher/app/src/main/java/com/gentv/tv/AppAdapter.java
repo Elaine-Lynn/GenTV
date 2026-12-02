@@ -204,8 +204,15 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     private final Set<String> libraryPreload;
     private final boolean animations;
     private final boolean advancedEffects;
-    /** Class name of the system apps folder's key: no activity, and not a user folder (DesktopExtras.folder). */
-    static final String SYSTEM_FOLDER = "SystemFolder";
+    /** Well-known content apps a new install keeps on Home though they came with the TV (config.xml). */
+    private final Set<String> contentApps;
+    /**
+     * System apps the system apps folder may hold at the last reload(), in it or on Home: not cards, not hidden and
+     * not in one of the owner's folders. Its "Choose apps" sheet lists these.
+     */
+    private final Map<String, Entry> systemCandidates = new java.util.LinkedHashMap<>();
+    /** The owner's system apps folder choices at the last reload(). */
+    private SystemFolder.Choices systemChoices = new SystemFolder.Choices();
     /** Folder key to its apps on Home at the last reload(), the system apps folder included. */
     private final Map<String, List<Entry>> folderMembers = new HashMap<>();
     private final Set<String> visibleFolderPackages=new HashSet<>();
@@ -256,6 +263,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         this.cinematic = cfg.cinematicHome;
         this.launchActions = cfg.launchActions;
         this.iconTiles = new HashSet<>(Arrays.asList(ctx.getResources().getStringArray(R.array.icon_tiles)));
+        this.contentApps = new HashSet<>(Arrays.asList(ctx.getResources().getStringArray(R.array.unfolded_system_apps)));
         this.tileMenu = cfg.tileMenu;
         this.appLabels = cfg.appLabels;
         this.appBanners = cfg.appBanners;
@@ -295,9 +303,13 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         for (Cards.Card c : cards) cardByPkg.put(c.pkg, c);
         List<Entry> fresh = new ArrayList<>();
         boolean iconShapes = TileStyle.icons();
-        // System apps go into the system apps folder at the end of Home, unless they are dock apps, cards or in one
-        // of the owner's own folders (moving an app into a folder is how the owner takes it out of this one).
+        // System apps go into the system apps folder at the end of Home, unless they are cards or in one of the
+        // owner's own folders. The owner's choice for an app comes next (SystemFolder.Choices); without one, dock
+        // apps and, on a new install, well-known content apps stay on Home.
         Set<String> systemApps = new HashSet<>();
+        SystemFolder.Choices choices = SystemFolder.Choices.of(inputSettings);
+        systemChoices = choices;
+        Map<String, Entry> candidates = new HashMap<>();
         tilePackages.clear();
         // Some system apps declare two leanback entry points under one name (Sony's Timers & Clock on the
         // BRAVIA VU31), which would show as two identical tiles: keep the first per package and label.
@@ -318,7 +330,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             label = DesktopStore.name(ctx, component.flattenToShortString(), label);
             if (!seen.add(component.flattenToShortString())) continue;
             boolean inFolder = grouped.contains(component.flattenToShortString());
-            if (!inFolder && card == null && systemApp(ri) && !favourites.contains(pkg)) {
+            boolean candidate = !inFolder && card == null && SystemFolder.systemApp(ri.activityInfo.applicationInfo);
+            if (candidate && choices.collects(component.flattenToShortString(), favourites.contains(pkg), contentApps.contains(pkg))) {
                 systemApps.add(component.flattenToShortString());
             }
             tilePackages.add(pkg);
@@ -345,7 +358,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             if (card != null) {
                 fresh.add(new Entry(Entry.CARD, label, component, banner, icon, card.caption, card.accent));
             } else {
-                fresh.add(new Entry(label, component, banner, icon));
+                Entry entry = new Entry(label, component, banner, icon);
+                fresh.add(entry);
+                if (candidate) candidates.put(component.flattenToShortString(), entry);
             }
         }
         org.json.JSONArray pinned = inputSettings.optJSONArray("pinnedSources");
@@ -375,9 +390,29 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                         folderBanner(pm,apps),CompatApi.drawable(ctx, R.drawable.ic_desktop_folder),null,0));
             }
         }
+        systemCandidates.clear();
+        for (Entry e : fresh) {
+            Entry candidate = candidates.get(e.component.flattenToShortString());
+            if (candidate == e) systemCandidates.put(e.component.flattenToShortString(), e);
+        }
         List<Entry> system = new ArrayList<>();
         for (Entry e : fresh) if (e.kind == Entry.APP && systemApps.contains(e.component.flattenToShortString())) system.add(e);
         fresh.removeAll(system);
+        Entry systemFolder = null;
+        if (!system.isEmpty()) {
+            Collections.sort(system, (a, b) -> a.label.compareToIgnoreCase(b.label));
+            ComponentName key = ComponentName.unflattenFromString(SystemFolder.key(ctx));
+            String name = DesktopStore.name(ctx, key.flattenToShortString(), ctx.getString(R.string.system_folder));
+            for (Entry e : system) folderApps.put(e.component.flattenToShortString(), e);
+            folderMembers.put(key.flattenToShortString(), system);
+            systemFolder = new Entry(Entry.FOLDER, name, key, folderBanner(pm, system),
+                    CompatApi.drawable(ctx, R.drawable.ic_desktop_folder), null, 0);
+            // A folder the owner moved keeps its saved place, sorted with the other tiles.
+            if (choices.placed && savedRanks.containsKey(key.flattenToShortString())) {
+                fresh.add(systemFolder);
+                systemFolder = null;
+            }
+        }
         Collections.sort(fresh, (a, b) -> {
             // The owner's own order first; tiles it does not know (new installs) follow by the rule below.
             int saved = Order.compare(savedRanks, a.component.flattenToShortString(), b.component.flattenToShortString());
@@ -393,16 +428,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             if (ca != cb) return ca ? -1 : 1;
             return a.label.compareToIgnoreCase(b.label);
         });
-        if (!system.isEmpty()) {
-            // Always the last tile, whatever the saved order says, like the system folder of other TV launchers.
-            Collections.sort(system, (a, b) -> a.label.compareToIgnoreCase(b.label));
-            ComponentName key = new ComponentName(ctx, SYSTEM_FOLDER);
-            String name = DesktopStore.name(ctx, key.flattenToShortString(), ctx.getString(R.string.system_folder));
-            for (Entry e : system) folderApps.put(e.component.flattenToShortString(), e);
-            folderMembers.put(key.flattenToShortString(), system);
-            fresh.add(new Entry(Entry.FOLDER, name, key, folderBanner(pm, system),
-                    CompatApi.drawable(ctx, R.drawable.ic_desktop_folder), null, 0));
-        }
+        // Unless the owner moved it, the last tile whatever the saved order says, like other TV launchers' system folder.
+        if (systemFolder != null) fresh.add(systemFolder);
         // Retain the optional Default-home tile until dependent tile-ordering work is merged.
         if (showHomeSettings
                 && pm.resolveActivity(new Intent(Settings.ACTION_HOME_SETTINGS), 0) != null) {
@@ -653,12 +680,6 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return banner;
     }
 
-    /** Installed with the TV's firmware, updated since or not. */
-    private static boolean systemApp(ResolveInfo ri) {
-        return ri.activityInfo.applicationInfo != null && (ri.activityInfo.applicationInfo.flags
-                & (android.content.pm.ApplicationInfo.FLAG_SYSTEM | android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
-    }
-
     /** A drawable of its own for another view, so the folder tile drawing the same artwork keeps its bounds. */
     private Drawable ownCopy(Drawable d) {
         if (d == null || d.getConstantState() == null) return d;
@@ -690,11 +711,42 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 row.art=art;
                 rows.add(row);
             }
-            // The system apps folder is GenTV's own: nothing to rename, choose or dissolve.
-            Runnable manage=DesktopExtras.folder(key)?()->DesktopFolders.edit((Activity)ctx,key):null;
+            boolean systemFolder=SystemFolder.is(ctx,key);
+            MainActivity home=ctx instanceof MainActivity?(MainActivity)ctx:null;
+            // The system apps folder has its own managing sheet: GenTV fills it, the owner picks what stays in it.
+            Runnable manage=DesktopExtras.folder(key)?()->DesktopFolders.edit((Activity)ctx,key)
+                    :systemFolder&&home!=null?home::manageSystemFolder:null;
+            // Hold OK (or Menu) on an app in a folder: the same kind of menu as on Home, starting with taking it out.
+            FolderSheet.Pick hold=home==null?null:which->{
+                Entry member=available.get(which);
+                home.onFolderAppMenu(key,e.label,member.component.flattenToShortString(),member.label,member.pkg);
+            };
+            // An app opened from the system apps folder often lately: offer it a place on Home, once.
+            FolderSheet.Row tip=null;
+            Runnable tipAction=null;
+            if(systemFolder&&home!=null) {
+                List<String> keys=new ArrayList<>();
+                for(Entry member:available) keys.add(member.component.flattenToShortString());
+                String suggested=SystemFolder.suggestion(ctx,keys,System.currentTimeMillis());
+                if(suggested!=null) {
+                    Entry member=available.get(keys.indexOf(suggested));
+                    Drawable icon=activityIcon(pm,member.component);
+                    if(icon==null)icon=ownCopy(member.icon);
+                    tip=new FolderSheet.Row(icon,false,ctx.getString(R.string.system_folder_tip_title,member.label),
+                            ctx.getString(R.string.system_folder_tip_detail),false);
+                    tipAction=()->{
+                        ProductEvents.send(ctx,"menu_item","item","system_folder_tip");
+                        home.showAppOnHome(suggested,false);
+                    };
+                }
+            }
             FolderSheet.grid((Activity)ctx,e.label,
                     ctx.getResources().getQuantityString(R.plurals.folder_app_count,available.size(),available.size()),
-                    rows,which->launch(available.get(which)),manage,TileStyle.shape(),TileStyle.cornerDp());
+                    rows,which->{
+                        Entry member=available.get(which);
+                        if(systemFolder)SystemFolder.recordOpen(ctx,member.component.flattenToShortString(),System.currentTimeMillis());
+                        launch(member);
+                    },manage,hold,tip,tipAction,TileStyle.shape(),TileStyle.cornerDp());
             return;
         }
         if (e.kind == Entry.SOURCE) {
@@ -737,6 +789,25 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     int appCount() { return items.size(); }
+
+    /** A system app the system apps folder may hold (in it now or on Home), by its key. */
+    boolean systemFolderCandidate(String key) { return systemCandidates.containsKey(key); }
+
+    /** The system apps folder may hold this app and holds it now. */
+    boolean inSystemFolder(String key) {
+        List<Entry> members = folderMembers.get(SystemFolder.key(ctx));
+        if (members != null) for (Entry e : members) if (e.component.flattenToShortString().equals(key)) return true;
+        return false;
+    }
+
+    /** Every app the system apps folder may hold, by name, for its "Choose apps" sheet. */
+    List<Entry> systemFolderCandidates() {
+        List<Entry> all = new ArrayList<>(systemCandidates.values());
+        Collections.sort(all, (a, b) -> a.label.compareToIgnoreCase(b.label));
+        return all;
+    }
+
+    SystemFolder.Choices systemFolderChoices() { return systemChoices; }
 
     void setSpacingInset(int px) { spacingInset = px; }
 

@@ -33,6 +33,24 @@
         <item>com.mitv.gallery</item>
     </string-array>
 
+    <!-- Video, music and store apps that came with the TV but stay on Home instead of in the system apps folder,
+         on new installs only: an owner's existing Home is never rearranged by an update. The owner can still put
+         any of them in the folder (Hold OK on the tile). -->
+    <string-array name="unfolded_system_apps" translatable="false">
+        <item>com.ktcp.video</item>
+        <item>com.gitvdemo.video</item>
+        <item>com.hunantv.license</item>
+        <item>com.cibn.tv</item>
+        <item>com.xiaodianshi.tv.yst</item>
+        <item>com.tencent.qqmusictv</item>
+        <item>com.disney.disneyplus</item>
+        <item>com.wbd.stream</item>
+        <item>com.apple.atve.androidtv.appletv</item>
+        <item>com.spotify.tv.android</item>
+        <item>tv.pluto.android</item>
+        <item>com.android.vending</item>
+    </string-array>
+
     <!-- The TV's Live TV / tuner app, offered at the end of the Inputs menu. Leave empty to omit. -->
     <string name="live_tv_package" translatable="false">com.mediatek.wwtv.tvcenter</string>
 

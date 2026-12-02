@@ -4,4 +4,16 @@
     <string name="desktop_original_image">使用應用程式原始圖示</string>
     <string name="desktop_folder_new">新增資料夾</string>
     <string name="system_folder">系統應用程式</string>
+    <string name="folder_take_out">移出資料夾</string>
+    <string name="system_folder_added">已加到主畫面，長按確定鍵可移動位置</string>
+    <string name="system_folder_put_back">放回系統應用程式</string>
+    <string name="system_folder_put_back_done">已放回「%1$s」</string>
+    <string name="system_folder_choose_subtitle">勾選的留在資料夾裡，取消勾選的放到主畫面</string>
+    <string name="system_folder_off">不再收納系統應用程式</string>
+    <string name="system_folder_off_detail">系統應用程式會和其他應用程式一樣顯示在主畫面。可在「桌面設定」中重新開啟。</string>
+    <string name="system_folder_state">系統應用程式資料夾：%1$s</string>
+    <string name="system_folder_tip_title">把「%1$s」加到主畫面？</string>
+    <string name="system_folder_tip_detail">最近常用</string>
+    <string name="system_folder_off_confirm">不再收納</string>
+    <string name="rename_app_subtitle">留空則恢復應用程式原名</string>
 </resources>
