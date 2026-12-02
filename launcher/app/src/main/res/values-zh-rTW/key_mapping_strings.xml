@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="key_mapping_title">按鍵映射</string>
     <string name="key_mapping_step_one">第一步</string>
     <string name="key_mapping_step_two">第二步</string>
     <string name="key_mapping_step_three">第三步</string>

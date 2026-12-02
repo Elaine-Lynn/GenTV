@@ -5,7 +5,6 @@ import android.app.Dialog;
 import android.view.Window;
 import android.view.WindowManager;
 import android.view.ViewGroup;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
@@ -28,11 +27,14 @@ import android.widget.Toast;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /** TV-side editor for user remote shortcuts. The button is learned from this TV's real remote. */
 final class KeyMappingDialog extends Dialog implements RemoteKeyCapture.Listener {
     private static final long CAPTURE_TIMEOUT_MS = 60_000L;
     private final Activity host;
+    /** Opens a system page through the host, which keeps itself and this dialog alive behind it. */
+    private final Predicate<Intent> openPage;
     private Dialog childDialog;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private LinearLayout mappings;
@@ -45,9 +47,10 @@ final class KeyMappingDialog extends Dialog implements RemoteKeyCapture.Listener
     private int capturedScan;
     private HomeKeyLocalAdb.Task setupTask;
 
-    KeyMappingDialog(Activity host) {
+    KeyMappingDialog(Activity host, Predicate<Intent> openPage) {
         super(host);
         this.host = host;
+        this.openPage = openPage;
         requestWindowFeature(Window.FEATURE_NO_TITLE);
     }
 
@@ -130,12 +133,7 @@ final class KeyMappingDialog extends Dialog implements RemoteKeyCapture.Listener
 
     private boolean keysConnected() { return HomeKeyService.isRunning() || InputKeyService.isRunning(); }
 
-    private void openAccessibility() {
-        try { host.startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
-        catch (ActivityNotFoundException | SecurityException unavailable) {
-            Toast.makeText(host, R.string.not_available, Toast.LENGTH_SHORT).show();
-        }
-    }
+    private void openAccessibility() { openPage.test(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
 
     private void enableKeys() {
         if (keysConnected()) { add.requestFocus(); return; }

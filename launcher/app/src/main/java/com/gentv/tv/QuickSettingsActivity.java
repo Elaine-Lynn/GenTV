@@ -50,6 +50,7 @@ public final class QuickSettingsActivity extends Activity {
 
     private MemoryCleanupView memoryAnimation;
     private DesktopGuardDialog desktopGuardDialog;
+    private KeyMappingDialog keyMappingDialog;
     /** Keep the panel alive while one of its own child pages is open. */
     private boolean awaitingPage;
     private View pageReturnFocus;
@@ -193,6 +194,7 @@ public final class QuickSettingsActivity extends Activity {
         super.onResume();
         if (isFinishing()) return;
         if (desktopGuardDialog != null && desktopGuardDialog.isShowing()) desktopGuardDialog.refresh();
+        if (keyMappingDialog != null) keyMappingDialog.refreshStatus();
         String current = BundledWallpapers.selected(this);
         if (!awaitingPage && !wallpaperSelection.equals(current)) {
             wallpaperSelection = current;
@@ -223,12 +225,14 @@ public final class QuickSettingsActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == 701 || request == 702 || request == 703) {
+        if (request == 701 || request == 702 || request == 703 || request == 704) {
             awaitingPage = false;
             if (request == 703 && desktopGuardDialog != null) desktopGuardDialog.onPageReturned();
+            if (request == 704 && keyMappingDialog != null) keyMappingDialog.refreshStatus();
             View focus = pageReturnFocus;
             pageReturnFocus = null;
-            if (request != 703 && focus != null) focus.post(() -> {
+            // Dialog pages return to the dialog, which keeps its own focus.
+            if (request != 703 && request != 704 && focus != null) focus.post(() -> {
                 if (!isFinishing()) focus.requestFocusFromTouch();
             });
         }
@@ -478,7 +482,7 @@ public final class QuickSettingsActivity extends Activity {
         card.setOnClickListener(v -> { v.requestFocusFromTouch(); quick(labelRes); action.run(); });
     }
 
-    /** Unified translucent grouped plate holding the 7 secondary system & utility actions. */
+    /** Unified translucent grouped plate holding the 8 secondary system & utility actions. */
     private View buildUtilityPlate() {
         LinearLayout plate = new LinearLayout(this);
         plate.setOrientation(LinearLayout.VERTICAL);
@@ -492,7 +496,7 @@ public final class QuickSettingsActivity extends Activity {
         plateParams.topMargin = dp(10);
         plate.setLayoutParams(plateParams);
 
-        // Reading order: share code, file transfer, startup app, default Home, child mode, update, about.
+        // Reading order: share code, file transfer, startup app, default Home, child mode, key mapping, update, about.
         LinearLayout r1 = plateRow(plate);
         utilityItem(r1, R.drawable.ic_qs_share_code, R.string.quick_share_code,
                 () -> launch(new Intent(this, ShareCodeActivity.class)));
@@ -511,14 +515,14 @@ public final class QuickSettingsActivity extends Activity {
         LinearLayout r3 = plateRow(plate);
         utilityItem(r3, R.drawable.ic_qs_shield, R.string.quick_child,
                 () -> launch(new Intent(this, ChildSettingsActivity.class)));
-        utilityItem(r3, R.drawable.ic_qs_update, R.string.cloud_settings,
-                () -> launch(new Intent(this, CloudSettingsActivity.class)));
+        utilityItem(r3, R.drawable.ic_qs_remote, R.string.key_mapping_title, this::showKeyMapping);
 
         addHairlineDivider(plate);
 
         LinearLayout r4 = plateRow(plate);
+        utilityItem(r4, R.drawable.ic_qs_update, R.string.cloud_settings,
+                () -> launch(new Intent(this, CloudSettingsActivity.class)));
         utilityItem(r4, R.drawable.ic_qs_info, R.string.quick_about, this::showAbout);
-        r4.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1f));
 
         return plate;
     }
@@ -794,6 +798,11 @@ public final class QuickSettingsActivity extends Activity {
         memoryAnimation.requestFocus();
     }
 
+    @Override protected void onPause() {
+        if (keyMappingDialog != null) keyMappingDialog.pauseCapture();
+        super.onPause();
+    }
+
     @Override public void onBackPressed() {
         if (memoryAnimation != null) memoryAnimation.close();
         else super.onBackPressed();
@@ -802,6 +811,7 @@ public final class QuickSettingsActivity extends Activity {
     @Override protected void onDestroy() {
         if (memoryAnimation != null) memoryAnimation.dispose();
         if (desktopGuardDialog != null) desktopGuardDialog.dismiss();
+        if (keyMappingDialog != null) keyMappingDialog.dismiss();
         if (isFinishing()) ToolboxBackdrop.visible(this, false);
         super.onDestroy();
     }
@@ -835,5 +845,17 @@ public final class QuickSettingsActivity extends Activity {
             if (!isFinishing() && previousFocus != null) previousFocus.requestFocus();
         });
         desktopGuardDialog.show();
+    }
+
+    private void showKeyMapping() {
+        if (keyMappingDialog != null && keyMappingDialog.isShowing()) return;
+        View previousFocus = getCurrentFocus();
+        // Accessibility settings opens as a page, so this transient panel stays behind it and returns to the dialog.
+        keyMappingDialog = new KeyMappingDialog(this, target -> openPage(target, 704));
+        keyMappingDialog.setOnDismissListener(ignored -> {
+            keyMappingDialog = null;
+            if (!isFinishing() && previousFocus != null) previousFocus.requestFocus();
+        });
+        keyMappingDialog.show();
     }
 }
