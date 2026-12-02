@@ -10,9 +10,17 @@ import android.graphics.drawable.LayerDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.LayoutInflater;
 import android.widget.TextView;
 import android.widget.LinearLayout;
 import android.widget.Toast;
+import androidx.annotation.NonNull;
+import androidx.leanback.widget.BaseGridView;
+import androidx.leanback.widget.VerticalGridView;
+import androidx.recyclerview.widget.RecyclerView;
+import java.util.ArrayList;
+import java.util.List;
 
 /** Remote-friendly settings owned by the launcher; system settings stay one row away. */
 public final class LauncherSettingsActivity extends Activity {
@@ -42,16 +50,23 @@ public final class LauncherSettingsActivity extends Activity {
     private int dockOpacity;
     private boolean animations;
     private boolean advancedEffects;
+    private LinearLayout settingsRows;
+
+    private <T extends View> T settingView(int id) {
+        return settingsRows.findViewById(id);
+    }
 
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.activity_launcher_settings);
+        settingsRows = (LinearLayout) LayoutInflater.from(this)
+                .inflate(R.layout.launcher_settings_rows, null, false);
         WallpaperBackdrop.apply(this,
                 ((android.view.ViewGroup) findViewById(android.R.id.content)).getChildAt(0));
         choices = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
         Config config = Config.load(this);
-        View reorderChoice = findViewById(R.id.reorderChoice);
+        View reorderChoice = settingView(R.id.reorderChoice);
         reorderChoice.setVisibility(config.launcherSettingsButton ? View.VISIBLE : View.GONE);
         reorderChoice.setOnClickListener(v -> {
             setResult(RESULT_OK, new Intent().putExtra(EXTRA_REORDER, true));
@@ -74,7 +89,7 @@ public final class LauncherSettingsActivity extends Activity {
         int[] shapeIds = {R.id.shapeBanner, R.id.shapeSquare, R.id.shapeCircle};
         for (int i = 0; i < shapeIds.length; i++) {
             final int value = SHAPES[i];
-            shapeChoices[i] = findViewById(shapeIds[i]);
+            shapeChoices[i] = settingView(shapeIds[i]);
             shapeGlyphs[i] = new ShapeGlyph(value, density);
             // The shape is drawn over the choice's own background, which keeps its focused and selected looks.
             shapeChoices[i].setBackground(new LayerDrawable(new Drawable[]{shapeChoices[i].getBackground(), shapeGlyphs[i]}));
@@ -86,11 +101,11 @@ public final class LauncherSettingsActivity extends Activity {
                 refresh();
             });
         }
-        cornerLabel = findViewById(R.id.cornerLabel);
+        cornerLabel = settingView(R.id.cornerLabel);
         int[] cornerIds = {R.id.corner0, R.id.corner16, R.id.corner22, R.id.corner30, R.id.corner40};
         for (int i = 0; i < cornerIds.length; i++) {
             final int value = TileStyle.CORNERS_DP[i];
-            cornerChoices[i] = findViewById(cornerIds[i]);
+            cornerChoices[i] = settingView(cornerIds[i]);
             cornerChoices[i].setOnClickListener(v -> {
                 if (cornerDp == value) return;
                 cornerDp = value;
@@ -103,7 +118,7 @@ public final class LauncherSettingsActivity extends Activity {
         int[] ids = {R.id.columns4, R.id.columns5, R.id.columns6, R.id.columns7, R.id.columns8};
         for (int i = 0; i < ids.length; i++) {
             final int value = i + 4;
-            columnChoices[i] = findViewById(ids[i]);
+            columnChoices[i] = settingView(ids[i]);
             columnChoices[i].setOnClickListener(v -> {
                 if (columns == value) return;
                 columns = value;
@@ -115,7 +130,7 @@ public final class LauncherSettingsActivity extends Activity {
         int[] spacingIds = {R.id.spacing1, R.id.spacing2, R.id.spacing3, R.id.spacing4};
         for (int i = 0; i < spacingIds.length; i++) {
             final int value = i + TileStyle.MIN_SPACING;
-            spacingChoices[i] = findViewById(spacingIds[i]);
+            spacingChoices[i] = settingView(spacingIds[i]);
             spacingChoices[i].setOnClickListener(v -> {
                 if (spacing == value) return;
                 spacing = value;
@@ -127,7 +142,7 @@ public final class LauncherSettingsActivity extends Activity {
         int[] dockIds = {R.id.dock100, R.id.dock70, R.id.dock50, R.id.dock30};
         for (int i = 0; i < dockIds.length; i++) {
             final int value = DOCK_OPACITIES[i];
-            dockChoices[i] = findViewById(dockIds[i]);
+            dockChoices[i] = settingView(dockIds[i]);
             dockChoices[i].setOnClickListener(v -> {
                 if (dockOpacity == value) return;
                 dockOpacity = value;
@@ -147,7 +162,7 @@ public final class LauncherSettingsActivity extends Activity {
             reverseRow(spacingChoices);
             reverseRow(dockChoices);
         }
-        animationsChoice = findViewById(R.id.animationsChoice);
+        animationsChoice = settingView(R.id.animationsChoice);
         animationsChoice.setOnClickListener(v -> {
             animations = !animations;
             if (!animations) advancedEffects = false;
@@ -157,7 +172,7 @@ public final class LauncherSettingsActivity extends Activity {
             changed();
             refresh();
         });
-        advancedChoice = findViewById(R.id.advancedChoice);
+        advancedChoice = settingView(R.id.advancedChoice);
         advancedChoice.setOnClickListener(v -> {
             if (advancedEffects) {
                 setAdvanced(false);
@@ -170,11 +185,81 @@ public final class LauncherSettingsActivity extends Activity {
                         .show();
             }
         });
-        findViewById(R.id.tvSettingsChoice).setOnClickListener(v ->
+        settingView(R.id.tvSettingsChoice).setOnClickListener(v ->
                 open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
+        settingView(R.id.keyMappingChoice).setOnClickListener(v ->
+                open(new Intent(this, KeyMappingActivity.class)));
         refresh();
-        if (config.launcherSettingsButton) reorderChoice.requestFocus();
-        else shapeChoices[Math.max(0, java.util.Arrays.binarySearch(SHAPES, tileShape))].requestFocus();
+        VerticalGridView list = findViewById(R.id.settingsList);
+        list.setNumColumns(1);
+        list.setWindowAlignment(BaseGridView.WINDOW_ALIGN_BOTH_EDGE);
+        list.setFocusScrollStrategy(BaseGridView.FOCUS_SCROLL_ITEM);
+        list.setVerticalSpacing(Math.round(8 * density));
+        list.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        list.setItemAnimator(null);
+        List<View> rows = buildRows(config.launcherSettingsButton);
+        list.setItemViewCacheSize(rows.size());
+        list.setAdapter(new SettingsRowsAdapter(rows));
+        list.setSelectedPosition(0);
+        list.post(() -> {
+            if (config.launcherSettingsButton) reorderChoice.requestFocus();
+            else shapeChoices[Math.max(0, java.util.Arrays.binarySearch(SHAPES, tileShape))].requestFocus();
+        });
+    }
+
+    private List<View> buildRows(boolean showReorder) {
+        // Keep each label with its choices, so Leanback scrolls a complete setting into view.
+        List<View> rows = new ArrayList<>();
+        if (showReorder) rows.add(takeRow());
+        else settingsRows.removeViewAt(0);
+        for (int i = 0; i < 5; i++) {
+            LinearLayout group = new LinearLayout(this);
+            group.setOrientation(LinearLayout.VERTICAL);
+            group.addView(takeRow());
+            group.addView(takeRow());
+            rows.add(group);
+        }
+        rows.add(takeRow()); // animations
+        LinearLayout advanced = new LinearLayout(this);
+        advanced.setOrientation(LinearLayout.VERTICAL);
+        advanced.addView(takeRow());
+        advanced.addView(takeRow());
+        rows.add(advanced);
+        rows.add(takeRow()); // key mapping
+        rows.add(takeRow()); // TV settings
+        return rows;
+    }
+
+    private View takeRow() {
+        View row = settingsRows.getChildAt(0);
+        settingsRows.removeViewAt(0);
+        row.setLayoutParams(new LinearLayout.LayoutParams(-1, -2));
+        return row;
+    }
+
+    private static final class SettingsRowsAdapter extends RecyclerView.Adapter<SettingsRowsAdapter.Holder> {
+        private final List<View> rows;
+
+        SettingsRowsAdapter(List<View> rows) { this.rows = rows; }
+
+        @Override public int getItemViewType(int position) { return position; }
+
+        @NonNull @Override public Holder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View row = rows.get(viewType);
+            RecyclerView.LayoutParams params = ((RecyclerView) parent).getLayoutManager().generateDefaultLayoutParams();
+            params.width = -1;
+            params.height = -2;
+            row.setLayoutParams(params);
+            return new Holder(row);
+        }
+
+        @Override public void onBindViewHolder(@NonNull Holder holder, int position) { }
+
+        @Override public int getItemCount() { return rows.size(); }
+
+        static final class Holder extends RecyclerView.ViewHolder {
+            Holder(View view) { super(view); }
+        }
     }
 
     private void reverseRow(TextView[] views) {

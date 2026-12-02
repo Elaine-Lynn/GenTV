@@ -1,0 +1,30 @@
+<resources>
+    <string name="key_mapping_title">Button mapping</string>
+    <string name="key_mapping_model">This TV: %1$s</string>
+    <string name="key_mapping_profile">Model profile: %1$s</string>
+    <string name="key_mapping_choose_model">Choose a model profile</string>
+    <string name="key_mapping_detected">Detected model (%1$s)</string>
+    <string name="key_mapping_tcl_c655">TCL C655 (manual setup; unverified)</string>
+    <string name="key_mapping_custom">Enter another model</string>
+    <string name="key_mapping_custom_hint">Model name</string>
+    <string name="key_mapping_profile_note">Profiles keep different button lists on this TV. A preset name does not guarantee that its remote buttons reach Android.</string>
+    <string name="key_mapping_intro">Choose a model profile, press a remote button, then choose the app it should open. Mappings apply only to this TV.</string>
+    <string name="key_mapping_service_off">Turn on the GenTV key service in Accessibility settings to use mapped buttons outside GenTV.</string>
+    <string name="key_mapping_service_on">GenTV key service is on. Some manufacturer buttons may still be reserved by the TV.</string>
+    <string name="key_mapping_enable_service">Open Accessibility settings</string>
+    <string name="key_mapping_add">Add button mapping</string>
+    <string name="key_mapping_empty">No custom button mappings yet</string>
+    <string name="key_mapping_capture_title">Press the remote button</string>
+    <string name="key_mapping_capture_hint">Press the button you want to map within 15 seconds. Back, Home, power, volume and navigation buttons are protected.</string>
+    <string name="key_mapping_capture_timeout">No button was received. This TV may reserve the button before Android can pass it to GenTV.</string>
+    <string name="key_mapping_choose_app">Choose the app to open</string>
+    <string name="key_mapping_no_apps">No launchable apps found.</string>
+    <string name="key_mapping_saved">Button mapped to %1$s</string>
+    <string name="key_mapping_save_failed">Could not save the button mapping.</string>
+    <string name="key_mapping_limit">You can save up to 16 buttons.</string>
+    <string name="key_mapping_change">Change app</string>
+    <string name="key_mapping_delete">Remove mapping</string>
+    <string name="key_mapping_removed">Button mapping removed</string>
+    <string name="key_mapping_button_to_app">%1$s → %2$s</string>
+    <string name="key_mapping_hint">OK to edit · Back to return</string>
+</resources>
