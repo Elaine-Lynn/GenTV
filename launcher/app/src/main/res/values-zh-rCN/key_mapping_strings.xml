@@ -15,7 +15,7 @@
     <string name="key_mapping_add">添加按键映射</string>
     <string name="key_mapping_empty">暂无自定义按键映射</string>
     <string name="key_mapping_capture_title">请按遥控器按键</string>
-    <string name="key_mapping_capture_hint">请在 15 秒内按下要映射的按键。返回、主页、电源、音量和方向键受保护，不可映射。</string>
+    <string name="key_mapping_capture_hint">请在 1 分钟内按下要映射的按键。返回、主页、电源、音量和方向键受保护，不可映射。</string>
     <string name="key_mapping_capture_timeout">未收到按键。该按键可能被电视系统拦截，无法交给 GenTV。</string>
     <string name="key_mapping_choose_app">选择要打开的应用</string>
     <string name="key_mapping_no_apps">没有找到可启动的应用。</string>
@@ -27,4 +27,9 @@
     <string name="key_mapping_removed">已删除按键映射</string>
     <string name="key_mapping_button_to_app">%1$s → %2$s</string>
     <string name="key_mapping_hint">确定键编辑 · 返回键退出</string>
+    <string name="key_mapping_step_one">第一步</string>
+    <string name="key_mapping_step_two">第二步</string>
+    <string name="key_mapping_step_three">第三步</string>
+    <string name="key_mapping_service_step">开启按键服务</string>
+    <string name="key_mapping_service_enabled">按键服务已开启</string>
 </resources>

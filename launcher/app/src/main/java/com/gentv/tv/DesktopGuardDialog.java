@@ -7,8 +7,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -20,7 +18,6 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
-import android.widget.Switch;
 import android.widget.TextView;
 import java.util.function.Predicate;
 
@@ -30,7 +27,7 @@ final class DesktopGuardDialog extends Dialog {
     private final Predicate<Intent> openPage;
     private TextView summary, home, revival;
     private LinearLayout toggle;
-    private Switch toggleButton;
+    private GuardToggleButton toggleButton;
     private boolean updatingToggle;
     private View lastRow;
     private Dialog setupHelp;
@@ -74,7 +71,7 @@ final class DesktopGuardDialog extends Dialog {
 
         panel.addView(label(R.string.watchdog_title, 25));
         summary = label(R.string.watchdog_description, 15);
-        summary.setPadding(0, dp(9), 0, dp(12));
+        summary.setPadding(0, dp(9), 0, dp(20));
         panel.addView(summary);
         home = row(panel, () -> openingHome = openPage.test(new Intent(host, HomeSettingsActivity.class)));
         toggle = toggleRow(panel);
@@ -106,22 +103,22 @@ final class DesktopGuardDialog extends Dialog {
                 HomeKeyService.isRunning(), DesktopGuard.securePermission(host), Build.VERSION.SDK_INT >= 18,
                 DesktopGuard.revivalEnabled(host), listenerConnected());
         switch (state) {
-            case OFF: summary.setText(R.string.watchdog_description); break;
-            case NEED_SERVICE: summary.setText(R.string.watchdog_needs_access); break;
-            case STARTING: summary.setText(R.string.watchdog_starting); break;
-            case BASIC: summary.setText(R.string.watchdog_basic); break;
-            case NEED_RECOVERY: summary.setText(R.string.watchdog_need_recovery); break;
-            case CONNECTING: summary.setText(R.string.watchdog_connecting); break;
-            case READY: summary.setText(R.string.watchdog_complete); break;
+            case OFF: setLabel(summary, text(R.string.watchdog_description)); break;
+            case NEED_SERVICE: setLabel(summary, text(R.string.watchdog_needs_access)); break;
+            case STARTING: setLabel(summary, text(R.string.watchdog_starting)); break;
+            case BASIC: setLabel(summary, text(R.string.watchdog_basic)); break;
+            case NEED_RECOVERY: setLabel(summary, text(R.string.watchdog_need_recovery)); break;
+            case CONNECTING: setLabel(summary, text(R.string.watchdog_connecting)); break;
+            case READY: setLabel(summary, text(R.string.watchdog_complete)); break;
         }
         updatingToggle = true;
-        toggleButton.setChecked(enabled);
+        if (toggleButton.isChecked() != enabled) toggleButton.setChecked(enabled);
         updatingToggle = false;
-        home.setText(text(R.string.quick_default_home) + " · " + text(isDefaultHome() ? R.string.watchdog_ready : R.string.watchdog_setup));
+        setLabel(home, text(R.string.quick_default_home) + " · " + text(isDefaultHome() ? R.string.watchdog_ready : R.string.watchdog_setup));
         int recoveryState = Build.VERSION.SDK_INT < 18 ? R.string.not_available
                 : !DesktopGuard.revivalEnabled(host) ? R.string.watchdog_setup
                 : listenerConnected() ? R.string.watchdog_connected : R.string.watchdog_authorized_unbound;
-        revival.setText(text(R.string.watchdog_revival) + " · " + text(recoveryState));
+        setLabel(revival, text(R.string.watchdog_revival) + " · " + text(recoveryState));
         revival.setEnabled(Build.VERSION.SDK_INT >= 18);
         revival.setFocusable(Build.VERSION.SDK_INT >= 18);
         if (Build.VERSION.SDK_INT < 18) {
@@ -216,6 +213,10 @@ final class DesktopGuardDialog extends Dialog {
         } catch (RuntimeException unavailable) { return false; }
     }
 
+    private static void setLabel(TextView view, CharSequence value) {
+        if (!android.text.TextUtils.equals(view.getText(), value)) view.setText(value);
+    }
+
     private String text(int resource) { return host.getString(resource); }
     private TextView label(int text, int size) {
         TextView view = new TextView(host);
@@ -246,16 +247,7 @@ final class DesktopGuardDialog extends Dialog {
         row.setMinimumHeight(dp(48));
         TextView title = label(R.string.watchdog_toggle, 17);
         row.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
-        toggleButton = new Switch(host);
-        toggleButton.setTextOn("");
-        toggleButton.setTextOff("");
-        toggleButton.setSwitchMinWidth(dp(46));
-        toggleButton.setThumbTextPadding(0);
-        toggleButton.setThumbDrawable(switchShape(Color.WHITE, 22, 22));
-        StateListDrawable track = new StateListDrawable();
-        track.addState(new int[]{android.R.attr.state_checked}, switchShape(0xff36baa4, 46, 26));
-        track.addState(new int[]{}, switchShape(0xff677482, 46, 26));
-        toggleButton.setTrackDrawable(track);
+        toggleButton = new GuardToggleButton(host);
         toggleButton.setContentDescription(text(R.string.watchdog_toggle));
         toggleButton.setFocusable(false);
         toggleButton.setFocusableInTouchMode(false);
@@ -270,14 +262,6 @@ final class DesktopGuardDialog extends Dialog {
         row.setOnFocusChangeListener((v, focused) -> title.setTextColor(focused ? 0xff111418 : Color.WHITE));
         addRow(parent, row);
         return row;
-    }
-
-    private GradientDrawable switchShape(int color, int width, int height) {
-        GradientDrawable shape = new GradientDrawable();
-        shape.setColor(color);
-        shape.setCornerRadius(dp(height) / 2f);
-        shape.setSize(dp(width), dp(height));
-        return shape;
     }
 
     private void addRow(LinearLayout parent, View view) {

@@ -21,6 +21,11 @@ final class GlassInfoDialog {
 
     static Dialog create(Activity activity, int iconRes, int titleRes, CharSequence message,
                          int primaryRes, Runnable primaryAction, int secondaryRes, Runnable secondaryAction) {
+        return create(activity, iconRes, titleRes, message, primaryRes, primaryAction, secondaryRes, secondaryAction, null);
+    }
+
+    static Dialog create(Activity activity, int iconRes, int titleRes, CharSequence message,
+                         int primaryRes, Runnable primaryAction, int secondaryRes, Runnable secondaryAction, View input) {
         float density = activity.getResources().getDisplayMetrics().density;
         Config config = Config.load(activity);
         boolean motion = config.animations && !config.reducedMotion;
@@ -59,6 +64,7 @@ final class GlassInfoDialog {
         body.setLineSpacing(3 * density, 1f);
         body.setGravity(Gravity.CENTER);
         add(container, body, density, 10);
+        if (input != null) add(container, input, density, 14);
 
         LinearLayout actions = new LinearLayout(activity);
         actions.setOrientation(LinearLayout.HORIZONTAL);

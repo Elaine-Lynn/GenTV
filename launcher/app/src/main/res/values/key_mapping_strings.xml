@@ -15,7 +15,7 @@
     <string name="key_mapping_add">Add button mapping</string>
     <string name="key_mapping_empty">No custom button mappings yet</string>
     <string name="key_mapping_capture_title">Press the remote button</string>
-    <string name="key_mapping_capture_hint">Press the button you want to map within 15 seconds. Back, Home, power, volume and navigation buttons are protected.</string>
+    <string name="key_mapping_capture_hint">Press the button you want to map within 1 minute. Back, Home, power, volume and navigation buttons are protected.</string>
     <string name="key_mapping_capture_timeout">No button was received. This TV may reserve the button before Android can pass it to GenTV.</string>
     <string name="key_mapping_choose_app">Choose the app to open</string>
     <string name="key_mapping_no_apps">No launchable apps found.</string>
@@ -27,4 +27,9 @@
     <string name="key_mapping_removed">Button mapping removed</string>
     <string name="key_mapping_button_to_app">%1$s → %2$s</string>
     <string name="key_mapping_hint">OK to edit · Back to return</string>
+    <string name="key_mapping_step_one">Step 1</string>
+    <string name="key_mapping_step_two">Step 2</string>
+    <string name="key_mapping_step_three">Step 3</string>
+    <string name="key_mapping_service_step">Enable button service</string>
+    <string name="key_mapping_service_enabled">Button service enabled</string>
 </resources>
