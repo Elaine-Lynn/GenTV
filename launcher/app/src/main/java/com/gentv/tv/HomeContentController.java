@@ -92,6 +92,11 @@ final class HomeContentController {
     private boolean disposed, received, acceptingImages, retried;
     private int availableHeight;
     private HomeChannelPreview channelPreview;
+    /** Media-grid cards with another card below them in their column. */
+    private final java.util.Set<View> movesDown=new java.util.HashSet<>();
+    /** Actions along the content's top edge, for Down from the top bar; the one that last went up there. */
+    private final List<View> topEdge=new ArrayList<>();
+    private View topReturn;
     private final Runnable requestTimeout=this::requestTimedOut;
     private void requestTimedOut(){
         // One cold-start retry per focus, never an unbounded polling loop. Home remains usable throughout.
@@ -133,9 +138,25 @@ final class HomeContentController {
         if(android.os.Build.VERSION.SDK_INT>=18)content.setClipBounds(shift==0?null:new android.graphics.Rect(-dp(24),shift,Math.max(1,content.getWidth())+dp(24),Math.max(shift,content.getHeight())+dp(24)));
         else content.setAlpha(content.getHeight()<=0?1f:Math.max(0f,1f-shift/(float)content.getHeight()));
     }
-    boolean canMoveDown(){return channelPreview!=null&&channelPreview.canMoveDown();}
+    /** Down stays inside the content (instead of returning to the dock) for channel lists and a grid's upper row. */
+    boolean canMoveDown(){
+        if(channelPreview!=null)return channelPreview.canMoveDown();
+        View focus=activity.getCurrentFocus();return focus!=null&&movesDown.contains(focus);
+    }
     boolean enter(){if(snapshot==null||SystemClock.elapsedRealtime()>=expiresAt||!host.allowedNow()||firstAction==null)return false;return firstAction.requestFocus();}
     boolean back(){if(!inContent())return false;host.returnToTile(key);return true;}
+    /** Content with something to focus (not display-only, not a channel list) takes Down from the top bar. */
+    boolean canEnterFromTop(){return snapshot!=null&&channelPreview==null&&!topEdge.isEmpty()&&SystemClock.elapsedRealtime()<expiresAt&&host.allowedNow();}
+    /** Down from the top bar: back to the item that went up, else the top-edge item nearest {@code from} horizontally. */
+    void enterFromTop(View from){
+        View target=topReturn!=null&&owns(topReturn)&&topReturn.isShown()?topReturn:null;
+        if(target==null&&from!=null){float x=centerX(from),best=Float.MAX_VALUE;
+            for(View v:topEdge){float d=Math.abs(centerX(v)-x);if(d<best){best=d;target=v;}}}
+        if(target==null)target=firstAction;
+        if(target!=null)target.requestFocus();
+    }
+    private void toTopBar(View from){topReturn=from;host.topBar();}
+    private static float centerX(View v){int[] at=new int[2];v.getLocationInWindow(at);return at[0]+v.getWidth()*v.getScaleX()/2f;}
     String sourceKey(){return key;}
 
     void focus(String next,int visualDirection,int top,int bottom) {
@@ -196,7 +217,7 @@ final class HomeContentController {
                 Bundle b=new Bundle();b.putInt("protocolMajor",1);b.putString("component",expected.activity.flattenToShortString());
                 b.putString("locale",CompatApi.languageTag(CompatApi.locale(activity.getResources().getConfiguration())));
                 b.putInt("widthDp",(int)(content.getWidth()/density));b.putInt("heightDp",(int)(availableHeight/density));
-                b.putBoolean("channelPreview",true);b.putBoolean("itemIcon",true);
+                b.putBoolean("channelPreview",true);b.putBoolean("itemIcon",true);b.putBoolean("mediaGrid",true);
                 request.setData(b);
                 submit(()->{try{new Messenger(binder).send(request);}catch(Exception e){main.post(()->{if(current(token))stop(false);});}});
             }
@@ -268,6 +289,7 @@ final class HomeContentController {
         boolean refreshing=previousPane!=null;
         boolean channels=HomeContentModel.CHANNEL_PREVIEW.equals(model.template);
         if(channelPreview!=null){channelPreview.release();channelPreview=null;}
+        movesDown.clear();topEdge.clear();topReturn=null;
         LinearLayout panel=new LinearLayout(activity);panel.setOrientation(LinearLayout.VERTICAL);
         panel.setClipChildren(false);panel.setClipToPadding(false);
         if(channels){
@@ -275,6 +297,8 @@ final class HomeContentController {
                     ()->validAction(model,extension), ()->host.returnToTile(key), host::topBar);
             panel.addView(channelPreview,new LinearLayout.LayoutParams(-1,-1));
             firstAction=channelPreview.initialFocus();
+        }else if(HomeContentModel.MEDIA_GRID.equals(model.template)){
+            firstAction=gridPanel(panel,model,token);
         }else{
             boolean isSummary="summary".equals(model.template);
             boolean compactVideo = TIVPLAY_PACKAGE.equals(extension.activity.getPackageName());
@@ -415,10 +439,10 @@ final class HomeContentController {
                     });
                     target.setOnKeyListener((v,code,event)->{
                         if(code==KeyEvent.KEYCODE_DPAD_DOWN||code==KeyEvent.KEYCODE_BACK||code==KeyEvent.KEYCODE_ESCAPE){if(event.getAction()==KeyEvent.ACTION_DOWN)host.returnToTile(key);return true;}
-                        if(code==KeyEvent.KEYCODE_DPAD_UP){if(event.getAction()==KeyEvent.ACTION_DOWN)host.topBar();return true;}
+                        if(code==KeyEvent.KEYCODE_DPAD_UP){if(event.getAction()==KeyEvent.ACTION_DOWN)toTopBar(v);return true;}
                         return false;
                     });
-                    actions.add(target);if(firstAction==null)firstAction=target;
+                    actions.add(target);topEdge.add(target);if(firstAction==null)firstAction=target;
                 }
                 ++index;
             }
@@ -445,6 +469,220 @@ final class HomeContentController {
         if(model.background.isEmpty())fadeBackground();
         else if(!model.background.equals(backgroundKey)){fadeBackground();load(model.background,null,true,false,token,extension);}
     }
+    /**
+     * {@code media_grid} (capability {@code mediaGrid}): up to four columns, centred with margins. Item 1 is a tall lead
+     * card (about 4:5) with its title and subtitle at its top left; items 2–3 are two 16:10 cards stacked, cover only;
+     * items 4–9 are rows of up to two lists on glass panels, three rows each, every row a small 16:10 thumbnail beside
+     * its title and subtitle. Consecutive rows with the same {@code group} form one list headed by it (rows without a
+     * group are simply taken three at a time). Slots stay where they are when items are missing; nothing stretches. Up/Down move within a
+     * column (past its top to the top bar, past its bottom to the dock), Left/Right to the nearest item of the next
+     * column. Entering from the dock lands on the lead card.
+     */
+    private View gridPanel(LinearLayout panel,HomeContentModel model,int token){
+        int lift=dp(10),columnGap=dp(32),gap=dp(20);
+        TextView source=text(extension.label.toUpperCase(java.util.Locale.ROOT),12,0x8CFFFFFF,UiFont.get(activity,R.string.font_medium));
+        source.setMaxLines(1);if(Build.VERSION.SDK_INT>=21)source.setLetterSpacing(0.18f);panel.addView(source);
+        TextView title=text(model.title,26,Color.WHITE,UiFont.get(activity,R.string.font_light));title.setMaxLines(1);
+        LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-2,-2);tlp.topMargin=dp(2);panel.addView(title,tlp);
+        if(!model.subtitle.isEmpty()&&availableHeight>=dp(460)){
+            TextView sub=text(model.subtitle,14,0xffd4deea,null);sub.setMaxLines(1);panel.addView(sub);
+        }
+        int width=Math.max(dp(240),root.getWidth()-dp(112)-2*lift);
+        int header=0;
+        for(int i=0;i<panel.getChildCount();i++){View v=panel.getChildAt(i);
+            v.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+            header+=v.getMeasuredHeight()+((LinearLayout.LayoutParams)v.getLayoutParams()).topMargin;}
+        int top=dp(20);
+        List<List<HomeContentModel.Item>> lists=gridLists(model.items);
+        int columnsShown=Math.min(2,model.items.size())+lists.size(),gaps=Math.max(0,columnsShown-1)*columnGap;
+        // At most 280 dp tall with room left below; everything scales from this height, never the gaps.
+        int h=Math.max(dp(120),Math.min(dp(280),availableHeight-header-top-dp(16)));
+        int leadW=h*4/5,cardH=(h-gap)/2,cardW=cardH*16/10,listW=Math.max(dp(200),h*4/5);
+        int total=leadW+(model.items.size()>1?cardW:0)+lists.size()*listW+gaps;
+        if(total>width){float f=(width-gaps)/(float)(total-gaps);h=(int)(h*f);
+            leadW=h*4/5;cardH=(h-gap)/2;cardW=cardH*16/10;listW=h*4/5;total=leadW+(model.items.size()>1?cardW:0)+lists.size()*listW+gaps;}
+        int side=lift+Math.max(0,(width-total)/2);
+        for(int i=0;i<panel.getChildCount();i++)panel.getChildAt(i).setPadding(side,0,0,0);
+        boolean rtl=root.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL||activity.getResources().getBoolean(R.bool.rtl_app_grid);
+        LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setClipChildren(false);row.setClipToPadding(false);row.setPadding(side,top,side,0);
+        row.setLayoutDirection(rtl?View.LAYOUT_DIRECTION_RTL:View.LAYOUT_DIRECTION_LTR);
+        panel.addView(row,new LinearLayout.LayoutParams(-1,0,1));
+        List<List<View>> columns=new ArrayList<>();
+        for(int i=0;i<2+lists.size();i++)columns.add(new ArrayList<>());
+        List<HomeContentModel.Item> items=model.items;
+        // Lead.
+        if(!items.isEmpty()){
+            FrameLayout lead=coverCard(items.get(0),true,token);
+            row.addView(lead,new LinearLayout.LayoutParams(leadW,h));
+            if(!items.get(0).activity.isEmpty()){gridAction(lead,items.get(0),model,1.04f,token,false);columns.get(0).add(lead);}
+        }
+        // Middle stack.
+        if(items.size()>1){
+            LinearLayout stack=new LinearLayout(activity);stack.setOrientation(LinearLayout.VERTICAL);
+            stack.setClipChildren(false);stack.setClipToPadding(false);
+            for(int i=1;i<Math.min(3,items.size());i++){
+                FrameLayout card=coverCard(items.get(i),false,token);
+                LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(cardW,cardH);if(i>1)lp.topMargin=gap;
+                stack.addView(card,lp);
+                if(!items.get(i).activity.isEmpty()){gridAction(card,items.get(i),model,1.05f,token,false);columns.get(1).add(card);}
+            }
+            LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(cardW,h);sp.setMarginStart(columnGap);row.addView(stack,sp);
+        }
+        // Lists.
+        for(int l=0;l<lists.size();l++){
+            List<HomeContentModel.Item> rows=lists.get(l);
+            LinearLayout list=new LinearLayout(activity);list.setOrientation(LinearLayout.VERTICAL);
+            // Darker than the text-card glass: the list's small text has to read on any wallpaper.
+            list.setBackground(listSurface());int pad=dp(10);list.setPadding(pad,pad,pad,pad);
+            String heading=rows.get(0).group;int headingH=0;
+            if(!heading.isEmpty()){
+                TextView head=text(heading,15,0xE6FFFFFF,UiFont.get(activity,R.string.font_medium));head.setMaxLines(1);
+                head.setPadding(dp(10),dp(6),dp(10),dp(4));head.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+                head.measure(View.MeasureSpec.makeMeasureSpec(listW,View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
+                headingH=head.getMeasuredHeight();list.addView(head);
+            }
+            int rowH=(h-2*pad-headingH)/3;
+            for(HomeContentModel.Item item:rows){
+                FrameLayout line=listRow(item,rowH,token);
+                list.addView(line,new LinearLayout.LayoutParams(-1,rowH));
+                if(!item.activity.isEmpty()){gridAction(line,item,model,1f,token,true);columns.get(2+l).add(line);}
+            }
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(listW,h);lp.setMarginStart(columnGap);row.addView(list,lp);
+        }
+        linkColumns(columns,rtl);
+        for(List<View> column:columns){for(int i=0;i+1<column.size();i++)movesDown.add(column.get(i));if(!column.isEmpty())topEdge.add(column.get(0));}
+        for(List<View> column:columns)if(!column.isEmpty())return column.get(0);
+        return null;
+    }
+    /** Items 4–9 as lists of at most three: a new list starts at a change of {@code group} or after three rows; two at most. */
+    private static List<List<HomeContentModel.Item>> gridLists(List<HomeContentModel.Item> items){
+        List<List<HomeContentModel.Item>> lists=new ArrayList<>();
+        for(int i=3;i<items.size();i++){
+            HomeContentModel.Item item=items.get(i);
+            List<HomeContentModel.Item> last=lists.isEmpty()?null:lists.get(lists.size()-1);
+            if(last==null||last.size()==3||!last.get(0).group.equals(item.group)){
+                if(lists.size()==2)break;
+                last=new ArrayList<>();lists.add(last);
+            }
+            last.add(item);
+        }
+        return lists;
+    }
+    /** A lead or middle card: its cover alone, the lead with its text at the top left; a text card without a cover. */
+    private FrameLayout coverCard(HomeContentModel.Item item,boolean lead,int token){
+        FrameLayout frame=new FrameLayout(activity);frame.setClipChildren(true);
+        boolean cover=!item.image.isEmpty();
+        frame.setBackground(cover?mediaSurface(false):summarySurface(false));
+        if(cover){
+            ImageView art=new ImageView(activity);art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            frame.addView(art,new FrameLayout.LayoutParams(-1,-1));
+            load(item.image,art,false,false,lead,token,extension);
+        }
+        if(cover&&lead){
+            View shade=new View(activity);
+            shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x59000000,0x14000000,0x00000000}));
+            frame.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+        }
+        if(!cover||lead){
+            LinearLayout caption=new LinearLayout(activity);caption.setOrientation(LinearLayout.VERTICAL);
+            caption.setGravity(cover?Gravity.TOP|Gravity.START:Gravity.CENTER_VERTICAL|Gravity.START);
+            caption.setPadding(dp(22),dp(20),dp(22),dp(20));
+            TextView label=text(item.title,lead?24:18,Color.WHITE,UiFont.get(activity,R.string.font_regular));
+            label.setMaxLines(2);label.setIncludeFontPadding(false);caption.addView(label);
+            if(!item.subtitle.isEmpty()){
+                TextView sub=text(item.subtitle,13,0xE6FFFFFF,UiFont.get(activity,R.string.font_regular));sub.setMaxLines(1);
+                LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-2,-2);slp.topMargin=dp(8);caption.addView(sub,slp);
+            }
+            if(item.progress>=0)caption.addView(progressLine(item.progress),progressParams(false));
+            frame.addView(caption,new FrameLayout.LayoutParams(-1,-1));
+        }
+        if(Build.VERSION.SDK_INT>=21)frame.setClipToOutline(true);
+        return frame;
+    }
+    /** A list row: small 16:10 thumbnail (when the item has a cover) beside one line of title and one of subtitle. */
+    private FrameLayout listRow(HomeContentModel.Item item,int rowH,int token){
+        FrameLayout frame=new FrameLayout(activity);
+        LinearLayout line=new LinearLayout(activity);line.setOrientation(LinearLayout.HORIZONTAL);line.setGravity(Gravity.CENTER_VERTICAL);
+        int pad=dp(8);line.setPadding(dp(10),pad,dp(10),pad);
+        if(!item.image.isEmpty()){
+            int th=Math.min(rowH-2*pad,dp(50)),tw=th*16/10;
+            FrameLayout thumb=new FrameLayout(activity);thumb.setBackground(mediaSurface(false));
+            ImageView art=new ImageView(activity);art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            thumb.addView(art,new FrameLayout.LayoutParams(-1,-1));load(item.image,art,false,false,false,token,extension);
+            if(Build.VERSION.SDK_INT>=21){thumb.setOutlineProvider(new android.view.ViewOutlineProvider(){
+                @Override public void getOutline(View v,android.graphics.Outline o){o.setRoundRect(0,0,v.getWidth(),v.getHeight(),dp(10));}});
+                thumb.setClipToOutline(true);}
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(tw,th);lp.setMarginEnd(dp(12));line.addView(thumb,lp);
+        }
+        LinearLayout text=new LinearLayout(activity);text.setOrientation(LinearLayout.VERTICAL);
+        TextView name=text(item.title,15,Color.WHITE,UiFont.get(activity,R.string.font_medium));name.setMaxLines(1);text.addView(name);
+        if(!item.subtitle.isEmpty()){
+            TextView sub=text(item.subtitle,12,0xC4DCE9F8,UiFont.get(activity,R.string.font_regular));sub.setMaxLines(1);
+            LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-2,-2);slp.topMargin=dp(4);text.addView(sub,slp);
+        }
+        line.addView(text,new LinearLayout.LayoutParams(0,-2,1));
+        frame.addView(line,new FrameLayout.LayoutParams(-1,-1));
+        return frame;
+    }
+    private GradientDrawable listSurface(){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xA6142036,0xB80D1626});d.setCornerRadius(dp(20));return d;}
+    private GradientDrawable rowSurface(boolean focused){GradientDrawable d=new GradientDrawable();d.setCornerRadius(dp(14));d.setColor(focused?0x33FFFFFF:Color.TRANSPARENT);if(focused)d.setStroke(dp(1.5f),0xE0FFFFFF);return d;}
+    private void gridAction(FrameLayout frame,HomeContentModel.Item item,HomeContentModel model,float focusScale,int token,boolean row){
+        boolean text=item.image.isEmpty();
+        if(row)frame.setBackground(rowSurface(false));
+        frame.setOnFocusChangeListener((v,f)->{
+            if(row){v.setBackground(rowSurface(f));return;}
+            v.setBackground(text?summarySurface(f):mediaSurface(f));
+            ((FrameLayout)v).setForeground(f?ring(true):null);
+            float scale=f&&!reduced?focusScale:1f;
+            v.animate().scaleX(scale).scaleY(scale).setDuration(duration(180)).start();
+        });
+        frame.setFocusable(true);frame.setFocusableInTouchMode(true);frame.setClickable(true);frame.setTag(item.id);
+        frame.setId(View.generateViewId());frame.setContentDescription(item.title+" · "+activity.getString(R.string.home_content_open));
+        frame.setOnClickListener(v->{
+            HomeContentRegistry.Extension e=extension;
+            if(!validAction(model,e))return;
+            submit(()->{try{HomeContentRegistry.Extension now=HomeContentRegistry.find(activity,e.key());
+                if(now==null||!now.identity().equals(e.identity()))return;
+                Intent intent=action(item,now);main.post(()->{if(validAction(model,e))host.openContent(intent);});
+            }catch(Exception ignored){main.post(()->{if(current(token))stop(true);});}});
+        });
+    }
+    /** Up/Down within a column (top bar above, dock below); Left/Right to the nearest item of the next non-empty column. */
+    private void linkColumns(List<List<View>> columns,boolean rtl){
+        for(int c=0;c<columns.size();c++){
+            List<View> column=columns.get(c);
+            for(int i=0;i<column.size();i++){
+                final int col=c,at=i;
+                column.get(i).setOnKeyListener((v,code,event)->{
+                    boolean press=event.getAction()==KeyEvent.ACTION_DOWN;
+                    switch(code){
+                        case KeyEvent.KEYCODE_BACK: case KeyEvent.KEYCODE_ESCAPE:
+                            if(press)host.returnToTile(key);return true;
+                        case KeyEvent.KEYCODE_DPAD_UP:
+                            if(press){if(at>0)column.get(at-1).requestFocus();else toTopBar(v);}return true;
+                        case KeyEvent.KEYCODE_DPAD_DOWN:
+                            if(press){if(at<column.size()-1)column.get(at+1).requestFocus();else host.returnToTile(key);}return true;
+                        case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_DPAD_RIGHT:
+                            if(press){int step=(code==KeyEvent.KEYCODE_DPAD_RIGHT)!=rtl?1:-1;
+                                for(int n=col+step;n>=0&&n<columns.size();n+=step)
+                                    if(!columns.get(n).isEmpty()){nearestY(v,columns.get(n)).requestFocus();break;}}
+                            return true;
+                        default: return false;
+                    }
+                });
+            }
+        }
+    }
+    /** The candidate level with {@code from}; near-ties (within 24 dp) go to the upper one, the reading order. */
+    private View nearestY(View from,List<View> candidates){
+        float y=centerY(from);View best=candidates.get(0);float distance=Math.abs(centerY(best)-y);
+        for(View c:candidates){float d=Math.abs(centerY(c)-y);if(d<distance-dp(24)){distance=d;best=c;}}
+        return best;
+    }
+    private static float centerY(View v){int[] at=new int[2];v.getLocationInWindow(at);return at[1]+v.getHeight()*v.getScaleY()/2f;}
     private boolean validAction(HomeContentModel displayed,HomeContentRegistry.Extension source){
         // A background refresh changes the request token, not the validity of the still-visible snapshot.
         return !disposed&&source!=null&&extension==source&&snapshot==displayed&&key!=null
@@ -505,6 +743,10 @@ final class HomeContentController {
     }
     private void disable(View v){v.setFocusable(false);v.setEnabled(false);if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++)disable(((ViewGroup)v).getChildAt(i));}
     private void load(String value,ImageView view,boolean background,boolean icon,int token,HomeContentRegistry.Extension e){
+        load(value,view,background,icon,false,token,e);
+    }
+    /** {@code lead}: the media-grid lead cover (a tall card), decoded within 600 × 600 instead of 480 × 300. */
+    private void load(String value,ImageView view,boolean background,boolean icon,boolean lead,int token,HomeContentRegistry.Extension e){
         acceptingImages=true;
         android.os.CancellationSignal signal=new android.os.CancellationSignal();signals.add(signal);
         long deadline=SystemClock.elapsedRealtime()+2000;
@@ -524,7 +766,7 @@ final class HomeContentController {
                 BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);
                 if(bounds.outWidth<=0||bounds.outHeight<=0||bounds.outWidth>8192||bounds.outHeight>8192)throw new IllegalArgumentException("dimensions");
                 BitmapFactory.Options decode=new BitmapFactory.Options();decode.inSampleSize=1;
-                int maxW=background?1280:icon?320:480,maxH=background?720:icon?320:300;
+                int maxW=background?1280:icon?320:lead?600:480,maxH=background?720:icon?320:lead?600:300;
                 while((bounds.outWidth/decode.inSampleSize)>maxW||(bounds.outHeight/decode.inSampleSize)>maxH)decode.inSampleSize*=2;
                 decode.inPreferredConfig=icon?Bitmap.Config.ARGB_8888:Bitmap.Config.RGB_565;
                 bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,decode);
@@ -564,7 +806,7 @@ final class HomeContentController {
     }
     private void clearPresentation(boolean immediate){
         if(channelPreview!=null){channelPreview.release();channelPreview=null;}
-        firstAction=null;snapshot=null;acceptingImages=false;
+        firstAction=null;snapshot=null;acceptingImages=false;movesDown.clear();topEdge.clear();topReturn=null;
         // Only a pane that was shown may hand the shelf back. Every focus move stops the previous session, and a
         // spurious "hidden" here cancels the dock title's fade-out before it swaps in the newly focused app's name.
         boolean shown=pane!=null;

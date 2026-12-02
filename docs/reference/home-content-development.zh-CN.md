@@ -4,7 +4,7 @@
 
 面向为 GenTV 提供桌面内容的 Android App 开发者。本文以当前 Launcher 的实际实现为依据，规定接入、通信、内容、图片、交互和验收要求。**必须**表示兼容条件，**应当**表示开发建议，**可以**表示可选能力。
 
-基础模板为 `summary`、`media_row` 和 `feature`。新版宿主还可声明支持可选的 `channel_preview`。协议已接入本地源码和测试盒子，不表示现有公开发行的每个 GenTV 版本均支持。开发前须使用包含 GHCP 1 的宿主构建验证。历史效果图中的其他模板、在线插件商店、自动安装、通用 SDK 和兼容认证工具不属于当前已交付能力。
+基础模板为 `summary`、`media_row` 和 `feature`。新版宿主还可声明支持可选的 `channel_preview` 和两行的 `media_grid`。协议已接入本地源码和测试盒子，不表示现有公开发行的每个 GenTV 版本均支持。开发前须使用包含 GHCP 1 的宿主构建验证。历史效果图中的其他模板、在线插件商店、自动安装、通用 SDK 和兼容认证工具不属于当前已交付能力。
 
 相关入口：[英文线级契约](home-content.md) · [完整独立示例 App](../../launcher/home-content-example/README.md) · [默认呈现设计契约](home-content-presentation.zh-CN.md)。本文描述当前可接入的能力；呈现设计契约中的扩展目标不自动成为已实现接口。
 
@@ -139,7 +139,7 @@ currentCallback.send(invalidation);
 |---|---|---|---|
 | `protocolMajor` | integer | 是 | 只能为 `1` |
 | `snapshotId` | string | 是 | 非空白，最长 80 |
-| `template` | string | 是 | `summary` / `media_row` / `feature` |
+| `template` | string | 是 | `summary` / `media_row` / `feature`；宿主声明能力后另可用 `channel_preview`（5.5）、`media_grid`（5.7） |
 | `title` | string | 是 | 非空白，最长 80 |
 | `subtitle` | string | 否 | 最长 160；省略表示无副标题 |
 | `privacy` | string | 是 | `public` / `personal` |
@@ -158,6 +158,7 @@ currentCallback.send(invalidation);
 | `progress` | number | 否 | 有限数值 0–1；例如 0.45 表示 45% |
 | `activity` | string | 否 | 同包 flattened Activity component，最长 240；填写后该条目成为可获得焦点的操作项，是否填写见 [9.1](#91-内容是否获得焦点) |
 | `actionId` | string | 否 | 最长 80；非空时必须同时有 `activity` |
+| `group` | string | 否 | 最长 24；只有 `media_grid` 使用，作为列表卡标题，见 [5.7](#57-可选宫格) |
 
 长度按 Java `String.length()` 的 UTF-16 码元数检查；整个 JSON 另外按 UTF-8 字节数限制。emoji 可能占用两个码元。除了图片字段外，已出现的可选字符串也必须是字符串，不能用 `null` 替代；省略不需要的字段。整数必须写整数形式，不要把 `ttlSeconds` 写成 `"30"` 或 `30.0`。`progress` 若不展示应省略，不能传 `null` 或 `-1`。
 
@@ -170,6 +171,7 @@ currentCallback.send(invalidation);
 | `summary` | 3 | 文本/数值摘要；不显示条目 `image`；可显示进度和操作 | 天气、设备状态、今日概览 |
 | `media_row` | 6 | 横向封面卡片，带文字、可选进度和操作；按焦点横向滚动 | 继续观看、歌单、节目推荐 |
 | `feature` | 1 | 单张内容图及文字/操作；内容图与背景独立 | 相册、单项推荐、主题内容 |
+| `media_grid` | 9 | 需宿主声明 `mediaGrid`：主卡、两张小卡和最多两张带标题的列表卡，见 [5.7](#57-可选宫格) | 专题推荐、精选加榜单 |
 
 上限是整份快照的条目数，不是超过后自动截断。不要依赖卡片固定像素尺寸、固定同时可见数量或长文字永远不截断。建议重要标题保持简短。无 `activity` 的条目只供阅读，不产生操作焦点；全是信息项时，按上不会强行进入一个不存在的内容按钮。`summary` 默认应全部是信息项，见 [9.1](#91-内容是否获得焦点)。
 
@@ -230,6 +232,33 @@ currentCallback.send(invalidation);
 - **旧宿主**：未发送该能力时，App 不应依赖 `icon`。按第 5.2 节，未知字段会被忽略，旧宿主只显示文字。
 - **不适用**：`channel_preview` 不使用该字段。
 
+### 5.7 可选宫格
+
+当 REQUEST Bundle 的 `mediaGrid` 布尔值为 `true` 时，App 可以返回 `template: "media_grid"`。旧宿主未发送该能力时应返回 `media_row`，否则快照会因未知模板被拒绝。
+
+- **排布**：最多 9 项，不滚动，最多四栏，居中排列，两侧留白。第 1 项是第一栏的竖版主卡，约 4 : 5；第 2、3 项是第二栏上下两张 16:10 卡；第 4–9 项组成最多两张列表卡，各三行，依次放在第三、四栏。各栏等高，最高约 280 dp，内容区不够高时整体缩小，间距不变。位置固定，条目不足时留空，不拉伸其他卡片；不要依赖像素尺寸。宫格只显示快照的 `title`，内容区很高时才显示顶层 `subtitle`，建议省略。
+- **列表标题**：条目可带可选字符串 `group`（最长 24）。第 4 项起，`group` 相同的连续条目组成一张列表卡，卡片顶部显示这个标题；`group` 变化或满三行时另起一张。没有 `group` 的条目每三行一张，不显示标题。其他模板忽略 `group`。
+- **卡片**：主卡的 `image` 铺满卡片，标题和副标题由宿主写在左上方，上部加浅暗化，所以封面左上方应留空；封面按至多约 600 × 600 解码，适合 480 × 600。第二栏的卡片只显示封面，适合直接提供 16:10 的应用横幅或海报。列表行左侧是 16:10 小缩略图，右侧一行标题、一行副标题；列表卡较窄，标题和副标题都应很短。第二栏和列表的图片按 480 × 300 解码。没有 `image` 的卡片显示为玻璃文字卡，没有 `image` 的列表行只显示文字。
+- **焦点**：从程序坞按上进入主卡。上下在本栏内移动，栏顶再按上到顶部工具栏（再按下回到刚才那项），栏底再按下回到来源图标；左右移到相邻一栏里竖直位置最近的一项（距离相近时取上面那项）；任何一项按返回都回到来源图标。
+- **适用**：「一个主推 + 两个精选 + 一两张榜单」这类有主次的内容。只有一组同类条目时继续用 `media_row`。
+
+```json
+{"protocolMajor": 1, "snapshotId": "picks-20261201", "template": "media_grid",
+ "title": "今日推荐", "privacy": "public", "ttlSeconds": 300,
+ "items": [
+   {"id": "topic-games", "title": "客厅变游戏厅", "subtitle": "8 款应用",
+    "image": "content://com.example.genplugin.images/topics/games/v3",
+    "activity": "com.example.genplugin/.MainActivity", "actionId": "topic:games"},
+   {"id": "moonlight", "title": "Moonlight", "image": "content://com.example.genplugin.images/apps/moonlight/v3",
+    "activity": "com.example.genplugin/.MainActivity", "actionId": "app:moonlight"},
+   {"id": "kodi", "title": "Kodi", "image": "content://com.example.genplugin.images/apps/kodi/v3",
+    "activity": "com.example.genplugin/.MainActivity", "actionId": "app:kodi"},
+   {"id": "smarttube", "title": "SmartTube", "subtitle": "★ 36.8k", "group": "GitHub 星标榜",
+    "image": "content://com.example.genplugin.images/apps/smarttube/v3",
+    "activity": "com.example.genplugin/.MainActivity", "actionId": "app:smarttube"}
+ ]}
+```
+
 ## 6. 图片提供规范
 
 只支持以下来源：
@@ -245,7 +274,7 @@ URI 不得包含 query、fragment 或 user-info。不支持 `http://`、`https:/
 |---|---|
 | 单图编码大小 | 不超过 2 MiB（2,097,152 字节） |
 | 输入宽、高 | 每边不超过 8,192 像素，必须可解码为位图 |
-| 条目图解码目标 | 至多约 480 × 300，可能进一步采样 |
+| 条目图解码目标 | 至多约 480 × 300，可能进一步采样；`media_grid` 主卡至多约 600 × 600 |
 | 背景图解码目标 | 至多约 1280 × 720，最终由宿主铺屏裁切 |
 | 单次图片准备 | 约 2 秒，超时结果不显示 |
 | 会话图片持有预算 | 12 MiB；不包含全部瞬时解码和渲染开销，不是 App 可自由占满的配额 |
@@ -358,7 +387,8 @@ App 只提供数据和图片，布局、文字样式、裁切、遮罩和动效�
 | 内容中左右 | 在有 action 的条目间移动，无 action 的信息项不产生假焦点 |
 | 内容中按下/返回 | 回到来源图标，返回键抬起不会再触发一次屏保 |
 | 内容中按上 | 到顶部工具栏；内容保留 |
-| 焦点离开第一行 | 内容不隐藏：到顶部工具栏时原样保留，从工具栏按下回到来源图标；到下方行时内容随第一行一起上移，超出顶部区域的部分被裁掉 |
+| 焦点离开第一行 | 内容不隐藏：到顶部工具栏时原样保留；到下方行时内容随第一行一起上移，超出顶部区域的部分被裁掉 |
+| 工具栏按下 | 内容有可操作项时进入内容：回到刚才按上离开的那项，没有就落到当前按钮正下方最近的顶边项；内容全部只显示或是频道预览时跳过内容，回到来源图标 |
 | 第一行换到另一个图标 | 换成新图标的内容；普通 App 获焦时清除内容 |
 | 图标上按 OK | 正常打开 App，App 可提供样式/账号/展示设置 |
 
