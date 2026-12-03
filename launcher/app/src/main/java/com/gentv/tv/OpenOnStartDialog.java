@@ -132,12 +132,6 @@ final class OpenOnStartDialog {
                 window.setLayout(Math.min(available, dp(440)), ViewGroup.LayoutParams.WRAP_CONTENT);
             }
             initialFocus.requestFocus();
-            if (motion) {
-                sheet.setAlpha(0f);
-                sheet.setTranslationY(8 * density);
-                sheet.animate().alpha(1f).translationY(0f).setDuration(180)
-                        .setInterpolator(CompatApi.easeOut()).start();
-            }
         });
         loadIcons(new ArrayList<>(apps.keySet()));
     }

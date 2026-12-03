@@ -123,14 +123,6 @@ final class FolderSheet {
                 int available = metrics.widthPixels - px(48);
                 window.setLayout(Math.min(available, px(widthDp)), ViewGroup.LayoutParams.WRAP_CONTENT);
             }
-            if (motion) {
-                sheet.setAlpha(0f);
-                sheet.setTranslationY(px(10));
-                sheet.setScaleX(.97f);
-                sheet.setScaleY(.97f);
-                sheet.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(220)
-                        .setInterpolator(CompatApi.easeOut()).start();
-            }
         };
     }
 
