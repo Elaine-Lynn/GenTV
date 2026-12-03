@@ -302,7 +302,8 @@ final class HomeContentController {
             firstAction=gridPanel(panel,model,token);
         }else{
             boolean isSummary="summary".equals(model.template);
-            boolean compactVideo = TIVPLAY_PACKAGE.equals(extension.activity.getPackageName());
+            String sourcePackage = extension.activity.getPackageName();
+            boolean compactVideo = TIVPLAY_PACKAGE.equals(sourcePackage);
             VideoHomeLayout videoLayout = compactVideo ? new VideoHomeLayout(root.getWidth(),
                     content.getLayoutParams().width, availableHeight, density, model.items.size()) : null;
             // Summary cards with glyphs (capability itemIcon) use a smaller type scale so the glyph leads.

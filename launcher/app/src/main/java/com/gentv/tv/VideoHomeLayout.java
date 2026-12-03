@@ -1,6 +1,6 @@
 package com.gentv.tv;
 
-/** Geometry shared by Tivplay's library cards and its empty-library shortcuts. */
+/** Geometry for compact video cards and shortcuts. */
 final class VideoHomeLayout {
     final int inset;
     final int gap;
