@@ -190,7 +190,7 @@ public final class ShareCodeActivity extends Activity {
         entry.focusCodeAction();
         Config appearance = Config.load(this);
         motion = appearance.animations && !appearance.reducedMotion;
-        if (savedInstanceState == null) animateEntrance(scrim);
+        if (savedInstanceState == null) DialogMotion.enter(panel);
         codeWorker.execute(() -> {
             if (links.syncLocalLinks()) runOnUiThread(() -> {
                 if (!isFinishing() && !isDestroyed() && addPage == null && results == null) {
@@ -285,18 +285,6 @@ public final class ShareCodeActivity extends Activity {
     protected void onPause() {
         if (isFinishing()) ToolboxBackdrop.visible(this, false);
         super.onPause();
-    }
-
-    private void animateEntrance(View scrim) {
-        if (!motion) return;
-        scrim.setAlpha(0f);
-        scrim.animate().alpha(1f).setDuration(200).setInterpolator(CompatApi.easeOut()).start();
-        panel.setAlpha(0f);
-        panel.setTranslationY(dp(10));
-        panel.setScaleX(0.96f);
-        panel.setScaleY(0.96f);
-        panel.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(240)
-                .setInterpolator(CompatApi.easeOut()).start();
     }
 
     @Override
@@ -497,7 +485,7 @@ public final class ShareCodeActivity extends Activity {
     private void showConfirmation(int promptId, CharSequence detailText, int actionId, Consumer<Dialog> onConfirm) {
         if (confirmationDialog != null || isFinishing() || isDestroyed()) return;
         entryConfirmFocus = null;
-        Dialog dialog = new Dialog(this);
+        Dialog dialog = new TvDialog(this);
         confirmationDialog = dialog;
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setCanceledOnTouchOutside(false);
@@ -544,7 +532,6 @@ public final class ShareCodeActivity extends Activity {
                 isConfirmKey(key) && (event.getDownTime() <= openedAt
                         || event.getRepeatCount() > 0 || event.isLongPress()));
         dialog.setContentView(content);
-        dialog.show();
         Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawableResource(android.R.color.transparent);
@@ -552,6 +539,7 @@ public final class ShareCodeActivity extends Activity {
             int available = getResources().getDisplayMetrics().widthPixels - dp(48);
             window.setLayout(Math.min(available, entry.size(320)), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+        dialog.show();
         cancel.requestFocusFromTouch();
     }
 
@@ -1372,7 +1360,7 @@ public final class ShareCodeActivity extends Activity {
         boolean playTv = listedApk == null;
         String app = playTv ? "tivplay" : "listed";
         share("download", "result", "start", "app", app);
-        Dialog dialog = new Dialog(this);
+        Dialog dialog = new TvDialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         View content = getLayoutInflater().inflate(R.layout.share_code_download_dialog, null);
         content.setBackground(QuickSettingsGlass.dialogSurface(dp(26), dp(1)));
@@ -1415,7 +1403,6 @@ public final class ShareCodeActivity extends Activity {
         dialog.setOnKeyListener((window, key, event) ->
                 isConfirmKey(key) && event.getDownTime() <= openedAt);
         downloadDialog = dialog;
-        dialog.show();
         Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawableResource(android.R.color.transparent);
@@ -1423,6 +1410,7 @@ public final class ShareCodeActivity extends Activity {
             int available = getResources().getDisplayMetrics().widthPixels - dp(48);
             window.setLayout(Math.min(available, dp(380)), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+        dialog.show();
         cancel.requestFocus();
 
         FrameLayout catalog = results;

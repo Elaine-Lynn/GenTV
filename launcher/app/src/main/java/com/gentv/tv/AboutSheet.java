@@ -52,7 +52,7 @@ final class AboutSheet {
     private Dialog build(Runnable checkUpdates) {
         Config config = Config.load(activity);
         boolean motion = config.animations && !config.reducedMotion;
-        Dialog dialog = new Dialog(activity);
+        Dialog dialog = new TvDialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         LinearLayout sheet = new LinearLayout(activity);
@@ -87,19 +87,9 @@ final class AboutSheet {
         done.setNextFocusLeftId(update.getId());
 
         dialog.setContentView(sheet);
-        dialog.setOnShowListener(shown -> {
-            Window window = dialog.getWindow();
-            if (window != null) {
-                window.setBackgroundDrawableResource(android.R.color.transparent);
-                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                // Darker than the usual sheet dim: the Control Center's text sits right behind this glass.
-                window.setDimAmount(.66f);
-                int available = activity.getResources().getDisplayMetrics().widthPixels - px(48);
-                window.setLayout(Math.min(available, px(640)), ViewGroup.LayoutParams.WRAP_CONTENT);
-            }
-            done.requestFocusFromTouch();
-            // Keep the Dialog window transition, as in KeyMappingDialog; do not animate twice.
-        });
+        int available = activity.getResources().getDisplayMetrics().widthPixels - px(48);
+        DialogMotion.configure(dialog, Math.min(available, px(640)), ViewGroup.LayoutParams.WRAP_CONTENT, .66f);
+        done.requestFocus();
         dialog.show();
         return dialog;
     }

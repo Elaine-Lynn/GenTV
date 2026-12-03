@@ -99,7 +99,7 @@ final class FolderSheet {
         motion = config.animations && !config.reducedMotion;
         medium = UiFont.get(activity, R.string.font_medium);
         regular = UiFont.get(activity, R.string.font_regular);
-        dialog = new Dialog(activity);
+        dialog = new TvDialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         sheet = new LinearLayout(activity);
         sheet.setOrientation(LinearLayout.VERTICAL);
@@ -129,9 +129,9 @@ final class FolderSheet {
     /** Shows the sheet: window styling first, then focus on its first control. */
     private void show(View focus) {
         dialog.setOnShowListener(shown -> {
-            style.run();
             if (focus != null) focus.requestFocus();
         });
+        style.run();
         dialog.show();
     }
 
