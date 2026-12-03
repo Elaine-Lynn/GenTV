@@ -127,7 +127,11 @@ final class KeyMappingDialog extends Dialog implements RemoteKeyCapture.Listener
 
     void refreshStatus() {
         if (serviceButton != null) {
-            serviceButton.setText(keysConnected() ? R.string.key_mapping_service_enabled : R.string.key_mapping_enable_auto);
+            boolean connected = keysConnected();
+            serviceButton.setText(connected ? R.string.key_mapping_service_enabled : R.string.key_mapping_enable_auto);
+            add.setText(connected ? R.string.key_mapping_add : R.string.key_mapping_service_first);
+            add.setEnabled(connected);
+            add.setAlpha(connected ? 1f : .55f);
         }
     }
 
@@ -136,10 +140,14 @@ final class KeyMappingDialog extends Dialog implements RemoteKeyCapture.Listener
     private void openAccessibility() { openPage.test(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)); }
 
     private void enableKeys() {
-        if (keysConnected()) { add.requestFocus(); return; }
+        refreshStatus();
+        if (keysConnected()) {
+            Toast.makeText(host, R.string.key_mapping_service_enabled, Toast.LENGTH_SHORT).show();
+            return;
+        }
         if (setupTask != null) return;
-        Dialog progress = GlassInfoDialog.create(host, R.drawable.ic_settings, R.string.key_mapping_service_step,
-                getString(R.string.watchdog_local_waiting), android.R.string.cancel, null, 0, null);
+        Dialog progress = GlassInfoDialog.createWaiting(host, R.drawable.ic_settings, R.string.key_mapping_service_step,
+                getString(R.string.watchdog_local_waiting), R.string.watchdog_back);
         childDialog = progress;
         progress.setOnDismissListener(ignored -> {
             if (childDialog == progress) {
@@ -156,7 +164,11 @@ final class KeyMappingDialog extends Dialog implements RemoteKeyCapture.Listener
             progress.dismiss();
             if (!isShowing() || host.isFinishing()) return;
             refreshStatus();
-            if (result == HomeKeyLocalAdb.Result.CONNECTED) { add.requestFocus(); return; }
+            if (result == HomeKeyLocalAdb.Result.CONNECTED) {
+                Toast.makeText(host, R.string.watchdog_local_connected, Toast.LENGTH_SHORT).show();
+                serviceButton.requestFocus();
+                return;
+            }
             int message = result == HomeKeyLocalAdb.Result.UNAVAILABLE ? R.string.watchdog_local_unavailable
                     : result == HomeKeyLocalAdb.Result.UNBOUND ? R.string.watchdog_local_unbound : R.string.watchdog_local_failed;
             showChild(GlassInfoDialog.create(host, R.drawable.ic_settings, R.string.key_mapping_service_step,
@@ -223,7 +235,12 @@ final class KeyMappingDialog extends Dialog implements RemoteKeyCapture.Listener
     }
 
     private void beginCapture() {
-        if (!keysConnected()) { enableKeys(); return; }
+        if (!keysConnected()) {
+            refreshStatus();
+            Toast.makeText(host, R.string.key_mapping_service_first, Toast.LENGTH_SHORT).show();
+            serviceButton.requestFocus();
+            return;
+        }
         if (RemoteKeyMappings.read(host).size() >= 16) {
             Toast.makeText(host, R.string.key_mapping_limit, Toast.LENGTH_SHORT).show();
             return;

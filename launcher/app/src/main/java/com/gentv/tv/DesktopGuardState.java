@@ -3,7 +3,7 @@ package com.gentv.tv;
 /** A saved switch and an allowed listener are not evidence that either service is bound. */
 final class DesktopGuardState {
     enum Status { OFF, NEED_SERVICE, STARTING, BASIC, NEED_RECOVERY, CONNECTING, READY }
-    enum Step { NONE, ACCESSIBILITY, REPAIR, NOTIFICATION, USAGE }
+    enum Step { NONE, ACCESSIBILITY, REPAIR, NOTIFICATION, CONNECTION, USAGE }
 
     static Status status(boolean enabled, boolean serviceEnabled, boolean serviceBound, boolean repair,
                          boolean recoverySupported, boolean listenerAllowed, boolean listenerConnected) {
@@ -14,11 +14,13 @@ final class DesktopGuardState {
         return listenerConnected ? Status.READY : Status.CONNECTING;
     }
 
-    static Step nextStep(boolean enabled, boolean serviceBound, boolean repair, boolean supported, boolean listenerAllowed) {
-        if (!enabled) return supported && !listenerAllowed ? Step.NOTIFICATION : Step.NONE;
-        if (!serviceBound && !repair) return Step.ACCESSIBILITY;
+    static Step nextStep(boolean enabled, boolean serviceBound, boolean repair, boolean supported,
+                         boolean listenerAllowed, boolean listenerConnected) {
+        if (!enabled) return Step.NONE;
+        if (!serviceBound) return Step.ACCESSIBILITY;
         if (!repair) return Step.REPAIR;
-        return supported && !listenerAllowed ? Step.NOTIFICATION : Step.NONE;
+        if (supported && !listenerAllowed) return Step.NOTIFICATION;
+        return supported && !listenerConnected ? Step.CONNECTION : Step.NONE;
     }
 
     static boolean releaseService(boolean owned, boolean neededElsewhere) { return owned && !neededElsewhere; }

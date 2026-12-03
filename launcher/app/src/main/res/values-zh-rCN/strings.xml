@@ -230,10 +230,14 @@
     <string name="watchdog_need_usage">桌面守护正在运行；请通过“进程恢复权限”补充使用情况访问，以识别不发送窗口事件的系统桌面。</string>
     <string name="watchdog_guide_usage">请在系统“使用情况访问”中允许 GenTV。仅在本机识别不发送窗口事件的系统桌面，不上传应用使用记录。</string>
     <string name="watchdog_local_title">自动开启桌面守护</string>
-    <string name="watchdog_local_waiting">正在连接本机 ADB 并开启 Home 按键服务。如电视弹出调试授权提示，请确认允许。取消会停止连接，已授予的权限仍然保留。</string>
+    <string name="watchdog_local_waiting">正在配置按键服务，请稍候，暂时不要连续按返回。如电视弹出 ADB 调试授权提示，请确认允许；操作完成后会自动显示结果。返回会停止连接，已授予的权限仍然保留。</string>
     <string name="watchdog_local_connected">Home 按键服务已连接。</string>
     <string name="watchdog_local_unavailable">本机网络 ADB 不可用。请先在电视设置中开启，或前往系统无障碍设置开启 GenTV 按键服务。</string>
     <string name="watchdog_local_failed">本机 ADB 未能完成开启。请检查网络调试及其授权提示，或前往系统设置开启 GenTV 按键服务。</string>
     <string name="watchdog_local_unbound">权限已授予，但系统尚未连接 Home 按键服务。请检查无障碍设置中的 GenTV 按键服务；固件可能限制此能力。</string>
     <string name="key_mapping_enable_auto">自动开启按键服务</string>
+    <string name="adb_wait_countdown">请稍候（%1$d 秒）</string>
+    <string name="watchdog_guard_off">守护已关闭</string>
+    <string name="watchdog_connection_pending">连接中</string>
+    <string name="key_mapping_service_first">请先完成第二步，开启按键服务。</string>
 </resources>
