@@ -20,7 +20,7 @@ final class GlassOptionsDialog {
     private GlassOptionsDialog() { }
     static Dialog create(Activity host, CharSequence title, String[] choices, IntConsumer selected) {
         float density = host.getResources().getDisplayMetrics().density;
-        Dialog dialog = new Dialog(host);
+        Dialog dialog = new TvDialog(host);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = new LinearLayout(host);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -74,14 +74,9 @@ final class GlassOptionsDialog {
             @Override public int getItemCount() { return choices.length; }
         });
         dialog.setContentView(card);
+        DialogMotion.configure(dialog,
+                Math.min(dp(density, 520), host.getResources().getDisplayMetrics().widthPixels - dp(density, 48)), -2, .58f);
         dialog.setOnShowListener(ignored -> {
-            Window window = dialog.getWindow();
-            if (window != null) {
-                window.setBackgroundDrawableResource(android.R.color.transparent);
-                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setDimAmount(.58f);
-                window.setLayout(Math.min(dp(density, 520), host.getResources().getDisplayMetrics().widthPixels - dp(density, 48)), -2);
-            }
             list.setSelectedPosition(0);
             list.requestFocus();
         });

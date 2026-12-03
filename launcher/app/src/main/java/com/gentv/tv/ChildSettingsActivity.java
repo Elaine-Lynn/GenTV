@@ -282,7 +282,7 @@ public final class ChildSettingsActivity extends Activity {
             if (authorized && resumed) {
                 updateProtectionStatus();
                 if (!connected) {
-                    serviceDialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+                    serviceDialog = new TvAlertDialogBuilder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
                             .setTitle(R.string.child_adb_title)
                             .setMessage(restored ? R.string.child_adb_restored : R.string.child_adb_failed)
                             .setPositiveButton(R.string.child_adb_retry, (dialog, which) -> enableTimerService())
@@ -314,7 +314,7 @@ public final class ChildSettingsActivity extends Activity {
         port.setSingleLine(true);
         port.setHint(R.string.child_adb_port);
         content.addView(port, new LinearLayout.LayoutParams(-1, -2));
-        AlertDialog dialog = new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+        AlertDialog dialog = new TvAlertDialogBuilder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
                 .setTitle(R.string.child_adb_title).setView(content)
                 .setPositiveButton(R.string.child_adb_connect, null)
                 .setNegativeButton(android.R.string.cancel, null).create();
@@ -482,12 +482,16 @@ public final class ChildSettingsActivity extends Activity {
         LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(dp(160), dp(52));
         confirmParams.setMarginStart(dp(12));
         actions.addView(confirm, confirmParams);
-        AlertDialog picker = new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+        AlertDialog picker = new TvAlertDialogBuilder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
                 .setView(content).create();
         playerDialog = picker;
         picker.setOnDismissListener(dialog -> {
             if (playerDialog == picker) playerDialog = null;
         });
+        picker.getWindow().setLayout(getResources().getDisplayMetrics().widthPixels * 65 / 100,
+                getResources().getDisplayMetrics().heightPixels * 82 / 100);
+        picker.getWindow().setBackgroundDrawable(
+                ChildStyle.shape(this, ChildStyle.PAPER, ChildStyle.LINE, 18, 1));
         picker.setOnShowListener(dialog -> {
             for (int i = 0; i < entries.size(); i++) {
                 list.setItemChecked(i, chosen.contains(entries.get(i).getKey()));
@@ -497,10 +501,6 @@ public final class ChildSettingsActivity extends Activity {
                 if (list.isItemChecked(index)) chosen.add(pkg);
                 else chosen.remove(pkg);
             });
-            picker.getWindow().setLayout(getResources().getDisplayMetrics().widthPixels * 65 / 100,
-                    getResources().getDisplayMetrics().heightPixels * 82 / 100);
-            picker.getWindow().setBackgroundDrawable(
-                    ChildStyle.shape(this, ChildStyle.PAPER, ChildStyle.LINE, 18, 1));
             cancel.setOnClickListener(view -> picker.dismiss());
             confirm.setOnClickListener(view -> {
                 if (!authorized || !resumed) return;
@@ -541,7 +541,7 @@ public final class ChildSettingsActivity extends Activity {
             dialog.dismiss();
             int limit = mode == 2 ? 6 : 3;
             boolean more = round + 1 < limit;
-            AlertDialog feedback = new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+            AlertDialog feedback = new TvAlertDialogBuilder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
                     .setTitle(getString(R.string.child_lock_preview_answer,
                             question.options().get(question.correct())))
                     .setMessage(selection == null ? "" : selection.explanation())

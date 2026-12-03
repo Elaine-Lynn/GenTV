@@ -30,7 +30,7 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /** TV-side editor for user remote shortcuts. The button is learned from this TV's real remote. */
-final class KeyMappingDialog extends Dialog implements RemoteKeyCapture.Listener {
+final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listener {
     private static final long CAPTURE_TIMEOUT_MS = 60_000L;
     private final Activity host;
     /** Opens a system page through the host, which keeps itself and this dialog alive behind it. */
@@ -54,15 +54,9 @@ final class KeyMappingDialog extends Dialog implements RemoteKeyCapture.Listener
         requestWindowFeature(Window.FEATURE_NO_TITLE);
     }
 
-    @Override public void show() {
-        super.show();
-        Window window = getWindow();
-        if (window != null) {
-            window.setBackgroundDrawableResource(android.R.color.transparent);
-            window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            window.setDimAmount(.58f);
-            window.setLayout(Math.min(dp(620), getResources().getDisplayMetrics().widthPixels - dp(48)), -2);
-        }
+    @Override protected void onStart() {
+        super.onStart();
+        DialogMotion.configure(this, Math.min(dp(620), getResources().getDisplayMetrics().widthPixels - dp(48)), -2, .58f);
     }
 
     @Override protected void onCreate(Bundle state) {
