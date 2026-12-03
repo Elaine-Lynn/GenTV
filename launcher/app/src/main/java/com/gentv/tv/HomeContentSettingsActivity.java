@@ -845,7 +845,7 @@ public final class HomeContentSettingsActivity extends Activity {
     /** Airy Apple smoked-glass Extension Detail Sheet (left info & CTA, right large 1.9:1 preview). */
     private void showDetailDialog(StoreEntry entry) {
         View previousFocus = getCurrentFocus();
-        Dialog dialog = new Dialog(this);
+        Dialog dialog = new TvDialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         LinearLayout sheet = new LinearLayout(this);
@@ -1124,8 +1124,6 @@ public final class HomeContentSettingsActivity extends Activity {
         dialog.setOnDismissListener(d -> {
             if (previousFocus != null) previousFocus.requestFocus();
         });
-        dialog.show();
-
         Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawableResource(android.R.color.transparent);
@@ -1133,13 +1131,14 @@ public final class HomeContentSettingsActivity extends Activity {
             int available = getResources().getDisplayMetrics().widthPixels - dp(64);
             window.setLayout(Math.min(available, dp(756)), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+        dialog.show();
         primaryFocus.requestFocus();
     }
 
     /** Signer-bound GHCP 1 permission confirmation in matching Apple smoked-glass style. */
     private void showConsentDialog(HomeContentRegistry.Extension ext) {
         View previousFocus = getCurrentFocus();
-        Dialog dialog = new Dialog(this);
+        Dialog dialog = new TvDialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         LinearLayout container = new LinearLayout(this);
@@ -1199,8 +1198,6 @@ public final class HomeContentSettingsActivity extends Activity {
         dialog.setOnDismissListener(d -> {
             if (previousFocus != null) previousFocus.requestFocus();
         });
-        dialog.show();
-
         Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawableResource(android.R.color.transparent);
@@ -1208,6 +1205,7 @@ public final class HomeContentSettingsActivity extends Activity {
             int available = getResources().getDisplayMetrics().widthPixels - dp(64);
             window.setLayout(Math.min(available, dp(428)), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+        dialog.show();
         allow.requestFocus();
     }
 
@@ -1327,7 +1325,7 @@ public final class HomeContentSettingsActivity extends Activity {
             Toast.makeText(this, R.string.ext_install_failed, Toast.LENGTH_LONG).show();
             return;
         }
-        Dialog dialog = new Dialog(this);
+        Dialog dialog = new TvDialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         View content = getLayoutInflater().inflate(R.layout.share_code_download_dialog, null);
         content.setBackground(QuickSettingsGlass.dialogSurface(dp(26), dp(1)));
@@ -1364,7 +1362,6 @@ public final class HomeContentSettingsActivity extends Activity {
         dialog.setOnKeyListener((window, key, event) -> (key == android.view.KeyEvent.KEYCODE_DPAD_CENTER
                 || key == android.view.KeyEvent.KEYCODE_ENTER) && event.getDownTime() <= openedAt);
         installDialog = dialog;
-        dialog.show();
         Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawableResource(android.R.color.transparent);
@@ -1372,6 +1369,7 @@ public final class HomeContentSettingsActivity extends Activity {
             int available = getResources().getDisplayMetrics().widthPixels - dp(48);
             window.setLayout(Math.min(available, dp(380)), ViewGroup.LayoutParams.WRAP_CONTENT);
         }
+        dialog.show();
         cancel.requestFocus();
 
         Context app = getApplicationContext();

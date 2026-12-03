@@ -438,6 +438,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private java.util.Map<Integer, String> homeAppKeys = java.util.Collections.emptyMap();
 
+    @Override public void onConfigurationChanged(android.content.res.Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        TvScreen.adapt(this);
+        // Existing views cache dp values, so rebuild them when the output scale changes.
+        if (density > 0 && Math.abs(density - getResources().getDisplayMetrics().density) > 0.001f)
+            recreate();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -4394,7 +4402,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (!olderSources.isEmpty()) {
                 String[] labels = new String[olderSources.size()];
                 for (int index = 0; index < labels.length; index++) labels[index] = olderSources.get(index).label;
-                new android.app.AlertDialog.Builder(this).setTitle(R.string.inputs)
+                new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
                         .setItems(labels, (dialog, index) -> {
                             if (!CoocaaSources.open(this, olderSources.get(index))) {
                                 Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
@@ -4618,10 +4626,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private PopupWindow glassPopup(View panel, int width) {
-        final PopupWindow popup = new PopupWindow(panel, width, ViewGroup.LayoutParams.WRAP_CONTENT, true);
+        final PopupWindow popup = new TvPopupWindow(panel, width, ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));   // needed for Back to dismiss
         popup.setOutsideTouchable(true);
-        popup.setAnimationStyle(0);
         if (Build.VERSION.SDK_INT >= 21) popup.setElevation(0f);
         popup.setOnDismissListener(() -> {
             if (openPopup == popup) openPopup = null;
@@ -4630,16 +4637,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return popup;
     }
 
-    /** Drop in: fade and unfold from the top edge, hanging under the anchor pill. */
+    /** Anchored menu, using the same window transition as the other app popups. */
     private void dropIn(PopupWindow popup, View panel, View anchor, int gravity) {
-        panel.setAlpha(0f);
-        panel.setPivotY(0f);
-        panel.setScaleY(0.92f);
-        panel.setTranslationY(-8 * density);
         if (Build.VERSION.SDK_INT >= 19) popup.showAsDropDown(anchor, 0, (int) (10 * density), gravity);
         else popup.showAsDropDown(anchor, 0, (int) (10 * density));
-        panel.animate().alpha(1f).scaleY(1f).translationY(0f).setDuration(reducedMotion ? Motion.REDUCED_MS : 220)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
     }
 
     private View addSeparator(LinearLayout rows) {
@@ -5084,7 +5085,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             show.setNextFocusRightId(R.id.btnKeep);
         }
 
-        final Dialog dialog = new Dialog(this);
+        final Dialog dialog = new TvDialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(panel);
         dialog.setCanceledOnTouchOutside(false);

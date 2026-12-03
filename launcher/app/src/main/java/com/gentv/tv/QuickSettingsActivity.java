@@ -103,28 +103,7 @@ public final class QuickSettingsActivity extends Activity {
             applyLeftEdgePosition(glassPanel);
         }
 
-        if (animateFocus && !getIntent().hasExtra(EXTRA_RESTORE_STATE)) {
-            scrim.setAlpha(0f);
-            scrim.animate().alpha(1f).setDuration(200)
-                    .setInterpolator(CompatApi.easeOut()).start();
-            glassPanel.setAlpha(0f);
-            glassPanel.setTranslationY(-dpF(8));
-            glassPanel.setScaleX(0.97f);
-            glassPanel.setScaleY(0.97f);
-            glassPanel.post(() -> {
-                boolean rtl = getResources().getBoolean(R.bool.rtl_menu_bar);
-                glassPanel.setPivotX(rtl ? 0f : glassPanel.getWidth());
-                glassPanel.setPivotY(0f);
-                glassPanel.animate()
-                        .alpha(1f)
-                        .translationY(0f)
-                        .scaleX(1f)
-                        .scaleY(1f)
-                        .setDuration(220)
-                        .setInterpolator(CompatApi.easeOut())
-                        .start();
-            });
-        }
+        if (!getIntent().hasExtra(EXTRA_RESTORE_STATE)) DialogMotion.enter(glassPanel);
 
         LinearLayout rows = findViewById(R.id.rows);
 

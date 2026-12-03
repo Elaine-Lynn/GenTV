@@ -46,7 +46,7 @@ final class GlassInfoDialog {
         float density = activity.getResources().getDisplayMetrics().density;
         Config config = Config.load(activity);
         boolean motion = config.animations && !config.reducedMotion;
-        Dialog dialog = new Dialog(activity);
+        Dialog dialog = new TvDialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         LinearLayout container = new LinearLayout(activity);
@@ -111,23 +111,11 @@ final class GlassInfoDialog {
             secondary.setNextFocusRightId(primary.getId());
         }
         dialog.setContentView(container);
+        int available = activity.getResources().getDisplayMetrics().widthPixels - dp(density, 48);
+        DialogMotion.configure(dialog, Math.min(available, dp(density, 380)), ViewGroup.LayoutParams.WRAP_CONTENT, .42f);
         dialog.setOnShowListener(d -> {
-            Window window = dialog.getWindow();
-            if (window != null) {
-                window.setBackgroundDrawableResource(android.R.color.transparent);
-                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setDimAmount(.42f);
-                int available = activity.getResources().getDisplayMetrics().widthPixels - dp(density, 48);
-                window.setLayout(Math.min(available, dp(density, 380)), ViewGroup.LayoutParams.WRAP_CONTENT);
-            }
             primary.requestFocusFromTouch();
             if (waitBeforeCancel) deferCancel(dialog, container, primary, primaryRes);
-            if (motion) {
-                container.setAlpha(0f);
-                container.setTranslationY(8 * density);
-                container.animate().alpha(1f).translationY(0f).setDuration(180)
-                        .setInterpolator(CompatApi.easeOut()).start();
-            }
         });
         return dialog;
     }

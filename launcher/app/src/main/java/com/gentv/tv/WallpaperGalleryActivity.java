@@ -1132,7 +1132,7 @@ public final class WallpaperGalleryActivity extends Activity {
      */
     private void showUserMenu(String id, String name, boolean video) {
         if (applying) return;
-        android.app.Dialog sheet = new android.app.Dialog(this);
+        android.app.Dialog sheet = new TvDialog(this);
         sheet.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
@@ -1190,13 +1190,13 @@ public final class WallpaperGalleryActivity extends Activity {
         });
 
         sheet.setContentView(body);
-        sheet.show();
         android.view.Window window = sheet.getWindow();
         if (window != null) {
             window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
             window.setLayout(dp(340), ViewGroup.LayoutParams.WRAP_CONTENT);
             window.setDimAmount(0.55f);
         }
+        sheet.show();
         use.requestFocus();
     }
 

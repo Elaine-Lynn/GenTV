@@ -149,14 +149,7 @@ public final class CloudSettingsActivity extends Activity {
         setContentView(backdrop);
         WallpaperBackdrop.applyOverlay(this, findViewById(android.R.id.content));
         mandatory(TvCloud.required(this));
-        if (motion && state == null) {
-            sheet.setAlpha(0f);
-            sheet.setTranslationY(dp(10));
-            sheet.setScaleX(.97f);
-            sheet.setScaleY(.97f);
-            sheet.animate().alpha(1f).translationY(0f).scaleX(1f).scaleY(1f).setDuration(240)
-                    .setInterpolator(CompatApi.easeOut()).start();
-        }
+        if (state == null) DialogMotion.enter(sheet);
         if (!TvCloud.enabled()) {
             settle(R.drawable.ic_qs_info, ShareCodeEntryView.INK_SOFT, getString(R.string.update_unconfigured_title),
                     getString(R.string.cloud_unconfigured));

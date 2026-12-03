@@ -166,11 +166,10 @@ final class LanTransferDialog {
         pulse.addUpdateListener(value -> { if (dot != null) dot.setAlpha((float) value.getAnimatedValue()); });
         pulse.start();
 
-        dialog = new Dialog(activity);
+        dialog = new TvDialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setContentView(body);
         dialog.setOnDismissListener(closed -> stop());
-        dialog.show();
         Window window = dialog.getWindow();
         if (window != null) {
             window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -178,6 +177,7 @@ final class LanTransferDialog {
                     ViewGroup.LayoutParams.WRAP_CONTENT);
             window.setDimAmount(0.66f);
         }
+        dialog.show();
     }
 
     private static GradientDrawable circle(int color) {
