@@ -1,7 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Generated from the approved TV-only artwork by tools/generate_tv_branding.py. -->
+<!-- Generated from the approved GenTV artwork by tools/generate_tv_branding.py. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M35,34 H73 Q82,34 82,43 V65 Q82,74 73,74 H35 Q26,74 26,65 V43 Q26,34 35,34 Z M35,37 H73 Q79,37 79,43 V65 Q79,71 73,71 H35 Q29,71 29,65 V43 Q29,37 35,37 Z" />
-    <path android:fillColor="#FFFFFF" android:pathData="M29,61 C42,62 46,48 58,49 C67,49 71,55 79,51 V65 Q79,71 73,71 H35 Q29,71 29,65 Z" />
-    <path android:fillColor="#00000000" android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:pathData="M47,80 H61" />
+    <group android:translateX="54.0" android:translateY="54.0">
+        <group android:scaleX="0.49526" android:scaleY="0.49526">
+            <group android:translateX="-55.15" android:translateY="-48.13">
+                <group android:rotation="-16.0" android:pivotX="50.0" android:pivotY="50.0">
+                    <group android:rotation="0.0" android:pivotX="50.0" android:pivotY="50.2">
+                        <group android:translateX="21.0" android:translateY="-1.0">
+                            <path android:pathData="M 26.04790419161677 0 H 27.089820359281436 A 30.910179640718564 47.90419161676647 0 0 1 58 47.90419161676647 V 55.568862275449106 A 26.395209580838326 24.431137724550897 0 0 1 31.604790419161674 80 H 31.60479041916168 A 31.60479041916168 44.071856287425156 0 0 1 0 35.928143712574844 V 31.137724550898206 A 26.04790419161677 31.137724550898206 0 0 1 26.04790419161677 0 Z" android:fillColor="#FFFFFF" />
+                        </group>
+                    </group>
+                    <group android:rotation="120.0" android:pivotX="50.0" android:pivotY="50.2">
+                        <group android:translateX="21.0" android:translateY="-1.0">
+                            <path android:pathData="M 26.04790419161677 0 H 27.089820359281436 A 30.910179640718564 47.90419161676647 0 0 1 58 47.90419161676647 V 55.568862275449106 A 26.395209580838326 24.431137724550897 0 0 1 31.604790419161674 80 H 31.60479041916168 A 31.60479041916168 44.071856287425156 0 0 1 0 35.928143712574844 V 31.137724550898206 A 26.04790419161677 31.137724550898206 0 0 1 26.04790419161677 0 Z" android:fillColor="#FFFFFF" />
+                        </group>
+                    </group>
+                    <group android:rotation="240.0" android:pivotX="50.0" android:pivotY="50.2">
+                        <group android:translateX="21.0" android:translateY="-1.0">
+                            <path android:pathData="M 26.04790419161677 0 H 27.089820359281436 A 30.910179640718564 47.90419161676647 0 0 1 58 47.90419161676647 V 55.568862275449106 A 26.395209580838326 24.431137724550897 0 0 1 31.604790419161674 80 H 31.60479041916168 A 31.60479041916168 44.071856287425156 0 0 1 0 35.928143712574844 V 31.137724550898206 A 26.04790419161677 31.137724550898206 0 0 1 26.04790419161677 0 Z" android:fillColor="#FFFFFF" />
+                        </group>
+                    </group>
+                </group>
+            </group>
+        </group>
+    </group>
 </vector>
