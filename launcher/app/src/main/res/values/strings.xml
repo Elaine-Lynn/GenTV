@@ -236,10 +236,14 @@
     <string name="watchdog_need_usage">Home guard is running. Allow usage access in Process recovery access to detect system Home screens that omit window events.</string>
     <string name="watchdog_guide_usage">Allow GenTV in Android Usage access settings. This is used only on this TV to recognize the system Home screen when window events are missing; no app-usage history is uploaded.</string>
     <string name="watchdog_local_title">Enable Home guard</string>
-    <string name="watchdog_local_waiting">Connecting to this TV’s ADB to activate the Home button service. If Android asks to allow debugging, confirm it on the TV. Cancel stops the connection; permissions already granted remain in effect.</string>
+    <string name="watchdog_local_waiting">Configuring the key service. Please wait and avoid pressing Back repeatedly. If the TV asks to allow ADB debugging, confirm it. The result will appear when the operation finishes. Going back stops the connection; permissions already granted remain in effect.</string>
     <string name="watchdog_local_connected">The Home button service is connected.</string>
     <string name="watchdog_local_unavailable">Network ADB is not available on this TV. Enable it in TV settings, or use Android Accessibility settings to enable the GenTV key service.</string>
     <string name="watchdog_local_failed">Local ADB could not complete activation. Check network debugging and its authorization prompt, or enable the GenTV key service in Android settings.</string>
     <string name="watchdog_local_unbound">Permission is granted, but Android has not bound the Home button service. Check the GenTV key service in Accessibility settings. Firmware may restrict it.</string>
     <string name="key_mapping_enable_auto">Enable key service automatically</string>
+    <string name="adb_wait_countdown">Please wait (%1$d s)</string>
+    <string name="watchdog_guard_off">Guard off</string>
+    <string name="watchdog_connection_pending">Connecting</string>
+    <string name="key_mapping_service_first">Complete step 2 to enable the key service first.</string>
 </resources>

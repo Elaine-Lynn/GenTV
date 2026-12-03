@@ -25,11 +25,21 @@ public class DesktopGuardSetupTest {
                 DesktopGuardState.status(true, true, false, true, true, true, true));
     }
     @Test public void setupCanAdvanceThroughPermissionsWithoutAddingMainRows() {
-        assertEquals(DesktopGuardState.Step.ACCESSIBILITY, DesktopGuardState.nextStep(true, false, false, true, false));
-        assertEquals(DesktopGuardState.Step.REPAIR, DesktopGuardState.nextStep(true, true, false, true, false));
-        assertEquals(DesktopGuardState.Step.NOTIFICATION, DesktopGuardState.nextStep(true, true, true, true, false));
-        assertEquals(DesktopGuardState.Step.NONE, DesktopGuardState.nextStep(true, true, true, true, true));
-        assertEquals(DesktopGuardState.Step.NONE, DesktopGuardState.nextStep(true, true, true, false, false));
+        assertEquals(DesktopGuardState.Step.ACCESSIBILITY, DesktopGuardState.nextStep(true, false, false, true, false, false));
+        assertEquals(DesktopGuardState.Step.REPAIR, DesktopGuardState.nextStep(true, true, false, true, false, false));
+        assertEquals(DesktopGuardState.Step.NOTIFICATION, DesktopGuardState.nextStep(true, true, true, true, false, false));
+        assertEquals(DesktopGuardState.Step.NONE, DesktopGuardState.nextStep(true, true, true, true, true, true));
+        assertEquals(DesktopGuardState.Step.NONE, DesktopGuardState.nextStep(true, true, true, false, false, false));
+    }
+    @Test public void disabledGuardDoesNotRequestPermissions() {
+        assertEquals(DesktopGuardState.Step.NONE, DesktopGuardState.nextStep(false, false, false, true, false, false));
+        assertEquals(DesktopGuardState.Step.NONE, DesktopGuardState.nextStep(false, true, true, true, true, true));
+    }
+    @Test public void securePermissionDoesNotMakeAnUnboundHomeServiceReady() {
+        assertEquals(DesktopGuardState.Step.ACCESSIBILITY, DesktopGuardState.nextStep(true, false, true, true, true, true));
+    }
+    @Test public void anAuthorizedListenerNeedsRebindingRatherThanAnotherPermissionPage() {
+        assertEquals(DesktopGuardState.Step.CONNECTION, DesktopGuardState.nextStep(true, true, true, true, true, false));
     }
     @Test public void closingGuardOnlyReleasesItsOwnUnsharedHelper() {
         assertTrue(DesktopGuardState.releaseService(true, false));

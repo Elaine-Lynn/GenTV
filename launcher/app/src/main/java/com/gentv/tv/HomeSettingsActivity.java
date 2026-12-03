@@ -40,11 +40,15 @@ public class HomeSettingsActivity extends Activity implements HomeSetupFlow.Plat
     }
 
     @Override public boolean isDefaultHome() {
+        return isDefaultHome(this);
+    }
+
+    static boolean isDefaultHome(android.content.Context context) {
         try {
-            ResolveInfo resolved = getPackageManager().resolveActivity(homeIntent(),
+            ResolveInfo resolved = context.getPackageManager().resolveActivity(homeIntent(),
                     PackageManager.MATCH_DEFAULT_ONLY);
             return resolved != null && resolved.activityInfo != null
-                    && getPackageName().equals(resolved.activityInfo.packageName);
+                    && context.getPackageName().equals(resolved.activityInfo.packageName);
         } catch (RuntimeException unavailable) { return false; }
     }
 

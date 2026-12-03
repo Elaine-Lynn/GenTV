@@ -13,6 +13,7 @@ import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 
 /** Shared glass sheet for About and launcher-owned information/confirmation prompts. */
@@ -26,6 +27,22 @@ final class GlassInfoDialog {
 
     static Dialog create(Activity activity, int iconRes, int titleRes, CharSequence message,
                          int primaryRes, Runnable primaryAction, int secondaryRes, Runnable secondaryAction, View input) {
+        return create(activity, iconRes, titleRes, message, primaryRes, primaryAction, secondaryRes, secondaryAction, input, false);
+    }
+
+    static Dialog createWaiting(Activity activity, int iconRes, int titleRes, CharSequence message, int cancelRes) {
+        float density = activity.getResources().getDisplayMetrics().density;
+        FrameLayout busy = new FrameLayout(activity);
+        busy.setMinimumHeight(dp(density, 32));
+        ProgressBar spinner = new ProgressBar(activity, null, android.R.attr.progressBarStyleSmall);
+        spinner.getIndeterminateDrawable().mutate().setColorFilter(0xff9fcefa, android.graphics.PorterDuff.Mode.SRC_IN);
+        busy.addView(spinner, new FrameLayout.LayoutParams(dp(density, 28), dp(density, 28), Gravity.CENTER));
+        return create(activity, iconRes, titleRes, message, cancelRes, null, 0, null, busy, true);
+    }
+
+    private static Dialog create(Activity activity, int iconRes, int titleRes, CharSequence message,
+                                 int primaryRes, Runnable primaryAction, int secondaryRes, Runnable secondaryAction,
+                                 View input, boolean waitBeforeCancel) {
         float density = activity.getResources().getDisplayMetrics().density;
         Config config = Config.load(activity);
         boolean motion = config.animations && !config.reducedMotion;
@@ -104,6 +121,7 @@ final class GlassInfoDialog {
                 window.setLayout(Math.min(available, dp(density, 380)), ViewGroup.LayoutParams.WRAP_CONTENT);
             }
             primary.requestFocusFromTouch();
+            if (waitBeforeCancel) deferCancel(dialog, container, primary, primaryRes);
             if (motion) {
                 container.setAlpha(0f);
                 container.setTranslationY(8 * density);
@@ -112,6 +130,39 @@ final class GlassInfoDialog {
             }
         });
         return dialog;
+    }
+
+    /** Absorb accidental Back/OK presses initially; the ADB result may still close the sheet immediately. */
+    private static void deferCancel(Dialog dialog, View container, TextView button, int cancelRes) {
+        final long unlockAt = android.os.SystemClock.uptimeMillis() + 3000;
+        dialog.setCancelable(false);
+        dialog.setCanceledOnTouchOutside(false);
+        button.setEnabled(false);
+        button.setAlpha(.55f);
+        Runnable countdown = new Runnable() {
+            @Override public void run() {
+                if (!dialog.isShowing()) return;
+                long remaining = unlockAt - android.os.SystemClock.uptimeMillis();
+                if (remaining <= 0) {
+                    button.setText(cancelRes);
+                    button.setEnabled(true);
+                    button.setAlpha(1f);
+                    dialog.setCancelable(true);
+                    button.requestFocusFromTouch();
+                } else {
+                    button.setText(container.getContext().getString(R.string.adb_wait_countdown, (remaining + 999) / 1000));
+                    container.postDelayed(this, Math.min(1000, remaining));
+                }
+            }
+        };
+        container.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) { }
+            @Override public void onViewDetachedFromWindow(View view) {
+                view.removeCallbacks(countdown);
+                view.removeOnAttachStateChangeListener(this);
+            }
+        });
+        countdown.run();
     }
 
     private static void add(LinearLayout parent, View child, float density, int top) {
