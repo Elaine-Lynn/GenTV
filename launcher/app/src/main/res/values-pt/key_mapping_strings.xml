@@ -1,4 +1,36 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Mapeamento de botões</string>
+    <string name="key_mapping_model">Esta TV: %1$s</string>
+    <string name="key_mapping_profile">Perfil do modelo: %1$s</string>
+    <string name="key_mapping_choose_model">Escolher um perfil de modelo</string>
+    <string name="key_mapping_detected">Modelo detectado (%1$s)</string>
+    <string name="key_mapping_tcl_c655">TCL C655 (configuração manual; não verificado)</string>
+    <string name="key_mapping_custom">Informar outro modelo</string>
+    <string name="key_mapping_custom_hint">Nome do modelo</string>
+    <string name="key_mapping_profile_note">Os perfis mantêm listas de botões diferentes nesta TV. Escolher o nome de um modelo não garante que os botões do controle cheguem ao Android.</string>
+    <string name="key_mapping_intro">Escolha um perfil de modelo, pressione um botão do controle e selecione o aplicativo que ele deve abrir. Os mapeamentos só funcionam nesta TV.</string>
+    <string name="key_mapping_service_off">Ative o serviço de botões do GenTV nas configurações de Acessibilidade para usar os botões mapeados fora do GenTV.</string>
+    <string name="key_mapping_service_on">O serviço de botões do GenTV está ativado. Alguns botões do fabricante ainda podem estar reservados pela TV.</string>
+    <string name="key_mapping_enable_service">Abrir configurações de Acessibilidade</string>
+    <string name="key_mapping_add">Adicionar mapeamento de botão</string>
+    <string name="key_mapping_empty">Nenhum botão personalizado mapeado</string>
+    <string name="key_mapping_capture_title">Pressione o botão do controle</string>
+    <string name="key_mapping_capture_hint">Pressione o botão que deseja mapear em até 1 minuto. Voltar, Início, ligar/desligar, volume e navegação são protegidos.</string>
+    <string name="key_mapping_capture_timeout">Nenhum botão foi detectado. A TV pode reservar esse botão antes de enviá-lo ao Android.</string>
+    <string name="key_mapping_choose_app">Escolher aplicativo para abrir</string>
+    <string name="key_mapping_no_apps">Nenhum aplicativo disponível para abrir.</string>
+    <string name="key_mapping_saved">Botão mapeado para %1$s</string>
+    <string name="key_mapping_save_failed">Não foi possível salvar o mapeamento.</string>
+    <string name="key_mapping_limit">Você pode salvar até 16 botões.</string>
+    <string name="key_mapping_change">Alterar aplicativo</string>
+    <string name="key_mapping_delete">Remover mapeamento</string>
+    <string name="key_mapping_removed">Mapeamento removido</string>
+    <string name="key_mapping_button_to_app">%1$s → %2$s</string>
+    <string name="key_mapping_hint">OK para editar · Voltar para sair</string>
+    <string name="key_mapping_step_one">Etapa 1</string>
+    <string name="key_mapping_step_two">Etapa 2</string>
+    <string name="key_mapping_step_three">Etapa 3</string>
+    <string name="key_mapping_service_step">Ativar serviço de botões</string>
+    <string name="key_mapping_service_enabled">Serviço de botões ativado</string>
 </resources>

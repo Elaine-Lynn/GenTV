@@ -326,7 +326,7 @@ public final class QuickSettingsActivity extends Activity {
         label.setTypeface(fontMedium);
         CompatApi.letterSpacing(label, -0.01f);
         label.setGravity(Gravity.CENTER);
-        label.setMaxLines(1);
+        label.setSingleLine(true);
         label.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -344,6 +344,7 @@ public final class QuickSettingsActivity extends Activity {
             CompatApi.elevation(orb, focused ? dpF(8) : 0f);
             CompatApi.imageTint(glyph, ColorStateList.valueOf(focused ? INK_DARK : INK_LIGHT));
             label.setTextColor(focused ? 0xFFFFFFFF : INK_LIGHT_MUTED);
+            marqueeWhileFocused(label, focused);
             animateScale(orb, focused ? 1.10f : 1f);
             label.animate().translationY(focused ? dpF(1.5f) : 0f)
                     .setDuration(animateFocus ? 140 : 0).start();
@@ -380,7 +381,7 @@ public final class QuickSettingsActivity extends Activity {
         title.setTextColor(INK_LIGHT);
         title.setTextSize(14f);
         title.setTypeface(fontMedium);
-        title.setMaxLines(1);
+        title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -421,6 +422,7 @@ public final class QuickSettingsActivity extends Activity {
         card.setLayoutParams(params);
 
         card.setOnFocusChangeListener((view, focused) -> {
+            marqueeWhileFocused(title, focused);
             CompatApi.elevation(view, focused ? dpF(8) : 0f);
             badge.setBackground(focused ? badgeFocused : badgeIdle);
             CompatApi.imageTint(glyph, ColorStateList.valueOf(focused ? INK_DARK : INK_LIGHT));
@@ -461,7 +463,7 @@ public final class QuickSettingsActivity extends Activity {
         title.setTextColor(INK_LIGHT);
         title.setTextSize(13.5f);
         title.setTypeface(fontMedium);
-        title.setMaxLines(1);
+        title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -474,6 +476,7 @@ public final class QuickSettingsActivity extends Activity {
         registerNavigation(parent, card);
 
         card.setOnFocusChangeListener((view, focused) -> {
+            marqueeWhileFocused(title, focused);
             CompatApi.elevation(view, focused ? dpF(8) : 0f);
             CompatApi.imageTint(glyph, ColorStateList.valueOf(focused ? INK_DARK : INK_LIGHT));
             title.setTextColor(focused ? INK_DARK : INK_LIGHT);
@@ -567,7 +570,7 @@ public final class QuickSettingsActivity extends Activity {
         title.setTextColor(INK_LIGHT_SOFT);
         title.setTextSize(12.5f);
         title.setTypeface(fontRegular);
-        title.setMaxLines(1);
+        title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
@@ -580,6 +583,7 @@ public final class QuickSettingsActivity extends Activity {
         registerNavigation(row, item);
 
         item.setOnFocusChangeListener((view, focused) -> {
+            marqueeWhileFocused(title, focused);
             CompatApi.elevation(view, focused ? dpF(6) : 0f);
             CompatApi.imageTint(glyph, ColorStateList.valueOf(focused ? INK_DARK : 0xCCFFFFFF));
             title.setTextColor(focused ? INK_DARK : INK_LIGHT_SOFT);
@@ -587,6 +591,13 @@ public final class QuickSettingsActivity extends Activity {
             animateScale(view, focused ? 1.024f : 1f);
         });
         item.setOnClickListener(v -> { v.requestFocusFromTouch(); quick(labelRes); action.run(); });
+    }
+
+    private static void marqueeWhileFocused(TextView label, boolean focused) {
+        // The containing card owns D-pad focus, so explicitly select its label for TextView's marquee.
+        label.setEllipsize(focused ? TextUtils.TruncateAt.MARQUEE : TextUtils.TruncateAt.END);
+        label.setMarqueeRepeatLimit(-1);
+        label.setSelected(focused);
     }
 
     private void registerNavigation(ViewGroup row, View item) {
