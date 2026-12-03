@@ -2,47 +2,38 @@ package com.gentv.tv;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import java.io.File;
 
-/** Optional built-in backgrounds. An empty choice keeps the existing phone/theme/remote wallpaper behavior. */
+/** The default still stays bundled. Retired or missing selections safely return to it. */
 final class BundledWallpapers {
     static final String KEY = "bundled_wallpaper";
-    static final String[] IDS = {"", "classic", "cobalt", "teal"};
-    static final int[] IMAGES = {R.raw.wallpaper_default, R.raw.wallpaper_default,
-            R.raw.wallpaper_glass_cobalt, R.raw.wallpaper_glass_teal};
-    static final int[] IMAGE_PREVIEWS = {R.raw.wallpaper_default_preview,
-            R.raw.wallpaper_default_preview, R.raw.wallpaper_glass_cobalt_preview,
-            R.raw.wallpaper_glass_teal_preview};
-    static final int[] TITLES = {R.string.wallpaper_follow_current, R.string.wallpaper_classic,
-            R.string.wallpaper_cobalt, R.string.wallpaper_teal};
-    static final String[] MOTION_IDS = {"motion_blue"};
-    static final int[] MOTION_IMAGES = {R.raw.wallpaper_motion_blue_preview};
-    static final int[] MOTION_VIDEOS = {R.raw.wallpaper_motion_blue};
-    static final int[] MOTION_TITLES = {R.string.wallpaper_motion_blue};
 
     private BundledWallpapers() { }
 
     static String selected(Context context) {
-        String selected = context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE)
-                .getString(KEY, "");
-        // An older selection keeps a blue wallpaper after the retired asset is removed.
-        if ("indigo".equals(selected)) return "cobalt";
-        // Older installs may have selected one of the removed bundled clips.
-        if ("motion_teal".equals(selected) || "motion_indigo".equals(selected) || "motion_cat".equals(selected)
-                || "motion_aquarium".equals(selected)) return MOTION_IDS[0];
+        String selected = normalizeSelection(context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE)
+                .getString(KEY, ""));
+        if (UserWallpaper.isImage(selected)) return selectedFileOrDefault(selected, UserWallpaper.image(context, selected));
+        if (UserWallpaper.isVideo(selected)) return selectedFileOrDefault(selected, UserWallpaper.video(context, selected));
         return selected;
     }
 
-    static int resource(Context context) {
-        String selected = selected(context);
-        for (int i = 1; i < IDS.length; i++) if (IDS[i].equals(selected)) return IMAGES[i];
-        return 0;
+    static String normalizeSelection(String selected) {
+        if (selected == null) return "";
+        switch (selected) {
+            case "cobalt": case "teal": case "indigo":
+            case "motion_blue": case "motion_teal": case "motion_indigo":
+            case "motion_cat": case "motion_aquarium": return "classic";
+            default: return selected;
+        }
     }
 
-    static int videoResource(Context context) {
-        String selected = selected(context);
-        for (int i = 0; i < MOTION_IDS.length; i++)
-            if (MOTION_IDS[i].equals(selected)) return MOTION_VIDEOS[i];
-        return 0;
+    static String selectedFileOrDefault(String selected, File file) {
+        return file != null && file.isFile() && file.length() > 0 ? selected : "classic";
+    }
+
+    static int resource(Context context) {
+        return "classic".equals(selected(context)) ? R.raw.wallpaper_default : 0;
     }
 
     static void select(Context context, String id) {

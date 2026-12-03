@@ -131,9 +131,6 @@ final class WallpaperBackdrop {
     private static Bitmap decode(Context context) {
         int resource = BundledWallpapers.resource(context);
         String selected = BundledWallpapers.selected(context);
-        for (int index = 0; index < BundledWallpapers.MOTION_IDS.length; index++)
-            if (BundledWallpapers.MOTION_IDS[index].equals(selected))
-                resource = BundledWallpapers.MOTION_IMAGES[index];
         try {
             if (UserWallpaper.isImage(selected))
                 return WallpaperBlur.fromFile(UserWallpaper.image(context, selected));

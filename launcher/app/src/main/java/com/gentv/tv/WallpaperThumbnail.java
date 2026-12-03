@@ -335,12 +335,7 @@ final class WallpaperThumbnail {
             if (UserWallpaper.isVideo(selected))
                 return new Source(UserWallpaper.videoPreview(context, selected), 0, true,
                         UserWallpaper.video(context, selected));
-            for (int i = 0; i < BundledWallpapers.MOTION_IDS.length; i++)
-                if (BundledWallpapers.MOTION_IDS[i].equals(selected))
-                    return new Source(null, BundledWallpapers.MOTION_IMAGES[i]);
-            for (int i = 1; i < BundledWallpapers.IDS.length; i++)
-                if (BundledWallpapers.IDS[i].equals(selected))
-                    return new Source(null, BundledWallpapers.IMAGE_PREVIEWS[i]);
+            if ("classic".equals(selected)) return fallback();
             File remote = remote(context);
             if (remote != null) return new Source(remote, 0);
             Config config = Config.load(context);
