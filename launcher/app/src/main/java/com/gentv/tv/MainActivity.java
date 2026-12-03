@@ -438,6 +438,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private java.util.Map<Integer, String> homeAppKeys = java.util.Collections.emptyMap();
 
+    @Override public void onConfigurationChanged(android.content.res.Configuration configuration) {
+        super.onConfigurationChanged(configuration);
+        TvScreen.adapt(this);
+        // Existing views cache dp values, so rebuild them when the output scale changes.
+        if (density > 0 && Math.abs(density - getResources().getDisplayMetrics().density) > 0.001f)
+            recreate();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);

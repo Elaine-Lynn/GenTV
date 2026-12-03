@@ -40,6 +40,7 @@ public final class TvMetrics extends Application implements Application.Activity
     }
     @Override public void onCreate() {
         super.onCreate();
+        TvScreen.initialize(this);
         instance = this;
         CrashRecorder.install(this);
         UmengMetrics.prepare(this);

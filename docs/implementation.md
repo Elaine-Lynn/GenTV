@@ -17,3 +17,13 @@ Planned architecture: [Open home content product and implementation plan](home-c
 Local source preview: [Gen 插件 App 开发规范](reference/home-content-development.zh-CN.md) (GHCP 1; [English wire reference](reference/home-content.md)), [standalone provider example](../launcher/home-content-example/README.md), and [2026-11-24 validation](home-content-validation-2026-11-24.zh-CN.md). This is not an online release or real-TV acceptance record.
 
 Debug builds of the TV app include a focus-clip audit (`launcher/app/src/debug/java/com/gentv/tv/FocusClipAudit.java`; release builds do not contain it). After each focus change it checks whether an ancestor's `clipChildren`, `clipToPadding`, clip bounds or outline cuts off the focused view's scaled drawing, and logs any overflow under the `FocusClip` tag. To check every focusable in the focused window in turn, run `adb shell am broadcast -a com.gentv.tv.FOCUS_AUDIT -p com.gentv.tv` and read `adb logcat -s FocusClip`. Leanback grids expose only their focused item, so walk those screens with the remote instead.
+
+## TV screen adaptation
+
+The TV app uses [AndroidAutoSize 1.2.1](https://github.com/JessYanCoding/AndroidAutoSize/tree/v1.2.1), configured by `TvScreen` and the manifest for a 1280×720 dp landscape design. The scale follows the drawable app area, rather than the HDMI output resolution or the firmware's DPI: a 4K output can still have a 1080p app compositor. Normal 16:9 screens fit by width; wider screens fit by height so controls keep their proportions and remain within the screen. System font scaling is retained.
+
+Activity lifecycle adaptation covers XML, programmatic views and dialogs, including contexts using `LauncherLocale`. Main also refreshes adaptation when it handles a display configuration change and rebuilds views when their cached density changes. This changes resources inside the app process only; it does not issue display commands or change system density, HDMI resolution or other applications.
+
+`TvScreenTest` checks the scale policy for 720p, 1080p, 1440p, 4K and other aspect ratios. Those calculations are not real-device certification of each output mode. On an Android 14 Google TV Streamer with a 1920×1080 app compositor and system density 320 dpi, the app uses density 1.5: the existing 428dp Control Center panel measures 642px instead of 856px.
+
+Custom Dialog sheets use the same default window transition as KeyMappingDialog. About, startup-app selection, information/permission prompts and folder sheets do not add a second content fade, slide or scale animation. Button focus animations remain independent.

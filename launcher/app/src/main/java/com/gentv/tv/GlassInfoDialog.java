@@ -122,12 +122,6 @@ final class GlassInfoDialog {
             }
             primary.requestFocusFromTouch();
             if (waitBeforeCancel) deferCancel(dialog, container, primary, primaryRes);
-            if (motion) {
-                container.setAlpha(0f);
-                container.setTranslationY(8 * density);
-                container.animate().alpha(1f).translationY(0f).setDuration(180)
-                        .setInterpolator(CompatApi.easeOut()).start();
-            }
         });
         return dialog;
     }

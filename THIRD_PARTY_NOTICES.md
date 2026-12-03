@@ -19,6 +19,7 @@ GenTV has since changed package namespaces, integration, UI, delivery, updates a
 | Component | Licence | Notes |
 |---|---|---|
 | [Kadb](https://github.com/Flyfish233/Kadb) | Apache License 2.0 — [Apache-2.0.txt](licenses/Apache-2.0.txt) | ADB client used by the phone |
+| [AndroidAutoSize 1.2.1](https://github.com/JessYanCoding/AndroidAutoSize/tree/v1.2.1) | Apache License 2.0, copyright 2018 JessYan — [Apache-2.0.txt](licenses/Apache-2.0.txt) | TV app screen adaptation, using a 1280×720 dp landscape design canvas |
 | [ExoPlayer 2.19.1](https://github.com/google/ExoPlayer) | Apache License 2.0 — [Apache-2.0.txt](licenses/Apache-2.0.txt) | Local MP4 playback for the TV's dynamic wallpaper; legacy version retained for Android 4.2 compatibility |
 | [ZXing Core 3.3.3](https://github.com/zxing/zxing) | Apache License 2.0 — [Apache-2.0.txt](licenses/Apache-2.0.txt) | QR code generation for LAN wallpaper transfer; 3.3.x retained for Android 4.2 compatibility |
 | AndroidX, Kotlin and the Gradle wrapper | Apache License 2.0 | Other build and test dependencies keep their own licences; all are declared in the Gradle build files with their real coordinates |
