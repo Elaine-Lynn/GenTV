@@ -1,0 +1,3 @@
+aa8fd059a96a1e8e3a99ae0e71621a1acc0fa598dd93dedc1c96e59e7154bb70  gentv-tv-v3.7.25-code47.apk
+7d7430f39079b3fd28fb006b5a505611b3f293a51eda8060e02d794e70a324be  config.json
+6db0f29f8eab4fb2a76e4779f4188fa6dce5a422eb429b97ea4000b46a9079c6  gentv-tv-v3.7.25-code47-licenses.zip
