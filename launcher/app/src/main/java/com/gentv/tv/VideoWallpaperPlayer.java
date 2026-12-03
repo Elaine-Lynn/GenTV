@@ -22,10 +22,9 @@ import com.google.android.exoplayer2.DefaultLoadControl;
 import com.google.android.exoplayer2.MediaItem;
 import com.google.android.exoplayer2.PlaybackException;
 import com.google.android.exoplayer2.Player;
-import com.google.android.exoplayer2.upstream.RawResourceDataSource;
 import com.google.android.exoplayer2.video.VideoSize;
 
-/** Plays a selected built-in loop or the phone-supplied MP4 behind Home's controls. */
+/** Plays an imported, downloaded or phone-supplied video behind Home's controls. */
 final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     private static final long MAX_BYTES = 100L * 1024 * 1024;
     // The temporary still is only a transition placeholder, not the actual video texture.
@@ -49,7 +48,6 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     private boolean closed;
     private int videoWidth;
     private int videoHeight;
-    private int bundledResource;
     private long lastLoopAt;
     private long resumePositionMs;
     private String playbackSource;
@@ -91,13 +89,11 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
             if (player != null) player.play();
             return;
         }
-        bundledResource = BundledWallpapers.videoResource(context);
-        if (bundledResource == 0 && (!BundledWallpapers.selected(context).isEmpty()
+        if (!BundledWallpapers.selected(context).isEmpty()
                 && !UserWallpaper.isVideo(BundledWallpapers.selected(context))
                 || file == null || !file.isFile() || file.length() < 12
-                || file.length() > MAX_BYTES)) return;
-        String source = bundledResource != 0 ? "res:" + bundledResource
-                : file.getAbsolutePath() + ":" + file.length() + ":" + file.lastModified();
+                || file.length() > MAX_BYTES) return;
+        String source = file.getAbsolutePath() + ":" + file.length() + ":" + file.lastModified();
         if (!source.equals(playbackSource)) {
             playbackSource = source;
             resumePositionMs = 0;
@@ -112,7 +108,7 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     void stop() {
         video.removeCallbacks(repairPreview);
         // Keep the last video frame behind Home while another page is open. Without it the
-        // bundled still preview flashes until ExoPlayer renders its first frame on return.
+        // saved still preview flashes until ExoPlayer renders its first frame on return.
         if (heldBitmap == null && active && video.isAvailable() && video.getAlpha() > 0f) {
             try {
                 Bitmap frame = video.getBitmap(holdWidth, holdHeight);
@@ -162,10 +158,10 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
 
     /**
      * A small software copy of the user video on screen for the Control Center thumbnail, taken before Home
-     * pauses (some TVs return a black bitmap afterwards). Bundled motion wallpapers have their own still.
+     * pauses (some TVs return a black bitmap afterwards).
      */
     Bitmap thumbnailFrame() {
-        if (!active || bundledResource != 0) return null;
+        if (!active) return null;
         try {
             if (video.getVisibility() == View.VISIBLE && video.getAlpha() >= 1f && video.isAvailable())
                 return video.getBitmap(WallpaperThumbnail.WIDTH, WallpaperThumbnail.HEIGHT);
@@ -236,9 +232,7 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
         player = next;
         try {
             next.setVideoSurface(surface);
-            Uri uri = bundledResource != 0
-                    ? RawResourceDataSource.buildRawResourceUri(bundledResource)
-                    : Uri.fromFile(file);
+            Uri uri = Uri.fromFile(file);
             next.setMediaItem(MediaItem.fromUri(uri));
             if (resumePositionMs > 0) next.seekTo(resumePositionMs);
             next.setVolume(0f);
@@ -258,7 +252,7 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
                     releaseHeldFrame();
                     // Past the opening frames, which are often black, check the still Home shows before playback.
                     video.removeCallbacks(repairPreview);
-                    if (bundledResource == 0 && preview != null) video.postDelayed(repairPreview, 1500);
+                    if (preview != null) video.postDelayed(repairPreview, 1500);
                 }
                 @Override public void onMediaItemTransition(MediaItem item, int reason) {
                     if (player != next || reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT) return;

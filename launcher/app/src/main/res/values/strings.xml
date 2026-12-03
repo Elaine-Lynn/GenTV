@@ -186,10 +186,7 @@
     <string name="more_apps">More apps</string>
     <string name="wallpaper_follow_current">Follow current wallpaper</string>
     <string name="wallpaper_classic">Classic blue</string>
-    <string name="wallpaper_cobalt">Cobalt flow</string>
-    <string name="wallpaper_teal">Deep teal</string>
     <string name="wallpaper_indigo">Midnight blue</string>
-    <string name="wallpaper_motion_blue">Blue light</string>
     <string name="wallpaper_lan_send">Send over local network</string>
     <string name="wallpaper_lan_title">Scan to send a wallpaper</string>
     <string name="wallpaper_lan_browser">Or open in a browser</string>

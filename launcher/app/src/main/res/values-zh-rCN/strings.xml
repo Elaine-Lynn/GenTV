@@ -180,10 +180,7 @@
     <string name="more_apps">更多应用</string>
     <string name="wallpaper_follow_current">跟随当前壁纸</string>
     <string name="wallpaper_classic">经典蓝</string>
-    <string name="wallpaper_cobalt">流光蓝</string>
-    <string name="wallpaper_teal">深海青</string>
     <string name="wallpaper_indigo">静谧蓝</string>
-    <string name="wallpaper_motion_blue">蓝色流光</string>
     <string name="wallpaper_lan_send">局域网传输</string>
     <string name="wallpaper_lan_title">扫码传壁纸</string>
     <string name="wallpaper_lan_browser">或在浏览器中打开</string>
