@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string-array name="folder_name_suggestions">
+        <item>Vídeos</item>
+        <item>Jogos</item>
+        <item>Ferramentas</item>
+        <item>Aprendizado</item>
+        <item>Infantil</item>
+        <item>Favoritos</item>
+    </string-array>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d aplicativo</item>
+        <item quantity="other">%d aplicativos</item>
+    </plurals>
+    <plurals name="share_code_app_count">
+        <item quantity="one">%d aplicativo</item>
+        <item quantity="other">%d aplicativos</item>
+    </plurals>
+    <string-array name="child_lock_math_scope">
+        <item>Até 20; números faltando</item>
+        <item>Até 100; tabuada</item>
+        <item>Números maiores; parênteses</item>
+        <item>Operações com vários dígitos; decimais</item>
+        <item>Decimais; soma de frações</item>
+        <item>Frações; porcentagens</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Palavras ilustradas; objetos do dia a dia</item>
+        <item>Palavras ilustradas; cores e alimentos</item>
+        <item>Horas; clima; ações</item>
+        <item>Lugares; descrições do cotidiano</item>
+        <item>Significado das palavras; contextos curtos</item>
+        <item>Palavras abstratas; expressões e contextos</item>
+    </string-array>
+</resources>
