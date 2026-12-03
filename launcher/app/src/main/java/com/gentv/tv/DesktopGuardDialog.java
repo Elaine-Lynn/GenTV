@@ -20,7 +20,7 @@ import android.widget.TextView;
 import java.util.function.Predicate;
 
 /** Guard settings stay over the Control Center, including after a system permission page returns. */
-final class DesktopGuardDialog extends Dialog {
+final class DesktopGuardDialog extends TvDialog {
     private final Activity host;
     private final Predicate<Intent> openPage;
     private TextView summary, home, revival;
@@ -77,15 +77,9 @@ final class DesktopGuardDialog extends Dialog {
         home.setNextFocusUpId(home.getId());
         revival.setNextFocusDownId(revival.getId());
         setContentView(scroll);
+        DialogMotion.configure(this, Math.min(dp(620), host.getResources().getDisplayMetrics().widthPixels - dp(48)),
+                ViewGroup.LayoutParams.WRAP_CONTENT, .58f);
         setOnShowListener(ignored -> {
-            Window window = getWindow();
-            if (window != null) {
-                window.setBackgroundDrawableResource(android.R.color.transparent);
-                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setDimAmount(.58f);
-                window.setLayout(Math.min(dp(620), host.getResources().getDisplayMetrics().widthPixels - dp(48)),
-                        ViewGroup.LayoutParams.WRAP_CONTENT);
-            }
             refresh();
             home.requestFocus();
         });

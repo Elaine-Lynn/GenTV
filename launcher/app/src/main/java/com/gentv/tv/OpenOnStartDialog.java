@@ -65,7 +65,7 @@ final class OpenOnStartDialog {
                 .getString(OpenOnStart.KEY, "");
         Map<String, String> apps = OpenOnStart.launchableApps(activity);
 
-        dialog = new Dialog(activity);
+        dialog = new TvDialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout sheet = new LinearLayout(activity);
         sheet.setOrientation(LinearLayout.VERTICAL);
@@ -122,23 +122,9 @@ final class OpenOnStartDialog {
 
         dialog.setContentView(sheet);
         dialog.setOnDismissListener(d -> closed = true);
-        dialog.setOnShowListener(d -> {
-            Window window = dialog.getWindow();
-            if (window != null) {
-                window.setBackgroundDrawableResource(android.R.color.transparent);
-                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setDimAmount(.42f);
-                int available = activity.getResources().getDisplayMetrics().widthPixels - dp(48);
-                window.setLayout(Math.min(available, dp(440)), ViewGroup.LayoutParams.WRAP_CONTENT);
-            }
-            initialFocus.requestFocus();
-            if (motion) {
-                sheet.setAlpha(0f);
-                sheet.setTranslationY(8 * density);
-                sheet.animate().alpha(1f).translationY(0f).setDuration(180)
-                        .setInterpolator(CompatApi.easeOut()).start();
-            }
-        });
+        int available = activity.getResources().getDisplayMetrics().widthPixels - dp(48);
+        DialogMotion.configure(dialog, Math.min(available, dp(440)), ViewGroup.LayoutParams.WRAP_CONTENT, .42f);
+        dialog.setOnShowListener(d -> initialFocus.requestFocus());
         loadIcons(new ArrayList<>(apps.keySet()));
     }
 
