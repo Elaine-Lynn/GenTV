@@ -18,6 +18,7 @@ import java.util.List;
 public final class AerialScreensaverActivity extends Activity {
     private AerialPlayer player;
     private ScreensaverInfo info;
+    private FrameLayout content;
     private static final long EXIT_MS = 250;
     /** Keys older than this are stale by the time Home has focus, and are dropped rather than replayed. */
     private static final long KEY_HANDOVER_MS = 1500;
@@ -42,6 +43,7 @@ public final class AerialScreensaverActivity extends Activity {
         getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         FrameLayout root = new FrameLayout(this);
+        content = root;
         ImageView fallback = new ImageView(this);
         fallback.setScaleType(ImageView.ScaleType.CENTER_CROP);
         // Hold the actual desktop frame until the first aerial frame can fade over it.
@@ -134,10 +136,10 @@ public final class AerialScreensaverActivity extends Activity {
             if (!wakeKeyHeld) finishWithoutAnimation();
             return;
         }
-        // The decor view, not the window's attributes: a render-thread fade with no window relayout per frame.
-        View decor = getWindow().getDecorView();
-        decor.animate().alpha(0f).setDuration(EXIT_MS).setInterpolator(new DecelerateInterpolator(1.5f))
-                .withLayer().withEndAction(() -> {
+        // Only fade our content over Home. Animating the window-managed decor's hardware layer can
+        // repeatedly reset its opacity on TV renderers, producing several dark flashes on one exit.
+        content.animate().alpha(0f).setDuration(EXIT_MS).setInterpolator(new DecelerateInterpolator(1.5f))
+                .withEndAction(() -> {
                     exitFaded = true;
                     // Wait for a still-held waking key, so its release does not reach Home.
                     if (!wakeKeyHeld) finishWithoutAnimation();
@@ -146,7 +148,7 @@ public final class AerialScreensaverActivity extends Activity {
 
     private void finishWithoutAnimation() {
         if (isFinishing()) return;
-        getWindow().getDecorView().animate().cancel();
+        content.animate().cancel();
         super.finish();
         overridePendingTransition(0, 0);
     }
