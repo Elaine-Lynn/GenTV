@@ -39,8 +39,8 @@ class ExtensionsTest(unittest.TestCase):
 
     def test_shipped_catalog_lists_only_the_released_extensions(self):
         result = extensions.manifest('https://api.gentv.app/tv', SHIPPED, self.root, lambda repository: None)['extensions']
-        self.assertEqual([e['package'] for e in result], ['com.gentv.weather', 'com.ai.playtv'])
-        self.assertEqual([e['source'] for e in result], ['official', 'community'])
+        self.assertEqual([e['package'] for e in result], ['com.gentv.weather', 'com.ai.playtv', 'com.xingxuan.tv'])
+        self.assertEqual([e['source'] for e in result], ['official', 'community', 'community'])
         for item in result:
             self.assertTrue(item['screenshots'])
             for shot in item['screenshots']:
