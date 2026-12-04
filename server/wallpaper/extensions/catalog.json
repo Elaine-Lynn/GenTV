@@ -79,6 +79,50 @@
       ],
       "repository": "earthpanda/Tivplay",
       "signingCertificateSha256": "20776ca326f6f330ee2197bec5dad235132a2d38ae4a954186f8bd6c2db4e989"
+    },
+    {
+      "id": "xingxuan-tv",
+      "package": "com.xingxuan.tv",
+      "source": "community",
+      "name": "星选 TV",
+      "nameEn": "XingXuan TV",
+      "summary": "今日推荐的专题、编辑精选和 GitHub 星标榜，聚焦图标就在桌面上。",
+      "summaryEn": "Today's topics, editor's picks and GitHub star charts on Home as soon as the icon is focused.",
+      "description": "精选 GitHub 上约 80 款开源电视应用：影音、游戏与模拟器、家庭影院、工具和桌面，分类浏览、专题合集和 Star 排行。自动挑选匹配 CPU 架构的安装包，经国内加速下载并按 SHA-256 校验后安装，已装应用有新版本会提醒。加入首页第一行后，聚焦图标即在壁纸上显示今日专题、编辑精选和星标榜，按 OK 直达应用详情。需要 Android 8.0 及以上。",
+      "descriptionEn": "About 80 curated open-source TV apps from GitHub: video, games and emulators, home theatre, tools and launchers, with categories, collections and star charts. Picks the APK for your CPU, downloads through a mirror, checks its SHA-256 and installs it, and tells you when installed apps update. On the first Home row, focusing its icon shows today's topic, editor's picks and star charts over your wallpaper; OK opens the app's page. Needs Android 8.0 or later.",
+      "author": "papeelee700",
+      "authorEn": "papeelee700",
+      "tags": [
+        "免费",
+        "开源",
+        "应用商店",
+        "国内加速"
+      ],
+      "tagsEn": [
+        "Free",
+        "Open source",
+        "App store",
+        "Mirror downloads"
+      ],
+      "screenshots": [
+        {
+          "file": "xingxuan-tv-desktop.jpg",
+          "caption": "桌面内容：今日专题、编辑精选与星标榜",
+          "captionEn": "On Home: today's topic, editor's picks and star charts"
+        },
+        {
+          "file": "xingxuan-tv-app.jpg",
+          "caption": "应用内：本周焦点与编辑精选",
+          "captionEn": "In the app: this week's pick and editor's picks"
+        },
+        {
+          "file": "xingxuan-tv-detail.jpg",
+          "caption": "应用详情：Star、版本、大小一目了然",
+          "captionEn": "App page: stars, version and size at a glance"
+        }
+      ],
+      "repository": "papeelee700/xingxuan-tv",
+      "signingCertificateSha256": "da79be6cf798df6430df199d6924dd7c4cdd6acf3e01bc678a7e5178ca4595c7"
     }
   ]
 }
