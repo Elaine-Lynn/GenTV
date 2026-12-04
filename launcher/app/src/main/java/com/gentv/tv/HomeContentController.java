@@ -62,6 +62,7 @@ final class HomeContentController {
     private static final int IMAGE_BYTES=2*1024*1024;
     private static final String TIVPLAY_PACKAGE = "com.ai.playtv";
     private static final String LANTERN_TV_PACKAGE = "com.example.lanterntv";
+    private static final String HONGGUO_TV_PACKAGE = "com.earthpanda.hongguotv";
     private final Activity activity;
     private final Host host;
     private final FrameLayout root, content, backgrounds;
@@ -304,7 +305,9 @@ final class HomeContentController {
         }else{
             boolean isSummary="summary".equals(model.template);
             String sourcePackage = extension.activity.getPackageName();
-            boolean compactVideo = TIVPLAY_PACKAGE.equals(sourcePackage) || LANTERN_TV_PACKAGE.equals(sourcePackage);
+            boolean compactVideo = TIVPLAY_PACKAGE.equals(sourcePackage)
+                    || LANTERN_TV_PACKAGE.equals(sourcePackage)
+                    || HONGGUO_TV_PACKAGE.equals(sourcePackage);
             VideoHomeLayout videoLayout = compactVideo ? new VideoHomeLayout(root.getWidth(),
                     content.getLayoutParams().width, availableHeight, density, model.items.size()) : null;
             // Summary cards with glyphs (capability itemIcon) use a smaller type scale so the glyph leads.
