@@ -58,6 +58,24 @@ class ExtensionsTest(unittest.TestCase):
         item = extensions.manifest('https://x/tv', self.root)['extensions'][0]
         self.assertEqual((item['nameEn'], item['summaryEn'], item['authorEn']), ('Demo', '一句话', '作者'))
 
+    def test_home_shows_are_short_phrases_in_both_languages(self):
+        self.write(entry(homeShows=['实时气温', ' 空气质量 '], homeShowsEn=['Live temperature', 'Air quality']),
+                   entry(id='plain', package='com.example.plain'),
+                   entry(id='same', package='com.example.same', homeShows=['继续观看']),
+                   entry(id='many', package='com.example.many', homeShows=['a', 'b', 'c', 'd']),
+                   entry(id='long', package='com.example.long', homeShows=['这一句话对卡片来说实在是太长太长了']),
+                   entry(id='uneven', package='com.example.uneven', homeShows=['a', 'b'], homeShowsEn=['A']))
+        items = {e['id']: e for e in extensions.manifest('https://x/tv', self.root)['extensions']}
+        self.assertEqual(sorted(items), ['demo', 'plain', 'same'])
+        self.assertEqual(items['demo']['homeShows'], ['实时气温', '空气质量'])
+        self.assertEqual(items['demo']['homeShowsEn'], ['Live temperature', 'Air quality'])
+        self.assertNotIn('homeShows', items['plain'])
+        self.assertNotIn('homeShowsEn', items['same'])
+
+    def test_shipped_catalog_says_what_each_extension_shows(self):
+        for item in extensions.manifest('https://x/tv', SHIPPED, self.root, lambda repository: None)['extensions']:
+            self.assertTrue(2 <= len(item['homeShows']) <= 3, item['id'])
+
     def test_invalid_entries_are_skipped_without_hiding_the_rest(self):
         self.write(entry(id='bad', package='com.example.bad', source='verified'),
                    entry(id='nofile', package='com.example.nofile', screenshots=[{'file': 'missing.jpg'}]),

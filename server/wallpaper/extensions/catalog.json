@@ -24,6 +24,16 @@
         "No sign-in",
         "Global cities"
       ],
+      "homeShows": [
+        "实时气温",
+        "空气质量",
+        "风速与日落"
+      ],
+      "homeShowsEn": [
+        "Live temperature",
+        "Air quality",
+        "Wind and sunset"
+      ],
       "versionName": "1.0.0",
       "screenshots": [
         {
@@ -70,6 +80,16 @@
         "On demand",
         "Share codes"
       ],
+      "homeShows": [
+        "继续观看",
+        "最近直播",
+        "最近片源"
+      ],
+      "homeShowsEn": [
+        "Continue watching",
+        "Recent channel",
+        "Latest source"
+      ],
       "screenshots": [
         {
           "file": "tivplay-home.jpg",
@@ -103,6 +123,16 @@
         "Open source",
         "App store",
         "Mirror downloads"
+      ],
+      "homeShows": [
+        "今日专题",
+        "编辑精选",
+        "星标榜"
+      ],
+      "homeShowsEn": [
+        "Today's topics",
+        "Editor's picks",
+        "Star charts"
       ],
       "screenshots": [
         {
