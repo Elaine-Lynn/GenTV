@@ -117,7 +117,7 @@ python3 tools/check_repository.py
 
 已有 debug 安装需先通过手机管理端导出桌面配置并保存主题/壁纸文件，人工确认后移除开发包、安装正式包，再恢复配置并核对默认 Home。当前没有执行这一步，也未删除设备数据。正式签名用户后续可正常使用已验证的同签名升级通道。
 
-服务器为旧 `GenTV/3.0` 至 `GenTV/3.6.x` 客户端保留 `update-legacy.json`；正式通道使用 `update.json`。不向旧开发安装强推无法安装的正式包。候选默认 `forceUpdate=false`、`minSupportedVersionCode=0`。
+服务器为旧 `GenTV/3.0` 至 `GenTV/3.6.x` 客户端保留 `update-legacy.json`；正式通道使用 `update.json`。不向旧开发安装强推无法安装的正式包。候选默认 `updatePrompt=standard`、`forceUpdate=false`、`minSupportedVersionCode=0`；提醒强度用 `--update-prompt badge|standard|persistent|force` 指定，各档行为见 `server/wallpaper/README.md`“更新提醒强度（电视）”。
 
 ## 发布
 
