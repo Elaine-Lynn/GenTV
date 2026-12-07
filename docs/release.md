@@ -14,15 +14,15 @@
 
 ## 电视版 3.7.27
 
-从 `main`（`c29e384`，合并 #63；功能来自 #62 与 #56）发布 `v3.7.27`，电视包为 3.7.27 / code49、最低 API 17、正式证书。重新设计 Gen 扩展页面（演示、横幅卡片、在首页显示什么、扩展内容总开关、全屏详情页），详情页「添加到首页」在需要时先下载安装，再像首页的「添加到首页」一样替换或增加第一行位置；首页只接受本进程 Gen 扩展页发起的放置请求；更新应用图标与横幅。更新内容见[3.7.27 更新日志](release-notes-v3.7.27.md)，发布清单见[更新配置](releases/v3.7.27/config.json)。正式 APK 为 5,600,611 字节，SHA-256 为 `c48e8feecdc1f743b7462b27b22769ee57cc7b057ea07bdd8b42e239530701d7`；Release 单元测试、lintRelease 和仓库检查通过。已发布 GitHub Release、主备清单与官网（`/var/www/gentv/releases/20261207T100950Z-tv3727`，同时把首页下载按钮和 `agent.md` 从 3.7.25 更新到 3.7.27）；主服务器、GitHub 附件及官网的 APK 已核对 SHA-256，公网 APK 证书与正式证书一致，3.6.x 旧客户端仍获得兼容通道。同源码的 Release 包已在当贝 DBB3 Pro 覆盖安装并验证 Gen 扩展页、详情页和首页扩展内容；完整自更新流程和 Android 4.2 真机兼容仍待验证。服务端 Gen 扩展目录（`homeShows`）尚未部署。
+从 `main`（`0f5a544`，合并 #63；功能来自 #62 与 #56）发布 `v3.7.27`，电视包为 3.7.27 / code49、最低 API 17、正式证书。重新设计 Gen 扩展页面（演示、横幅卡片、在首页显示什么、扩展内容总开关、全屏详情页），详情页「添加到首页」在需要时先下载安装，再像首页的「添加到首页」一样替换或增加第一行位置；首页只接受本进程 Gen 扩展页发起的放置请求；更新应用图标与横幅。更新内容见[3.7.27 更新日志](release-notes-v3.7.27.md)，发布清单见[更新配置](releases/v3.7.27/config.json)。正式 APK 为 5,600,611 字节，SHA-256 为 `c48e8feecdc1f743b7462b27b22769ee57cc7b057ea07bdd8b42e239530701d7`；Release 单元测试、lintRelease 和仓库检查通过。已发布 GitHub Release、主备清单与官网（`/var/www/gentv/releases/20261207T100950Z-tv3727`，同时把首页下载按钮和 `agent.md` 从 3.7.25 更新到 3.7.27）；主服务器、GitHub 附件及官网的 APK 已核对 SHA-256，公网 APK 证书与正式证书一致，3.6.x 旧客户端仍获得兼容通道。同源码的 Release 包已在当贝 DBB3 Pro 覆盖安装并验证 Gen 扩展页、详情页和首页扩展内容；完整自更新流程和 Android 4.2 真机兼容仍待验证。服务端 Gen 扩展目录（`homeShows`）尚未部署。
 
 ## 电视版 3.7.26
 
-从 `main`（`2b6aba7`，合并 #58）发布 `v3.7.26`，电视包为 3.7.26 / code48、最低 API 17、正式证书。优化不同分辨率和显示缩放下的桌面布局，统一弹窗与菜单过渡，并修复退出屏保时的短暂闪烁。更新内容见[3.7.26 更新日志](release-notes-v3.7.26.md)，发布清单见[更新配置](releases/v3.7.26/config.json)。正式 APK 为 5,452,621 字节，SHA-256 为 `9a5f13c4c5db4d9aeb0dcf0089e2f3919f9c42655f7f67d83ad546396c8f3e19`；Release 单元测试、lintRelease、仓库检查和 GitHub CI 通过。已发布 GitHub Release、主备清单与官网（`/var/www/gentv/releases/20261204T083256Z-tv3726`）；主服务器、GitHub 附件及官网的 APK 已核对 SHA-256。完整自更新流程和 Android 4.2 真机兼容仍待验证。
+从 `main`（`7471526`，合并 #58）发布 `v3.7.26`，电视包为 3.7.26 / code48、最低 API 17、正式证书。优化不同分辨率和显示缩放下的桌面布局，统一弹窗与菜单过渡，并修复退出屏保时的短暂闪烁。更新内容见[3.7.26 更新日志](release-notes-v3.7.26.md)，发布清单见[更新配置](releases/v3.7.26/config.json)。正式 APK 为 5,452,621 字节，SHA-256 为 `9a5f13c4c5db4d9aeb0dcf0089e2f3919f9c42655f7f67d83ad546396c8f3e19`；Release 单元测试、lintRelease、仓库检查和 GitHub CI 通过。已发布 GitHub Release、主备清单与官网（`/var/www/gentv/releases/20261204T083256Z-tv3726`）；主服务器、GitHub 附件及官网的 APK 已核对 SHA-256。完整自更新流程和 Android 4.2 真机兼容仍待验证。
 
 ## 电视版 3.7.25
 
-从 `main`（`a8cdf67`，合并 #53）发布 `v3.7.25`，电视包为 3.7.25 / code47、最低 API 17、正式证书。补全电视端巴西葡语，工具箱长标题获得焦点后滚动显示；调整桌面守护、按键映射与控制中心布局；精简内置壁纸并完善不可用壁纸的回退；局域网文件接收结束后及时释放端口。更新内容见[3.7.25 更新日志](release-notes-v3.7.25.md)，发布清单见[更新配置](releases/v3.7.25/config.json)。正式 APK 为 5,441,965 字节，SHA-256 为 `aa8fd059a96a1e8e3a99ae0e71621a1acc0fa598dd93dedc1c96e59e7154bb70`；Release 单元测试、lintRelease、仓库检查和 GitHub CI 通过。已发布 GitHub Release、主备清单与官网（`/var/www/gentv/releases/20261203T083407Z-tv3725`）；主服务器、GitHub 附件及官网的 APK 已核对大小与 SHA-256。正式包已在 Android 9 设备 `192.168.31.187:5555` 覆盖安装并启动，原默认桌面保持不变；完整自更新流程、Android 4.2 真机兼容及各机型的遥控按键仍待验证。
+从 `main`（`08c2027`，合并 #53）发布 `v3.7.25`，电视包为 3.7.25 / code47、最低 API 17、正式证书。补全电视端巴西葡语，工具箱长标题获得焦点后滚动显示；调整桌面守护、按键映射与控制中心布局；精简内置壁纸并完善不可用壁纸的回退；局域网文件接收结束后及时释放端口。更新内容见[3.7.25 更新日志](release-notes-v3.7.25.md)，发布清单见[更新配置](releases/v3.7.25/config.json)。正式 APK 为 5,441,965 字节，SHA-256 为 `aa8fd059a96a1e8e3a99ae0e71621a1acc0fa598dd93dedc1c96e59e7154bb70`；Release 单元测试、lintRelease、仓库检查和 GitHub CI 通过。已发布 GitHub Release、主备清单与官网（`/var/www/gentv/releases/20261203T083407Z-tv3725`）；主服务器、GitHub 附件及官网的 APK 已核对大小与 SHA-256。正式包已在 Android 9 设备 `192.168.31.187:5555` 覆盖安装并启动，原默认桌面保持不变；完整自更新流程、Android 4.2 真机兼容及各机型的遥控按键仍待验证。
 
 ## 电视版 3.7.24
 
