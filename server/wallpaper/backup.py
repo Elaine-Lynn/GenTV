@@ -17,7 +17,8 @@ try:
     for source in state.glob('*.sqlite3'):
         target=stage/source.name
         with sqlite3.connect(f'file:{source}?mode=ro',uri=True) as src, sqlite3.connect(target) as dst:src.backup(dst)
-        with tempfile.TemporaryDirectory() as tmp:
+        # Restore on the backup disk: /tmp is a small RAM disk and the analytics database outgrew it.
+        with tempfile.TemporaryDirectory(dir=root,prefix='.restore-') as tmp:
             restored=Path(tmp)/source.name
             shutil.copyfile(target,restored)
             with sqlite3.connect(restored) as check:
