@@ -399,6 +399,18 @@ final class DesktopStore {
         try { return strings(view(ctx.getFilesDir()).getJSONArray("hidden")).contains(key); }
         catch (Exception e) { return false; }
     }
+    /** Whether one of the owner's folders holds this app (the system apps folder is SystemFolder's). */
+    static synchronized boolean inFolder(Context ctx, String key) {
+        try {
+            JSONObject folders = view(ctx.getFilesDir()).optJSONObject("folders");
+            if (folders == null) return false;
+            for (Iterator<String> it = folders.keys(); it.hasNext();) {
+                JSONArray apps = folders.getJSONObject(it.next()).optJSONArray("apps");
+                for (int i = 0; apps != null && i < apps.length(); i++) if (key.equals(apps.optString(i))) return true;
+            }
+            return false;
+        } catch (Exception e) { return false; }
+    }
     static synchronized int revision(Context ctx) {
         try { return view(ctx.getFilesDir()).getInt("revision"); } catch (Exception e) { return -1; }
     }

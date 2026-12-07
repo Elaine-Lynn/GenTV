@@ -126,6 +126,25 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private static final String EXTRA_FOCUS_AT = "gentv_focus_at";
     private static final String EXTRA_FOCUS_REVISION = "gentv_focus_revision";
     private static final long FOCUS_TILE_TIMEOUT_MS = 10_000;
+    /** The pending tile must end in the first row (a Gen extension just set up), not only get focus. */
+    private static final String EXTRA_FOCUS_FIRST_ROW = "gentv_focus_first_row";
+    /** From Gen Extensions: the tile key of an extension the owner just added, and what to say once it is in place. */
+    static final String EXTRA_ADD_EXTENSION = "gentv_add_extension";
+    /**
+     * The extension Gen Extensions just asked to place (requestExtensionPlacement). Home is exported, so the intent
+     * extra alone could come from any app: it counts only when this process asked for the same key, once.
+     */
+    private static String placementRequest;
+
+    static synchronized void requestExtensionPlacement(String key) {
+        placementRequest = key;
+    }
+
+    private static synchronized boolean consumePlacementRequest(String key) {
+        boolean asked = key != null && key.equals(placementRequest);
+        if (asked) placementRequest = null;
+        return asked;
+    }
     /** The system input switcher, forwarded here by InputsRequestActivity while handle_view_inputs is on. */
     static final String ACTION_VIEW_INPUTS = "com.android.tv.action.VIEW_INPUTS";
     /** Tiles per row and dock slots (res/values/config.xml, columns). Set in onCreate. */
@@ -356,6 +375,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private View btnReorder;
     /** dock_apps as loaded (config.xml or a theme): a saved Order only applies while these are unchanged. */
     private List<String> dockApps;
+    /** A Gen extension waiting in edit-dock mode for its place, and what to say once it is there. */
+    private String extensionCoachKey, extensionCoachMessage;
     /** fill_dock false: the dock can have empty slots, which reorder mode leaves out and restores afterwards. */
     private boolean fillDockLeavesSlots;
     /** Edit-dock mode (Settings menu): a reorder session that swaps one chosen app into one dock place. */
@@ -450,6 +471,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         restoringWallpaperLayout = getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX);
+        takeExtensionPlacement(getIntent());
         // Keep Home awake while it is visible; the system may otherwise enter
         // its own ambient mode independently of GenTV's idle screensaver.
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -1108,6 +1130,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (openLauncherSettingsIfAsked(intent)) return;
         if (openInputsIfAsked(intent)) return;
+        if (takeExtensionPlacement(intent)) {
+            // Home in front already: place it now. Otherwise the tiles reload on return and pick it up there.
+            if (!stopped) grid.post(this::startPendingTileFocus);
+            return;
+        }
         if (intent == null || !HomeKeyService.isHomeReturn(intent.hasCategory(Intent.CATEGORY_HOME), intent.getAction())) return;
         DesktopGuard.homeVisible(this, true);
         grid.scrollToPosition(0);
@@ -1410,6 +1437,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         lastFocusedKey = returnKey;
         lastFocused = returnSlot;
         packageSequence = currentPackageSequence(packageSequence);
+        if (!reordering) recordFirstRow();
+    }
+
+    /** Tells Gen Extensions which tiles the first row holds, the row whose focus shows an extension's content. */
+    private void recordFirstRow() {
+        List<String> tiles = new ArrayList<>();
+        for (int i = 0; i < adapter.movableCount(); i++) tiles.add(adapter.keyAt(i));
+        ExtensionSetup.record(this, ExtensionSetup.firstRow(tiles, COLUMNS, singleRow));
     }
 
     /**
@@ -2232,8 +2267,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             dockInSession.add(adapter.keyAt(slot));
             if (pos >= COLUMNS) dockInSession.remove(slotKey);
         }
+        // A Gen extension placed from Gen Extensions: say how to reach its content (endReorder forgets the request).
+        String coach = adapter.keyAt(slot) != null && adapter.keyAt(slot).equals(extensionCoachKey) ? extensionCoachMessage : null;
         endReorder();
         refocusAfterLayout(slot);
+        if (coach != null) Toast.makeText(this, coach, Toast.LENGTH_LONG).show();
     }
 
     private void pickUp(int pos) {
@@ -2294,6 +2332,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
         }
         if (fillDockLeavesSlots) reloadTiles();   // the empty dock slots left out while reordering come back
+        else recordFirstRow();
+        extensionCoachKey = null;
+        extensionCoachMessage = null;
     }
 
     /** Turns reorder and edit-dock mode off without saving anything; animateDock lets shrunk dock tiles grow back. */
@@ -4955,6 +4996,51 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
     }
 
+    /**
+     * Gen Extensions hands over an extension the owner just added and allowed: once Home has its tile, it goes to the
+     * first row (startPendingTileFocus) and gets focus, so its content shows at once. Only an extension the owner has
+     * allowed is taken, and only when Gen Extensions in this process asked for it (requestExtensionPlacement).
+     */
+    private boolean takeExtensionPlacement(Intent intent) {
+        String key = intent == null ? null : intent.getStringExtra(EXTRA_ADD_EXTENSION);
+        if (key == null) return false;
+        intent.removeExtra(EXTRA_ADD_EXTENSION);
+        if (!consumePlacementRequest(key)) return true;
+        HomeContentRegistry.Extension extension = HomeContentRegistry.find(this, key);
+        if (extension == null || !HomeContentRegistry.allowed(this, extension)) return true;
+        // Written here, not taken from the intent: no other app can put its own words under GenTV's name.
+        String message = getString(R.string.ext_home_coach, extension.label);
+        pendingTile(key, false, message);
+        getIntent().putExtra(EXTRA_FOCUS_FIRST_ROW, true);
+        bringOntoHome(extension);
+        // Only a Home built from the desktop as it is now (after any change above) may take it.
+        getIntent().putExtra(EXTRA_FOCUS_REVISION, DesktopStore.revision(this));
+        return true;
+    }
+
+    /**
+     * An extension added from Gen Extensions may not be a Home tile yet: inside a folder, or taken off Home in the
+     * app library. It comes out first, as with a folder app's own "Add to Home"; the place picker then opens for it.
+     */
+    private void bringOntoHome(HomeContentRegistry.Extension extension) {
+        String key = extension.key(), pkg = extension.activity.getPackageName();
+        if (DesktopStore.inFolder(this, key)) changeSystemFolder((choices, state) -> SystemFolder.leaveFolders(state, key));
+        if (Config.load(this).appLibrary && LibraryApps.loadRemoved(this).contains(pkg) && !LibraryApps.save(this, pkg, true))
+            Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
+    }
+
+    /** A plain grid has no dock to choose from: the app takes the first row's last place and the rest move along. */
+    private void moveIntoFirstRow(String key, String message) {
+        if (!beginReorder()) return;
+        int from = adapter.positionOf(key);   // beginReorder can rebuild the tiles
+        int to = Math.min(COLUMNS, adapter.movableCount()) - 1;
+        if (from > to) keepScroll(() -> adapter.move(from, to));
+        endReorder();
+        int at = adapter.positionOf(key);
+        refocusAfterLayout(at >= 0 ? at : 0);
+        if (message != null) Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
+
     private void pendingTile(String key, boolean dock, String message) {
         getIntent().putExtra(EXTRA_FOCUS_TILE, key).putExtra(EXTRA_FOCUS_DOCK, dock)
                 .putExtra(EXTRA_FOCUS_MESSAGE, message).putExtra(EXTRA_FOCUS_AT, SystemClock.elapsedRealtime());
@@ -4962,7 +5048,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void clearPendingTile() {
         Intent intent = getIntent();
-        for (String extra : new String[]{EXTRA_FOCUS_TILE, EXTRA_FOCUS_DOCK, EXTRA_FOCUS_MESSAGE, EXTRA_FOCUS_AT, EXTRA_FOCUS_REVISION})
+        for (String extra : new String[]{EXTRA_FOCUS_TILE, EXTRA_FOCUS_DOCK, EXTRA_FOCUS_FIRST_ROW, EXTRA_FOCUS_MESSAGE,
+                EXTRA_FOCUS_AT, EXTRA_FOCUS_REVISION})
             intent.removeExtra(extra);
     }
 
@@ -4976,7 +5063,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (settingsRecreationPending || !tilesReady || !hasWindowFocus() || isFinishing() || reordering
                 || intent == null || !intent.hasExtra(EXTRA_FOCUS_TILE)) return;
         if (SystemClock.elapsedRealtime() - intent.getLongExtra(EXTRA_FOCUS_AT, 0) > FOCUS_TILE_TIMEOUT_MS) {
+            // A Gen extension that never showed up as a Home tile (hidden, or taken off Home some other way): say so
+            // rather than leave the owner on Home with nothing happening.
+            boolean extension = intent.getBooleanExtra(EXTRA_FOCUS_FIRST_ROW, false)
+                    && adapter.positionOf(intent.getStringExtra(EXTRA_FOCUS_TILE)) < 0;
             clearPendingTile();
+            if (extension) Toast.makeText(this, R.string.ext_place_missing, Toast.LENGTH_LONG).show();
             return;
         }
         if (desktopRevision < intent.getIntExtra(EXTRA_FOCUS_REVISION, Integer.MAX_VALUE)) return;
@@ -4984,8 +5076,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         int at = adapter.positionOf(key);
         if (at < 0) return;
         boolean dock = intent.getBooleanExtra(EXTRA_FOCUS_DOCK, false);
+        boolean firstRow = intent.getBooleanExtra(EXTRA_FOCUS_FIRST_ROW, false);
         String message = intent.getStringExtra(EXTRA_FOCUS_MESSAGE);
         clearPendingTile();
+        if (firstRow && !singleRow && at >= COLUMNS && at < adapter.movableCount()) {
+            if (dockRow) {
+                // The dock holds the owner's choices: let them pick the place (or grow the dock) instead of guessing.
+                startDockEditFor(key, false, true);
+                if (reordering) {
+                    extensionCoachKey = key;
+                    extensionCoachMessage = message;
+                }
+            } else {
+                moveIntoFirstRow(key, message);
+            }
+            return;
+        }
         if (dock && dockRow && at >= COLUMNS && at < adapter.movableCount()) {
             startDockEditFor(key, false, true);
             return;
