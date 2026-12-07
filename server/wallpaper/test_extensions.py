@@ -1,8 +1,10 @@
 import io
 import json
+import os
 import shutil
 import tempfile
 import unittest
+import urllib.error
 from pathlib import Path
 from unittest.mock import patch
 
@@ -33,18 +35,25 @@ class ExtensionsTest(unittest.TestCase):
         self.root = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.root)
         (self.root / 'demo.jpg').write_bytes(b'\xff\xd8demo')
+        cache = patch.object(extensions, 'GITHUB_CACHE', self.root / 'github.json')
+        cache.start()
+        self.addCleanup(cache.stop)
+        memory = patch.dict(extensions._github_cache, clear=True)
+        memory.start()
+        self.addCleanup(memory.stop)
 
     def write(self, *entries):
         (self.root / 'catalog.json').write_text(json.dumps({'extensions': list(entries)}), encoding='utf-8')
 
     def test_shipped_catalog_lists_only_the_released_extensions(self):
         result = extensions.manifest('https://api.gentv.app/tv', SHIPPED, self.root, lambda repository: None)['extensions']
-        self.assertEqual([e['package'] for e in result], ['com.gentv.weather', 'com.ai.playtv', 'com.xingxuan.tv'])
-        self.assertEqual([e['source'] for e in result], ['official', 'community', 'community'])
+        self.assertEqual([e['package'] for e in result], ['com.gentv.weather', 'com.example.lanterntv',
+                                                          'com.earthpanda.hongguotv', 'com.ai.playtv', 'com.xingxuan.tv'])
+        self.assertEqual([e['source'] for e in result], ['official'] + ['community'] * 4)
         for item in result:
             self.assertTrue(item['screenshots'])
             for shot in item['screenshots']:
-                self.assertRegex(shot['url'], r'^https://api\.gentv\.app/tv/extensions/[a-z0-9.-]+\.jpg\?v=[0-9a-f]{16}$')
+                self.assertRegex(shot['url'], r'^https://api\.gentv\.app/tv/extensions/[a-z0-9.-]+\.(?:jpg|webp)\?v=[0-9a-f]{16}$')
 
     def test_screenshot_urls_follow_content(self):
         self.write(entry())
@@ -178,6 +187,78 @@ class ExtensionsTest(unittest.TestCase):
             good = {'repository': {'url': 'u'}, 'apk': {'url': 'a'}}
             extensions._github_cache['Owner/Demo'] = (0.0, good)
             self.assertIs(extensions.github_release('Owner/Demo', broken, now=5.0), good)
+
+    def test_github_answers_survive_a_worker_restart(self):
+        calls = []
+
+        def fetch(url):
+            calls.append(url)
+            return self.github_answer(url)
+
+        first = extensions.github_release('Owner/Demo', fetch, now=1000.0)
+        self.assertEqual(first['apk']['versionName'], 'v0.2')
+        self.assertEqual(len(calls), 2)
+        with patch.dict(extensions._github_cache, clear=True):  # a new worker: nothing in memory
+            self.assertEqual(extensions.github_release('Owner/Demo', fetch, now=1000.0 + extensions.GITHUB_TTL - 1), first)
+            self.assertEqual(len(calls), 2)  # read from disk, GitHub not asked
+        with patch.dict(extensions._github_cache, clear=True):
+            extensions.github_release('Owner/Demo', fetch, now=1000.0 + extensions.GITHUB_TTL)
+            self.assertEqual(len(calls), 4)  # due again
+
+    def test_failure_after_a_restart_keeps_the_saved_answer_and_waits_to_retry(self):
+        def broken(url):
+            raise OSError('rate limited')
+
+        good = extensions.github_release('Owner/Demo', self.github_answer, now=0.0)
+        later = extensions.GITHUB_TTL + 1
+        with patch.dict(extensions._github_cache, clear=True):
+            self.assertEqual(extensions.github_release('Owner/Demo', broken, now=later), good)
+        calls = []
+        with patch.dict(extensions._github_cache, clear=True):
+            self.assertEqual(extensions.github_release('Owner/Demo', lambda url: calls.append(url) or broken(url),
+                                                       now=later + extensions.GITHUB_RETRY - 1), good)
+            self.assertEqual(calls, [])  # the failure was saved too: no retry before it is due
+
+    def test_damaged_or_unwritable_disk_cache_only_means_asking_github(self):
+        (self.root / 'github.json').write_text('{not json', encoding='utf-8')
+        self.assertEqual(extensions.github_release('Owner/Demo', self.github_answer, now=0.0)['apk']['versionName'], 'v0.2')
+        missing = self.root / 'missing' / 'github.json'
+        with patch.dict(extensions._github_cache, clear=True):
+            self.assertIsNotNone(extensions.github_release('Owner/Demo', self.github_answer, now=0.0, cache_file=missing))
+        self.assertFalse(missing.exists())
+
+    def test_github_token_is_sent_and_a_rejected_token_falls_back_to_anonymous(self):
+        seen = []
+
+        class Answer(io.BytesIO):
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        def urlopen(request, timeout):
+            seen.append(request.get_header('Authorization'))
+            if request.get_header('Authorization') == 'Bearer revoked':
+                raise urllib.error.HTTPError(request.full_url, 401, 'Bad credentials', {}, None)
+            return Answer(b'{"ok": true}')
+
+        with patch.object(extensions.urllib.request, 'urlopen', urlopen):
+            with patch.dict(os.environ, {'GENTV_GITHUB_TOKEN': ' good\n'}):
+                self.assertEqual(extensions._github_json('https://api.github.com/x'), {'ok': True})
+            with patch.dict(os.environ, {'GENTV_GITHUB_TOKEN': 'revoked'}):
+                self.assertEqual(extensions._github_json('https://api.github.com/x'), {'ok': True})
+            with patch.dict(os.environ, {}, clear=True):
+                extensions._github_json('https://api.github.com/x')
+        self.assertEqual(seen, ['Bearer good', 'Bearer revoked', None, None])
+
+    @staticmethod
+    def github_answer(url):
+        if url.endswith('/releases/latest'):
+            return {'tag_name': 'v0.2', 'assets': [
+                {'name': 'Demo-v0.2.apk', 'size': 9, 'digest': 'sha256:' + 'c' * 64,
+                 'browser_download_url': 'https://github.com/Owner/Demo/releases/download/v0.2/Demo-v0.2.apk'}]}
+        return {'full_name': 'Owner/Demo'}
 
     def test_github_release_needs_one_apk_with_a_digest(self):
         repo = {'full_name': 'Owner/Demo'}

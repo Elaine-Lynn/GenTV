@@ -19,6 +19,8 @@
 - `GET /tv/extensions/<文件名>`：目录截图，只读，单张不超过 2 MiB。
 - 数据源是仓库中的 `extensions/catalog.json`，截图放在同一目录，随代码一起部署。截图必须是应用在 GenTV 桌面或应用内的真实截图；缺截图或字段不合规的条目不会出现在接口中。
 - 电视端保存最后一次成功的目录供离线显示，没有内置的示例列表；目录不可用时只显示“暂时无法连接”。
+- 社区条目（`repository`）的安装包取自该仓库最新 release。服务端把 GitHub 的回答缓存在内存和状态目录的 `extensions-github.json`，每个仓库最多 30 分钟问一次 GitHub，与电视请求量无关；失败时沿用上次成功的结果，5 分钟后再试。读不到 GitHub 时条目没有 `apk`，电视显示“即将开放安装”。
+- 在 `/etc/gentv-wallpaper.env` 设置 `GENTV_GITHUB_TOKEN`（不勾选任何权限的 fine-grained token，仅读公开仓库）可把 GitHub 限额从每小时 60 次提到 5000 次；token 失效时自动改用匿名请求。
 
 ## 自动识别天气城市（3.7.18 兼容）
 

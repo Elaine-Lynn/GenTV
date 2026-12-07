@@ -8,8 +8,11 @@ missing are left out rather than shown with stand-in art.
 An entry can be installed from the TV when it names an APK and the signing certificate that APK must carry:
 ``apk`` for a file GenTV hosts under ``/tv/releases/`` (pinned size and SHA-256, listed only while the file is
 there), or ``repository`` for a community app published on GitHub, whose newest release supplies the APK and
-whose public repository facts are shown next to it. GitHub answers are cached; while GitHub cannot be read the
-entry still shows its repository address but offers no download.
+whose public repository facts are shown next to it. GitHub answers are cached in memory and in the state
+directory, so a restarted worker reuses them and GitHub is asked at most once per ``GITHUB_TTL`` for each repository,
+however many TVs open the page. ``GENTV_GITHUB_TOKEN`` (a token with no permissions, read from the service's
+environment) lifts GitHub's limit for anonymous callers. While GitHub cannot be read the entry keeps the last good
+answer, or shows its repository address but offers no download.
 """
 import hashlib
 import json
@@ -17,6 +20,7 @@ import os
 import re
 import threading
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 from urllib.parse import quote
@@ -33,7 +37,9 @@ ID = re.compile(r'[a-z0-9][a-z0-9-]{0,63}')
 PACKAGE = re.compile(r'[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+')
 SOURCES = ('official', 'community')
 TEXT_LIMITS = {'name': 40, 'summary': 120, 'description': 600, 'author': 60}
-RELEASES = Path(os.environ.get('GENTV_STATE_DIR', '/var/lib/gentv-tv')) / 'releases'
+STATE = Path(os.environ.get('GENTV_STATE_DIR', '/var/lib/gentv-tv'))
+RELEASES = STATE / 'releases'
+GITHUB_CACHE = STATE / 'extensions-github.json'
 APK_NAME = re.compile(r'[a-z0-9][a-z0-9._-]{0,94}\.apk')
 SHA256 = re.compile(r'[0-9a-f]{64}')
 REPOSITORY = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}')
@@ -45,12 +51,24 @@ MAX_GITHUB_BYTES = 512 * 1024
 USER_AGENT = 'GenTV-Extensions/1.0'
 _github_cache = {}
 _github_lock = threading.Lock()
+_refresh_lock = threading.Lock()
 
 
 def _github_json(url):
-    request = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': USER_AGENT})
-    with urllib.request.urlopen(request, timeout=GITHUB_TIMEOUT) as response:
-        data = response.read(MAX_GITHUB_BYTES + 1)
+    headers = {'Accept': 'application/vnd.github+json', 'User-Agent': USER_AGENT}
+    token = os.environ.get('GENTV_GITHUB_TOKEN', '').strip()
+    if token:
+        headers['Authorization'] = 'Bearer ' + token
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=GITHUB_TIMEOUT) as response:
+            data = response.read(MAX_GITHUB_BYTES + 1)
+    except urllib.error.HTTPError as error:
+        if error.code != 401 or not token:
+            raise
+        # An expired or revoked token must not cost the listing: ask again without it.
+        headers.pop('Authorization')
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=GITHUB_TIMEOUT) as response:
+            data = response.read(MAX_GITHUB_BYTES + 1)
     if len(data) > MAX_GITHUB_BYTES:
         raise ValueError('GitHub answer too large')
     return json.loads(data.decode('utf-8'))
@@ -86,23 +104,72 @@ def _github_info(repository, repo, release):
     }
 
 
-def github_release(repository, fetch=None, now=None):
-    """Cached GitHub facts for a repository; a failed refresh keeps the last good answer for a while."""
+def _read_disk_cache(file):
+    try:
+        data = json.loads(Path(file).read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def _disk_entry(file, repository):
+    """(expires, info) saved by any worker, or None for a missing or damaged record."""
+    item = _read_disk_cache(file).get(repository)
+    if not isinstance(item, dict) or not isinstance(item.get('expires'), (int, float)):
+        return None
+    info = item.get('info')
+    return (float(item['expires']), info if isinstance(info, dict) else None)
+
+
+def _save_disk_entry(file, repository, expires, info):
+    """Best effort: an unwritable state directory only means the next worker asks GitHub again."""
+    file = Path(file)
+    try:
+        data = _read_disk_cache(file)
+        data[repository] = {'expires': expires, 'info': info}
+        temp = file.with_name(f'.{file.name}.{os.getpid()}.{threading.get_ident()}')
+        temp.write_text(json.dumps(data, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+        os.replace(temp, file)
+    except OSError:
+        pass
+
+
+def github_release(repository, fetch=None, now=None, cache_file=None):
+    """Cached GitHub facts for a repository; a failed refresh keeps the last good answer for a while.
+
+    The answer, good or failed, is also kept on disk, so a restarted worker neither asks GitHub again before it
+    is due nor loses the last good answer.
+    """
     now = time.time() if now is None else now
+    cache_file = cache_file or GITHUB_CACHE
     with _github_lock:
         cached = _github_cache.get(repository)
         if cached and now < cached[0]:
             return cached[1]
-    fetch = fetch or _github_json
-    try:
-        info = _github_info(repository, fetch(f'https://api.github.com/repos/{repository}'),
-                            fetch(f'https://api.github.com/repos/{repository}/releases/latest'))
-        expires = now + GITHUB_TTL
-    except (OSError, ValueError, KeyError, TypeError):
-        info, expires = (cached[1] if cached else None), now + GITHUB_RETRY
-    with _github_lock:
-        _github_cache[repository] = (expires, info)
-    return info
+    with _refresh_lock:
+        with _github_lock:
+            cached = _github_cache.get(repository)  # another thread may have refreshed it meanwhile
+            if cached and now < cached[0]:
+                return cached[1]
+        saved = _disk_entry(cache_file, repository)
+        if saved and now < saved[0]:
+            # Another worker's fresh answer; if its refresh failed with nothing to keep, ours still counts.
+            saved = (saved[0], saved[1] or (cached and cached[1]) or None)
+            with _github_lock:
+                _github_cache[repository] = saved
+            return saved[1]
+        last = (cached and cached[1]) or (saved and saved[1]) or None
+        fetch = fetch or _github_json
+        try:
+            info = _github_info(repository, fetch(f'https://api.github.com/repos/{repository}'),
+                                fetch(f'https://api.github.com/repos/{repository}/releases/latest'))
+            expires = now + GITHUB_TTL
+        except (OSError, ValueError, KeyError, TypeError):
+            info, expires = last, now + GITHUB_RETRY
+        with _github_lock:
+            _github_cache[repository] = (expires, info)
+        _save_disk_entry(cache_file, repository, expires, info)
+        return info
 
 
 def _certificate(raw):
