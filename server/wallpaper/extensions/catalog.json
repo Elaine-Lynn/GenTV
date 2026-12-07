@@ -57,6 +57,72 @@
       }
     },
     {
+      "id": "lantern-tv",
+      "package": "com.example.lanterntv",
+      "source": "community",
+      "name": "灯塔 TV",
+      "nameEn": "Lantern TV",
+      "summary": "在电视上浏览短视频，并从桌面打开应用快捷入口。",
+      "summaryEn": "Browse short videos on TV and open app shortcuts from Home.",
+      "description": "非抖音官方的 Android TV 视频浏览与播放样机。提供推荐、直播、搜索等入口；加入首页第一行后，可通过 Gen 扩展内容打开应用内页面。项目仍在开发中，上游接口和内容可用性可能变化。",
+      "descriptionEn": "An unofficial Android TV video browsing and playback prototype. It offers recommendation, live and search entry points; Gen Home content can open pages in the app when it is placed on the first row. The project is still in development, and upstream availability may change.",
+      "author": "Lantern TV 开发者",
+      "authorEn": "Lantern TV developers",
+      "tags": ["视频", "电视遥控", "开源"],
+      "tagsEn": ["Video", "TV remote", "Open source"],
+      "homeShows": ["推荐视频", "直播入口", "最近观看"],
+      "homeShowsEn": ["Recommended videos", "Live TV", "Recently watched"],
+      "screenshots": [
+        {
+          "file": "lantern-tv-recommend.webp",
+          "caption": "应用内：推荐内容",
+          "captionEn": "In the app: recommendations"
+        },
+        {
+          "file": "lantern-tv-live.webp",
+          "caption": "应用内：直播内容",
+          "captionEn": "In the app: live content"
+        },
+        {
+          "file": "lantern-tv-library.webp",
+          "caption": "应用内：我的与最近观看",
+          "captionEn": "In the app: My and recently watched"
+        },
+        {
+          "file": "lantern-tv-player.webp",
+          "caption": "应用内：视频播放与设置菜单",
+          "captionEn": "In the app: video playback and settings"
+        }
+      ],
+      "repository": "earthpanda/LanternTV",
+      "signingCertificateSha256": "5bdc5b65c2f5261bfd30e3bbb50f238be2dbda77140152681988ec3945648aad"
+    },
+    {
+      "id": "hongguo-tv",
+      "package": "com.earthpanda.hongguotv",
+      "source": "community",
+      "name": "红果 TV",
+      "nameEn": "HongGuo TV",
+      "summary": "在电视上浏览短剧，查看剧集并接着看。",
+      "summaryEn": "Browse short dramas on TV, explore episodes and continue watching.",
+      "description": "面向 Android TV 的非官方短剧应用，提供推荐、真人剧、漫剧、AI 剧、榜单和搜索；本机可保存接着看和收藏。加入首页第一行后，可通过 Gen 扩展内容打开应用快捷入口。内容与播放可用性取决于上游服务。",
+      "descriptionEn": "An unofficial short-drama app for Android TV, with recommendations, live-action series, comics, AI series, rankings and search. Continue watching and favorites are saved locally. Gen Home content can open app shortcuts when it is placed on the first row. Content and playback depend on upstream availability.",
+      "author": "HongGuoTV 开发者",
+      "authorEn": "HongGuoTV developers",
+      "tags": ["短剧", "接着看", "收藏", "开源"],
+      "tagsEn": ["Short dramas", "Continue watching", "Favorites", "Open source"],
+      "homeShows": ["精选短剧", "接着看", "收藏剧集"],
+      "homeShowsEn": ["Featured dramas", "Continue watching", "Favorites"],
+      "screenshots": [
+        {"file": "hongguo-tv-comics.webp", "caption": "应用内：漫剧列表", "captionEn": "In the app: comics"},
+        {"file": "hongguo-tv-detail.webp", "caption": "应用内：剧集详情与选集", "captionEn": "In the app: details and episodes"},
+        {"file": "hongguo-tv-episodes.webp", "caption": "应用内：播放时选集", "captionEn": "In the app: episode selection during playback"},
+        {"file": "hongguo-tv-search.webp", "caption": "应用内：搜索", "captionEn": "In the app: search"}
+      ],
+      "repository": "earthpanda/HongGuoTV",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
+    },
+    {
       "id": "tivplay",
       "package": "com.ai.playtv",
       "source": "community",
