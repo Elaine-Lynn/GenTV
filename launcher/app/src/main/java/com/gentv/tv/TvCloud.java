@@ -145,8 +145,8 @@ final class TvCloud {
         }
     }
     static void validate(JSONObject update, Context context) throws Exception {
+        promptLevel(update);
         long version=update.getLong("versionCode");
-        UpdatePolicy.required(BuildConfig.VERSION_CODE,version,update.optLong("minSupportedVersionCode",0),update.optBoolean("forceUpdate",false));
         if (!context.getPackageName().equals(update.getString("packageName"))) throw new IOException("Wrong package");
         String url=update.getString("url");
         if (!allowedUpdateUrl(url) || !update.getString("sha256").matches("[a-fA-F0-9]{64}"))
@@ -165,41 +165,117 @@ final class TvCloud {
         String certificate=update.optString("signingCertificateSha256", "");
         if (!certificate.equalsIgnoreCase(UpdatePackage.certificate(context))) throw new IOException("Incompatible signing certificate");
     }
+    /** This device's prompt level for the manifest (UpdatePolicy); throws for an inconsistent policy. */
+    static int promptLevel(JSONObject update) throws org.json.JSONException {
+        return UpdatePolicy.level(update.optString("updatePrompt", ""), BuildConfig.VERSION_CODE,
+                update.getLong("versionCode"), update.optLong("minSupportedVersionCode", 0), update.optBoolean("forceUpdate", false));
+    }
     static boolean required(Context context) {
         // A mandatory policy is a bounded lease: a broken/revoked release cannot lock an offline TV forever.
         return prefs(context).getLong("requiredUntil",0)>System.currentTimeMillis()
                 && prefs(context).getLong("requiredVersion",0)>BuildConfig.VERSION_CODE;
     }
+    /** A newer release is known: the settings button and the Software update item carry a red dot. */
+    static boolean updateAvailable(Context context) {
+        return enabled() && prefs(context).getLong("availableVersion", 0) > BuildConfig.VERSION_CODE;
+    }
     static void remember(Context context, JSONObject update) throws Exception {
         validate(update,context);
         long latest=update.getLong("versionCode");
-        boolean required=UpdatePolicy.required(BuildConfig.VERSION_CODE,latest,update.optLong("minSupportedVersionCode",0),update.optBoolean("forceUpdate",false));
+        int level=promptLevel(update);
+        boolean required=level==UpdatePolicy.FORCE;
+        boolean newer=latest>BuildConfig.VERSION_CODE;
         prefs(context).edit().putLong("requiredVersion",required?latest:0)
                 .putLong("requiredUntil",required?System.currentTimeMillis()+86400000L:0)
+                .putLong("availableVersion",newer?latest:0)
+                .putInt("promptLevel",level)
                 .putLong("updateSuccess",System.currentTimeMillis()).apply();
     }
-    static void checkOnHome(android.app.Activity activity) {
+    /** "Don't remind me about this version": automatic checks stop prompting for it; the red dot stays. */
+    static void skip(Context context, long version) {
+        prefs(context).edit().putLong("skippedVersion", version).apply();
+    }
+    private static int bootCount(Context context) {
+        if (android.os.Build.VERSION.SDK_INT < 24) return -1;
+        return android.provider.Settings.Global.getInt(context.getContentResolver(), android.provider.Settings.Global.BOOT_COUNT, -1);
+    }
+    /** Records an automatic prompt so a persistent level waits for the next boot. */
+    private static void prompted(Context context) {
+        long uptime = android.os.SystemClock.elapsedRealtime();
+        prefs(context).edit().putInt("promptBootCount", bootCount(context)).putLong("promptUptime", uptime)
+                .putLong("promptBootStart", System.currentTimeMillis() - uptime).apply();
+    }
+    /** A persistent release has not been offered since this boot started. */
+    private static boolean bootPromptDue(Context context) {
+        SharedPreferences p = prefs(context);
+        long uptime = android.os.SystemClock.elapsedRealtime();
+        return UpdatePolicy.promptsAtBoot(p.getInt("promptLevel", UpdatePolicy.STANDARD), BuildConfig.VERSION_CODE,
+                p.getLong("availableVersion", 0))
+                && UpdatePolicy.rebooted(bootCount(context), p.getInt("promptBootCount", -1), uptime,
+                p.getLong("promptUptime", -1), System.currentTimeMillis() - uptime, p.getLong("promptBootStart", 0));
+    }
+    /** An automatic prompt that found Home without window focus; the next Home resume offers it. */
+    private static boolean promptPending;
+    /** The newest wait for focus; an older one stops, so one prompt never opens twice. */
+    private static int promptWait;
+    /**
+     * Opens the automatic prompt once Home has window focus. A check can finish before a cold-started Home is
+     * focused: wait a few seconds, then leave it to the next Home resume instead of dropping it for a day.
+     */
+    private static void promptWhenFocused(android.app.Activity activity) {
+        promptPending = true;
+        int wait = ++promptWait;
+        promptWhenFocused(activity, wait, 10);
+    }
+    private static void promptWhenFocused(android.app.Activity activity, int wait, int tries) {
+        if (wait != promptWait || !promptPending || activity.isFinishing() || activity.isDestroyed()) return;
+        if (!activity.hasWindowFocus()) {
+            if (tries > 0) activity.getWindow().getDecorView().postDelayed(() -> promptWhenFocused(activity, wait, tries - 1), 500);
+            return;
+        }
+        promptPending = false;
+        prompted(activity);
+        activity.startActivity(new android.content.Intent(activity, CloudSettingsActivity.class).putExtra("check",true));
+    }
+    /**
+     * Home's automatic check: at most once a day, and once more after each boot while a persistent release
+     * waits. {@code changed} runs on the UI thread when the result may have moved the red dot.
+     */
+    static void checkOnHome(android.app.Activity activity, Runnable changed) {
         if (!enabled()) return;
         if (required(activity)) {
             activity.startActivity(new android.content.Intent(activity,CloudSettingsActivity.class).putExtra("check",true)); return;
         }
+        SharedPreferences cached = prefs(activity);
+        if (promptPending && UpdatePolicy.prompts(cached.getInt("promptLevel", UpdatePolicy.STANDARD), BuildConfig.VERSION_CODE,
+                cached.getLong("availableVersion", 0), cached.getLong("skippedVersion", 0))) {
+            promptWhenFocused(activity);
+            return;
+        }
         long now = System.currentTimeMillis();
-        if (now - prefs(activity).getLong("updateSuccess", 0) < 86400000L
-                || now - prefs(activity).getLong("updateAttempt", 0) < 300000L) return;
+        boolean atBoot = bootPromptDue(activity);
+        long sinceAttempt = now - prefs(activity).getLong("updateAttempt", 0);
+        // The five-minute retry pause holds within one boot; a restart may check straight away.
+        boolean retryPause = sinceAttempt >= 0 && sinceAttempt < 300000L
+                && sinceAttempt < android.os.SystemClock.elapsedRealtime();
+        if ((!atBoot && now - prefs(activity).getLong("updateSuccess", 0) < 86400000L) || retryPause) return;
         prefs(activity).edit().putLong("updateAttempt", now).apply();
         IO.execute(() -> {
             try {
                 JSONObject update = updateManifest(activity);
                 remember(activity,update);
                 long latest=update.getLong("versionCode");
-                boolean required=UpdatePolicy.required(BuildConfig.VERSION_CODE,latest,update.optLong("minSupportedVersionCode",0),update.optBoolean("forceUpdate",false));
-
+                int level=promptLevel(update);
+                boolean prompt=UpdatePolicy.prompts(level, BuildConfig.VERSION_CODE, latest,
+                        prefs(activity).getLong("skippedVersion", 0));
                 ProductEvents.send(activity, "update", "step", "auto_check", "result",
-                        latest <= BuildConfig.VERSION_CODE ? "current" : "available", "required", required ? 1 : 0);
-                if (latest <= BuildConfig.VERSION_CODE) return;
+                        latest <= BuildConfig.VERSION_CODE ? "current" : "available",
+                        "required", level == UpdatePolicy.FORCE ? 1 : 0, "level", UpdatePolicy.name(level),
+                        "prompt", prompt ? 1 : 0);
                 activity.runOnUiThread(() -> {
-                    if (activity.isFinishing() || activity.isDestroyed() || !activity.hasWindowFocus()) return;
-                    activity.startActivity(new android.content.Intent(activity, CloudSettingsActivity.class).putExtra("check",true));
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    changed.run();
+                    if (prompt) promptWhenFocused(activity);
                 });
             } catch (Exception error) {
                 android.util.Log.w("GenTV.Update", "Both update checks failed", error);
