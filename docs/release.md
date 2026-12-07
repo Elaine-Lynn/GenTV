@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.26 / code48；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
+电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.27 / code49；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -11,6 +11,10 @@
 ```
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
+
+## 电视版 3.7.27
+
+从 `main`（`c29e384`，合并 #63；功能来自 #62 与 #56）发布 `v3.7.27`，电视包为 3.7.27 / code49、最低 API 17、正式证书。重新设计 Gen 扩展页面（演示、横幅卡片、在首页显示什么、扩展内容总开关、全屏详情页），详情页「添加到首页」在需要时先下载安装，再像首页的「添加到首页」一样替换或增加第一行位置；首页只接受本进程 Gen 扩展页发起的放置请求；更新应用图标与横幅。更新内容见[3.7.27 更新日志](release-notes-v3.7.27.md)，发布清单见[更新配置](releases/v3.7.27/config.json)。正式 APK 为 5,600,611 字节，SHA-256 为 `c48e8feecdc1f743b7462b27b22769ee57cc7b057ea07bdd8b42e239530701d7`；Release 单元测试、lintRelease 和仓库检查通过。已发布 GitHub Release、主备清单与官网（`/var/www/gentv/releases/20261207T100950Z-tv3727`，同时把首页下载按钮和 `agent.md` 从 3.7.25 更新到 3.7.27）；主服务器、GitHub 附件及官网的 APK 已核对 SHA-256，公网 APK 证书与正式证书一致，3.6.x 旧客户端仍获得兼容通道。同源码的 Release 包已在当贝 DBB3 Pro 覆盖安装并验证 Gen 扩展页、详情页和首页扩展内容；完整自更新流程和 Android 4.2 真机兼容仍待验证。服务端 Gen 扩展目录（`homeShows`）尚未部署。
 
 ## 电视版 3.7.26
 
