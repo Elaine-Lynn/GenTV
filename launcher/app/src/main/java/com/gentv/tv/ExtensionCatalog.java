@@ -67,17 +67,19 @@ final class ExtensionCatalog {
         final String id, packageName, name, summary, description, author, versionName;
         final boolean official;
         final List<String> tags;
+        /** What the app shows on Home while its icon is focused, as short phrases; may be empty. */
+        final List<String> homeShows;
         final List<Shot> screenshots;
         final Repository repository;
         final Apk apk;
 
         Entry(String id, String packageName, boolean official, String name, String summary, String description,
-              String author, String versionName, List<String> tags, List<Shot> screenshots,
+              String author, String versionName, List<String> tags, List<String> homeShows, List<Shot> screenshots,
               Repository repository, Apk apk) {
             this.id = id; this.packageName = packageName; this.official = official; this.name = name;
             this.summary = summary; this.description = description; this.author = author;
-            this.versionName = versionName; this.tags = tags; this.screenshots = screenshots;
-            this.repository = repository; this.apk = apk;
+            this.versionName = versionName; this.tags = tags; this.homeShows = homeShows;
+            this.screenshots = screenshots; this.repository = repository; this.apk = apk;
         }
     }
 
@@ -153,6 +155,7 @@ final class ExtensionCatalog {
                 String tag = rawTags.optString(t, "").trim();
                 if (!tag.isEmpty() && tag.length() <= 24) tags.add(tag);
             }
+            List<String> shows = phrases(item, "homeShows", chinese, 3, 24);
             String version = item.optString("versionName", "");
             Repository repository = repository(item.optJSONObject("repository"));
             Apk apk = apk(item.optJSONObject("apk"), base, repository);
@@ -160,9 +163,22 @@ final class ExtensionCatalog {
             entries.add(new Entry(id, pkg, "official".equals(source), name,
                     text(item, "summary", chinese, 120), text(item, "description", chinese, 600),
                     text(item, "author", chinese, 60), version.length() > 32 ? "" : version,
-                    Collections.unmodifiableList(tags), Collections.unmodifiableList(shots), repository, apk));
+                    Collections.unmodifiableList(tags), shows, Collections.unmodifiableList(shots), repository, apk));
         }
         return entries;
+    }
+
+    /** A list of short phrases in the TV's language (falling back to the primary one), longer ones left out. */
+    private static List<String> phrases(JSONObject item, String key, boolean chinese, int max, int limit) {
+        // Other languages take only the English phrases: without them the card falls back to its summary, which has
+        // an English version, rather than showing Chinese phrases.
+        JSONArray raw = item.optJSONArray(chinese ? key : key + "En");
+        List<String> result = new ArrayList<>();
+        for (int i = 0; raw != null && i < raw.length() && result.size() < max; i++) {
+            String value = raw.optString(i, "").trim();
+            if (!value.isEmpty() && value.length() <= limit) result.add(value);
+        }
+        return Collections.unmodifiableList(result);
     }
 
     static Repository repository(JSONObject raw) {

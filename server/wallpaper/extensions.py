@@ -26,6 +26,7 @@ MAX_CATALOG_BYTES = 256 * 1024
 MAX_IMAGE_BYTES = 2 * 1024 * 1024
 MAX_ENTRIES = 100
 MAX_SCREENSHOTS = 6
+MAX_HOME_SHOWS = 3
 IMAGE_TYPES = {'.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp'}
 FILE_NAME = re.compile(r'[a-z0-9][a-z0-9._-]{0,94}\.(?:jpg|jpeg|png|webp)')
 ID = re.compile(r'[a-z0-9][a-z0-9-]{0,63}')
@@ -178,6 +179,20 @@ def _entry(raw, base, root, releases, github):
             or not all(isinstance(t, str) and 0 < len(t) <= 24 for t in tags_en):
         raise ValueError('tagsEn')
     result['tags'], result['tagsEn'] = tags, tags_en
+    # What the app shows on Home when its icon is focused: two or three short phrases for the TV's cards.
+    shows = raw.get('homeShows', [])
+    if not isinstance(shows, list) or len(shows) > MAX_HOME_SHOWS \
+            or not all(isinstance(s, str) and 0 < len(s.strip()) <= 16 for s in shows):
+        raise ValueError('homeShows')
+    # No English phrases: other languages get none (the card shows its summary), never the Chinese ones.
+    shows_en = raw.get('homeShowsEn')
+    if shows_en is not None and (not isinstance(shows_en, list) or len(shows_en) != len(shows)
+                                 or not all(isinstance(s, str) and 0 < len(s.strip()) <= 24 for s in shows_en)):
+        raise ValueError('homeShowsEn')
+    if shows:
+        result['homeShows'] = [s.strip() for s in shows]
+        if shows_en:
+            result['homeShowsEn'] = [s.strip() for s in shows_en]
     version = raw.get('versionName', '')
     if not isinstance(version, str) or len(version) > 32:
         raise ValueError('versionName')
