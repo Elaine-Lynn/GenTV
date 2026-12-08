@@ -3874,14 +3874,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         String festiveGreeting = festive ? festival.greetingText(getResources()) : "";
         // An explicitly configured name takes precedence over compact header branding.
-        if (getResources().getBoolean(R.bool.compact_header_icons) && greetingName.isEmpty()) {
+        headerLogoShown = getResources().getBoolean(R.bool.compact_header_icons) && greetingName.isEmpty();
+        if (headerLogoShown) {
             greeting.setAllCaps(false);
-            CompatApi.letterSpacing(greeting, -0.035f);
-            greeting.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
-            greeting.setTextSize(26.4f);
-            // Pure white at 60% opacity: the wordmark sits quietly over any wallpaper.
-            greeting.setTextColor(0x99FFFFFF);
-            greeting.setText("GenTV");
+            // The logo image (mark and wordmark, white at about 64% opacity) sits quietly over any wallpaper.
+            greeting.setText(headerLogoText());
             greeting.setContentDescription("GenTV");
         } else if (!festiveGreeting.isEmpty()) {
             greeting.setText(festiveGreeting);
@@ -4106,12 +4103,41 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** The open library came from the VPN pill (vpn_pill, no VPN app): closing it returns there while the pill still shows. */
     private boolean libraryFromVpnPill;
 
+    /** Height of the header logo image: 0.8 of the size whose letters matched the former 26.4sp bold wordmark. */
+    private static final float HEADER_LOGO_HEIGHT_DP = 20f;
+    /** The logo's letters end this far above the image's bottom (the mark hangs below them): 14 of 107 px. */
+    private static final float HEADER_LOGO_BASELINE_FROM_BOTTOM = 14f / 107f;
+    private CharSequence headerLogo;
+    /** The greeting currently shows the header logo rather than text. */
+    private boolean headerLogoShown;
+
+    /** "GenTV" drawn as the logo image; the span sets the line's height, so the image fills the line. */
+    private CharSequence headerLogoText() {
+        if (headerLogo != null) return headerLogo;
+        Drawable logo = CompatApi.drawable(this, R.drawable.gentv_header_logo);
+        int h = Math.round(HEADER_LOGO_HEIGHT_DP * density);
+        int w = Math.round((float) h * logo.getIntrinsicWidth() / logo.getIntrinsicHeight());
+        logo.setBounds(0, 0, w, h);
+        SpannableString text = new SpannableString("GenTV");
+        text.setSpan(new android.text.style.ImageSpan(logo, android.text.style.ImageSpan.ALIGN_BOTTOM),
+                0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        headerLogo = text;
+        return text;
+    }
+
     private void alignCompactHeaderIcons() {
         View row=findViewById(R.id.topButtons);
         if(row.getHeight()==0) return;
-        android.graphics.Rect ink=new android.graphics.Rect();
-        greeting.getPaint().getTextBounds("GenTV",0,5,ink);
-        float inkBottom=greeting.getBaseline()+ink.bottom;
+        float inkBottom;
+        if (headerLogoShown && greeting.getLayout() != null) {
+            // ALIGN_BOTTOM puts the image's bottom on the line's bottom.
+            float imageBottom = greeting.getTotalPaddingTop() + greeting.getLayout().getLineBottom(0);
+            inkBottom = imageBottom - HEADER_LOGO_BASELINE_FROM_BOTTOM * Math.round(HEADER_LOGO_HEIGHT_DP * density);
+        } else {
+            android.graphics.Rect ink=new android.graphics.Rect();
+            greeting.getPaint().getTextBounds("GenTV",0,5,ink);
+            inkBottom=greeting.getBaseline()+ink.bottom;
+        }
         float glyphBottomFromCenter=(24.5f/28f-0.5f)*Math.round(18.2f*density);
         // Move the fixed-size row, never its children's padding: negative padding feeds back
         // into TextView measurement and makes the focused background oscillate.
