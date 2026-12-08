@@ -361,6 +361,15 @@
     <string name="watchdog_needs_access">A proteção não está ativa. Selecione Acesso à recuperação do processo para concluir a configuração.</string>
     <string name="watchdog_accessibility">Serviço do botão Início</string>
     <string name="watchdog_revival">Acesso à recuperação de processos</string>
+    <string name="watchdog_conflict_row">Outro serviço da tela inicial: %1$s</string>
+    <string name="watchdog_conflict_title">Resolver conflito da tela inicial</string>
+    <string name="watchdog_conflict_explain">%1$s tem um serviço de acessibilidade ativo (%2$s) que pode tirar o botão Início do GenTV. Desativar apenas esse serviço? O app continuará instalado e os outros serviços permanecerão ativos.</string>
+    <string name="watchdog_conflict_secure">Este app pode reativar o serviço. A permissão para alterar configurações seguras também será revogada; funções que dependem dela podem parar.</string>
+    <string name="watchdog_conflict_disable">Desativar serviço</string>
+    <string name="watchdog_conflict_waiting">Alterando o serviço pelo ADB local. Autorize a depuração na TV se solicitado.</string>
+    <string name="watchdog_conflict_done">O outro serviço da tela inicial foi desativado.</string>
+    <string name="watchdog_conflict_no_adb">O ADB local não está disponível. Ative a depuração de rede, autorize o GenTV e tente novamente. Nenhum outro serviço foi alterado.</string>
+    <string name="watchdog_conflict_failed">Não foi possível confirmar a desativação. Verifique a autorização ADB e as configurações de acessibilidade da TV.</string>
     <string name="watchdog_repair_title">Permissão de recuperação automática</string>
     <string name="watchdog_repair_help">Para recuperar o serviço auxiliar da tela inicial após a limpeza do sistema, conceda esta permissão uma vez pelo computador. O conteúdo das notificações não é lido.</string>
     <string name="watchdog_ready">Pronto</string>

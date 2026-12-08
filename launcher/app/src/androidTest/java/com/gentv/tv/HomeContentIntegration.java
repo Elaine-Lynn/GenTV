@@ -91,6 +91,16 @@ public final class HomeContentIntegration {
             ui(()->{check(controller.visible(),"media row rendered");check(text(page.findViewById(android.R.id.content),"GenTV Content Example")!=null,"host source attribution");check(text(page.findViewById(android.R.id.content),"山与海 · 6")!=null,"sixth item exists, not discarded");check(controller.enter(),"media entry focus");});
             for(int i=0;i<5;i++)key(KeyEvent.KEYCODE_DPAD_RIGHT);
             ui(()->check("film-5".equals(page.getCurrentFocus().getTag()),"sixth card reachable with remote"));
+            key(KeyEvent.KEYCODE_DPAD_CENTER);
+            check(awaitAccessibleText("episode-5"),"selected card opens its own action");
+            key(KeyEvent.KEYCODE_BACK);
+            awaitTemplate(controller,"media_row");
+            long returnDeadline=android.os.SystemClock.elapsedRealtime()+4000;boolean[] returned={false};
+            while(android.os.SystemClock.elapsedRealtime()<returnDeadline){
+                ui(()->returned[0]=page.getCurrentFocus()!=null&&"film-5".equals(page.getCurrentFocus().getTag()));
+                if(returned[0])break;Thread.sleep(50);
+            }
+            check(returned[0],"return restores the selected card");
             key(KeyEvent.KEYCODE_DPAD_DOWN);Thread.sleep(100);
             mode("feature");awaitTemplate(controller,"feature");Thread.sleep(1000);
             ui(()->{check(controller.visible(),"feature rendered");try{ViewGroup bg=(ViewGroup)field(controller,"backgrounds");

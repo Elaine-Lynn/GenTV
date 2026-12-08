@@ -43,6 +43,13 @@ public class HomeKeyServiceTest {
         assertTrue(HomeKeyService.firstBindAfterBoot(1, -1, SOON));
     }
 
+    @Test public void desktopGuardProbesAtBootWithoutOptionalPowerOnRedirects() {
+        assertTrue(HomeKeyService.needsBootProbe(true, false, false));
+        assertTrue(HomeKeyService.needsBootProbe(false, true, false));
+        assertTrue(HomeKeyService.needsBootProbe(false, false, true));
+        assertFalse(HomeKeyService.needsBootProbe(false, false, false));
+    }
+
     @Test public void aRebindInTheSameBootDoesNot() {
         assertFalse(HomeKeyService.firstBindAfterBoot(12, 12, SOON));
     }
