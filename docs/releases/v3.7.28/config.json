@@ -1,0 +1,13 @@
+{
+  "versionCode": 50,
+  "versionName": "3.7.28",
+  "packageName": "com.gentv.tv",
+  "url": "https://api.gentv.app/tv/releases/gentv-tv-3.7.28.apk",
+  "sha256": "810756572fbd90e98b49c3afa45c8bfb336105e20a75abfce5aee4d65e7e0cfb",
+  "signingCertificateSha256": "8d5b5378f9056880f3036d44bc2f4a48322141fbb8d8bc91951d61a4652d997f",
+  "minSdk": 17,
+  "sizeBytes": 5617058,
+  "updatePrompt": "standard",
+  "forceUpdate": false,
+  "minSupportedVersionCode": 0
+}
