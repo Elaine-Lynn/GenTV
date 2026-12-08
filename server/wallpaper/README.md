@@ -67,9 +67,20 @@ sh install-on-server.sh /var/tmp/wallpaper-source.tar.gz <sha256>
 - 统计默认关闭，可在控制中心“更新与使用统计”开启。仅在前台会话结束时发送，失败丢弃；不是唯一用户数或新增设备数。桌面进入前台时每天最多检查一次更新；无后台服务。
 - `api.gentv.app.conf` 要求先配置域名DNS和TLS证书。`StateDirectory=gentv-tv` 由systemd创建可写数据目录；代码和媒体目录仍保持独立。
 
-## 强制更新策略（电视）
+## 更新提醒强度（电视）
 
-电视清单额外支持 `forceUpdate`（布尔值）和 `minSupportedVersionCode`（非负整数，不能超过最新versionCode）。仅在最新版本比本机新时生效：forceUpdate=true 强制所有旧版本升级；本机versionCode低于minimum时强制对应旧版本。命中后隐藏“稍后”、禁用弹窗返回和外部关闭，并缓存要求，返回桌面会重新提示；系统Home、系统设置和Android安装确认仍由系统控制。无效策略被拒绝；升级成功的新版本不再阻挡。两项默认均为关闭（false/0）。
+电视清单用 `updatePrompt` 选择提醒强度，缺省或无法识别时按 `standard` 处理。发布时用 `tools/publish_tv_release.py --update-prompt <档位>` 写入，未指定即为 `standard`。
+
+| 档位 | 行为 | 适用 |
+|---|---|---|
+| `badge` 弱提示 | 不弹窗；首页右上角设置按钮和控制中心“软件更新”显示小红点，用户自行进入更新 | 高频小版本，减少打扰 |
+| `standard` 标准（默认） | 首页每天检查一次，有新版本时弹出更新窗口；可“稍后”，也可“此版本不再提示” | 默认 |
+| `persistent` 半强制 | 弹窗可“稍后”，但没有“此版本不再提示”；未更新时每次开机都会再弹 | 需要尽快覆盖的版本 |
+| `force` 强制 | 弹窗无“稍后”，返回键和点外部均不能关闭，更新后才能正常使用 | 重大 BUG |
+
+所有档位在有新版本时都显示小红点，升级完成后自动消失。“此版本不再提示”只对该 versionCode 生效，更新的版本会再次提示。
+
+兼容字段 `forceUpdate`（布尔值）和 `minSupportedVersionCode`（非负整数，不能超过最新 versionCode）仍然有效，且优先于较低档位：仅在最新版本比本机新时生效，forceUpdate=true 强制所有旧版本升级；本机 versionCode 低于 minimum 时强制对应旧版本。`force` 档位由发布工具同时写入 `forceUpdate=true`，使不认识 `updatePrompt` 的旧客户端同样强制；旧客户端对其他三档均按原有方式弹出可关闭的提示。强制命中后缓存要求（24 小时租约，到期需重新验证），返回桌面会重新提示；系统 Home、系统设置和 Android 安装确认仍由系统控制。无效策略被拒绝；升级成功的新版本不再阻挡。
 
 ## 手机端服务
 
@@ -87,7 +98,7 @@ sh install-on-server.sh /var/tmp/wallpaper-source.tar.gz <sha256>
 
 写入端点有 Nginx 入口限流与每来源内存配额；Cloudflare 可信代理网段仅从官方 API 获取并验证 CIDR，Nginx 覆盖客户端传入的来源头。来源仅以随机密钥哈希短暂存在内存，不存入统计表。共享网络仍共享配额。
 
-正式 TV 更新清单增加 `signingCertificateSha256`、`minSdk`、`sizeBytes`。旧 debug TV 客户端使用独立 legacy 清单，参见 `docs/release.md`。强制策略默认关闭，客户端只有通过完整清单验证后才接受，24 小时后需重新验证策略。
+正式 TV 更新清单增加 `signingCertificateSha256`、`minSdk`、`sizeBytes`。旧 debug TV 客户端使用独立 legacy 清单，参见 `docs/release.md`。提醒强度默认为 `standard`，强制策略默认关闭；客户端只有通过完整清单验证后才接受，强制要求 24 小时后需重新验证。
 
 ## 使用统计报表
 

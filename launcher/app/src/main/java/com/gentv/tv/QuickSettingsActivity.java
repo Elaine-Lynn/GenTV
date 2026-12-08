@@ -50,6 +50,8 @@ public final class QuickSettingsActivity extends Activity {
 
     private MemoryCleanupView memoryAnimation;
     private DesktopGuardDialog desktopGuardDialog;
+    /** The red dot on Software update while a newer GenTV is known (TvCloud.updateAvailable). */
+    private View updateDot;
     private KeyMappingDialog keyMappingDialog;
     /** Keep the panel alive while one of its own child pages is open. */
     private boolean awaitingPage;
@@ -174,6 +176,7 @@ public final class QuickSettingsActivity extends Activity {
         if (isFinishing()) return;
         if (desktopGuardDialog != null && desktopGuardDialog.isShowing()) desktopGuardDialog.refresh();
         if (keyMappingDialog != null) keyMappingDialog.refreshStatus();
+        if (updateDot != null) updateDot.setVisibility(TvCloud.updateAvailable(this) ? View.VISIBLE : View.GONE);
         String current = BundledWallpapers.selected(this);
         if (!awaitingPage && !wallpaperSelection.equals(current)) {
             wallpaperSelection = current;
@@ -502,8 +505,10 @@ public final class QuickSettingsActivity extends Activity {
         addHairlineDivider(plate);
 
         LinearLayout r4 = plateRow(plate);
-        utilityItem(r4, R.drawable.ic_qs_update, R.string.cloud_settings,
+        LinearLayout update = utilityItem(r4, R.drawable.ic_qs_update, R.string.cloud_settings,
                 () -> launch(new Intent(this, CloudSettingsActivity.class)));
+        updateDot = UpdateDot.view(update, getResources().getDisplayMetrics().density);
+        updateDot.setVisibility(TvCloud.updateAvailable(this) ? View.VISIBLE : View.GONE);
         utilityItem(r4, R.drawable.ic_qs_info, R.string.quick_about, this::showAbout);
 
         return plate;
@@ -528,7 +533,7 @@ public final class QuickSettingsActivity extends Activity {
         plate.addView(divider, params);
     }
 
-    private void utilityItem(LinearLayout row, int iconRes, int labelRes, Runnable action) {
+    private LinearLayout utilityItem(LinearLayout row, int iconRes, int labelRes, Runnable action) {
         LinearLayout item = new LinearLayout(this);
         item.setId(View.generateViewId());
         item.setOrientation(LinearLayout.HORIZONTAL);
@@ -570,6 +575,7 @@ public final class QuickSettingsActivity extends Activity {
             animateScale(view, focused ? 1.024f : 1f);
         });
         item.setOnClickListener(v -> { v.requestFocusFromTouch(); quick(labelRes); action.run(); });
+        return item;
     }
 
     private static void marqueeWhileFocused(TextView label, boolean focused) {
