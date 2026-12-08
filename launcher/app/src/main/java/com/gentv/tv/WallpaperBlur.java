@@ -74,6 +74,7 @@ final class WallpaperBlur {
         pass(input, temp, width, height, weights, true, dim);
         pass(temp, output, width, height, weights, false, dim);
         Bitmap result = small.isMutable() ? small : small.copy(Bitmap.Config.ARGB_8888, true);
+        if (result == null) throw new OutOfMemoryError("No memory for the blurred wallpaper");
         if (result != small) small.recycle();
         result.setPixels(output, 0, width, 0, 0, width, height);
         return result;

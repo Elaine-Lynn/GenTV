@@ -1277,7 +1277,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         sky.update();
 
         wallpaperPlayer.start();
-        if (videoWallpaper != null) videoWallpaper.start();
         remoteWallpaper.start();
         videoWallpaper.start();
         updateWallpaperScrollState();
@@ -1660,7 +1659,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         unregisterReceiver(packageReceiver);
         if (wallpaperPlayer != null) {
             wallpaperPlayer.close();
-            if (videoWallpaper != null) videoWallpaper.close();
             remoteWallpaper.close();
             videoWallpaper.close();
         }
@@ -4499,6 +4497,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         final PopupWindow popup = glassPopup(panel, width);
 
         TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
+        // Android 5-8 boxes without a TV input service still hand out a TvInputManager, whose calls then throw:
+        // treat it as no TvInputManager, as Android 9 does.
+        List<TvInputInfo> listed = null;
+        if (tim != null) {
+            try {
+                listed = tim.getTvInputList();
+            } catch (RuntimeException noBackend) {
+                tim = null;
+            }
+            if (listed == null) tim = null;
+        }
         // inputs_connected_only: ports without a connected device and the AV jacks fold behind a "More inputs" row.
         boolean connectedOnly = inputsConnectedOnly;
         List<View> folded = new ArrayList<>();
@@ -4508,7 +4517,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         boolean tunerIsHw = false;
         boolean tunerIsAnalog = false;
         if (tim != null) {
-            List<TvInputInfo> inputs = new ArrayList<>(tim.getTvInputList());
+            List<TvInputInfo> inputs = new ArrayList<>(listed);
             // HDMI ports first in port order, then AV and the rest.
             Collections.sort(inputs, (a, b) -> {
                 boolean ha = a.getType() == TvInputInfo.TYPE_HDMI, hb = b.getType() == TvInputInfo.TYPE_HDMI;
@@ -4855,7 +4864,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         appLabel, DesktopStore.name(this, key, ""), 60, new String[0], true, value -> {
                             if (!DesktopStore.rename(this, key, value)) Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
                         }));
-        if (DesktopStore.inputSettings(this).optJSONObject("images").has(key))
+        org.json.JSONObject customImages = DesktopStore.inputSettings(this).optJSONObject("images");
+        if (customImages != null && customImages.has(key))
             sheetRow(rows, actions, R.drawable.ic_menu_image, R.string.desktop_original_image, null, false,
                     () -> DesktopFolders.resetImage(this, key));
         String currentStart = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE)

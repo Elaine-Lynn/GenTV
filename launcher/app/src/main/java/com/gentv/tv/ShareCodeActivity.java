@@ -44,7 +44,6 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.content.FileProvider;
 import androidx.core.graphics.drawable.DrawableCompat;
 
 import com.google.zxing.WriterException;
@@ -1535,7 +1534,7 @@ public final class ShareCodeActivity extends Activity {
     @SuppressWarnings("deprecation")
     private void openInstaller(File apk, String packageName) {
         try {
-            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".updates", apk);
+            Uri uri = InstallerUri.forApk(this, apk);
             Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE)
                     .setDataAndType(uri, "application/vnd.android.package-archive")
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -1544,7 +1543,7 @@ public final class ShareCodeActivity extends Activity {
             pendingInstallPackage = packageName;
             startActivityForResult(install, REQUEST_INSTALL);
             share("install", "result", "start", "app", PLAYTV_PACKAGE.equals(packageName) ? "tivplay" : "listed");
-        } catch (RuntimeException error) {
+        } catch (RuntimeException | java.io.IOException error) {
             share("install", "result", "fail", "reason", "installer_unavailable");
             Log.w(TAG, "Could not open the APK installer", error);
             pendingApk = null;

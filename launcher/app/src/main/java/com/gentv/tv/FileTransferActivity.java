@@ -558,7 +558,7 @@ public final class FileTransferActivity extends Activity {
         String extension = extension(name);
         String mime = apk ? "application/vnd.android.package-archive" : MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
         try {
-            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".updates", file);
+            Uri uri = apk ? InstallerUri.forApk(this, file) : FileProvider.getUriForFile(this, getPackageName() + ".updates", file);
             @SuppressWarnings("deprecation")
             Intent open = new Intent(apk ? Intent.ACTION_INSTALL_PACKAGE : Intent.ACTION_VIEW)
                     .setDataAndType(uri, mime == null ? "application/octet-stream" : mime)
@@ -567,7 +567,7 @@ public final class FileTransferActivity extends Activity {
             if (apk) open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             open.setClipData(ClipData.newRawUri(name, uri));
             startActivity(open);
-        } catch (RuntimeException unavailable) {
+        } catch (RuntimeException | java.io.IOException unavailable) {
             Toast.makeText(this, R.string.file_transfer_open_failed, Toast.LENGTH_LONG).show();
         }
     }

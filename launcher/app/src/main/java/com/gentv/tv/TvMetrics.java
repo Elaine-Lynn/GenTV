@@ -43,6 +43,7 @@ public final class TvMetrics extends Application implements Application.Activity
         TvScreen.initialize(this);
         instance = this;
         CrashRecorder.install(this);
+        LegacyTrust.install(this);
         UmengMetrics.prepare(this);
         registerActivityLifecycleCallbacks(this);
     }

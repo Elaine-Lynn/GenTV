@@ -1,7 +1,6 @@
 package com.gentv.tv;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -18,13 +17,14 @@ public class AppLaunchActivity extends Activity {
                 return;
             }
             Uri data = getIntent().getData();
-            String pkg = data == null ? null : data.getQueryParameter("id");
+            // Only market://launch?id=… carries a query; an opaque market:launch… would make getQueryParameter throw.
+            String pkg = data == null || !data.isHierarchical() ? null : data.getQueryParameter("id");
             if (pkg != null) {
                 Intent launch = CompatApi.leanbackLaunch(getPackageManager(), pkg);
                 if (launch == null) launch = getPackageManager().getLaunchIntentForPackage(pkg);
                 if (launch != null) startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             }
-        } catch (ActivityNotFoundException | SecurityException ignored) {
+        } catch (RuntimeException ignored) {   // ActivityNotFound, Security and anything a sender's intent provokes
         } finally {
             finish();
         }

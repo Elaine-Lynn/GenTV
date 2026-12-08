@@ -152,7 +152,7 @@ final class OnlineWallpaperGallery {
         return id;
     }
 
-    void close() { closed = true; HttpURLConnection c = connection; if (c != null) c.disconnect(); }
+    void close() { closed = true; ConnectionAbort.abort(connection); }
 
     private static void write(AtomicFile target, byte[] bytes) throws IOException {
         FileOutputStream stream = target.startWrite();

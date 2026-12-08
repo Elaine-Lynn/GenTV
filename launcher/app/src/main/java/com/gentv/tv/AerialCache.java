@@ -51,7 +51,7 @@ class AerialCache {
         if (files != null) for (File f : files) bytes += f.length();
         return bytes;
     }
-    void cancel() { HttpURLConnection c = connection; if (c != null) c.disconnect(); }
+    void cancel() { ConnectionAbort.abort(connection); }
     void clear() throws IOException {
         synchronized (LOCK) {
             File[] files = directory.listFiles();

@@ -183,7 +183,7 @@ def app_icon(artwork, res_dir, adaptive_name, legacy_paths):
     return icon
 
 
-icon = app_icon(art / 'ic_gentv.svg', res, 'ic_launcher', ['drawable/ic_gentv.xml', 'mipmap-anydpi/ic_launcher.xml'])
+icon = app_icon(art / 'ic_gentv.svg', res, 'ic_launcher', ['drawable/ic_gentv.xml', 'mipmap-anydpi-v24/ic_launcher.xml'])
 # The phone companion (Android 8+) shares the mark: vectors only, no PNG fallback.
 app_icon(phone_art / 'ic_gentv.svg', phone_res, 'ic_gentv', ['drawable/ic_gentv.xml'])
 
