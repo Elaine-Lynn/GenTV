@@ -17,6 +17,10 @@ class MobileApiTest(unittest.TestCase):
     def test_bad_batch_is_fully_rejected(self):
         data=self.batch();data['events'].append(dict(event_id=str(uuid.uuid4()),occurred_at=int(time.time()*1000),name='private_data',value='secret'))
         self.assertEqual(self.post('/tv/events',data)[0],'400 Bad Request');self.assertFalse((self.state/'mobile.sqlite3').exists())
+    def test_legacy_events_keep_android_8_floor(self):
+        data=self.batch();data['android_sdk']=25
+        self.assertEqual(self.post('/tv/events',data)[0],'400 Bad Request');self.assertFalse((self.state/'mobile.sqlite3').exists())
+        data['android_sdk']=26;self.assertEqual(self.post('/tv/events',data)[0],'204 No Content')
     def test_feedback_confirmed_only_after_save(self):
         data=dict(app='GenTV',type='question',feedback='Integration test',page='settings',platform='android',version='0.9.0',device='test',os='35',email='',user_id='test',source='in-app')
         status,body=self.post('/tv/feedback',data);self.assertEqual(status,'201 Created');self.assertTrue(json.loads(body)['success'])
