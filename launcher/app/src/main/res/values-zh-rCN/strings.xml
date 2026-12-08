@@ -205,6 +205,15 @@
     <string name="watchdog_needs_access">守护尚未运行，请通过“进程恢复权限”完成设置。</string>
     <string name="watchdog_accessibility">Home 按键服务</string>
     <string name="watchdog_revival">进程恢复权限</string>
+    <string name="watchdog_conflict_row">其他桌面守护：%1$s</string>
+    <string name="watchdog_conflict_title">处理桌面守护冲突</string>
+    <string name="watchdog_conflict_explain">%1$s 已开启无障碍服务“%2$s”，可能抢占 GenTV 的 Home 键。是否关闭这项服务？应用仍保留，其他无障碍服务不会关闭。</string>
+    <string name="watchdog_conflict_secure">该应用可以自行重新开启服务。还需撤销它的安全设置权限；依赖此权限的其他功能可能受影响。</string>
+    <string name="watchdog_conflict_disable">关闭此守护</string>
+    <string name="watchdog_conflict_waiting">正在通过本机 ADB 处理。如电视出现调试授权提示，请确认允许。</string>
+    <string name="watchdog_conflict_done">其他桌面守护已关闭。</string>
+    <string name="watchdog_conflict_no_adb">本机 ADB 不可用。请开启网络调试并授权 GenTV 后重试；其他服务未更改。</string>
+    <string name="watchdog_conflict_failed">未能确认该守护已关闭。请检查 ADB 授权和电视无障碍设置后重试。</string>
     <string name="watchdog_repair_title">自动恢复授权</string>
     <string name="watchdog_repair_help">系统清理应用后，自动恢复 Home 按键服务需要通过电脑完成以下一次性授权。不会读取通知内容。</string>
     <string name="watchdog_ready">已就绪</string>

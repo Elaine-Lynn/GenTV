@@ -211,6 +211,15 @@
     <string name="watchdog_needs_access">Guard is not running. Select Process recovery access to finish setup.</string>
     <string name="watchdog_accessibility">Home button service</string>
     <string name="watchdog_revival">Process recovery access</string>
+    <string name="watchdog_conflict_row">Other Home helper: %1$s</string>
+    <string name="watchdog_conflict_title">Resolve Home conflict</string>
+    <string name="watchdog_conflict_explain">%1$s has an enabled accessibility service (%2$s) and can take Home away from GenTV. Turn off this service? The app stays installed. Other accessibility services stay enabled.</string>
+    <string name="watchdog_conflict_secure">This app can turn its service back on. Its secure settings permission will also be removed; features that need that permission may stop working.</string>
+    <string name="watchdog_conflict_disable">Turn off this helper</string>
+    <string name="watchdog_conflict_waiting">Changing this helper through local ADB. Approve the TV debugging prompt if one appears.</string>
+    <string name="watchdog_conflict_done">Other Home helper turned off.</string>
+    <string name="watchdog_conflict_no_adb">Local ADB is unavailable. Enable network debugging and authorize GenTV, then try again. No other service was changed.</string>
+    <string name="watchdog_conflict_failed">Could not verify that this helper was turned off. Check ADB authorization and the TV accessibility settings, then try again.</string>
     <string name="watchdog_repair_title">Automatic recovery permission</string>
     <string name="watchdog_repair_help">Restoring the Home helper after system cleanup needs this one-time permission from a computer. Notification contents are not read.</string>
     <string name="watchdog_ready">Ready</string>

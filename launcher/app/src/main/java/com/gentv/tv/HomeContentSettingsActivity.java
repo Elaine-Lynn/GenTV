@@ -1628,10 +1628,6 @@ public final class HomeContentSettingsActivity extends Activity {
             window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(PAGE_INK));
             window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
         }
-        if (animateFocus) {
-            rise(left, 40);
-            rise(right, 110);
-        }
         // The demo is hidden behind this page: no reason to keep drawing it.
         detailOpen = true;
         if (demo != null) demo.stop();
