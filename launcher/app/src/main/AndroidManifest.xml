@@ -82,7 +82,7 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="com.gentv.tv.category.DOCK_CARD" />
         </intent>
-        <!-- stock_home_redirect: HomeKeyService looks up the stock launcher's HOME activity. -->
+        <!-- HomeKeyService finds the stock launcher; HomeGuardConflict finds other user-installed Home apps. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />

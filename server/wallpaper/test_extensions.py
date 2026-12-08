@@ -39,12 +39,22 @@ class ExtensionsTest(unittest.TestCase):
 
     def test_shipped_catalog_lists_only_the_released_extensions(self):
         result = extensions.manifest('https://api.gentv.app/tv', SHIPPED, self.root, lambda repository: None)['extensions']
-        self.assertEqual([e['package'] for e in result], ['com.gentv.weather', 'com.ai.playtv'])
-        self.assertEqual([e['source'] for e in result], ['official', 'community'])
+        self.assertEqual([e['package'] for e in result],
+                         ['com.gentv.weather', 'com.example.lanterntv',
+                          'com.earthpanda.hongguotv', 'com.ai.playtv', 'com.xingxuan.tv'])
+        self.assertEqual([e['source'] for e in result],
+                         ['official', 'community', 'community', 'community', 'community'])
+        self.assertEqual(len(next(e for e in result if e['id'] == 'lantern-tv')['screenshots']), 4)
+        self.assertEqual(len(next(e for e in result if e['id'] == 'hongguo-tv')['screenshots']), 4)
+        for item in result:
+            if item['id'] in ('lantern-tv', 'hongguo-tv'):
+                for shot in item['screenshots']:
+                    self.assertLess((SHIPPED / shot['url'].split('/extensions/')[1].split('?')[0]).stat().st_size,
+                                    100_000)
         for item in result:
             self.assertTrue(item['screenshots'])
             for shot in item['screenshots']:
-                self.assertRegex(shot['url'], r'^https://api\.gentv\.app/tv/extensions/[a-z0-9.-]+\.jpg\?v=[0-9a-f]{16}$')
+                self.assertRegex(shot['url'], r'^https://api\.gentv\.app/tv/extensions/[a-z0-9.-]+\.(?:jpg|png|webp)\?v=[0-9a-f]{16}$')
 
     def test_screenshot_urls_follow_content(self):
         self.write(entry())
@@ -57,6 +67,24 @@ class ExtensionsTest(unittest.TestCase):
         self.write(entry())
         item = extensions.manifest('https://x/tv', self.root)['extensions'][0]
         self.assertEqual((item['nameEn'], item['summaryEn'], item['authorEn']), ('Demo', '一句话', '作者'))
+
+    def test_home_shows_are_short_phrases_in_both_languages(self):
+        self.write(entry(homeShows=['实时气温', ' 空气质量 '], homeShowsEn=['Live temperature', 'Air quality']),
+                   entry(id='plain', package='com.example.plain'),
+                   entry(id='same', package='com.example.same', homeShows=['继续观看']),
+                   entry(id='many', package='com.example.many', homeShows=['a', 'b', 'c', 'd']),
+                   entry(id='long', package='com.example.long', homeShows=['这一句话对卡片来说实在是太长太长了']),
+                   entry(id='uneven', package='com.example.uneven', homeShows=['a', 'b'], homeShowsEn=['A']))
+        items = {e['id']: e for e in extensions.manifest('https://x/tv', self.root)['extensions']}
+        self.assertEqual(sorted(items), ['demo', 'plain', 'same'])
+        self.assertEqual(items['demo']['homeShows'], ['实时气温', '空气质量'])
+        self.assertEqual(items['demo']['homeShowsEn'], ['Live temperature', 'Air quality'])
+        self.assertNotIn('homeShows', items['plain'])
+        self.assertNotIn('homeShowsEn', items['same'])
+
+    def test_shipped_catalog_says_what_each_extension_shows(self):
+        for item in extensions.manifest('https://x/tv', SHIPPED, self.root, lambda repository: None)['extensions']:
+            self.assertTrue(2 <= len(item['homeShows']) <= 3, item['id'])
 
     def test_invalid_entries_are_skipped_without_hiding_the_rest(self):
         self.write(entry(id='bad', package='com.example.bad', source='verified'),

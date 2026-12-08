@@ -92,8 +92,12 @@ final class HomeContentRegistry {
         edit.apply();
     }
     static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREFS,Context.MODE_PRIVATE);}
-    /** Desktop content is always on where supported; there is no global switch, only per-app consent. */
-    static boolean enabled(Context c){return supported();}
+    /** The switch on Gen Extensions' page, kept apart from the per-app consents in {@link #prefs}. */
+    private static final String SWITCH_PREFS="home_content_switch",SWITCH_ON="on";
+    /** Whether Home may show extension content: supported here and not switched off on Gen Extensions' page. */
+    static boolean enabled(Context c){return supported()&&switchedOn(c);}
+    static boolean switchedOn(Context c){return c.getSharedPreferences(SWITCH_PREFS,Context.MODE_PRIVATE).getBoolean(SWITCH_ON,true);}
+    static void switchOn(Context c,boolean on){c.getSharedPreferences(SWITCH_PREFS,Context.MODE_PRIVATE).edit().putBoolean(SWITCH_ON,on).apply();}
     static boolean allowed(Context c,Extension e){return e.identity().equals(prefs(c).getString(e.key(),""));}
     static String channelKey(Extension e){return "channel:"+e.key()+":"+e.signer;}
     static void allow(Context c,Extension e,boolean allow){

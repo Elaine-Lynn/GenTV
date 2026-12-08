@@ -1,15 +1,10 @@
 <resources>
-    <string name="home_content_title">Desktop content</string>
+    <string name="home_content_title">Gen Extensions</string>
     <string name="home_content_help">Allow compatible apps to show content when focused in the first row. Install an extension, allow it here, then add its icon to the first row. Up enters content; Down or Back returns to its icon. Apps keep their ordinary OK launch.</string>
     <string name="home_content_enable_all">Enable desktop content</string>
     <string name="home_content_disable_all">Disable all desktop content</string>
     <string name="home_content_child_disabled">Desktop content is unavailable while child protection is enabled.</string>
-    <string name="home_content_empty">No installed apps declare GHCP 1 desktop content yet.</string>
-    <string name="home_content_allowed">Allowed · select to revoke</string>
-    <string name="home_content_not_allowed">Not allowed</string>
-    <string name="home_content_allow_title">Allow content from %1$s?</string>
-    <string name="home_content_consent">This app may show its content and an optional image over your desktop wallpaper while its first-row icon is focused. It runs in its own process. The app must separately authorize access to private data. You can revoke this permission here at any time.</string>
-    <string name="home_content_allow">Allow</string>
+    <string name="home_content_empty">No extensions on this TV yet</string>
     <string name="home_content_open">Open →</string>
 
     <!-- Gen Extensions store -->
@@ -22,13 +17,16 @@
     <string name="ext_badge_official">GenTV Official</string>
     <string name="ext_badge_community">Community</string>
     <string name="ext_badge_installed">Installed</string>
-    <string name="ext_badge_enabled">Active</string>
-    <string name="ext_action_allow">Allow on Home</string>
-    <string name="ext_action_revoke">Revoke Home access</string>
+    <string name="ext_badge_enabled">On Home</string>
+    <string name="ext_badge_off">Off</string>
+    <string name="ext_action_add_home">Add to Home</string>
+    <string name="ext_action_allow">Show on Home</string>
+    <string name="ext_action_revoke">Stop showing on Home</string>
     <string name="ext_action_open_app">Open app</string>
     <string name="ext_action_coming_soon">Install coming soon</string>
-    <string name="ext_catalog_notice">One-click install is coming. Once this app is installed on the TV it appears under Installed, where you can allow it on Home.</string>
-    <string name="ext_action_install">Download and install</string>
+    <string name="ext_catalog_notice">One-click install is coming. Once this app is installed on the TV it appears here, ready to add to Home.</string>
+    <string name="ext_place_missing">This app isn\'t on Home, so it can\'t be placed. Show it on Home again (app library or theme), then try again.</string>
+    <string name="ext_action_install">Add to Home</string>
     <string name="ext_install_notice_official">Provided by GenTV · %1$s. The file and its signature are checked before installing.</string>
     <string name="ext_install_notice_community">From the latest release of the GitHub repository above · %1$s. Its hash and signing certificate are checked before installing.</string>
     <string name="ext_repo_address">GitHub · %1$s</string>
@@ -45,17 +43,64 @@
     <string name="ext_install_invalid">The download didn’t match the catalogue and was deleted.</string>
     <string name="ext_install_error">The app wasn’t installed.</string>
     <string name="ext_install_done">%1$s installed</string>
-    <string name="ext_install_permission">Allow GenTV to install apps, then select Download and install again.</string>
-    <string name="ext_step_install">1. Install app</string>
-    <string name="ext_step_dock">2. Pin to first row</string>
-    <string name="ext_step_allow">3. Allow content</string>
-    <string name="ext_meta_local_desc">Installed GHCP 1 extension on this TV. Allow it to display live glanceable content when its icon is focused on the first row.</string>
-    <string name="ext_empty_mine_hint">Install any GHCP 1 compatible app on your TV and it will appear here for one-tap permission management.</string>
+    <string name="ext_install_permission">Allow GenTV to install apps. Installing continues when you come back.</string>
+    <string name="ext_meta_local_desc">This app can show content on Home. Put it in Home’s first row and focus its icon to see it.</string>
+    <string name="ext_empty_mine_hint">Pick one under Featured and select Add to Home. Extensions installed another way show up here too.</string>
 
     <string name="ext_meta_version">Version %1$s</string>
     <string name="ext_catalog_loading">Loading Gen Extensions…</string>
     <string name="ext_catalog_unavailable">Can’t reach the Gen Extensions catalog</string>
-    <string name="ext_catalog_unavailable_hint">Check the network and try again. Extensions already on this TV can still be managed under Installed.</string>
+    <string name="ext_catalog_unavailable_hint">Check the network and try again. Extensions already on this TV are not affected.</string>
     <string name="ext_catalog_retry">Try again</string>
     <string name="ext_catalog_empty">No extensions here yet</string>
+
+    <!-- Add to Home: what extensions do and how far each one is set up -->
+    <string name="ext_action_view">See it on Home</string>
+    <string name="ext_action_child_blocked">Unavailable during child protection</string>
+    <string name="ext_badge_local">On this TV</string>
+    <string name="ext_shows_title">When its icon is focused, Home shows</string>
+    <string name="ext_shows_item">•  %1$s</string>
+    <string name="ext_desc_more">Read more</string>
+    <string name="ext_status_needs_row">One step left: put it in Home’s first row</string>
+    <string name="ext_status_needs_allow">One step left: allow it on Home</string>
+    <string name="ext_status_needs_both">Two steps left: allow it and put it in Home’s first row</string>
+    <string name="ext_add_disclosure">Adding installs the app, puts it in Home’s first row and lets it show content when focused. You can stop it here at any time.</string>
+    <string name="ext_enable_disclosure">This lets it show content when focused and puts it in Home’s first row. You can stop it here at any time.</string>
+    <string name="ext_after_add">When it’s done, Home opens with the app focused, so you see the result right away.</string>
+    <string name="ext_after_add_pick">Home opens next: pick a first-row place to replace, or press + to add a place.</string>
+    <string name="ext_home_coach">%1$s is in Home’s first row. Press ↑ for its content, or OK to open the app.</string>
+    <string name="ext_section_all">All extensions</string>
+    <string name="ext_all_count">%1$d total · %2$d official · %3$d community</string>
+    <string name="ext_all_count_local">%1$s · %2$d on this TV</string>
+    <plurals name="ext_desktop_active">
+        <item quantity="one">%d on Home</item>
+        <item quantity="other">%d on Home</item>
+    </plurals>
+    <plurals name="ext_desktop_pending">
+        <item quantity="one">%d not showing yet</item>
+        <item quantity="other">%d not showing yet</item>
+    </plurals>
+    <plurals name="ext_badge_steps_left">
+        <item quantity="one">%d step left</item>
+        <item quantity="other">%d steps left</item>
+    </plurals>
+    <string name="ext_hero_title">Focus an icon, its content is on Home</string>
+    <string name="ext_hero_step_1">Add to Home</string>
+    <string name="ext_hero_step_2">Joins row one</string>
+    <string name="ext_hero_step_3">Focus to show</string>
+    <string name="ext_hero_step_4">Move to hide</string>
+    <string name="ext_hero_switch">Show extension content</string>
+    <string name="ext_hero_expand">Watch the demo</string>
+    <string name="ext_header_off">Extension content is off on Home</string>
+    <string name="ext_hero_caption">Illustration from real GenTV screenshots</string>
+    <string name="ext_hero_demo_description">Demo: add an extension, then focus its icon in Home’s first row to see its content on the wallpaper</string>
+    <string name="ext_header_empty">No extensions on your Home yet</string>
+    <string name="ext_header_status">Your Home: %1$s</string>
+    <string name="ext_demo_name">Gen Weather</string>
+    <string name="ext_demo_author">Made by GenTV</string>
+    <string name="ext_demo_show_1">Live temperature</string>
+    <string name="ext_demo_show_2">Air quality</string>
+    <string name="ext_demo_show_3">Wind and sunset</string>
+    <string name="ext_demo_installing">Installing…</string>
+    <string name="ext_demo_added">Added to Home ✓</string>
 </resources>

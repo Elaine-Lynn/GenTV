@@ -32,6 +32,17 @@ public class ExtensionCatalogTest {
         assertEquals(SHOT, en.screenshots.get(0).url);
     }
 
+    @Test public void readsWhatEachEntryShowsOnHome() throws Exception {
+        String json = catalog("").replace("\"versionName\"",
+                "\"homeShows\":[\"实时气温\",\" 空气质量 \",\"\",\"风速\",\"第四项\"],"
+                        + "\"homeShowsEn\":[\"Live temperature\",\"Air quality\"],\"versionName\"");
+        assertEquals(java.util.Arrays.asList("实时气温", "空气质量", "风速"),
+                ExtensionCatalog.parse(json, BASE, true).get(0).homeShows);
+        assertEquals(java.util.Arrays.asList("Live temperature", "Air quality"),
+                ExtensionCatalog.parse(json, BASE, false).get(0).homeShows);
+        assertTrue(ExtensionCatalog.parse(catalog(""), BASE, false).get(0).homeShows.isEmpty());
+    }
+
     @Test public void skipsEntriesWithoutUsableScreenshotsOrSource() throws Exception {
         String foreign = ",{\"id\":\"x\",\"package\":\"com.example.x\",\"source\":\"community\",\"name\":\"X\","
                 + "\"screenshots\":[{\"url\":\"https://elsewhere.example/x.jpg\"}]}";

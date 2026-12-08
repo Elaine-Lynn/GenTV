@@ -24,6 +24,16 @@
         "No sign-in",
         "Global cities"
       ],
+      "homeShows": [
+        "实时气温",
+        "空气质量",
+        "风速与日落"
+      ],
+      "homeShowsEn": [
+        "Live temperature",
+        "Air quality",
+        "Wind and sunset"
+      ],
       "versionName": "1.0.0",
       "screenshots": [
         {
@@ -45,6 +55,72 @@
         "size": 121840,
         "sha256": "87b234483eaf28f4072f93b35165b7ba0d31f07ef635fd73a8d8eb7fbd0c8298"
       }
+    },
+    {
+      "id": "lantern-tv",
+      "package": "com.example.lanterntv",
+      "source": "community",
+      "name": "灯塔 TV",
+      "nameEn": "Lantern TV",
+      "summary": "在电视上浏览短视频，并从桌面打开应用快捷入口。",
+      "summaryEn": "Browse short videos on TV and open app shortcuts from Home.",
+      "description": "非抖音官方的 Android TV 视频浏览与播放样机。提供推荐、直播、搜索等入口；加入首页第一行后，可通过 Gen 扩展内容打开应用内页面。项目仍在开发中，上游接口和内容可用性可能变化。",
+      "descriptionEn": "An unofficial Android TV video browsing and playback prototype. It offers recommendation, live and search entry points; Gen Home content can open pages in the app when it is placed on the first row. The project is still in development, and upstream availability may change.",
+      "author": "Lantern TV 开发者",
+      "authorEn": "Lantern TV developers",
+      "tags": ["视频", "电视遥控", "开源"],
+      "tagsEn": ["Video", "TV remote", "Open source"],
+      "homeShows": ["推荐视频", "直播入口", "最近观看"],
+      "homeShowsEn": ["Recommended videos", "Live TV", "Recently watched"],
+      "screenshots": [
+        {
+          "file": "lantern-tv-recommend.webp",
+          "caption": "应用内：推荐内容",
+          "captionEn": "In the app: recommendations"
+        },
+        {
+          "file": "lantern-tv-live.webp",
+          "caption": "应用内：直播内容",
+          "captionEn": "In the app: live content"
+        },
+        {
+          "file": "lantern-tv-library.webp",
+          "caption": "应用内：我的与最近观看",
+          "captionEn": "In the app: My and recently watched"
+        },
+        {
+          "file": "lantern-tv-player.webp",
+          "caption": "应用内：视频播放与设置菜单",
+          "captionEn": "In the app: video playback and settings"
+        }
+      ],
+      "repository": "earthpanda/LanternTV",
+      "signingCertificateSha256": "5bdc5b65c2f5261bfd30e3bbb50f238be2dbda77140152681988ec3945648aad"
+    },
+    {
+      "id": "hongguo-tv",
+      "package": "com.earthpanda.hongguotv",
+      "source": "community",
+      "name": "红果 TV",
+      "nameEn": "HongGuo TV",
+      "summary": "在电视上浏览短剧，查看剧集并接着看。",
+      "summaryEn": "Browse short dramas on TV, explore episodes and continue watching.",
+      "description": "面向 Android TV 的非官方短剧应用，提供推荐、真人剧、漫剧、AI 剧、榜单和搜索；本机可保存接着看和收藏。加入首页第一行后，可通过 Gen 扩展内容打开应用快捷入口。内容与播放可用性取决于上游服务。",
+      "descriptionEn": "An unofficial short-drama app for Android TV, with recommendations, live-action series, comics, AI series, rankings and search. Continue watching and favorites are saved locally. Gen Home content can open app shortcuts when it is placed on the first row. Content and playback depend on upstream availability.",
+      "author": "HongGuoTV 开发者",
+      "authorEn": "HongGuoTV developers",
+      "tags": ["短剧", "接着看", "收藏", "开源"],
+      "tagsEn": ["Short dramas", "Continue watching", "Favorites", "Open source"],
+      "homeShows": ["精选短剧", "接着看", "收藏剧集"],
+      "homeShowsEn": ["Featured dramas", "Continue watching", "Favorites"],
+      "screenshots": [
+        {"file": "hongguo-tv-comics.webp", "caption": "应用内：漫剧列表", "captionEn": "In the app: comics"},
+        {"file": "hongguo-tv-detail.webp", "caption": "应用内：剧集详情与选集", "captionEn": "In the app: details and episodes"},
+        {"file": "hongguo-tv-episodes.webp", "caption": "应用内：播放时选集", "captionEn": "In the app: episode selection during playback"},
+        {"file": "hongguo-tv-search.webp", "caption": "应用内：搜索", "captionEn": "In the app: search"}
+      ],
+      "repository": "earthpanda/HongGuoTV",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
     },
     {
       "id": "tivplay",
@@ -70,6 +146,16 @@
         "On demand",
         "Share codes"
       ],
+      "homeShows": [
+        "继续观看",
+        "最近直播",
+        "最近片源"
+      ],
+      "homeShowsEn": [
+        "Continue watching",
+        "Recent channel",
+        "Latest source"
+      ],
       "screenshots": [
         {
           "file": "tivplay-home.jpg",
@@ -79,6 +165,60 @@
       ],
       "repository": "earthpanda/Tivplay",
       "signingCertificateSha256": "20776ca326f6f330ee2197bec5dad235132a2d38ae4a954186f8bd6c2db4e989"
+    },
+    {
+      "id": "xingxuan-tv",
+      "package": "com.xingxuan.tv",
+      "source": "community",
+      "name": "星选 TV",
+      "nameEn": "XingXuan TV",
+      "summary": "今日推荐的专题、编辑精选和 GitHub 星标榜，聚焦图标就在桌面上。",
+      "summaryEn": "Today's topics, editor's picks and GitHub star charts on Home as soon as the icon is focused.",
+      "description": "精选 GitHub 上约 80 款开源电视应用：影音、游戏与模拟器、家庭影院、工具和桌面，分类浏览、专题合集和 Star 排行。自动挑选匹配 CPU 架构的安装包，经国内加速下载并按 SHA-256 校验后安装，已装应用有新版本会提醒。加入首页第一行后，聚焦图标即在壁纸上显示今日专题、编辑精选和星标榜，按 OK 直达应用详情。需要 Android 8.0 及以上。",
+      "descriptionEn": "About 80 curated open-source TV apps from GitHub: video, games and emulators, home theatre, tools and launchers, with categories, collections and star charts. Picks the APK for your CPU, downloads through a mirror, checks its SHA-256 and installs it, and tells you when installed apps update. On the first Home row, focusing its icon shows today's topic, editor's picks and star charts over your wallpaper; OK opens the app's page. Needs Android 8.0 or later.",
+      "author": "papeelee700",
+      "authorEn": "papeelee700",
+      "tags": [
+        "免费",
+        "开源",
+        "应用商店",
+        "国内加速"
+      ],
+      "tagsEn": [
+        "Free",
+        "Open source",
+        "App store",
+        "Mirror downloads"
+      ],
+      "homeShows": [
+        "今日专题",
+        "编辑精选",
+        "星标榜"
+      ],
+      "homeShowsEn": [
+        "Today's topics",
+        "Editor's picks",
+        "Star charts"
+      ],
+      "screenshots": [
+        {
+          "file": "xingxuan-tv-desktop.jpg",
+          "caption": "桌面内容：今日专题、编辑精选与星标榜",
+          "captionEn": "On Home: today's topic, editor's picks and star charts"
+        },
+        {
+          "file": "xingxuan-tv-app.jpg",
+          "caption": "应用内：本周焦点与编辑精选",
+          "captionEn": "In the app: this week's pick and editor's picks"
+        },
+        {
+          "file": "xingxuan-tv-detail.jpg",
+          "caption": "应用详情：Star、版本、大小一目了然",
+          "captionEn": "App page: stars, version and size at a glance"
+        }
+      ],
+      "repository": "papeelee700/xingxuan-tv",
+      "signingCertificateSha256": "da79be6cf798df6430df199d6924dd7c4cdd6acf3e01bc678a7e5178ca4595c7"
     }
   ]
 }

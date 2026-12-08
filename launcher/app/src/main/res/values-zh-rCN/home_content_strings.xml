@@ -1,15 +1,10 @@
 <resources>
-    <string name="home_content_title">桌面内容</string>
+    <string name="home_content_title">Gen 扩展</string>
     <string name="home_content_help">允许兼容应用在第一行图标获得焦点时显示内容。安装扩展后，在此允许展示，再将图标加入第一行。按上进入内容，按下或返回回到图标；图标 OK 仍正常打开应用。</string>
     <string name="home_content_enable_all">启用桌面内容</string>
     <string name="home_content_disable_all">关闭所有桌面内容</string>
-    <string name="home_content_child_disabled">儿童保护启用期间不显示第三方桌面内容。</string>
-    <string name="home_content_empty">尚未安装声明 GHCP 1 桌面内容的应用。</string>
-    <string name="home_content_allowed">已允许 · 选择可撤销</string>
-    <string name="home_content_not_allowed">未允许</string>
-    <string name="home_content_allow_title">允许“%1$s”显示内容？</string>
-    <string name="home_content_consent">此应用可在第一行图标获得焦点时，在桌面壁纸上显示内容及可选背景图片。应用在自己的进程运行。私人数据读取仍需应用另行授权。你可以随时在此撤销展示许可。</string>
-    <string name="home_content_allow">允许</string>
+    <string name="home_content_child_disabled">儿童保护启用期间不显示第三方首页内容。</string>
+    <string name="home_content_empty">这台电视还没有安装扩展</string>
     <string name="home_content_open">打开 →</string>
 
     <!-- Gen 扩展商店 -->
@@ -22,13 +17,16 @@
     <string name="ext_badge_official">GenTV 官方</string>
     <string name="ext_badge_community">社区作品</string>
     <string name="ext_badge_installed">已安装</string>
-    <string name="ext_badge_enabled">已启用</string>
-    <string name="ext_action_allow">允许在桌面显示</string>
-    <string name="ext_action_revoke">撤销桌面权限</string>
+    <string name="ext_badge_enabled">已生效</string>
+    <string name="ext_badge_off">已关闭</string>
+    <string name="ext_action_add_home">添加到首页</string>
+    <string name="ext_action_allow">让它在首页显示</string>
+    <string name="ext_action_revoke">停止在首页显示</string>
     <string name="ext_action_open_app">打开应用</string>
     <string name="ext_action_coming_soon">即将开放安装</string>
-    <string name="ext_catalog_notice">一键安装即将开放。在电视上装好此应用后，它会出现在「我的扩展」中，可直接允许在桌面显示。</string>
-    <string name="ext_action_install">下载并安装</string>
+    <string name="ext_catalog_notice">一键安装即将开放。在电视上装好此应用后，它会出现在这里，可直接添加到首页。</string>
+    <string name="ext_place_missing">首页上找不到这个应用，没法放进第一行。请先让它重新显示在首页（应用库或主题里），再试一次。</string>
+    <string name="ext_action_install">添加到首页</string>
     <string name="ext_install_notice_official">由 GenTV 提供 · %1$s。下载后先校验文件和签名，再安装。</string>
     <string name="ext_install_notice_community">从上方 GitHub 仓库的最新发布下载 · %1$s。安装前校验文件哈希和签名证书。</string>
     <string name="ext_repo_address">GitHub · %1$s</string>
@@ -45,17 +43,61 @@
     <string name="ext_install_invalid">下载的安装包与目录信息不符，已删除。</string>
     <string name="ext_install_error">应用未能安装。</string>
     <string name="ext_install_done">已安装 %1$s</string>
-    <string name="ext_install_permission">请先允许 GenTV 安装应用，然后再次选择「下载并安装」。</string>
-    <string name="ext_step_install">1. 安装应用</string>
-    <string name="ext_step_dock">2. 加入第一行</string>
-    <string name="ext_step_allow">3. 允许展示</string>
-    <string name="ext_meta_local_desc">已安装在本机的 GHCP 1 兼容扩展。授予权限并将图标加入首页第一行后，聚焦即可在首屏展示实时内容。</string>
-    <string name="ext_empty_mine_hint">在电视上安装支持 GHCP 1 协议的扩展应用后，将自动出现在这里供你一键授权与管理。</string>
+    <string name="ext_install_permission">请允许 GenTV 安装应用，返回后会自动继续安装。</string>
+    <string name="ext_meta_local_desc">这个应用可以在首页显示内容。把它添加到首页第一行，选中图标就能看到。</string>
+    <string name="ext_empty_mine_hint">选一个扩展，按「添加到首页」即可。用手机或其他方式装好的扩展也会出现在这里。</string>
 
     <string name="ext_meta_version">版本 %1$s</string>
     <string name="ext_catalog_loading">正在获取 Gen 扩展…</string>
     <string name="ext_catalog_unavailable">暂时无法连接 Gen 扩展目录</string>
-    <string name="ext_catalog_unavailable_hint">请检查网络后重试。本机已安装的扩展仍可在「我的扩展」中管理。</string>
+    <string name="ext_catalog_unavailable_hint">请检查网络后重试。本机已安装的扩展不受影响。</string>
     <string name="ext_catalog_retry">重试</string>
     <string name="ext_catalog_empty">这里暂时还没有扩展</string>
+
+    <!-- Add to Home: what extensions do and how far each one is set up -->
+    <string name="ext_action_view">去首页看看</string>
+    <string name="ext_action_child_blocked">儿童保护期间不可用</string>
+    <string name="ext_badge_local">本机</string>
+    <string name="ext_shows_title">选中图标时，首页会显示</string>
+    <string name="ext_shows_item">•  %1$s</string>
+    <string name="ext_desc_more">查看完整介绍</string>
+    <string name="ext_status_needs_row">还差一步：添加到首页第一行</string>
+    <string name="ext_status_needs_allow">还差一步：允许它在首页显示</string>
+    <string name="ext_status_needs_both">还差两步：允许显示并添加到首页第一行</string>
+    <string name="ext_add_disclosure">会先安装应用，再添加到首页第一行，并允许它在选中时显示内容。可随时在这里停止。</string>
+    <string name="ext_enable_disclosure">会允许它在选中时显示内容，并添加到首页第一行。可随时在这里停止。</string>
+    <string name="ext_after_add">完成后回到首页并选中它，马上就能看到效果。</string>
+    <string name="ext_after_add_pick">回到首页后，选一个第一行的位置替换，或按 + 增加一个位置。</string>
+    <string name="ext_home_coach">%1$s 已在首页第一行。按 ↑ 查看内容，按 OK 打开应用。</string>
+    <string name="ext_section_all">全部扩展</string>
+    <string name="ext_all_count">%1$d 个 · 官方 %2$d · 社区 %3$d</string>
+    <string name="ext_all_count_local">%1$s · 本机 %2$d</string>
+    <plurals name="ext_desktop_active">
+        <item quantity="other">%d 个扩展已生效</item>
+    </plurals>
+    <plurals name="ext_desktop_pending">
+        <item quantity="other">%d 个尚未生效</item>
+    </plurals>
+    <plurals name="ext_badge_steps_left">
+        <item quantity="other">差 %d 步</item>
+    </plurals>
+    <string name="ext_hero_title">选中图标，内容就在壁纸上</string>
+    <string name="ext_hero_step_1">添加到首页</string>
+    <string name="ext_hero_step_2">排进首行</string>
+    <string name="ext_hero_step_3">选中即显示</string>
+    <string name="ext_hero_step_4">移开即收起</string>
+    <string name="ext_hero_switch">扩展内容显示</string>
+    <string name="ext_hero_expand">看演示</string>
+    <string name="ext_header_off">扩展内容显示已关闭</string>
+    <string name="ext_hero_caption">示意动画 · 由真机截图合成</string>
+    <string name="ext_hero_demo_description">演示：添加扩展后，选中首页第一行的图标，内容会显示在壁纸上</string>
+    <string name="ext_header_empty">你的首页还没有扩展</string>
+    <string name="ext_header_status">你的首页：%1$s</string>
+    <string name="ext_demo_name">Gen 天气</string>
+    <string name="ext_demo_author">GenTV 出品</string>
+    <string name="ext_demo_show_1">实时气温</string>
+    <string name="ext_demo_show_2">空气质量</string>
+    <string name="ext_demo_show_3">风速与日落</string>
+    <string name="ext_demo_installing">正在安装…</string>
+    <string name="ext_demo_added">已添加到首页 ✓</string>
 </resources>
