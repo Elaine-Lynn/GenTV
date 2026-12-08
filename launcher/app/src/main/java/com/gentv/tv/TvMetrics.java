@@ -43,7 +43,19 @@ public final class TvMetrics extends Application implements Application.Activity
         TvScreen.initialize(this);
         instance = this;
         CrashRecorder.install(this);
-        UmengMetrics.prepare(this);
+        // Umeng reads and writes the user's storage on its own thread. A boot can start this process before the user
+        // is unlocked (Home and the key helpers are direct-boot aware), so it waits for the unlock then.
+        android.os.UserManager users = CompatApi.service(this, android.os.UserManager.class);
+        if (CompatApi.userUnlocked(users)) {
+            UmengMetrics.prepare(this);
+        } else {
+            registerReceiver(new android.content.BroadcastReceiver() {
+                @Override public void onReceive(Context context, android.content.Intent intent) {
+                    try { unregisterReceiver(this); } catch (IllegalArgumentException alreadyGone) { }
+                    UmengMetrics.prepare(TvMetrics.this);
+                }
+            }, new android.content.IntentFilter(android.content.Intent.ACTION_USER_UNLOCKED));
+        }
         registerActivityLifecycleCallbacks(this);
     }
     static boolean enabled(Context c) { return TvCloud.enabled(); }
@@ -117,6 +129,8 @@ public final class TvMetrics extends Application implements Application.Activity
     }
     @Override public void onActivityResumed(Activity a) {
         if (a instanceof AerialScreensaverActivity) return; // passive playback is not active usage
+        // Home waiting for the user's unlock at boot: no usage yet, and the user's storage is not readable.
+        if (a instanceof MainActivity && ((MainActivity) a).waitingForUnlock()) return;
         visible = a;
         UmengMetrics.onActivityResumed(a);
         if (enabled(this)) {

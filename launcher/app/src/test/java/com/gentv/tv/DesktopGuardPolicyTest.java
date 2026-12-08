@@ -32,6 +32,18 @@ public class DesktopGuardPolicyTest {
         assertEquals(others+":"+mine,DesktopGuardServices.merge(others+":"+full,"com.gentv.tv","com.gentv.tv.HomeKeyService",true));
         assertEquals("",DesktopGuardServices.merge(null,"com.gentv.tv","com.gentv.tv.HomeKeyService",false));
     }
+    @Test public void anotherLauncherCountsOnlyOnceGenTvIsTheDefaultHome() {
+        String own = "com.gentv.tv";
+        // GenTV is the default Home: an installed launcher (Aerial) is returned from too.
+        assertTrue(DesktopGuardPolicy.homeTarget(false, own, "app.orchard.tv", own));
+        // Another launcher is the default Home: only firmware Homes and that default count, not other launchers.
+        assertFalse(DesktopGuardPolicy.homeTarget(false, "com.vendor.home", "app.orchard.tv", own));
+        assertTrue(DesktopGuardPolicy.homeTarget(false, "com.vendor.home", "com.vendor.home", own));
+        assertTrue(DesktopGuardPolicy.homeTarget(true, "", "com.android.tv.launcher", own));
+        // GenTV's own Home is never a target.
+        assertFalse(DesktopGuardPolicy.homeTarget(true, own, own, own));
+        assertFalse(DesktopGuardPolicy.homeTarget(false, own, null, own));
+    }
     @Test public void defaultOffAndStandbyNeverTakeOver() {
         assertFalse(DesktopGuardPolicy.redirect(false,true,true,false,5000,0));
         assertFalse(DesktopGuardPolicy.redirect(true,false,true,false,5000,0));

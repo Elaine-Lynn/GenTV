@@ -141,6 +141,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:directBootAware="@bool/home_direct_boot"
             android:launchMode="singleTask"
             android:stateNotNeeded="true"
             android:excludeFromRecents="true"

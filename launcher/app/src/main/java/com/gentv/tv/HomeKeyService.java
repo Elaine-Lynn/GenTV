@@ -269,6 +269,8 @@ public class HomeKeyService extends AccessibilityService {
             probeAtBoot("probe_boot");
         armStandbyExit();
         DesktopGuard.recoverHome(this);
+        // Firmware that withholds BOOT_COMPLETED from installed apps still binds this helper after the unlock.
+        DesktopGuard.homeAfterBoot(this);
         holdAppKeys = RemoteKeys.parseHoldAppKeys(config.appKeys);
         holdAppScancodes = RemoteKeys.parseHoldAppScancodes(config.appKeys);
         // gamepad_passthrough, off by default. Only with key_filter on: off, the service never filters keys.
