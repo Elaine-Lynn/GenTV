@@ -5,7 +5,7 @@ import json
 import unittest
 from unittest import mock
 import tv_update_backup
-from tv_update_backup import backup_manifest, prepare, release_by_tag, release_policy, CERT
+from tv_update_backup import backup_manifest, prepare, release_by_tag, CERT
 
 
 class TvUpdateBackupTest(unittest.TestCase):
@@ -41,20 +41,6 @@ class TvUpdateBackupTest(unittest.TestCase):
             metadata = self.metadata()
             metadata[key] = value
             with self.assertRaises(ValueError): backup_manifest(metadata)
-
-    def test_prompt_levels_default_to_standard_and_force_stays_readable_by_old_tvs(self):
-        self.assertEqual(release_policy(), dict(updatePrompt='standard', forceUpdate=False, minSupportedVersionCode=0))
-        for level in ('badge', 'standard', 'persistent'):
-            self.assertFalse(release_policy(level)['forceUpdate'])
-            self.assertEqual(backup_manifest({**self.metadata(), **release_policy(level)})['updatePrompt'], level)
-        self.assertTrue(release_policy('force')['forceUpdate'])
-        backup_manifest({**self.metadata(), **release_policy('force')})
-        with self.assertRaises(ValueError): release_policy('loud')
-
-    def test_rejects_inconsistent_prompt_policy(self):
-        for policy in (dict(updatePrompt='force', forceUpdate=False), dict(updatePrompt='badge', forceUpdate=True),
-                       dict(updatePrompt='loud', forceUpdate=False)):
-            with self.assertRaises(ValueError): backup_manifest({**self.metadata(), **policy})
 
     def test_finds_a_draft_release_that_the_tag_endpoint_cannot(self):
         listing = [{'tag_name': 'v3.7.20', 'draft': True, 'assets': []},

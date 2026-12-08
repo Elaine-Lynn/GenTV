@@ -14,16 +14,6 @@ REPO = 'Elaine-Lynn/GenTV'
 BRANCH = 'update-manifest'
 CONFIG_URL = f'https://raw.githubusercontent.com/{REPO}/{BRANCH}/config.json'
 CERT = '8d5b5378f9056880f3036d44bc2f4a48322141fbb8d8bc91951d61a4652d997f'
-# How firmly TVs offer a release (UpdatePolicy.java). Unspecified releases use the standard prompt.
-UPDATE_PROMPTS = ('badge', 'standard', 'persistent', 'force')
-DEFAULT_UPDATE_PROMPT = 'standard'
-
-
-def release_policy(prompt=DEFAULT_UPDATE_PROMPT):
-    """Manifest fields for a prompt level. forceUpdate mirrors force so TVs older than updatePrompt still enforce it."""
-    if prompt not in UPDATE_PROMPTS:
-        raise ValueError('Unknown update prompt level: ' + str(prompt))
-    return dict(updatePrompt=prompt, forceUpdate=prompt == 'force', minSupportedVersionCode=0)
 
 
 def digest(file):
@@ -44,9 +34,6 @@ def backup_manifest(metadata):
         raise ValueError('Unexpected release identity or signer')
     if not re.fullmatch(r'[a-fA-F0-9]{64}', data['sha256']) or not 0 < data['sizeBytes'] <= 128 * 1024 * 1024:
         raise ValueError('Invalid release content metadata')
-    prompt = data.get('updatePrompt', DEFAULT_UPDATE_PROMPT)
-    if prompt not in UPDATE_PROMPTS or (prompt == 'force') != bool(data.get('forceUpdate', False)):
-        raise ValueError('Inconsistent update prompt policy')
     name = f'gentv-tv-v{version}-code{code}.apk'
     data['url'] = f'https://github.com/{REPO}/releases/download/v{version}/{name}'
     return data

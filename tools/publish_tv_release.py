@@ -1,16 +1,13 @@
 #!/usr/bin/env python3
 """Verify and publish an immutable TV release using the existing SSH authentication.
 Usage: ANDROID_HOME=... GENTV_API_BASE_URL=https://your-api/tv/ python3 tools/publish_tv_release.py --host admin@host
-No private key/password is copied. The release uses the standard update prompt unless --update-prompt says otherwise.
+No private key/password is copied. Published policy remains optional unless explicitly changed server-side.
 """
 import argparse,hashlib,json,os,re,shlex,subprocess,shutil,sys,zipfile
-from tv_update_backup import prepare, publish, release_policy, UPDATE_PROMPTS, DEFAULT_UPDATE_PROMPT
+from tv_update_backup import prepare, publish
 from pathlib import Path
 p=argparse.ArgumentParser(description=__doc__);p.add_argument('--host');p.add_argument('--ssh-option',action='append',default=[])
 p.add_argument('--api-base-url', default=os.environ.get('GENTV_API_BASE_URL', ''))
-p.add_argument('--update-prompt', choices=UPDATE_PROMPTS, default=DEFAULT_UPDATE_PROMPT,
-               help='How TVs offer this release: badge (red dot only), standard (default: dismissible, can skip this version), '
-                    'persistent (dismissible, no skip, again every boot) or force (cannot be dismissed)')
 p.add_argument('--prepare-only', action='store_true', help='Generate GitHub APK/config files without publishing')
 p.add_argument('--github-only', action='store_true', help='Publish GitHub backup without changing the primary server')
 p.add_argument('--server-only', action='store_true', help='Explicit recovery option: publish primary server only')
@@ -46,8 +43,7 @@ min_sdk_match=re.search(r"sdkVersion:'([0-9]+)'",badging)
 assert min_sdk_match,'Cannot verify TV APK minimum SDK'
 min_sdk=int(min_sdk_match[1])
 name='gentv-tv-'+version+'.apk';sha=hashlib.sha256(apk.read_bytes()).hexdigest()
-metadata=dict(versionCode=code,versionName=version,packageName='com.gentv.tv',url=a.api_base_url+'releases/'+name,sha256=sha,signingCertificateSha256=cert,minSdk=min_sdk,sizeBytes=apk.stat().st_size,**release_policy(a.update_prompt))
-print('Update prompt level: '+a.update_prompt)
+metadata=dict(versionCode=code,versionName=version,packageName='com.gentv.tv',url=a.api_base_url+'releases/'+name,sha256=sha,signingCertificateSha256=cert,minSdk=min_sdk,sizeBytes=apk.stat().st_size,forceUpdate=False,minSupportedVersionCode=0)
 backup, assets = prepare(apk, metadata, root/'work'/'tv-release-github'/version,
                          root/'launcher/app/build/outputs/distribution/GenTV-TV-release.zip')
 print('Prepared GitHub APK and config.json: '+str(assets[1].parent))

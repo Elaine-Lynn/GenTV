@@ -20,7 +20,6 @@
 
     <string name="cloud_current_version">Current %1$s</string>
     <string name="cloud_later">Later</string>
-    <string name="update_skip_version">Don’t remind me about this version</string>
     <string name="cloud_upgrade_now">Upgrade now</string>
     <string name="cloud_unconfigured">This build has no GenTV update service configured.</string>
     <string name="cloud_required">This version requires an update to continue.</string>

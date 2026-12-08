@@ -1207,8 +1207,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         GuardKeep.ensureHomeKey(this);
         if (inWallpaperMode) finishWallpaperMode();
         boolean childLocked = childLock.showIfLocked();
-        refreshUpdateDot();
-        if (!childLocked) TvCloud.checkOnHome(this, this::refreshUpdateDot);
+        if (!childLocked) TvCloud.checkOnHome(this);
         if (desktopRevision >= 0) applyDesktopChange();
         desktopRevision = DesktopStore.revision(this);
         // A festival that started or ended while Home was in the background: rebuild with or without it.
@@ -1299,12 +1298,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 handler.postDelayed(this::playPetalShower, 450);
             }
         }
-    }
-
-    /** The settings button's red dot while a newer GenTV is known; every update level shows it. */
-    private void refreshUpdateDot() {
-        if (isFinishing() || isDestroyed()) return;
-        UpdateDot.overlay(findViewById(R.id.btnSettings), TvCloud.updateAvailable(this));
     }
 
     /** Launcher settings' change count (Config.SETTINGS_REVISION_KEY); onResume rebuilds Home when it moved. */
