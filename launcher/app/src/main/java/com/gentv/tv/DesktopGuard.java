@@ -125,7 +125,8 @@ final class DesktopGuard {
             for (ResolveInfo resolved : context.getPackageManager().queryIntentActivities(home, PackageManager.MATCH_DISABLED_COMPONENTS)) {
                 if (resolved.activityInfo == null || context.getPackageName().equals(resolved.activityInfo.packageName)) continue;
                 boolean system = (resolved.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
-                if (system || defaultPackage.equals(resolved.activityInfo.packageName)) {
+                if (DesktopGuardPolicy.homeTarget(system, defaultPackage, resolved.activityInfo.packageName,
+                        context.getPackageName())) {
                     targets.add(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.name));
                     if (resolved.activityInfo.targetActivity != null)
                         targets.add(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.targetActivity));
@@ -179,6 +180,41 @@ final class DesktopGuard {
         previousReturn = now;
         android.util.Log.i("GenTV.Guard", "Returning from the system Home");
         return true;
+    }
+
+    /** How long after boot homeAfterBoot still acts: later, Home not running means the owner went elsewhere. */
+    private static final long BOOT_WINDOW_MS = 3 * 60_000L;
+
+    /**
+     * At boot, before the user is unlocked, Android can only start a direct-boot-aware Home, so an installed launcher
+     * that is one (Aerial) takes the screen although GenTV is the default Home; nothing switches back after the
+     * unlock. GenTV's own Home is deliberately not direct-boot aware: on Android 9 that made the package manager drop
+     * the default Home at every boot. Instead, early after boot and once per boot, GenTV opens itself when it is the
+     * default Home and no Home of this process is alive yet. Called from BOOT_COMPLETED and from the Home key helper
+     * connecting: some firmware (Dangbei) never delivers BOOT_COMPLETED to installed apps, but binds accessibility.
+     */
+    static void homeAfterBoot(Context context) {
+        if (SystemClock.elapsedRealtime() > BOOT_WINDOW_MS || !unlocked(context)) return;
+        SharedPreferences state = prefs(context);
+        String id = boot(context);
+        if ("unknown".equals(id) || id.equals(state.getString("boot_home", ""))) return;
+        state.edit().putString("boot_home", id).apply();
+        bootHome(context);
+    }
+
+    private static void bootHome(Context context) {
+        if (MainActivity.alive() || !interactive(context)) return;
+        Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
+        try {
+            ResolveInfo current = context.getPackageManager().resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+            if (current == null || current.activityInfo == null
+                    || !context.getPackageName().equals(current.activityInfo.packageName)) return;
+            context.startActivity(home.setClassName(context, MainActivity.class.getName())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            android.util.Log.i("GenTV.Guard", "Opened Home after boot");
+        } catch (RuntimeException refused) {
+            android.util.Log.w("GenTV.Guard", "Home after boot was refused");
+        }
     }
 
     static void homeVisible(Context context, boolean visible) {

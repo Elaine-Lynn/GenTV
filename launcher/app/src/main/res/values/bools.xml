@@ -4,4 +4,8 @@
     <bool name="rtl_menu_bar">false</bool>
     <!-- Other locales keep the date on one line, ellipsized as before. -->
     <bool name="date_single_line">true</bool>
+    <!-- Home starts before the user is unlocked (MainActivity.waitForUnlock), so a direct-boot-aware launcher does not
+         take the screen at boot. Off before Android 10: there the package manager drops the default Home when a
+         direct-boot-aware Home is the default, and asks again at every boot. -->
+    <bool name="home_direct_boot">false</bool>
 </resources>

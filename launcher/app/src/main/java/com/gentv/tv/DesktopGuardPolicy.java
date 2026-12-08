@@ -16,6 +16,16 @@ final class DesktopGuardPolicy {
                 && (previous == 0 || now - previous >= 1000);
     }
 
+    /**
+     * Whether another app's Home activity counts as the stock Home the guard returns from: a firmware Home, the
+     * default Home when it is not GenTV, and, once GenTV is the default Home, any other app's Home too (an installed
+     * launcher such as Aerial can otherwise take over at boot or after the Home key).
+     */
+    static boolean homeTarget(boolean system, String defaultPackage, String homePackage, String ownPackage) {
+        if (homePackage == null || homePackage.equals(ownPackage)) return false;
+        return system || homePackage.equals(defaultPackage) || ownPackage.equals(defaultPackage);
+    }
+
     static boolean recover(boolean enabled, boolean interactive, boolean unlocked, boolean wasHome,
                            boolean sameBoot, long age) {
         return enabled && interactive && unlocked && wasHome && sameBoot && age >= 0;

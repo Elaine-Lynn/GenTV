@@ -211,6 +211,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private long wallpaperRevision;
     private boolean toolboxRestoreOpening;
     private boolean restoringWallpaperLayout;
+    /** Home activities alive in this process (DesktopGuard.bootHome: none at boot means another Home took over). */
+    private static volatile int instances;
+    /**
+     * Started before the user is unlocked (Android 10 and later only, R.bool.home_direct_boot): Home shows a plain
+     * screen and reads none of the user's storage until the unlock (waitForUnlock).
+     */
+    private boolean waitingForUnlock;
+    private BroadcastReceiver unlockReceiver;
+
+    static boolean alive() {
+        return instances > 0;
+    }
     /**
      * Home just started or was rebuilt: the tiles and the focus glass stay hidden until they are laid out and the
      * first focus has scrolled them into place, so the dock does not show mid-screen and then drop to its row.
@@ -470,6 +482,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (waitForUnlock()) return;
+        instances++;
         restoringWallpaperLayout = getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX);
         takeExtensionPlacement(getIntent());
         // Keep Home awake while it is visible; the system may otherwise enter
@@ -1117,6 +1131,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (waitingForUnlock) return;
         if (childLock.showIfLocked()) return;
         if (intent != null && intent.hasExtra(EXTRA_REOPEN_TOOLBOX)) {
             toolboxRestoreOpening = false;
@@ -1183,6 +1198,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onStart() {
         super.onStart();
+        if (waitingForUnlock) return;
         stopped = false;
         started = true;
         ToolboxBackdrop.observe(toolboxBackdropChanged);
@@ -1199,6 +1215,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onResume() {
         super.onResume();
+        if (waitingForUnlock) return;
         DesktopGuard.homeVisible(this, true);
         GuardKeep.ensureHomeKey(this);
         if (inWallpaperMode) finishWallpaperMode();
@@ -1324,6 +1341,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (waitingForUnlock) return;
         if (requestCode == LAUNCHER_SETTINGS_REQUEST && resultCode == RESULT_OK
                 && data != null && data.getBooleanExtra(LauncherSettingsActivity.EXTRA_REORDER, false)) {
             getIntent().putExtra(LauncherSettingsActivity.EXTRA_REORDER, true);
@@ -1487,6 +1505,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onUserInteraction() {
         super.onUserInteraction();
+        if (waitingForUnlock) return;
         restartIdleScreensaver();
     }
 
@@ -1504,6 +1523,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onPause() {
+        if (waitingForUnlock) { super.onPause(); return; }
         DesktopGuard.homeVisible(this, false);
         if (inWallpaperMode) finishWallpaperMode();
         super.onPause();
@@ -1564,6 +1584,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onStop() {
+        if (waitingForUnlock) { super.onStop(); return; }
         ToolboxBackdrop.stopObserving(toolboxBackdropChanged);
         DesktopStore.listen(null);
         super.onStop();
@@ -1589,6 +1610,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
+        if (waitingForUnlock) return;
         if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
                 || level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
                 || level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
@@ -1614,6 +1636,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (waitingForUnlock) return;
         if (!hasFocus && toolboxRestoreOpening) {
             toolboxRestoreOpening = false;
             getIntent().removeExtra(EXTRA_REOPEN_TOOLBOX);
@@ -1636,6 +1659,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onDestroy() {
+        if (waitingForUnlock) {
+            if (unlockReceiver != null) {
+                try { unregisterReceiver(unlockReceiver); } catch (IllegalArgumentException alreadyGone) { }
+                unlockReceiver = null;
+            }
+            super.onDestroy();
+            return;
+        }
+        instances--;
         if (homeContent != null) homeContent.close();
         super.onDestroy();
         unregisterReceiver(packageReceiver);
@@ -1776,6 +1808,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (waitingForUnlock) return super.dispatchKeyEvent(event);
         if (inWallpaperMode) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) closeWallpaperMode();
             return true;
@@ -2487,6 +2520,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     public void onBackPressed() {
+        if (waitingForUnlock) return;   // Home has nowhere to go back to
         if (inWallpaperMode) { closeWallpaperMode(); return; }
         if (homeContent != null && homeContent.back()) return;
         // Back from later rows returns to the first row; Back on the first screen starts the chosen screensaver
@@ -2629,6 +2663,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (waitingForUnlock) return super.dispatchTouchEvent(event);
         if (inWallpaperMode) {
             if (event.getActionMasked() == MotionEvent.ACTION_UP) closeWallpaperMode();
             return true;
@@ -2637,6 +2672,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (waitingForUnlock) return super.dispatchGenericMotionEvent(event);
         if (inWallpaperMode) { closeWallpaperMode(); return true; }
         return super.dispatchGenericMotionEvent(event);
     }
@@ -3574,6 +3610,53 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             frame.recycle();
             recreate();
         }
+    }
+
+    /**
+     * True while the user is still locked (the first seconds of a boot). Where Home is direct-boot aware (Android 10
+     * and later, R.bool.home_direct_boot), Android starts it this early, so another launcher that is direct-boot aware
+     * does not take the screen first; but settings, layout and wallpapers live in the user's storage, readable only
+     * after the unlock. A plain screen stands in until then (unlocked).
+     */
+    private boolean waitForUnlock() {
+        android.os.UserManager users = CompatApi.service(this, android.os.UserManager.class);
+        if (CompatApi.userUnlocked(users)) return false;
+        waitingForUnlock = true;
+        View blank = new View(this);
+        blank.setBackgroundColor(Color.BLACK);
+        setContentView(blank);
+        unlockReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                unlocked();
+            }
+        };
+        registerReceiver(unlockReceiver, new IntentFilter(Intent.ACTION_USER_UNLOCKED));
+        // Unlocked between the check and the registration: the broadcast is gone already.
+        if (CompatApi.userUnlocked(users)) blank.post(this::unlocked);
+        return true;
+    }
+
+    /**
+     * The user is unlocked. Before it Android could only start a direct-boot-aware Home, so it may have started this
+     * one although another app is the default Home (GenTV only previewed): then Home goes and Android starts the
+     * default one, as its own FallbackHome does. As the default Home, it builds itself now.
+     */
+    private void unlocked() {
+        if (isFinishing() || isDestroyed()) return;
+        ResolveInfo home = null;
+        try {
+            home = getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME),
+                    PackageManager.MATCH_DEFAULT_ONLY);
+        } catch (RuntimeException unavailable) { }
+        boolean defaultHome = home != null && home.activityInfo != null
+                && getPackageName().equals(home.activityInfo.packageName);
+        if (defaultHome) recreate();
+        else finish();
+    }
+
+    /** Home is only a stand-in until the user is unlocked (waitForUnlock); TvMetrics leaves it out of usage. */
+    boolean waitingForUnlock() {
+        return waitingForUnlock;
     }
 
     /**

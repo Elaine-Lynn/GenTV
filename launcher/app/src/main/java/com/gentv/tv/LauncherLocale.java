@@ -30,6 +30,8 @@ final class LauncherLocale {
 
     /** base with the configured language, or base itself when locale is off. */
     static Context wrap(Context base) {
+        // Before the user is unlocked (Home at boot) the chosen locale is in storage that cannot be read yet.
+        if (!CompatApi.userUnlocked(CompatApi.service(base, android.os.UserManager.class))) return base;
         Locale locale = parse(Config.load(base).locale);
         if (locale == null) return base;
         // Formatters that take no Context (the clock's date, the lunar line) follow the default locale.
