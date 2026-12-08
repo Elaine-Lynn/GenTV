@@ -3,4 +3,6 @@
     <!-- View tags holding the share-code keypad's focus springs. -->
     <item name="share_code_spring_x" type="id" />
     <item name="share_code_spring_y" type="id" />
+    <!-- View tag holding a header button's update dot (UpdateDot). -->
+    <item name="update_dot" type="id" />
 </resources>

@@ -46,7 +46,7 @@
 | `extension` | Gen 扩展 | `step`: `allow` / `revoke`；`download`（`result`: `start` / `needs_permission` / `ok` / `fail` / `cancelled`，`source`: `official` / `community`，`reason`）；`install`（`result`: `ok` / `cancelled` / `fail`，`status` 系统安装状态码） |
 | `home_content_show` | 首页图标获得焦点后显示扩展内容（不含刷新） | `template`: `media_row` / `media_grid` / `summary` / `feature` / `channel_preview` |
 | `home_content_open` | 点击首页内容卡片 | `template` |
-| `update` | 软件更新 | `step`: `check`（`result`: `current` / `available` / `fail`，`trigger`: `manual` / `auto`，`required` 0/1，`reason`）、`auto_check`（首页后台检查，同上）、`download`（`result`: `start` / `ok` / `fail`，`route`: `primary` / `backup`，`reason`）、`install`（`result`: `start` / `needs_permission` / `fail`） |
+| `update` | 软件更新 | `step`: `check`（`result`: `current` / `available` / `fail`，`trigger`: `manual` / `auto`，`required` 0/1，`level`: `badge` / `standard` / `persistent` / `force`，`reason`）、`auto_check`（首页后台检查，同上，另有 `prompt` 0/1 表示是否弹窗）、`skip`（`result`: `ok`，用户选择此版本不再提示）、`download`（`result`: `start` / `ok` / `fail`，`route`: `primary` / `backup`，`reason`）、`install`（`result`: `start` / `needs_permission` / `fail`） |
 | `memory_cleanup` | 内存清理结束 | `result`: `ok` / `fail`，`method`: `direct`（Android 13 及以下）/ `adb`，`freed_mb` 释放的 MB |
 | `file_transfer` | 传文件 | `step`: `start`（`result`: `unavailable`）、`receive`（`result`: `ok` / `interrupted`，`kind`，`size_mb`）、`open`（`kind`）、`install`（`result`: `ok` / `cancelled` / `fail`，`status`）；`kind`: `apk` / `image` / `video` / `audio` / `other` |
 | `wallpaper` | 壁纸 | `action`: `apply_online`（`result`: `ok` / `fail`，`mode`: `single` / `shuffle`，`source`: `cache` / `download`，`reason`）、`apply_default`、`use_local`、`import_local` / `import_lan`（`result`: `ok` / `fail`） |

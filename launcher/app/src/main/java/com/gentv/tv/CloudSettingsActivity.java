@@ -29,6 +29,8 @@ public final class CloudSettingsActivity extends Activity {
     private TextView newVersion;
     private Button primary;
     private Button later;
+    /** "Don't remind me about this version": offered by an automatic standard-level prompt only. */
+    private Button skip;
     private boolean mandatory;
     private boolean motion;
     private File verified;
@@ -146,6 +148,23 @@ public final class CloudSettingsActivity extends Activity {
         later.setNextFocusRightId(primary.getId());
         primary.setNextFocusLeftId(later.getId());
 
+        skip = ShareCodeEntryView.button(this, UiFont.get(this, R.string.font_regular), getString(R.string.update_skip_version),
+                13f, dp(17), () -> { });
+        StateListDrawable quiet = new StateListDrawable();
+        quiet.addState(new int[]{android.R.attr.state_focused}, ShareCodeEntryView.surface(dp(17), ShareCodeEntryView.FOCUS_WHITE, 0, 0));
+        quiet.addState(new int[]{android.R.attr.state_pressed}, ShareCodeEntryView.surface(dp(17), 0xDDFFFFFF, 0, 0));
+        quiet.addState(new int[]{}, ShareCodeEntryView.surface(dp(17), 0x00000000, 0, 0));
+        skip.setBackground(quiet);
+        skip.setPadding(dp(16), 0, dp(16), 0);
+        skip.setVisibility(View.GONE);
+        LinearLayout.LayoutParams skipParams = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
+        skipParams.topMargin = dp(14);
+        skipParams.gravity = Gravity.CENTER_HORIZONTAL;
+        sheet.addView(skip, skipParams);
+        skip.setNextFocusUpId(primary.getId());
+        primary.setNextFocusDownId(skip.getId());
+        later.setNextFocusDownId(skip.getId());
+
         setContentView(backdrop);
         WallpaperBackdrop.applyOverlay(this, findViewById(android.R.id.content));
         mandatory(TvCloud.required(this));
@@ -183,6 +202,7 @@ public final class CloudSettingsActivity extends Activity {
         headline.setText(title);
         detail.setText(body);
         primary.setVisibility(View.GONE);
+        skip.setVisibility(View.GONE);
         if (later.getVisibility() == View.VISIBLE) later.requestFocus();
     }
 
@@ -197,7 +217,7 @@ public final class CloudSettingsActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (!focused || primary == null || primary.hasFocus() || later.hasFocus()) return;
+        if (!focused || primary == null || primary.hasFocus() || later.hasFocus() || skip.hasFocus()) return;
         if (primary.getVisibility() == View.VISIBLE) primary.requestFocus();
         else if (later.getVisibility() == View.VISIBLE) later.requestFocus();
     }
@@ -231,7 +251,8 @@ public final class CloudSettingsActivity extends Activity {
                 JSONObject update = TvCloud.updateManifest(this);
                 TvCloud.remember(this,update);
                 long version = update.getLong("versionCode");
-                boolean required=UpdatePolicy.required(BuildConfig.VERSION_CODE,version,update.optLong("minSupportedVersionCode",0),update.optBoolean("forceUpdate",false));
+                int level = TvCloud.promptLevel(update);
+                boolean required = level == UpdatePolicy.FORCE;
                 if(version <= BuildConfig.VERSION_CODE) {
                     ProductEvents.send(this, "update", "step", "check", "result", "current", "trigger", trigger());
                     TvCloud.prefs(this).edit().putLong("requiredVersion",0).apply();
@@ -248,7 +269,8 @@ public final class CloudSettingsActivity extends Activity {
                 String url = update.getString("url"), hash = update.getString("sha256");
                 if(!TvCloud.allowedUpdateUrl(url) || !hash.matches("[a-fA-F0-9]{64}")) throw new IOException("Invalid update");
                 String name = update.optString("versionName", Long.toString(version));
-                ProductEvents.send(this, "update", "step", "check", "result", "available", "trigger", trigger(), "required", required ? 1 : 0);
+                ProductEvents.send(this, "update", "step", "check", "result", "available", "trigger", trigger(), "required", required ? 1 : 0,
+                        "level", UpdatePolicy.name(level));
                 runOnUiThread(()->{
                     if(isFinishing() || isDestroyed()) return;
                     TvCloud.prefs(this).edit().putLong("requiredVersion",required?version:0).apply();
@@ -258,6 +280,15 @@ public final class CloudSettingsActivity extends Activity {
                     newVersion.setText(getString(R.string.update_new_version, name));
                     newVersion.setVisibility(View.VISIBLE);
                     offer(R.string.cloud_upgrade_now, () -> download(url, hash, version, name));
+                    // Only the prompt Home opened offers silencing it, and only at the standard level.
+                    if (UpdatePolicy.skippable(level) && getIntent().getBooleanExtra("check", false)) {
+                        skip.setOnClickListener(v -> {
+                            TvCloud.skip(this, version);
+                            ProductEvents.send(this, "update", "step", "skip", "result", "ok");
+                            finish();
+                        });
+                        skip.setVisibility(View.VISIBLE);
+                    }
                 });
             } catch(Exception e) {
                 android.util.Log.w("GenTV.Update", "Update check failed", e);

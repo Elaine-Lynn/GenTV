@@ -44,4 +44,5 @@
     <string name="quick_network">網路</string>
     <string name="quick_share_code">分享碼</string>
     <string name="quick_wallpaper">桌布與螢幕保護程式</string>
+    <string name="update_skip_version">此版本不再提示</string>
 </resources>
