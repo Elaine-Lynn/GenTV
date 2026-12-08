@@ -3,10 +3,10 @@
   "versionName": "3.7.28",
   "packageName": "com.gentv.tv",
   "url": "https://github.com/Elaine-Lynn/GenTV/releases/download/v3.7.28/gentv-tv-v3.7.28-code50.apk",
-  "sha256": "810756572fbd90e98b49c3afa45c8bfb336105e20a75abfce5aee4d65e7e0cfb",
+  "sha256": "def58b4204b72f4aeb66415cef3a368cb2be1f9af551fcdf041643e5f30e395d",
   "signingCertificateSha256": "8d5b5378f9056880f3036d44bc2f4a48322141fbb8d8bc91951d61a4652d997f",
   "minSdk": 17,
-  "sizeBytes": 5617058,
+  "sizeBytes": 5617131,
   "updatePrompt": "standard",
   "forceUpdate": false,
   "minSupportedVersionCode": 0

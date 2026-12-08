@@ -1,3 +1,3 @@
-810756572fbd90e98b49c3afa45c8bfb336105e20a75abfce5aee4d65e7e0cfb  gentv-tv-v3.7.28-code50.apk
-ff37178e82dd6e87706bc260eeb11b1d00f8287d662d9a8d2560b4cb354392fa  config.json
-39cd01d42ab80a11745211fbf137b80a4bca65544baaf946dd7999409ca23876  gentv-tv-v3.7.28-code50-licenses.zip
+def58b4204b72f4aeb66415cef3a368cb2be1f9af551fcdf041643e5f30e395d  gentv-tv-v3.7.28-code50.apk
+aeb568c96aa31faeb2147e1a632c01cb2b104a2a8431c0f78a7354b806b68c14  config.json
+1f9725ec1eed7d2b657773da4316ced2aadf7db9f4fc0bbb12747e1088a16be1  gentv-tv-v3.7.28-code50-licenses.zip
