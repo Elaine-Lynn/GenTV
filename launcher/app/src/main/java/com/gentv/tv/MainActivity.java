@@ -1017,7 +1017,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 if (position < 0 || !(singleRow || position < COLUMNS) || !key.equals(adapter.keyAt(position))) return;
                 showHero(position, lastContentDockTop);
             }
-            @Override public void openContent(Intent intent) { open(intent); }
+            @Override public boolean openContent(Intent intent) { return open(intent); }
+            @Override public boolean isSourceTileFocused(String key) {
+                View focused=getCurrentFocus();int position=focusedTilePosition();
+                return focused!=null&&focused.getId()==R.id.card&&position>=0
+                        &&position<adapter.appCount()&&key.equals(adapter.keyAt(position));
+            }
         });
 
         // Hide the glass when focus leaves the tiles. Desktop content stays: leaving the first row for the
@@ -1507,7 +1512,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (inWallpaperMode) finishWallpaperMode();
         super.onPause();
         homeContentReturnKey = -1;
-        if (homeContent != null) homeContent.stop(true);
+        if (homeContent != null) { homeContent.leftWindow(); homeContent.stop(true); }
         childLock.dismiss();
         if(headerResumed) unregisterReceiver(signalReceiver);
         headerResumed=false;
@@ -1628,7 +1633,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         updateWallpaperScrollState();
         restartIdleScreensaver();
         if (homeContent != null) {
-            if (!hasFocus) homeContent.stop(true);
+            if (!hasFocus) { homeContent.leftWindow(); homeContent.stop(true); }
             else root.post(this::resumeHomeContent);
         }
         if (hasFocus) {
@@ -4352,15 +4357,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
-    private void open(Intent i) {
-        if (childLock.showIfLocked()) return;
+    private boolean open(Intent i) {
+        if (childLock.showIfLocked()) return false;
         TvMetrics.action(this, Intent.ACTION_MAIN.equals(i.getAction()) ? "launch_app" : "open_settings");
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
             DesktopGuard.allowIntent(this, i);
             startActivity(i);
+            return true;
         } catch (ActivityNotFoundException | SecurityException e) {
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+            return false;
         }
     }
 
