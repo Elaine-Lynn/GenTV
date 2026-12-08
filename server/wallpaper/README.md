@@ -61,6 +61,7 @@ sh install-on-server.sh /var/tmp/wallpaper-source.tar.gz <sha256>
 ## 3.4 统计与更新
 
 - `GET /tv/update?platform=tv` 读取 `/var/lib/gentv-tv/update.json`，字段为 `versionCode`、`versionName`、`packageName`、`url`、`sha256`。手机使用 `platform=mobile`（或无参数），对应独立的 `update-mobile.json`；缺少清单返回503，避免把电视包推给手机。
+- 暂停推送：`/var/lib/gentv-tv/update-hold.json` 以 versionName 为键，值是该版本自己的正式清单。User-Agent 为 `GenTV/<该版本>` 的电视收到自己的清单，判断为已是最新，不会弹出更新页；未列出的版本仍读取 `update.json`。键与清单里的 `versionName` 不一致的条目会被忽略。删除该文件即恢复推送。2026-12 用于暂停向 3.7.12～3.7.26 推送：这些版本的更新页会在 `UiFont.get` 崩溃。
 - APK放在 `/var/lib/gentv-tv/releases/`，通过 `/tv/releases/` 只读访问。客户端只接受同API前缀HTTPS地址、最大8 MiB、匹配SHA256、同包名、同签名且版本严格递增的APK；用户确认下载，再由Android确认安装。
 - `POST /tv/stats` 接收 `{ "event":"session", "versionCode":13, "foregroundSeconds":42 }`；仅按UTC日期和版本累加会话数与秒数，SQLite位于 `/var/lib/gentv-tv/stats.sqlite3`。不保存请求原文、设备ID、安装ID或应用列表；该路由关闭Nginx访问日志。不提供公开统计读取接口。
 - 统计默认关闭，可在控制中心“更新与使用统计”开启。仅在前台会话结束时发送，失败丢弃；不是唯一用户数或新增设备数。桌面进入前台时每天最多检查一次更新；无后台服务。

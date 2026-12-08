@@ -20,6 +20,22 @@ from urllib.parse import quote, parse_qs
 MEDIA = Path(os.environ.get('WALLPAPER_DIR', Path(__file__).parent / 'media')).resolve()
 BASE = os.environ.get('PUBLIC_BASE_URL', 'https://api.gentv.app/tv').rstrip('/')
 STATE = Path(os.environ.get('GENTV_STATE_DIR', '/var/lib/gentv-tv'))
+
+
+def held_release(agent):
+    """The update offer paused for this TV version: its own release manifest from update-hold.json, else None.
+
+    update-hold.json maps a versionName to that version's own release manifest. A held TV then finds no newer
+    version, so it neither opens its update page nor offers anything. Used when a version's update page crashes
+    (December 2026: Resources.NotFoundException in UiFont.get from 3.7.27's offer onward). Delete the file to resume.
+    """
+    match = re.fullmatch(r'GenTV/([0-9]+\.[0-9]+\.[0-9]+)', agent)
+    if not match: return None
+    try:
+        held = json.loads((STATE / 'update-hold.json').read_text()).get(match[1])
+    except (OSError, ValueError, AttributeError):
+        return None
+    return held if isinstance(held, dict) and held.get('versionName') == match[1] else None
 ALLOWED = {'.jpg', '.jpeg', '.png', '.webp'}
 MAX_BYTES = 8 * 1024 * 1024
 MAX_VIDEO_BYTES = 100 * 1024 * 1024
@@ -219,6 +235,8 @@ def app(environ, start_response):
             release = json.loads(manifest.read_text())
         except (OSError, ValueError):
             start_response('503 Service Unavailable', [('Content-Length', '0'), ('Cache-Control', 'no-store')]); return []
+        if platform == ['tv']:
+            release = held_release(environ.get('HTTP_USER_AGENT', '')) or release
         body = json.dumps(release, separators=(',', ':')).encode()
         kind = 'application/json; charset=utf-8'; cache = 'no-cache'
     elif path == '/tv/wallpaper':

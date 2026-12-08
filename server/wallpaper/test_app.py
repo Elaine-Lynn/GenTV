@@ -134,6 +134,32 @@ class WallpaperApiTest(unittest.TestCase):
 
 if __name__=='__main__':unittest.main()
 
+class HeldUpdateTest(unittest.TestCase):
+    def test_held_versions_get_their_own_release_and_others_the_latest(self):
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            state=Path(directory)
+            (state/'update.json').write_text('{"versionCode":49,"versionName":"3.7.27"}')
+            (state/'update-legacy.json').write_text('{"versionCode":21}')
+            (state/'update-hold.json').write_text(json.dumps({
+                '3.7.26':{'versionCode':48,'versionName':'3.7.26'},
+                '3.7.25':{'versionCode':47,'versionName':'3.7.24'}}))
+            def fetch(agent,query='platform=tv'):
+                with patch.object(app,'STATE',state):
+                    return json.loads(b''.join(app.app({'PATH_INFO':'/tv/update','QUERY_STRING':query,'REQUEST_METHOD':'GET',
+                                                        'HTTP_USER_AGENT':agent},lambda s,h:None)))['versionCode']
+            self.assertEqual(fetch('GenTV/3.7.26'),48)
+            # Not held, or an entry that names another version: the latest release as before.
+            for agent in ('GenTV/3.7.27','GenTV/3.7.25','GenTV/3.7.26-debug','curl'):
+                self.assertEqual(fetch(agent),49)
+            self.assertEqual(fetch('GenTV/3.6.1'),21)
+            (state/'update-hold.json').write_text('not json')
+            self.assertEqual(fetch('GenTV/3.7.26'),49)
+            (state/'update-hold.json').unlink()
+            self.assertEqual(fetch('GenTV/3.7.26'),49)
+
+
 class LegacyReleaseCompatibilityTest(unittest.TestCase):
     def test_debug_user_agent_uses_compatible_channel(self):
         import tempfile
