@@ -265,7 +265,8 @@ public class HomeKeyService extends AccessibilityService {
             else info.eventTypes &= ~AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
             setServiceInfo(info);
         }
-        if (!stockHome.isEmpty() || !powerOnLiveTv.isEmpty()) probeAtBoot();
+        if (needsBootProbe(DesktopGuard.enabled(this), !stockHome.isEmpty(), !powerOnLiveTv.isEmpty()))
+            probeAtBoot("probe_boot");
         armStandbyExit();
         DesktopGuard.recoverHome(this);
         // Firmware that withholds BOOT_COMPLETED from installed apps still binds this helper after the unlock.
@@ -446,20 +447,35 @@ public class HomeKeyService extends AccessibilityService {
     /** How long after boot the first bind still counts as "at boot" for probeAtBoot. */
     static final long BOOT_WINDOW_MS = 3 * 60 * 1000L;
 
-    /** stock_home_redirect at boot: the stock home is often on screen before Android binds this service, so no
-     *  window event for it arrives (#1116). Once per boot, open ProbeActivity: when it closes, whatever was in
-     *  front comes back and sends a window event, and onAccessibilityEvent covers it only if it is the stock home.
-     *  An HDMI input or an app that the TV resumed at boot is left alone. */
-    private void probeAtBoot() {
+    /** The stock Home may already be visible when this service binds, so no window event reaches the guard.
+     *  ProbeActivity closes immediately; only a returned stock Home window triggers the existing redirect.
+     *  A second check after BOOT_COMPLETED covers firmwares that open Home later than the service. */
+    private void probeAtBoot(String marker) {
+        if (!DesktopGuard.interactive(this) || !DesktopGuard.unlocked(this)) return;
         int boot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, -1);
         SharedPreferences prefs = getSharedPreferences("boot", MODE_PRIVATE);
-        if (!firstBindAfterBoot(boot, prefs.getInt("probe_boot", -1), SystemClock.elapsedRealtime())) return;
-        prefs.edit().putInt("probe_boot", boot).apply();
+        if (!firstBindAfterBoot(boot, prefs.getInt(marker, -1), SystemClock.elapsedRealtime())) return;
+        prefs.edit().putInt(marker, boot).apply();
         try {
             startActivity(new Intent(this, ProbeActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
         } catch (ActivityNotFoundException | SecurityException ignored) {
         }
+    }
+
+    static boolean needsBootProbe(boolean guard, boolean stockRedirect, boolean liveTvRedirect) {
+        return guard || stockRedirect || liveTvRedirect;
+    }
+
+    /** BOOT_COMPLETED may follow the first accessibility bind. Recheck only while Home guard is active. */
+    static void checkBootHome() {
+        HomeKeyService service = running;
+        if (service == null) return;
+        service.handler.postDelayed(() -> {
+            if (!DesktopGuard.enabled(service) || service.watchdogHomes.isEmpty()
+                    || DesktopGuard.homeVisibleThisBoot(service)) return;
+            service.probeAtBoot("guard_complete_probe_boot");
+        }, 1500);
     }
 
     static boolean firstBindAfterBoot(int boot, int lastBoot, long uptimeMs) {

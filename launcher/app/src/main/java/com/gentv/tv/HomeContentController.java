@@ -56,11 +56,13 @@ final class HomeContentController {
         void contentVisible(boolean visible);
         /** The session for {@code key} ended (failed, expired or was stopped), not replaced by a focus move. */
         void contentEnded(String key);
-        void openContent(Intent intent);
+        boolean openContent(Intent intent);
+        boolean isSourceTileFocused(String key);
     }
     static final int REQUEST=1, SNAPSHOT=2, INVALIDATE=3;
     private static final int IMAGE_BYTES=2*1024*1024;
     private static final String TIVPLAY_PACKAGE = "com.ai.playtv";
+    private static final String LANTERN_TV_PACKAGE = "com.example.lanterntv";
     private final Activity activity;
     private final Host host;
     private final FrameLayout root, content, backgrounds;
@@ -77,6 +79,7 @@ final class HomeContentController {
     private final List<Future<?>> jobs=new ArrayList<>();
     private final List<android.os.CancellationSignal> signals=new ArrayList<>();
     private final List<Bitmap> images=new ArrayList<>();
+    private final HomeContentReturnFocus returnFocus=new HomeContentReturnFocus();
     private final float density;
     private final boolean animations,reduced;
     private HomeContentRegistry.Extension extension;
@@ -160,6 +163,7 @@ final class HomeContentController {
     String sourceKey(){return key;}
 
     void focus(String next,int visualDirection,int top,int bottom) {
+        returnFocus.sourceChanged(next);
         int margin=dp(28);
         int height=bottom-top-margin;
         if(!host.allowedNow()||next==null||height<dp(110)){stop(true);return;}
@@ -275,6 +279,12 @@ final class HomeContentController {
         }
         return new Intent(Intent.ACTION_VIEW).setComponent(target).putExtra("com.gentv.tv.home.ACTION_ID",item.actionId);
     }
+    private void openContent(Intent intent,HomeContentModel.Item item,HomeContentRegistry.Extension e,HomeContentModel model){
+        returnFocus.prepare(key,e.identity(),item.id,item.activity,item.actionId);
+        ProductEvents.send(activity,"home_content_open","template",model.template);
+        if(!host.openContent(intent))returnFocus.clear();
+    }
+    void leftWindow(){returnFocus.leftWindow();}
     private void show(HomeContentModel model,int token) {
         boolean wasFocused=inContent();
         String selected=wasFocused&&activity.getCurrentFocus().getTag() instanceof String?(String)activity.getCurrentFocus().getTag():null;
@@ -303,7 +313,7 @@ final class HomeContentController {
         }else{
             boolean isSummary="summary".equals(model.template);
             String sourcePackage = extension.activity.getPackageName();
-            boolean compactVideo = TIVPLAY_PACKAGE.equals(sourcePackage);
+            boolean compactVideo = TIVPLAY_PACKAGE.equals(sourcePackage) || LANTERN_TV_PACKAGE.equals(sourcePackage);
             VideoHomeLayout videoLayout = compactVideo ? new VideoHomeLayout(root.getWidth(),
                     content.getLayoutParams().width, availableHeight, density, model.items.size()) : null;
             // Summary cards with glyphs (capability itemIcon) use a smaller type scale so the glyph leads.
@@ -436,7 +446,7 @@ final class HomeContentController {
                         if(!validAction(model,e))return;
                         submit(()->{try{HomeContentRegistry.Extension now=HomeContentRegistry.find(activity,e.key());
                             if(now==null||!now.identity().equals(e.identity()))return;
-                            Intent intent=action(item,now);main.post(()->{if(validAction(model,e)){ProductEvents.send(activity,"home_content_open","template",model.template);host.openContent(intent);}});
+                            Intent intent=action(item,now);main.post(()->{if(validAction(model,e))openContent(intent,item,e,model);});
                         }catch(Exception ignored){main.post(()->{if(current(token))stop(true);});}});
                     });
                     target.setOnKeyListener((v,code,event)->{
@@ -461,6 +471,17 @@ final class HomeContentController {
         panel.animate().alpha(1).translationX(0).translationY(0).setDuration(refreshing?0:duration(280)).setInterpolator(new DecelerateInterpolator(2)).start();
         host.contentVisible(true);
         if(wasFocused){View match=selected==null?null:panel.findViewWithTag(selected);if(match!=null)match.requestFocus();else if(firstAction!=null)firstAction.requestFocus();else host.returnToTile(key);}
+        else {
+            HomeContentReturnFocus.Selection selection=returnFocus.candidate(key,extension.identity(),
+                    host.isSourceTileFocused(key),SystemClock.elapsedRealtime());
+            View match=selection==null?null:panel.findViewWithTag(selection.id);
+            if(match==null&&selection!=null&&!selection.action.isEmpty())for(HomeContentModel.Item item:model.items){
+                if(selection.activity.equals(item.activity)&&selection.action.equals(item.actionId)){
+                    match=panel.findViewWithTag(item.id);if(match!=null)break;
+                }
+            }
+            if(match!=null&&match.isFocusable()&&match.requestFocus())returnFocus.clear();
+        }
         // Transfer input focus before retiring its old parent. Otherwise the global focus observer
         // sees a transient null focus and would cancel a perfectly healthy foreground refresh.
         if(previousPane!=null){
@@ -648,7 +669,7 @@ final class HomeContentController {
             if(!validAction(model,e))return;
             submit(()->{try{HomeContentRegistry.Extension now=HomeContentRegistry.find(activity,e.key());
                 if(now==null||!now.identity().equals(e.identity()))return;
-                Intent intent=action(item,now);main.post(()->{if(validAction(model,e)){ProductEvents.send(activity,"home_content_open","template",model.template);host.openContent(intent);}});
+                Intent intent=action(item,now);main.post(()->{if(validAction(model,e))openContent(intent,item,e,model);});
             }catch(Exception ignored){main.post(()->{if(current(token))stop(true);});}});
         });
     }

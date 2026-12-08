@@ -23,13 +23,14 @@ import java.util.function.Predicate;
 final class DesktopGuardDialog extends TvDialog {
     private final Activity host;
     private final Predicate<Intent> openPage;
-    private TextView summary, home, revival;
+    private TextView summary, home, conflict, revival;
     private LinearLayout toggle;
     private GuardToggleButton toggleButton;
     private boolean updatingToggle;
     private View lastRow;
     private Dialog setupHelp;
     private HomeKeyLocalAdb.Task setupTask;
+    private HomeGuardConflict.Candidate conflictCandidate;
     private boolean windowFocused, openingHome;
     private final Handler ui = new Handler(Looper.getMainLooper());
     private Boolean lastRepairPermission;
@@ -73,6 +74,7 @@ final class DesktopGuardDialog extends TvDialog {
         panel.addView(summary);
         home = row(panel, this::openHomeSetup);
         toggle = toggleRow(panel);
+        conflict = row(panel, this::resolveHomeConflict);
         revival = row(panel, this::guideSetup);
         home.setNextFocusUpId(home.getId());
         revival.setNextFocusDownId(revival.getId());
@@ -114,11 +116,21 @@ final class DesktopGuardDialog extends TvDialog {
                 : step == DesktopGuardState.Step.CONNECTION ? R.string.watchdog_connection_pending
                 : step == DesktopGuardState.Step.NONE ? R.string.watchdog_ready : R.string.watchdog_setup;
         setLabel(revival, text(R.string.watchdog_revival) + " · " + text(recoveryState));
+        java.util.List<HomeGuardConflict.Candidate> conflicts = HomeGuardConflict.find(host);
+        conflictCandidate = enabled && !conflicts.isEmpty() ? conflicts.get(0) : null;
+        boolean hasConflict = conflictCandidate != null;
+        conflict.setVisibility(hasConflict ? View.VISIBLE : View.GONE);
+        conflict.setFocusable(hasConflict);
+        conflict.setEnabled(hasConflict);
+        if (hasConflict) setLabel(conflict, host.getString(R.string.watchdog_conflict_row, conflictCandidate.appName)
+                + (conflicts.size() > 1 ? " (" + conflicts.size() + ")" : ""));
         boolean canSetup = enabled && Build.VERSION.SDK_INT >= 18;
         revival.setEnabled(canSetup);
         revival.setFocusable(canSetup);
         revival.setAlpha(canSetup ? 1f : .55f);
-        toggle.setNextFocusDownId(canSetup ? revival.getId() : toggle.getId());
+        toggle.setNextFocusDownId(hasConflict ? conflict.getId() : canSetup ? revival.getId() : toggle.getId());
+        conflict.setNextFocusDownId(canSetup ? revival.getId() : conflict.getId());
+        revival.setNextFocusUpId(hasConflict ? conflict.getId() : toggle.getId());
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
@@ -214,6 +226,51 @@ final class DesktopGuardDialog extends TvDialog {
     }
 
     private void openSetupPage(Intent intent) { openPage.test(intent); }
+
+    private void resolveHomeConflict() {
+        HomeGuardConflict.Candidate candidate = conflictCandidate;
+        if (candidate == null || setupHelp != null || !DesktopGuard.enabled(host)) return;
+        String message = host.getString(R.string.watchdog_conflict_explain,
+                candidate.appName, candidate.serviceName)
+                + (candidate.securePermission ? "\n\n" + text(R.string.watchdog_conflict_secure) : "");
+        Dialog confirm = GlassInfoDialog.create(host, R.drawable.ic_qs_home,
+                R.string.watchdog_conflict_title, message, R.string.watchdog_conflict_disable,
+                () -> {
+                    setupHelp = null;
+                    beginConflictResolution(candidate);
+                }, android.R.string.cancel, null);
+        setupHelp = confirm;
+        confirm.setOnDismissListener(ignored -> { if (setupHelp == confirm) setupHelp = null; });
+        confirm.show();
+    }
+
+    private void beginConflictResolution(HomeGuardConflict.Candidate candidate) {
+        Dialog progress = GlassInfoDialog.createWaiting(host, R.drawable.ic_qs_home,
+                R.string.watchdog_conflict_title, text(R.string.watchdog_conflict_waiting), R.string.watchdog_back);
+        progress.setCancelable(false);
+        setupHelp = progress;
+        progress.show();
+        HomeGuardConflict.disable(host, candidate, result -> {
+            if (setupHelp == progress) {
+                setupHelp = null;
+                progress.dismiss();
+            }
+            if (!isShowing() || host.isFinishing()) return;
+            refresh();
+            if (result == HomeGuardConflict.Result.DONE || result == HomeGuardConflict.Result.ALREADY_OFF) {
+                android.widget.Toast.makeText(host, R.string.watchdog_conflict_done,
+                        android.widget.Toast.LENGTH_LONG).show();
+            } else {
+                Dialog error = GlassInfoDialog.create(host, R.drawable.ic_qs_home,
+                        R.string.watchdog_conflict_title, text(result == HomeGuardConflict.Result.UNAVAILABLE
+                                ? R.string.watchdog_conflict_no_adb : R.string.watchdog_conflict_failed),
+                        android.R.string.ok, null, 0, null);
+                setupHelp = error;
+                error.setOnDismissListener(ignored -> { if (setupHelp == error) setupHelp = null; });
+                error.show();
+            }
+        });
+    }
 
     private void openHomeSetup() {
         // Check the resolver again on click; the visible status can lag a system Home change.

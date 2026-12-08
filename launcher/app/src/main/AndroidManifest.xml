@@ -82,7 +82,7 @@
             <action android:name="android.intent.action.MAIN" />
             <category android:name="com.gentv.tv.category.DOCK_CARD" />
         </intent>
-        <!-- stock_home_redirect: HomeKeyService looks up the stock launcher's HOME activity. -->
+        <!-- HomeKeyService finds the stock launcher; HomeGuardConflict finds other user-installed Home apps. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
@@ -345,5 +345,8 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- TvMetrics initializes AutoSize in Application.onCreate. The library provider can be installed
+             later by Android on this TV and calls init a second time, crashing the cold-start process. -->
+        <provider android:name="me.jessyan.autosize.InitProvider" tools:node="remove" />
     </application>
 </manifest>
