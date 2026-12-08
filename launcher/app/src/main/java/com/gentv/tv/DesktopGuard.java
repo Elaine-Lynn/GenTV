@@ -190,6 +190,13 @@ final class DesktopGuard {
         change.commit();
         if (visible) homePressed(context);
     }
+
+    static boolean homeVisibleThisBoot(Context context) {
+        String currentBoot = boot(context);
+        SharedPreferences state = prefs(context);
+        return !"unknown".equals(currentBoot) && state.getBoolean("home_visible", false)
+                && currentBoot.equals(state.getString("visible_boot", ""));
+    }
     static void recoverHome(AccessibilityService service) {
         SharedPreferences state = prefs(service);
         String currentBoot = boot(service);
