@@ -4,7 +4,7 @@
 
 ## 环境
 
-- 源码：分支 `launcher/gen-extensions-p0` 的未提交改动。
+- 源码：本功能的改动，当时基于 3.7.26 / code 48 的源码；提交时改基于 `main`（3.7.27 / code 49），更新提醒相关代码相同。
 - 测试包：同一份源码构建的两个 Debug 包，用 Android 调试证书签名，`-PgentvApiBaseUrl=https://10.0.2.2:8443/tv/`：code 48 / 3.7.26（已安装版本）和 code 49 / 3.7.27（“新版本”，仅用 Gradle init 脚本改版本号，不改仓库）。
 - 更新服务：本机 HTTPS 测试服务，提供 `/tv/update?platform=tv` 清单和 `/tv/releases/` APK；测试 CA 只装入测试模拟器的系统证书库。清单字段与正式清单一致（包名、SHA-256、签名证书、minSdk、大小均真实计算），客户端校验未放宽。
 - 设备：Android 9（API 28）和 Android 6.0（API 23）模拟器，1920×1080，GenTV 设为默认 Home。测试结束后已删除这两个临时模拟器。
