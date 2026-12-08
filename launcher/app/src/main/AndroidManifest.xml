@@ -344,5 +344,8 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
+        <!-- TvMetrics initializes AutoSize in Application.onCreate. The library provider can be installed
+             later by Android on this TV and calls init a second time, crashing the cold-start process. -->
+        <provider android:name="me.jessyan.autosize.InitProvider" tools:node="remove" />
     </application>
 </manifest>
