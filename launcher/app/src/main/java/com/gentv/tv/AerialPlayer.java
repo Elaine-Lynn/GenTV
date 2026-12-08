@@ -24,6 +24,7 @@ import java.util.Collections;
 import java.util.List;
 
 import com.google.android.exoplayer2.ExoPlayer;
+import com.google.android.exoplayer2.DefaultLoadControl;
 import com.google.android.exoplayer2.MediaItem;
 import com.google.android.exoplayer2.PlaybackException;
 import com.google.android.exoplayer2.Player;
@@ -170,7 +171,15 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
         if (currentFilm == null) return;
         File local = cache.cached(currentFilm.url);
         if (local == null) return;
-        ExoPlayer next = new ExoPlayer.Builder(video.getContext()).build();
+        boolean constrained = CompatApi.constrainedHeap(CompatApi.service(video.getContext(), android.app.ActivityManager.class));
+        // Films are already local. Bound compressed buffering instead of retaining the streaming default.
+        ExoPlayer next = new ExoPlayer.Builder(video.getContext())
+                .setLoadControl(new DefaultLoadControl.Builder()
+                        .setBufferDurationsMs(1000, 5000, 500, 1000)
+                        .setTargetBufferBytes((constrained ? 8 : 12) * 1024 * 1024)
+                        .setPrioritizeTimeOverSizeThresholds(false)
+                        .build())
+                .build();
         player = next;
         try {
             next.setVideoSurface(surface);

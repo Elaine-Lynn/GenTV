@@ -1167,7 +1167,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             root.post(() -> WallpaperThumbnail.prepare(this));
         });
         WallpaperThumbnail.prepare(this);
-        videoWallpaper = new VideoWallpaperPlayer(this, root);
         if (blurredWallpaper == null) {
             blurredWallpaper = new ImageView(this);
             blurredWallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -1583,7 +1582,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Drop recreatable artwork without disturbing the active wallpaper or app navigation. */
     void releaseMemoryForCleanup() {
         if (homeContent != null) homeContent.trimImages();
+        if (adapter != null) adapter.trimArtwork();
         heroArtCache.clear();
+    }
+
+    @Override public void dump(String prefix, java.io.FileDescriptor fd, java.io.PrintWriter writer, String[] args) {
+        super.dump(prefix, fd, writer, args);
+        if (adapter != null) writer.println(prefix + "GenTV banner cache: " + adapter.artworkStats());
     }
 
     @Override
@@ -1591,8 +1596,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onTrimMemory(level);
         if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
                 || level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
-                || level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)
+                || level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
             WallpaperPreviewCache.releaseForMemoryPressure();
+            if (adapter != null) adapter.trimArtwork();
+        }
         if (homeContent != null && level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) homeContent.trimImages();
         // RUNNING_LOW and CRITICAL also arrive while Home is visible when an accessibility service keeps the
         // process in the foreground; never blank the screen the owner is looking at.

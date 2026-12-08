@@ -174,6 +174,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     static final float MIN_HEIGHT_FIT = 0.85f;
 
     private final Context ctx;
+    private final AppBannerCache bannerCache;
     private final int rowsBelowDock;
     private final boolean dockTitle;
     /** The owner's saved order (reorder button, Order): key -> rank. Empty when there is none or it no longer applies. */
@@ -268,6 +269,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         this.appLabels = cfg.appLabels;
         this.appBanners = cfg.appBanners;
         this.uniformTiles = cfg.uniformTiles;
+        bannerCache = new AppBannerCache(ctx, BannerArtSize.width(
+                Math.round(DESIGN_W_DP * ctx.getResources().getDisplayMetrics().density), artworkScale()));
         // Tiles keep their identity across reload(), so a focused tile stays on its app instead of
         // its view being rebound to whatever app now sits in that slot.
         setHasStableIds(true);
@@ -278,6 +281,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
      * so focus follows it); hidden_apps wins over a card, and a card's package in dock_apps takes that slot.
      */
     void reload(List<Cards.Card> cards, List<ResolveInfo> leanback) {
+        bannerCache.clear();
         PackageManager pm = ctx.getPackageManager();
         org.json.JSONObject inputSettings = DesktopStore.inputSettings(ctx);
         org.json.JSONObject folders = inputSettings.optJSONObject("folders");
@@ -487,21 +491,16 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     private Drawable bannerResource(PackageManager pm, ResolveInfo ri, int id) {
-        Drawable banner = null;
-        if (id != 0) {
-            try {
-                Resources resources = pm.getResourcesForApplication(ri.activityInfo.applicationInfo);
-                // Keep at least xhdpi detail rather than downsampling artwork before the focus zoom.
-                int density = Math.max(DisplayMetrics.DENSITY_XHIGH, ctx.getResources().getDisplayMetrics().densityDpi);
-                if (android.os.Build.VERSION.SDK_INT >= 21) {
-                    banner = resources.getDrawableForDensity(id, density, null);
-                } else {
-                    banner = resources.getDrawable(id);
-                }
-            } catch (PackageManager.NameNotFoundException | Resources.NotFoundException ignored) {
-            }
-        }
-        return banner;
+        return bannerCache.resource(ri, id);
+    }
+
+    @Override public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
+        Holder h = (Holder) holder;
+        h.banner.setImageDrawable(null);
+        h.icon.setImageDrawable(null);
+        h.card.setOnClickListener(null);
+        h.card.setOnLongClickListener(null);
+        super.onViewRecycled(holder);
     }
 
     private static boolean usableBanner(Drawable banner) {
@@ -519,6 +518,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     /** Lets go of every tile and its artwork (Home is in the background and memory is short). */
     void clear() {
+        bannerCache.clear();
         folderApps.clear();
         DesktopExtras.clearImages();
         folderMembers.clear();visibleFolderPackages.clear();
@@ -535,6 +535,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         int shown = width - parent.getPaddingLeft() - parent.getPaddingRight();
         int inner = shown + 2 * spacingInset;
         int w = tileWidthPx(inner, parent.getHeight(), dockSize, rowsBelowDock, dockTitle, dockRow, density), h = tileHeightPx(w);
+        bannerCache.width(BannerArtSize.width(w, artworkScale()));
         View card = v.findViewById(R.id.card);
         ViewGroup.LayoutParams cardLp = card.getLayoutParams();
         // A square or circle tile is as wide as it is high, centred in its column.
@@ -920,6 +921,15 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     float focusScale() {
         return !animations ? 1f : advancedEffects ? 1.12f : 1.10f;
     }
+
+    private float artworkScale() {
+        return focusScale() * (advancedEffects ? 1.035f : 1f)
+                * (animations && focusOvershoot && !reducedMotion ? 1.10f : 1f);
+    }
+
+    String artworkStats() { return bannerCache.stats(); }
+
+    void trimArtwork() { bannerCache.trim(); }
 
     /** A vivid colour sampled from the app's banner (or icon), cached per entry; a card's accent when it set one. */
     int ambientColorAt(int position) {
