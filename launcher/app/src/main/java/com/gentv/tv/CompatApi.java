@@ -60,6 +60,19 @@ final class CompatApi {
         return type.isInstance(result) ? type.cast(result) : null;
     }
 
+    /** Light alert-dialog theme: Material from Android 5, Holo before it (android.R.style.Theme_Material_* is absent there). */
+    @SuppressWarnings("deprecation")
+    static int lightAlertTheme() {
+        return Build.VERSION.SDK_INT >= 21 ? android.R.style.Theme_Material_Light_Dialog_Alert
+                : android.app.AlertDialog.THEME_HOLO_LIGHT;
+    }
+
+    /** Full-screen light dialog theme, as lightAlertTheme() picks it. */
+    static int lightFullscreenTheme() {
+        return Build.VERSION.SDK_INT >= 21 ? android.R.style.Theme_Material_Light_NoActionBar_Fullscreen
+                : android.R.style.Theme_Holo_Light_NoActionBar_Fullscreen;
+    }
+
     @SuppressWarnings("deprecation")
     static Drawable drawable(Context context, int id) {
         return context.getResources().getDrawable(id);

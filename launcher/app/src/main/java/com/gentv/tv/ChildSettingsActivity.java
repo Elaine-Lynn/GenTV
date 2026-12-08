@@ -282,7 +282,7 @@ public final class ChildSettingsActivity extends Activity {
             if (authorized && resumed) {
                 updateProtectionStatus();
                 if (!connected) {
-                    serviceDialog = new TvAlertDialogBuilder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+                    serviceDialog = new TvAlertDialogBuilder(this, CompatApi.lightAlertTheme())
                             .setTitle(R.string.child_adb_title)
                             .setMessage(restored ? R.string.child_adb_restored : R.string.child_adb_failed)
                             .setPositiveButton(R.string.child_adb_retry, (dialog, which) -> enableTimerService())
@@ -314,7 +314,7 @@ public final class ChildSettingsActivity extends Activity {
         port.setSingleLine(true);
         port.setHint(R.string.child_adb_port);
         content.addView(port, new LinearLayout.LayoutParams(-1, -2));
-        AlertDialog dialog = new TvAlertDialogBuilder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+        AlertDialog dialog = new TvAlertDialogBuilder(this, CompatApi.lightAlertTheme())
                 .setTitle(R.string.child_adb_title).setView(content)
                 .setPositiveButton(R.string.child_adb_connect, null)
                 .setNegativeButton(android.R.string.cancel, null).create();
@@ -482,7 +482,7 @@ public final class ChildSettingsActivity extends Activity {
         LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(dp(160), dp(52));
         confirmParams.setMarginStart(dp(12));
         actions.addView(confirm, confirmParams);
-        AlertDialog picker = new TvAlertDialogBuilder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+        AlertDialog picker = new TvAlertDialogBuilder(this, CompatApi.lightAlertTheme())
                 .setView(content).create();
         playerDialog = picker;
         picker.setOnDismissListener(dialog -> {
@@ -541,7 +541,7 @@ public final class ChildSettingsActivity extends Activity {
             dialog.dismiss();
             int limit = mode == 2 ? 6 : 3;
             boolean more = round + 1 < limit;
-            AlertDialog feedback = new TvAlertDialogBuilder(this, android.R.style.Theme_Material_Light_Dialog_Alert)
+            AlertDialog feedback = new TvAlertDialogBuilder(this, CompatApi.lightAlertTheme())
                     .setTitle(getString(R.string.child_lock_preview_answer,
                             question.options().get(question.correct())))
                     .setMessage(selection == null ? "" : selection.explanation())

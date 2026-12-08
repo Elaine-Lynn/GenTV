@@ -311,8 +311,7 @@ final class RemoteKeys {
             case "mute":
                 // The media stream a TV plays everything on, with its own volume bar, as a remote's mute button would.
                 AudioManager audio = CompatApi.service(ctx, AudioManager.class);
-                if (audio != null) audio.adjustStreamVolume(AudioManager.STREAM_MUSIC,
-                        AudioManager.ADJUST_TOGGLE_MUTE, AudioManager.FLAG_SHOW_UI);
+                if (audio != null) toggleMute(audio);
                 break;
             case "screensaver":
                 // The screensaver chosen in the TV's settings, through the system's "start now" shortcut; the
@@ -332,6 +331,25 @@ final class RemoteKeys {
                 break;   // "sleep" below Android 9: consumed, nothing to do
         }
         return true;
+    }
+
+    /** Set by the last mute key below Android 6, which has no ADJUST_TOGGLE_MUTE (its AudioService rejects 101). */
+    private static boolean legacyMuted;
+
+    @SuppressWarnings("deprecation")
+    private static void toggleMute(AudioManager audio) {
+        try {
+            if (Build.VERSION.SDK_INT >= 23) {
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_TOGGLE_MUTE,
+                        AudioManager.FLAG_SHOW_UI);
+            } else {
+                legacyMuted = !legacyMuted;
+                audio.setStreamMute(AudioManager.STREAM_MUSIC, legacyMuted);
+                audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI);
+            }
+        } catch (RuntimeException ignored) {
+            // Firmware without a usable audio service: the key does nothing rather than stopping Home.
+        }
     }
 
     private static void start(Context ctx, Intent intent) {

@@ -45,7 +45,8 @@ final class DesktopInputs {
     }
     static android.graphics.drawable.Drawable icon(Context ctx, JSONObject state, String id) {
         // Generic original vector artwork: no third-party logos or extra bitmap allocations.
-        String kind = state.optJSONObject("sourceDevices").optString(id, "");
+        JSONObject devices = state == null ? null : state.optJSONObject("sourceDevices");
+        String kind = devices == null ? "" : devices.optString(id, "");
         int resource = kind.equals("computer") ? R.drawable.ic_picture :
                 (kind.equals("playstation") || kind.equals("switch") || kind.equals("xbox")) ? R.drawable.ic_apps : R.drawable.ic_input;
         return CompatApi.drawable(ctx, resource);

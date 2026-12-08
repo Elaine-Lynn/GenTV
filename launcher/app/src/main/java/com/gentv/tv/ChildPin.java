@@ -118,7 +118,7 @@ final class ChildPin {
         private EditText pendingEditor;
 
         PinDialog(Activity activity, boolean create, EditText input, EditText confirmation) {
-            super(activity, android.R.style.Theme_Material_Light_NoActionBar_Fullscreen);
+            super(activity, CompatApi.lightFullscreenTheme());
             this.activity = activity;
             this.create = create;
             this.input = input;
@@ -262,8 +262,33 @@ final class ChildPin {
         PBEKeySpec key = new PBEKeySpec(value.toCharArray(), salt, 60000, 256);
         try {
             return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(key).getEncoded();
+        } catch (java.security.NoSuchAlgorithmException absent) {
+            // Android 8 added PBKDF2WithHmacSHA256. Older ones have HmacSHA256, and PBKDF2 over it gives the same
+            // bytes, so a PIN set on either side still matches.
+            return pbkdf2HmacSha256(value.getBytes(java.nio.charset.Charset.forName("UTF-8")), salt, 60000, 32);
         } finally {
             key.clearPassword();
         }
+    }
+
+    /** PBKDF2 (RFC 8018) with HMAC-SHA256. */
+    static byte[] pbkdf2HmacSha256(byte[] password, byte[] salt, int iterations, int length)
+            throws GeneralSecurityException {
+        javax.crypto.Mac mac = javax.crypto.Mac.getInstance("HmacSHA256");
+        mac.init(new javax.crypto.spec.SecretKeySpec(password, "HmacSHA256"));
+        int size = mac.getMacLength();
+        byte[] out = new byte[length];
+        for (int block = 1, offset = 0; offset < length; block++, offset += size) {
+            mac.update(salt);
+            mac.update(new byte[]{(byte) (block >>> 24), (byte) (block >>> 16), (byte) (block >>> 8), (byte) block});
+            byte[] u = mac.doFinal();
+            byte[] sum = u.clone();
+            for (int round = 1; round < iterations; round++) {
+                u = mac.doFinal(u);
+                for (int i = 0; i < sum.length; i++) sum[i] ^= u[i];
+            }
+            System.arraycopy(sum, 0, out, offset, Math.min(size, length - offset));
+        }
+        return out;
     }
 }

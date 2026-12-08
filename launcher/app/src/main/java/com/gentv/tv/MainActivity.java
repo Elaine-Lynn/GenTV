@@ -1277,7 +1277,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         sky.update();
 
         wallpaperPlayer.start();
-        if (videoWallpaper != null) videoWallpaper.start();
         remoteWallpaper.start();
         videoWallpaper.start();
         updateWallpaperScrollState();
@@ -1660,7 +1659,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         unregisterReceiver(packageReceiver);
         if (wallpaperPlayer != null) {
             wallpaperPlayer.close();
-            if (videoWallpaper != null) videoWallpaper.close();
             remoteWallpaper.close();
             videoWallpaper.close();
         }
@@ -4866,7 +4864,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         appLabel, DesktopStore.name(this, key, ""), 60, new String[0], true, value -> {
                             if (!DesktopStore.rename(this, key, value)) Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
                         }));
-        if (DesktopStore.inputSettings(this).optJSONObject("images").has(key))
+        org.json.JSONObject customImages = DesktopStore.inputSettings(this).optJSONObject("images");
+        if (customImages != null && customImages.has(key))
             sheetRow(rows, actions, R.drawable.ic_menu_image, R.string.desktop_original_image, null, false,
                     () -> DesktopFolders.resetImage(this, key));
         String currentStart = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE)
