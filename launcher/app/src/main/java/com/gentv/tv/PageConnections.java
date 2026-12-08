@@ -45,6 +45,6 @@ final class PageConnections {
             connections = active.toArray(new HttpURLConnection[0]);
             active.clear();
         }
-        for (HttpURLConnection connection : connections) connection.disconnect();
+        for (HttpURLConnection connection : connections) ConnectionAbort.abort(connection);
     }
 }

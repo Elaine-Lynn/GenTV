@@ -148,7 +148,7 @@ final class RemoteWallpaper {
     void stop() {
         active=false;generation++;main.removeCallbacks(tick);
         finishTransition();
-        HttpURLConnection c=connection;if(c!=null)c.disconnect();
+        ConnectionAbort.abort(connection);
     }
     void close() { stop();closed=true;worker.shutdownNow(); }
     private void finishTransition() {

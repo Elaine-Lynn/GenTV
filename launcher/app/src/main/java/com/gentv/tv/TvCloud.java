@@ -8,7 +8,6 @@ import java.net.URL;
 import java.net.URI;
 import java.io.*;
 import javax.net.ssl.HttpsURLConnection;
-import javax.net.ssl.SSLSocketFactory;
 
 /** Small foreground-only client for the GenTV API; optional Umeng metrics are separate. */
 final class TvCloud {
@@ -22,7 +21,7 @@ final class TvCloud {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         // Android 4.2-4.4 support TLS 1.2 but do not enable it by default.
         if (android.os.Build.VERSION.SDK_INT < 20 && c instanceof HttpsURLConnection) {
-            ((HttpsURLConnection) c).setSSLSocketFactory(new LegacyTls12SocketFactory((SSLSocketFactory) SSLSocketFactory.getDefault()));
+            ((HttpsURLConnection) c).setSSLSocketFactory(new LegacyTls12SocketFactory(HttpsURLConnection.getDefaultSSLSocketFactory()));
         }
         c.setConnectTimeout(8000); c.setReadTimeout(15000); c.setInstanceFollowRedirects(false);
         c.setRequestProperty("User-Agent", "GenTV/" + BuildConfig.VERSION_NAME);
@@ -89,7 +88,7 @@ final class TvCloud {
         connection.setConnectTimeout(8000); connection.setReadTimeout(15000);
         if (android.os.Build.VERSION.SDK_INT < 20 && connection instanceof HttpsURLConnection) {
             ((HttpsURLConnection) connection).setSSLSocketFactory(
-                    new LegacyTls12SocketFactory((SSLSocketFactory) SSLSocketFactory.getDefault()));
+                    new LegacyTls12SocketFactory(HttpsURLConnection.getDefaultSSLSocketFactory()));
         }
         connection.setInstanceFollowRedirects(false);
         connection.setRequestProperty("User-Agent", "GenTV/" + BuildConfig.VERSION_NAME);

@@ -3,9 +3,13 @@
      the variable font for every view (about 10 ms each on a TV CPU). Android 8 ignores the weight here, as
      it did on the views, and draws the default instance. -->
 <font-family xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     xmlns:tools="http://schemas.android.com/tools">
     <font
         android:font="@font/outfit"
+        app:font="@font/outfit"
+        app:fontStyle="normal"
+        app:fontWeight="200"
         android:fontStyle="normal"
         android:fontWeight="200"
         android:fontVariationSettings="'wght' 200"
