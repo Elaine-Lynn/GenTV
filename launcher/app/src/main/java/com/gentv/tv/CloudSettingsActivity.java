@@ -380,15 +380,18 @@ public final class CloudSettingsActivity extends Activity {
     private void install() {
         try {
             verified=UpdatePackage.verified(this);
-            if(android.os.Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+            if(ApkInstaller.needsPermission(this)) {
                 settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_permission_title), getString(R.string.cloud_install_permission));
                 offer(R.string.update_install_now, this::install);
                 ProductEvents.send(this, "update", "step", "install", "result", "needs_permission");
-                startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:"+getPackageName())));
+                ApkInstaller.openPermissionSettings(this);
                 return;
             }
-            android.net.Uri uri=InstallerUri.forApk(this,verified);
-            startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(uri,"application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+            ApkInstaller.openScreen(this, verified, -1, WORK, () -> {
+                ProductEvents.send(this, "update", "step", "install", "result", "fail", "reason", "installer_unavailable");
+                TvCloud.prefs(this).edit().remove("pendingHash").remove("pendingVersion").apply();
+                failed(true, this::check);
+            });
             ProductEvents.send(this, "update", "step", "install", "result", "start");
             settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_ready_title), getString(R.string.cloud_install_confirm));
             offer(R.string.update_install_now, this::install);

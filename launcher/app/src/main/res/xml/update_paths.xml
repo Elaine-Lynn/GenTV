@@ -1,6 +1,7 @@
 <paths xmlns:android="http://schemas.android.com/apk/res/android">
     <cache-path name="updates" path="updates/" />
     <cache-path name="shared_apks" path="share-code/" />
+    <cache-path name="install_copy" path="install/" />
     <external-files-path name="received_files" path="Download/received/" />
     <files-path name="received_files_fallback" path="received/" />
 </paths>

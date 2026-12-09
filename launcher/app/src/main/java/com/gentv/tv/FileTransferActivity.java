@@ -81,29 +81,36 @@ public final class FileTransferActivity extends Activity {
     private ClipDrawable progressFill;
     private VerticalGridView fileList;
 
+    /** The APK a session is installing, offered to the install screen if the session fails. */
+    private File sessionApk;
+
     /** Session installs report back here: a confirmation screen to show, or how the install ended. */
     private final BroadcastReceiver installResult = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
             int result = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
             Log.i(TAG, "APK session status " + result);
-            if (result != PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                ProductEvents.send(context, "file_transfer", "step", "install", "result",
-                        result == PackageInstaller.STATUS_SUCCESS ? "ok" : result == PackageInstaller.STATUS_FAILURE_ABORTED ? "cancelled" : "fail",
-                        "status", Math.max(0, result));
-            }
             if (result == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-                if (confirm == null) return;
-                try { startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
-                catch (RuntimeException unavailable) {
-                    Toast.makeText(FileTransferActivity.this, R.string.file_transfer_open_failed, Toast.LENGTH_LONG).show();
-                }
-            } else if (result != PackageInstaller.STATUS_SUCCESS && result != PackageInstaller.STATUS_FAILURE_ABORTED) {
-                Log.w(TAG, "APK session failed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
-                Toast.makeText(FileTransferActivity.this, R.string.file_transfer_open_failed, Toast.LENGTH_LONG).show();
+                if (ApkInstaller.confirm(FileTransferActivity.this, intent)) return;
+                result = PackageInstaller.STATUS_FAILURE;
+            }
+            ProductEvents.send(context, "file_transfer", "step", "install", "result",
+                    result == PackageInstaller.STATUS_SUCCESS ? "ok" : result == PackageInstaller.STATUS_FAILURE_ABORTED ? "cancelled" : "fail",
+                    "status", Math.max(0, result));
+            File apk = sessionApk;
+            sessionApk = null;
+            if (result == PackageInstaller.STATUS_SUCCESS || result == PackageInstaller.STATUS_FAILURE_ABORTED) return;
+            Log.w(TAG, "APK session failed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+            if (apk != null && apk.isFile() && ApkInstaller.retryOnScreen(result)) {
+                ApkInstaller.openScreenOnly(FileTransferActivity.this, apk, disk, FileTransferActivity.this::installFailed);
+            } else {
+                installFailed();
             }
         }
     };
+
+    private void installFailed() {
+        Toast.makeText(this, R.string.share_code_install_failed, Toast.LENGTH_LONG).show();
+    }
 
     @Override protected void attachBaseContext(Context base) { super.attachBaseContext(LauncherLocale.wrap(base)); }
 
@@ -115,8 +122,8 @@ public final class FileTransferActivity extends Activity {
         medium = UiFont.get(this, R.string.font_medium);
         regular = UiFont.get(this, R.string.font_regular);
         build();
-        if (Build.VERSION.SDK_INT >= 21) {
-            IntentFilter filter = new IntentFilter(ApkSessionInstaller.ACTION_RESULT);
+        if (ApkInstaller.sessionsSupported()) {
+            IntentFilter filter = new IntentFilter(ApkInstaller.ACTION_RESULT);
             listenForInstallResults(filter);
         }
     }
@@ -521,7 +528,7 @@ public final class FileTransferActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if (Build.VERSION.SDK_INT >= 21) unregisterReceiver(installResult);
+        if (ApkInstaller.sessionsSupported()) unregisterReceiver(installResult);
         disk.shutdownNow();
         super.onDestroy();
     }
@@ -532,42 +539,26 @@ public final class FileTransferActivity extends Activity {
         String extension = extension(name);
         boolean apk = extension.equals("apk");
         ProductEvents.send(this, "file_transfer", "step", "open", "kind", fileKind(name));
-        if (apk && Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+        if (apk && ApkInstaller.needsPermission(this)) {
             Toast.makeText(this, R.string.file_transfer_install_permission, Toast.LENGTH_LONG).show();
-            try { startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); }
-            catch (RuntimeException unavailable) { Toast.makeText(this, R.string.file_transfer_open_failed, Toast.LENGTH_LONG).show(); }
+            if (!ApkInstaller.openPermissionSettings(this)) Toast.makeText(this, R.string.file_transfer_open_failed, Toast.LENGTH_LONG).show();
             return;
         }
-        if (apk && Build.VERSION.SDK_INT >= 21) {
-            // A session install skips the vendor's file-based install screen; fall back to it if the session fails.
-            disk.execute(() -> {
-                try {
-                    ApkSessionInstaller.commit(getApplicationContext(), file);
-                } catch (Exception | OutOfMemoryError failure) {
-                    Log.w(TAG, "APK session unavailable: " + failure.getClass().getSimpleName());
-                    main.post(() -> { if (!isDestroyed()) openWithSystem(file, true); });
-                }
-            });
+        if (apk) {
+            // A session skips the vendor's file-based install screen; the screen is the fallback (see ApkInstaller).
+            sessionApk = file;
+            ApkInstaller.install(this, file, disk, ApkInstaller.ACTION_RESULT, this::installFailed);
             return;
         }
-        openWithSystem(file, apk);
-    }
-
-    private void openWithSystem(File file, boolean apk) {
-        String name = file.getName();
-        String extension = extension(name);
-        String mime = apk ? "application/vnd.android.package-archive" : MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
         try {
-            Uri uri = apk ? InstallerUri.forApk(this, file) : FileProvider.getUriForFile(this, getPackageName() + ".updates", file);
-            @SuppressWarnings("deprecation")
-            Intent open = new Intent(apk ? Intent.ACTION_INSTALL_PACKAGE : Intent.ACTION_VIEW)
+            Uri uri = FileProvider.getUriForFile(this, getPackageName() + ".updates", file);
+            String mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension);
+            Intent open = new Intent(Intent.ACTION_VIEW)
                     .setDataAndType(uri, mime == null ? "application/octet-stream" : mime)
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            // Some vendor installers crash in their own UI. Keep their task separate from the receiver.
-            if (apk) open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             open.setClipData(ClipData.newRawUri(name, uri));
             startActivity(open);
-        } catch (RuntimeException | java.io.IOException unavailable) {
+        } catch (RuntimeException unavailable) {
             Toast.makeText(this, R.string.file_transfer_open_failed, Toast.LENGTH_LONG).show();
         }
     }
