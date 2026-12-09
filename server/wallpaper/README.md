@@ -120,7 +120,7 @@ python3 tools/deploy_stats_report.py --host admin@YOUR_SERVER \
 
 ## Schema 2：新增、活跃、留存与路径
 
-`POST /tv/analytics` 使用严格的 schema 2 字段：`schema_version=2`、`app`（gentv_tv/gentv_mobile）、`app_version`、`android_sdk`、`install_id`（应用私有随机 UUID）、`session_id`、`traffic`（production/test）和最多 50 条 `events`。每条事件包含 event_id、occurred_at（毫秒）、sequence、name、value、foreground_seconds。请求最大 64 KiB，事件限过去 48 小时至未来 5 分钟，固定页面/操作白名单，禁止自由文本或硬件标识。累计事件 ID 与会话顺序去重；前台增量仅允许 heartbeat/session_duration 的 0–120 秒，并按 UTC 零点拆分。无后台采集服务。
+`POST /tv/analytics` 使用严格的 schema 2 字段：`schema_version=2`、`app`（gentv_tv/gentv_mobile）、`app_version`、`android_sdk`、`install_id`（应用私有随机 UUID）、`session_id`、`traffic`（production/test）和最多 50 条 `events`。每条事件包含 event_id、occurred_at（毫秒）、sequence、name、value、foreground_seconds。`android_sdk` 按应用最低系统校验：gentv_tv 为 17–100（Android 4.2 起），gentv_mobile 为 26–100（Android 8 起）；旧 `/tv/events` 仅收手机端，仍为 26–100。服务端把该值记入 `activity.android_sdk`（每天 × 安装 × 版本一行，记最近一次上报值），用于按系统版本统计；该列加入前的历史行与 gentv_agent 行为空。请求最大 64 KiB，事件限过去 48 小时至未来 5 分钟，固定页面/操作白名单，禁止自由文本或硬件标识。累计事件 ID 与会话顺序去重；前台增量仅允许 heartbeat/session_duration 的 0–120 秒，并按 UTC 零点拆分。无后台采集服务。
 
 新数据存入独立 `analytics.sqlite3`，旧 `stats.sqlite3` 与 `mobile.sqlite3` 保持原口径，不混合安装指标。install_id 在服务端以 app 命名空间 SHA-256 存储；电视和手机不关联身份。测试/模拟器与正式流量分别聚合，报表默认 production。明细路径与会话保留 30 天，按安装实例每日活动保留 400 天，安装首末观测信息在连续 400 天不活跃后删除。每日 retention 定时器清理；数据库自动纳入已有私有备份与健康检查。
 
