@@ -925,6 +925,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             brandPosition.rightMargin=Math.round(-4*density);
             header.addView(greeting,brandPosition);
             greeting.setVisibility(View.VISIBLE);
+            if (greetingName.isEmpty()) {
+                Drawable mark = CompatApi.drawable(this, R.drawable.ic_home_brand_mark).mutate();
+                mark.setAlpha(0x99);
+                greeting.setCompoundDrawablesRelativeWithIntrinsicBounds(mark, null, null, null);
+                greeting.setCompoundDrawablePadding(Math.round(6 * density));
+            }
             RelativeLayout.LayoutParams controlsPosition=(RelativeLayout.LayoutParams)findViewById(R.id.topButtons).getLayoutParams();
             controlsPosition.removeRule(RelativeLayout.ALIGN_BOTTOM);
             controlsPosition.removeRule(RelativeLayout.ALIGN_TOP);
@@ -3896,7 +3902,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             CompatApi.letterSpacing(greeting, -0.035f);
             greeting.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
             greeting.setTextSize(26.4f);
-            // Pure white at 60% opacity: the wordmark sits quietly over any wallpaper.
             greeting.setTextColor(0x99FFFFFF);
             greeting.setText("GenTV");
             greeting.setContentDescription("GenTV");
