@@ -55,7 +55,7 @@
 | `child_mode` | 儿童模式 | `action`: `enable`（`service`: `connected` / `missing`）/ `disable` / `challenge_start` / `question_passed` / `question_failed`（`wrong` 连续答错次数）/ `parent_unlock` |
 | `setting_change` | 修改 GenTV 设置 | `key`: `shape` / `corner` / `columns` / `spacing` / `dock_opacity` / `animations` / `advanced_effects` / `system_folder`，`value` 新的取值（选项序号、数值或 0/1） |
 | `default_home` | 设为默认桌面 | `result`: `already` / `ok` / `not_verified` / `unavailable` |
-| `app_crash` | 上次运行崩溃（下次启动时上报） | `type` 异常类型，`site` 第一个 GenTV 代码位置（类.方法.行号），`thread`: `main` / `background`，`version` 崩溃时的版本号 |
+| `app_crash` | 上次运行崩溃（下次启动时上报；只在 Android 4.x 上，5.0 及以上由友盟 U-APM 记录） | `type` 异常类型，`site` 第一个 GenTV 代码位置（类.方法.行号），`thread`: `main` / `background`，`version` 崩溃时的版本号 |
 
 失败原因 `reason` 的取值：`network`、`timeout`、`io`、`permission`、`cancelled`、`invalid`、`hash_mismatch`、`package_mismatch`、`certificate`、`rate_limit`、`not_found`、`confirm_unavailable`、`installer_unavailable`、`other`。
 
@@ -65,7 +65,7 @@
 - 漏斗：分享码 `enter → resolve(ok) → download(ok) → install(ok)`；Gen 扩展 `download(start) → download(ok) → install(ok)`；更新 `check(available) → download(ok) → install(start)`，再看新版本活跃占比。
 - 失败分析：各漏斗中 `result=fail` 的 `reason` 分布。
 - 首页内容点击率：`home_content_open / home_content_show`，按 `template` 分组。
-- 稳定性：`app_crash` 按 `version`、`type`、`site` 分组，除以同版本启动次数。
+- 稳定性：Android 5.0 及以上看友盟 U-APM 控制台的崩溃、ANR 和卡顿；Android 4.x 用 `app_crash` 按 `version`、`type`、`site` 分组，除以同版本启动次数。
 
 ## 新增事件
 

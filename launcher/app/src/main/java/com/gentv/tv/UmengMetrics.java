@@ -2,17 +2,23 @@ package com.gentv.tv;
 
 import android.app.Activity;
 import android.content.Context;
+import android.os.Build;
+import android.os.Bundle;
 import android.util.Log;
 
 import com.umeng.analytics.MobclickAgent;
 import com.umeng.commonsdk.UMConfigure;
+import com.umeng.umcrash.UMCrash;
 
 import java.util.Map;
 
-/** U-App metrics, always on alongside the GenTV-hosted metrics endpoint when the build carries an AppKey. */
+/**
+ * U-App metrics, always on alongside the GenTV-hosted metrics endpoint when the build carries an AppKey, plus U-APM
+ * crash, ANR and jank reports on Android 5.0+.
+ */
 final class UmengMetrics {
     /** Debug builds report under their own channel so test traffic can be filtered out in the Umeng console. */
-    private static final String CHANNEL = BuildConfig.DEBUG ? "GenTV_TV_debug" : "GenTV_TV";
+    private static final String CHANNEL = BuildConfig.DEBUG ? "GenTV_TV_debug" : BuildConfig.CHANNEL;
     private static final String TAG = "GenTV/Umeng";
     private static boolean prepared;
     private static boolean initialized;
@@ -24,12 +30,51 @@ final class UmengMetrics {
         return !BuildConfig.UMENG_APP_KEY.isEmpty();
     }
 
+    /**
+     * U-APM (crash, ANR and jank) runs only on Android 5.0+, the minimum its AAR declares. UMConfigure.init starts it
+     * reflectively on every version, so older systems get every collector switched off and keep {@link CrashRecorder}.
+     */
+    static boolean apmEnabled() {
+        return available() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP;
+    }
+
+    /** Must run before UMConfigure.init. Network, memory, leak, page and power collectors stay off everywhere. */
+    private static void configureApm() {
+        boolean on = apmEnabled();
+        Bundle config = new Bundle();
+        config.putBoolean(UMCrash.KEY_ENABLE_CRASH_JAVA, on);
+        config.putBoolean(UMCrash.KEY_ENABLE_CRASH_NATIVE, on);
+        config.putBoolean(UMCrash.KEY_ENABLE_ANR, on);
+        config.putBoolean(UMCrash.KEY_ENABLE_PA, on);
+        config.putBoolean(UMCrash.KEY_ENABLE_CRASH_UNEXP, false);
+        config.putBoolean(UMCrash.KEY_ENABLE_LAUNCH, false);
+        config.putBoolean(UMCrash.KEY_ENABLE_MEM, false);
+        config.putBoolean(UMCrash.KEY_ENABLE_NET, false);
+        config.putBoolean(UMCrash.KEY_ENABLE_H5PAGE, false);
+        config.putBoolean(UMCrash.KEY_ENABLE_PAGE, false);
+        config.putBoolean(UMCrash.KEY_ENABLE_CODE_LOG, false);
+        config.putBoolean(UMCrash.KEY_ENABLE_POWER, false);
+        config.putBoolean(UMCrash.KEY_ENABLE_FLUTTER, false);
+        config.putBoolean(UMCrash.KEY_ENABLE_MEMLEAK, false);
+        try {
+            UMCrash.initConfig(config);
+            UMCrash.enableMemoryMonitor(false);
+            if (!on) {
+                UMCrash.enableNativeLog(false);
+                UMCrash.enableANRLog(false);
+            }
+        } catch (RuntimeException | LinkageError error) {
+            Log.w(TAG, "U-APM configuration failed", error);
+        }
+    }
+
     static boolean consented(Context context) {
         return true;
     }
 
     static void prepare(Context context) {
         if (!available()) return;
+        configureApm();
         try {
             UMConfigure.setLogEnabled(BuildConfig.DEBUG);
             UMConfigure.preInit(context, BuildConfig.UMENG_APP_KEY, CHANNEL);

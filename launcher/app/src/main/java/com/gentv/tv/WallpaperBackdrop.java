@@ -110,8 +110,13 @@ final class WallpaperBackdrop {
             BitmapDrawable picture = new BitmapDrawable(activity.getResources(), bitmap);
             picture.setGravity(Gravity.FILL);
             if (overlay) picture.setAlpha(200);
+            // Below Android 5.0 a LayerDrawable reports (zero) padding, and setBackground then replaces the page's
+            // own padding with it: keep the padding the layout gave.
+            int left = target.getPaddingLeft(), top = target.getPaddingTop();
+            int right = target.getPaddingRight(), bottom = target.getPaddingBottom();
             target.setBackground(new LayerDrawable(new android.graphics.drawable.Drawable[]{
                     picture, new ColorDrawable(overlay ? 0x18000000 : 0x50000000)}));
+            target.setPadding(left, top, right, bottom);
         }
     }
 
