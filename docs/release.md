@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.28 / code50；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
+电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.29 / code51；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -11,6 +11,12 @@
 ```
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
+
+## 电视版 3.7.29
+
+从 `main`（`ef70dcd`，合并 #82）发布 `v3.7.29`，电视包为 3.7.29 / code51、最低 API 17、正式证书，`updatePrompt=standard`、`forceUpdate=false`。Android 5.0 及以上接入友盟 U-APM，只开启崩溃、ANR 和卡顿监测（Android 4.x 保留轻量崩溃记录）；首页焦点移动和横幅预解码优化；统一应用内更新、局域网传文件、分享码和 Gen 扩展的安装流程；加强 Android 4.x 兼容，系统设置改走标准和厂商入口，最近任务键改用系统界面。更新内容见[3.7.29 更新日志](release-notes-v3.7.29.md)，发布清单见[更新配置](releases/v3.7.29/config.json)。正式 APK 为 6,193,395 字节，SHA-256 为 `4827b72eafda353ee93bc1aaf6338d4d9d64fc23b032a93f5a0cff0978892c32`；Release 单元测试、lintRelease、仓库检查和 GitHub CI 通过。已发布 GitHub Release（标签工作流 `Publish signed TV APK` 成功，标为 latest）、主备清单与官网（`/var/www/gentv/releases/20261209T125601Z-tv3729`，首页与英文页下载按钮、`agent.md`、`data/release.json`、`experience/app.js` 安装命令和 `downloads/` 更新到 3.7.29）；主服务器、GitHub 附件及官网的 APK 已核对 SHA-256，GitHub 附件证书与正式证书一致。
+
+推送范围：主接口对 3.7.28 返回 `minSdk` 17，对 3.7.28 之前的版本返回 `minSdk` 24，3.6.x 仍走兼容通道（3.6.1）；GitHub 备用清单为 `minSdk` 24；没有 `update-hold.json`。正式包已在 Android 9 盒子（DBB3 Pro）上从正式 3.7.28 覆盖升级，数据保留、无崩溃，掉帧 0%；在 Android 4.4.2 盒子（H1）上全新安装、启动和按键导航无崩溃。H1 上 `*.gentv.app` 无法解析（同网络的 Android 9 盒子正常），GitHub 镜像线路也超时，因此应用内自更新尚未在真机上走通；Android 4.2 真机兼容仍待验证。U-APM 用于海外分发尚待友盟工单确认。
 
 ## 电视版 3.7.28
 
