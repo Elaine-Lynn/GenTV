@@ -4218,11 +4218,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     private void openNetworkPill() {
         ProductEvents.send(this, "top_bar", "item", "network");
-        Intent nativeNetwork = SystemSettings.glowBoxNetworkIntent(this);
-        if (nativeNetwork != null) {
-            open(nativeNetwork);
-            return;
-        }
         Intent i = vpnPill ? null : vpnAppIntent();
         open(i != null ? i : systemIntent(Settings.ACTION_WIFI_SETTINGS));
     }
