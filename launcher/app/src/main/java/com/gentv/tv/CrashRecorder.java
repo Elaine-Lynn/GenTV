@@ -4,9 +4,10 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 /**
- * Java crash counts for Umeng without its native crash SDK (about 1 MB more APK). A crash writes the exception type and
- * the first GenTV frame (class, method and line; release builds are not obfuscated) and is reported as
- * {@code app_crash} once Umeng starts on the next launch. No message, stack text or app data leaves the TV.
+ * Java crash counts for Umeng where U-APM does not run (Android 4.x, see {@link UmengMetrics#apmEnabled()}). A crash
+ * writes the exception type and the first GenTV frame (class, method and line; release builds are not obfuscated) and
+ * is reported as {@code app_crash} once Umeng starts on the next launch. No message, stack text or app data leaves the
+ * TV.
  */
 final class CrashRecorder {
     private static final String PREFS = "crash_record";

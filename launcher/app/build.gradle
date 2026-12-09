@@ -115,6 +115,8 @@ dependencies {
     implementation 'com.google.zxing:core:3.3.3'
     implementation 'com.umeng.umsdk:common:10.0.1'
     implementation 'com.umeng.umsdk:asms:1.8.7.2'
+    // U-APM: crash, ANR and jank reports on Android 5.0+ (its AAR declares minSdk 21; UmengMetrics gates it).
+    implementation 'com.umeng.umsdk:apm:2.1.0'
     // Test only (never in the APK): plain JVM tests for the module card validators, src/test.
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20180813'

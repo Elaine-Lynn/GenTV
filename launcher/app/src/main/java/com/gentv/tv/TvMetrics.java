@@ -42,7 +42,8 @@ public final class TvMetrics extends Application implements Application.Activity
         super.onCreate();
         TvScreen.initialize(this);
         instance = this;
-        CrashRecorder.install(this);
+        // One crash handler at a time (Umeng's advice): U-APM takes over where it runs.
+        if (!UmengMetrics.apmEnabled()) CrashRecorder.install(this);
         LegacyTrust.install(this);
         UmengMetrics.prepare(this);
         registerActivityLifecycleCallbacks(this);
