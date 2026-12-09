@@ -27,6 +27,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntPredicate;
 import java.io.FileDescriptor;
 import java.io.PrintWriter;
 
@@ -344,7 +345,9 @@ public class HomeKeyService extends AccessibilityService {
                 if (DesktopGuard.enabled(this) && !event.isCanceled()) {
                     DesktopGuard.homePressed(this);
                     if (action == DesktopGuardHomeGesture.Action.HOME) openHome();
-                    else if (action == DesktopGuardHomeGesture.Action.RECENTS) openGuardRecents();
+                    else if (action == DesktopGuardHomeGesture.Action.RECENTS) {
+                        openGuardRecents(this::performGlobalAction);
+                    }
                 }
             }
             return true;
@@ -542,20 +545,12 @@ public class HomeKeyService extends AccessibilityService {
         } catch (RuntimeException unavailable) { return -1; }
     }
 
-    private void openGuardRecents() {
-        // This firmware's SystemUI reports success but has no recents screen. Its task manager is exported.
-        ComponentName vendor = new ComponentName("com.dangbei.recentstask", "com.dangbei.recentstask.RecentsActivity");
+    static void openGuardRecents(IntPredicate performAction) {
         try {
-            android.content.pm.ActivityInfo info = getPackageManager().getActivityInfo(vendor, 0);
-            if (info.enabled && info.applicationInfo.enabled && info.exported
-                    && (info.permission == null || CompatApi.permissionGranted(this, info.permission))) {
-                startActivity(new Intent().setComponent(vendor).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                return;
-            }
-        } catch (PackageManager.NameNotFoundException | ActivityNotFoundException | SecurityException unavailable) {
-            // Other firmwares use their normal SystemUI task manager.
+            performAction.test(GLOBAL_ACTION_RECENTS);
+        } catch (RuntimeException unavailable) {
+            // A rejected action or an unavailable system service must end only this gesture.
         }
-        performGlobalAction(GLOBAL_ACTION_RECENTS);
     }
 
     private void scheduleHomeReturn() {

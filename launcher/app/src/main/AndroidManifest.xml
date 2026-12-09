@@ -37,7 +37,6 @@
     <!-- Android 11+ package visibility: lets the launcher list the TV apps it shows as tiles, and the
          apps that declare a module card (docs/reference/modules.md). -->
     <queries>
-        <package android:name="com.dangbei.recentstask" />
         <intent><action android:name="com.gentv.tv.home.BIND_CONTENT" /></intent>
         <!-- The standard settings handlers, so package visibility doesn't hide them and send the pills to a vendor fallback by mistake. -->
         <intent>
