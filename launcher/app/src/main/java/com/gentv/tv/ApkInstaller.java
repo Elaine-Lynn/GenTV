@@ -1,0 +1,297 @@
+package com.gentv.tv;
+
+import android.annotation.TargetApi;
+import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
+import android.content.ClipData;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.pm.PackageInstaller;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.os.Handler;
+import android.os.Looper;
+import android.provider.Settings;
+import android.util.Log;
+import android.widget.Toast;
+import androidx.core.content.FileProvider;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.util.concurrent.Executor;
+
+/**
+ * The launcher's one way to hand an APK to Android. Updates, files from a phone, share codes and Gen extensions all
+ * install through here, and every install tries the routes below in turn, because TV vendors break different ones:
+ *
+ * <ol>
+ * <li>A PackageInstaller session (Android 5.0+). It skips the vendor's file-based install screen, some of which crash
+ *     in their own recommendation feeds. Its result arrives as a broadcast: {@link #retryOnScreen(int)} says when a
+ *     failed session should go on to the screen.</li>
+ * <li>The system install screen: {@code ACTION_INSTALL_PACKAGE}, then {@code ACTION_VIEW} for vendor installers that
+ *     register only that.</li>
+ * <li>For the screen, the APK's address: a FileProvider {@code content://} URI on 7.0+, {@code file://} below 7.0,
+ *     whose installers cannot open {@code content://}. If the address cannot be used (the provider does not cover
+ *     the file, or a private file cannot be opened for the installer to read), the APK is copied somewhere it can
+ *     be, and the copy is offered instead.</li>
+ * </ol>
+ *
+ * Pages that follow the screen's result ({@link #openScreen}) fall back to a session when no screen opens; pages
+ * that follow a session ({@link #install}) fall back to the screen.
+ */
+final class ApkInstaller {
+    static final String ACTION_RESULT = "com.gentv.tv.action.APK_SESSION_RESULT";
+    static final String MIME = "application/vnd.android.package-archive";
+    private static final String ACTION_FALLBACK_RESULT = "com.gentv.tv.action.APK_FALLBACK_RESULT";
+    private static final String TAG = "GenTVInstall";
+    private static final String COPY_DIRECTORY = "install";
+    private static final String COPY_NAME = "install.apk";
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+
+    private ApkInstaller() { }
+
+    /** Android 8.0+ asks the user once to let GenTV install apps. */
+    static boolean needsPermission(Context context) {
+        return Build.VERSION.SDK_INT >= 26 && !context.getPackageManager().canRequestPackageInstalls();
+    }
+
+    /** Opens the page that lets GenTV install apps; false when the TV has none. */
+    static boolean openPermissionSettings(Activity activity) {
+        try {
+            activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:" + activity.getPackageName())));
+            return true;
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    static boolean sessionsSupported() {
+        return Build.VERSION.SDK_INT >= 21;
+    }
+
+    /**
+     * Session first, then the install screen. Call on the main thread; copying runs on {@code worker}. The session
+     * reports to {@code resultAction} (see {@link #retryOnScreen(int)}); {@code failed} runs on the main thread when
+     * no route could start.
+     */
+    static void install(Activity activity, File apk, Executor worker, String resultAction, Runnable failed) {
+        Context app = activity.getApplicationContext();
+        worker.execute(() -> {
+            if (sessionsSupported()) {
+                try {
+                    commitSession(app, apk, resultAction);
+                    return;
+                } catch (Exception | OutOfMemoryError unavailable) {
+                    Log.w(TAG, "Session unavailable, opening the install screen: " + unavailable);
+                }
+            }
+            screenFromWorker(activity, app, apk, -1, worker, failed, false);
+        });
+    }
+
+    /**
+     * The install screen first, then a session. Call on the main thread; {@code requestCode} >= 0 starts the screen
+     * for a result. {@code failed} runs on the main thread when no route could start.
+     */
+    static void openScreen(Activity activity, File apk, int requestCode, Executor worker, Runnable failed) {
+        Context app = activity.getApplicationContext();
+        worker.execute(() -> screenFromWorker(activity, app, apk, requestCode, worker, failed, true));
+    }
+
+    /** As {@link #openScreen}, for a page whose session already failed: the screen only, no session after it. */
+    static void openScreenOnly(Activity activity, File apk, Executor worker, Runnable failed) {
+        Context app = activity.getApplicationContext();
+        worker.execute(() -> screenFromWorker(activity, app, apk, -1, worker, failed, false));
+    }
+
+    private static void screenFromWorker(Activity activity, Context app, File apk, int requestCode,
+                                         Executor worker, Runnable failed, boolean sessionAfter) {
+        Uri uri = null;
+        try {
+            uri = address(app, apk);
+        } catch (IOException | RuntimeException direct) {
+            Log.w(TAG, "APK address unusable, copying it: " + direct);
+            try {
+                uri = address(app, copy(app, apk));
+            } catch (IOException | RuntimeException copied) {
+                Log.w(TAG, "APK copy unusable: " + copied);
+            }
+        }
+        Uri ready = uri;
+        MAIN.post(() -> {
+            if (activity.isFinishing() || activity.isDestroyed()) return;
+            if (ready != null && start(activity, ready, requestCode)) return;
+            if (!sessionAfter || !sessionsSupported()) { failed.run(); return; }
+            worker.execute(() -> {
+                try {
+                    sessionWithOwnHandling(app, apk);
+                } catch (Exception | OutOfMemoryError unavailable) {
+                    Log.w(TAG, "No install route: " + unavailable);
+                    MAIN.post(failed);
+                }
+            });
+        });
+    }
+
+    @SuppressWarnings("deprecation")
+    private static boolean start(Activity activity, Uri uri, int requestCode) {
+        for (String action : new String[]{Intent.ACTION_INSTALL_PACKAGE, Intent.ACTION_VIEW}) {
+            Intent intent = new Intent(action).setDataAndType(uri, MIME).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            if ("content".equals(uri.getScheme())) intent.setClipData(ClipData.newRawUri("apk", uri));
+            if (requestCode >= 0) {
+                if (Intent.ACTION_INSTALL_PACKAGE.equals(action)) intent.putExtra(Intent.EXTRA_RETURN_RESULT, true);
+            } else {
+                // Some vendor installers crash in their own UI: keep them out of the launcher's task.
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            try {
+                if (requestCode >= 0) activity.startActivityForResult(intent, requestCode);
+                else activity.startActivity(intent);
+                Log.i(TAG, "Install screen " + action + " " + uri.getScheme());
+                return true;
+            } catch (ActivityNotFoundException | SecurityException unavailable) {
+                Log.w(TAG, "No install screen for " + action + ": " + unavailable);
+            }
+        }
+        return false;
+    }
+
+    /** The address the install screen reads the APK from. */
+    static Uri address(Context context, File apk) throws IOException {
+        if (Build.VERSION.SDK_INT >= 24) {
+            return FileProvider.getUriForFile(context, context.getPackageName() + ".updates", apk);
+        }
+        // The installers of Android 4.2-6.0 read the file as another user.
+        File file = apk.getCanonicalFile();
+        File data = context.getFilesDir().getParentFile();
+        String root = data == null ? null : data.getCanonicalPath();
+        if (root != null && file.getPath().startsWith(root + File.separator)) {
+            // Private storage: open the APK for reading and the folders above it for traversal (no listing).
+            for (File dir = file.getParentFile(); dir != null && !dir.getPath().equals(root); dir = dir.getParentFile()) {
+                dir.setExecutable(true, false);
+            }
+            if (!file.setReadable(true, false)) throw new IOException("APK not readable by the installer");
+        } else {
+            // Shared storage has its own permissions, and its file systems (sdcardfs, FUSE) refuse chmod.
+            file.setReadable(true, false);
+            if (!file.canRead()) throw new IOException("APK not readable");
+        }
+        return Uri.fromFile(file);
+    }
+
+    /** A copy the install screen can read: shared storage below 7.0, the provider's cache folder from 7.0. */
+    private static File copy(Context context, File apk) throws IOException {
+        File directory = null;
+        if (Build.VERSION.SDK_INT < 24 && Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState())) {
+            File external = context.getExternalFilesDir(null);
+            if (external != null) directory = new File(external, COPY_DIRECTORY);
+        }
+        if (directory == null) directory = new File(context.getCacheDir(), COPY_DIRECTORY);
+        if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("No folder for the APK copy");
+        File target = new File(directory, COPY_NAME);
+        if (target.getCanonicalPath().equals(apk.getCanonicalPath())) throw new IOException("Already the copy");
+        File partial = new File(directory, COPY_NAME + ".part");
+        try (InputStream in = new FileInputStream(apk); OutputStream out = new FileOutputStream(partial)) {
+            byte[] buffer = new byte[256 * 1024];
+            for (int read; (read = in.read(buffer)) > 0; ) out.write(buffer, 0, read);
+        }
+        if (partial.length() != apk.length() || !partial.renameTo(target)) {
+            partial.delete();
+            throw new IOException("APK copy incomplete");
+        }
+        return target;
+    }
+
+    /** Removes the copy {@link #address} fell back to, once nothing is installing from it. */
+    static void clearCopies(Context context) {
+        File[] roots = {Build.VERSION.SDK_INT < 24 ? context.getExternalFilesDir(null) : null, context.getCacheDir()};
+        for (File root : roots) {
+            if (root == null) continue;
+            new File(new File(root, COPY_DIRECTORY), COPY_NAME).delete();
+        }
+    }
+
+    /** A session that failed this way may still install through the screen (vendors that block or break sessions). */
+    @TargetApi(21)
+    static boolean retryOnScreen(int status) {
+        return status == PackageInstaller.STATUS_FAILURE || status == PackageInstaller.STATUS_FAILURE_BLOCKED;
+    }
+
+    /** Shows a session's confirmation screen; false when it cannot be shown. */
+    @SuppressWarnings("deprecation")
+    static boolean confirm(Context context, Intent result) {
+        Intent confirm = result.getParcelableExtra(Intent.EXTRA_INTENT);
+        if (confirm == null) return false;
+        try {
+            context.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    /** Copies the APK into a new session and commits it; the result arrives as {@code resultAction}. Worker thread. */
+    @TargetApi(21)
+    static void commitSession(Context context, File apk, String resultAction) throws IOException {
+        PackageInstaller installer = context.getPackageManager().getPackageInstaller();
+        PackageInstaller.SessionParams params =
+                new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        params.setSize(apk.length());
+        int id = installer.createSession(params);
+        boolean committed = false;
+        PackageInstaller.Session session = installer.openSession(id);
+        try {
+            try (InputStream in = new FileInputStream(apk);
+                 OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
+                byte[] buffer = new byte[256 * 1024];
+                for (int read; (read = in.read(buffer)) > 0; ) out.write(buffer, 0, read);
+                session.fsync(out);
+            }
+            // The system fills in the status extras, so the result intent has to stay mutable on Android 12+.
+            int flags = PendingIntent.FLAG_UPDATE_CURRENT
+                    | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
+            Intent result = new Intent(resultAction).setPackage(context.getPackageName());
+            PendingIntent sender = PendingIntent.getBroadcast(context, id, result, flags);
+            session.commit(sender.getIntentSender());
+            committed = true;
+        } finally {
+            session.close();
+            if (!committed) installer.abandonSession(id);
+        }
+    }
+
+    /** The last route for screen-first pages: a session whose confirmation and failure are handled here. */
+    @TargetApi(21)
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag")
+    private static void sessionWithOwnHandling(Context app, File apk) throws IOException {
+        BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
+                if (status == PackageInstaller.STATUS_PENDING_USER_ACTION && confirm(app, intent)) return;
+                app.unregisterReceiver(this);
+                if (status != PackageInstaller.STATUS_SUCCESS && status != PackageInstaller.STATUS_FAILURE_ABORTED) {
+                    Log.w(TAG, "Fallback session failed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
+                    Toast.makeText(app, R.string.share_code_install_failed, Toast.LENGTH_LONG).show();
+                }
+            }
+        };
+        IntentFilter filter = new IntentFilter(ACTION_FALLBACK_RESULT);
+        if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        else app.registerReceiver(receiver, filter);
+        try {
+            commitSession(app, apk, ACTION_FALLBACK_RESULT);
+        } catch (IOException | RuntimeException failed) {
+            app.unregisterReceiver(receiver);
+            throw failed;
+        }
+    }
+}
