@@ -96,4 +96,10 @@
     </plurals>
     <string name="greeting_with_name">%1$s, %2$s</string>
     <string name="watchdog_title">ডিফল্ট হোম করুন</string>
+    <string name="watchdog_legacy_needs_access">হোম স্ক্রিন সুরক্ষা চলছে না। অ্যাক্সেসিবিলিটি সেটিংসে হোম বোতাম পরিষেবা চালু করুন।</string>
+    <string name="watchdog_legacy_basic">হোম স্ক্রিনের মৌলিক সুরক্ষা চলছে।</string>
+    <string name="watchdog_legacy_recovery">প্রক্রিয়া পুনরুদ্ধারের জন্য Android 4.3 বা পরবর্তী সংস্করণ প্রয়োজন।</string>
+    <string name="watchdog_legacy_accessibility">অ্যাক্সেসিবিলিটি সেটিংস খুলুন</string>
+    <string name="key_mapping_legacy_unavailable">সিস্টেমজুড়ে বোতাম ম্যাপিংয়ের জন্য Android 4.3 বা পরবর্তী সংস্করণ প্রয়োজন।</string>
+    <string name="home_content_legacy_unavailable">Gen এক্সটেনশনের জন্য Android 5.0 বা পরবর্তী সংস্করণ প্রয়োজন।</string>
 </resources>

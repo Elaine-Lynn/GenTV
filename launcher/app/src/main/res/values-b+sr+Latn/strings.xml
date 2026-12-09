@@ -73,4 +73,10 @@
     </plurals>
     <string name="greeting_with_name">%1$s, %2$s</string>
     <string name="watchdog_title">Postavi kao podrazumevani početni ekran</string>
+    <string name="watchdog_legacy_needs_access">Zaštita početnog ekrana nije aktivna. Uključite uslugu tastera Home u podešavanjima pristupačnosti.</string>
+    <string name="watchdog_legacy_basic">Osnovna zaštita početnog ekrana je aktivna.</string>
+    <string name="watchdog_legacy_recovery">Oporavak procesa zahteva Android 4.3 ili noviji.</string>
+    <string name="watchdog_legacy_accessibility">Otvori podešavanja pristupačnosti</string>
+    <string name="key_mapping_legacy_unavailable">Globalno mapiranje tastera zahteva Android 4.3 ili noviji.</string>
+    <string name="home_content_legacy_unavailable">Gen proširenja zahtevaju Android 5.0 ili noviji.</string>
 </resources>

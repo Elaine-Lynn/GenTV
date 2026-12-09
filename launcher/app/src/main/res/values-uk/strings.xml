@@ -146,4 +146,10 @@
          last opened, e.g. "5 minutes ago" or "yesterday, 9:40 pm". -->
     <string name="last_opened">Востаннє відкрито %1$s</string>
     <string name="watchdog_title">Зробити головним екраном за умовчанням</string>
+    <string name="watchdog_legacy_needs_access">Захист головного екрана не працює. Увімкніть службу кнопки «Додому» в налаштуваннях спеціальних можливостей.</string>
+    <string name="watchdog_legacy_basic">Базовий захист головного екрана працює.</string>
+    <string name="watchdog_legacy_recovery">Для відновлення процесу потрібен Android 4.3 або новіший.</string>
+    <string name="watchdog_legacy_accessibility">Відкрити налаштування спеціальних можливостей</string>
+    <string name="key_mapping_legacy_unavailable">Для системного перепризначення кнопок потрібен Android 4.3 або новіший.</string>
+    <string name="home_content_legacy_unavailable">Для розширень Gen потрібен Android 5.0 або новіший.</string>
 </resources>

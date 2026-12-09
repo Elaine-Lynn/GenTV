@@ -106,4 +106,10 @@
     <string name="race_finished">Bendera finis</string>
     <string name="last_opened">Terakhir dibuka %1$s</string>
     <string name="watchdog_title">Jadikan layar utama default</string>
+    <string name="watchdog_legacy_needs_access">Penjaga layar utama belum berjalan. Aktifkan layanan tombol Beranda di setelan Aksesibilitas.</string>
+    <string name="watchdog_legacy_basic">Perlindungan dasar layar utama sedang aktif.</string>
+    <string name="watchdog_legacy_recovery">Pemulihan proses memerlukan Android 4.3 atau yang lebih baru.</string>
+    <string name="watchdog_legacy_accessibility">Buka setelan Aksesibilitas</string>
+    <string name="key_mapping_legacy_unavailable">Pemetaan tombol global memerlukan Android 4.3 atau yang lebih baru.</string>
+    <string name="home_content_legacy_unavailable">Ekstensi Gen memerlukan Android 5.0 atau yang lebih baru.</string>
 </resources>

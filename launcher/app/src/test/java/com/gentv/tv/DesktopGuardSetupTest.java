@@ -35,6 +35,14 @@ public class DesktopGuardSetupTest {
         assertEquals(DesktopGuardState.Step.NONE, DesktopGuardState.nextStep(false, false, false, true, false, false));
         assertEquals(DesktopGuardState.Step.NONE, DesktopGuardState.nextStep(false, true, true, true, true, true));
     }
+    @Test public void android42CanSetUpBasicGuardWithoutNotificationRecovery() {
+        assertEquals(DesktopGuardState.Step.ACCESSIBILITY,
+                DesktopGuardState.nextStep(true, false, false, false, false, false));
+        assertEquals(DesktopGuardState.Status.BASIC,
+                DesktopGuardState.status(true, true, true, false, false, false, false));
+        assertEquals(DesktopGuardState.Step.NONE,
+                DesktopGuardState.nextStep(true, true, false, false, false, false));
+    }
     @Test public void securePermissionDoesNotMakeAnUnboundHomeServiceReady() {
         assertEquals(DesktopGuardState.Step.ACCESSIBILITY, DesktopGuardState.nextStep(true, false, true, true, true, true));
     }

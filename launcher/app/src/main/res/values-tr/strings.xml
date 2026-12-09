@@ -91,4 +91,10 @@
     </plurals>
     <string name="greeting_with_name">%1$s, %2$s</string>
     <string name="watchdog_title">Varsayılan ana ekran yap</string>
+    <string name="watchdog_legacy_needs_access">Ana ekran koruması çalışmıyor. Erişilebilirlik ayarlarından ana ekran düğmesi hizmetini açın.</string>
+    <string name="watchdog_legacy_basic">Temel ana ekran koruması çalışıyor.</string>
+    <string name="watchdog_legacy_recovery">İşlem kurtarma için Android 4.3 veya üzeri gerekir.</string>
+    <string name="watchdog_legacy_accessibility">Erişilebilirlik ayarlarını aç</string>
+    <string name="key_mapping_legacy_unavailable">Sistem genelinde tuş eşleme için Android 4.3 veya üzeri gerekir.</string>
+    <string name="home_content_legacy_unavailable">Gen uzantıları için Android 5.0 veya üzeri gerekir.</string>
 </resources>

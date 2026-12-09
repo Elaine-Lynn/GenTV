@@ -89,19 +89,27 @@ final class DesktopGuardDialog extends TvDialog {
 
     void refresh() {
         boolean enabled = DesktopGuard.enabled(host);
+        boolean recoverySupported = Build.VERSION.SDK_INT >= 18;
+        DesktopGuardState.Step step = nextStep();
+        boolean legacySetup = !recoverySupported && step == DesktopGuardState.Step.ACCESSIBILITY;
         DesktopGuardState.Status state = DesktopGuardState.status(enabled, DesktopGuard.homeKeyEnabled(host),
-                HomeKeyService.isRunning(), DesktopGuard.securePermission(host), Build.VERSION.SDK_INT >= 18,
+                HomeKeyService.isRunning(), DesktopGuard.securePermission(host), recoverySupported,
                 DesktopGuard.revivalEnabled(host), listenerConnected());
+        int statusMessage = R.string.watchdog_description;
         switch (state) {
-            case OFF: setLabel(summary, text(R.string.watchdog_description)); break;
-            case NEED_SERVICE: setLabel(summary, text(R.string.watchdog_needs_access)); break;
-            case STARTING: setLabel(summary, text(R.string.watchdog_starting)); break;
-            case BASIC: setLabel(summary, text(R.string.watchdog_basic)); break;
-            case NEED_RECOVERY: setLabel(summary, text(R.string.watchdog_need_recovery)); break;
-            case CONNECTING: setLabel(summary, text(R.string.watchdog_connecting)); break;
-            case READY: setLabel(summary, text(Build.VERSION.SDK_INT >= 21 && !DesktopGuardUsageProbe.allowed(host)
-                    ? R.string.watchdog_need_usage : R.string.watchdog_complete)); break;
+            case NEED_SERVICE: statusMessage = recoverySupported
+                    ? R.string.watchdog_needs_access : R.string.watchdog_legacy_needs_access; break;
+            case STARTING: statusMessage = R.string.watchdog_starting; break;
+            case BASIC: statusMessage = recoverySupported ? R.string.watchdog_basic : R.string.watchdog_legacy_basic; break;
+            case NEED_RECOVERY: statusMessage = R.string.watchdog_need_recovery; break;
+            case CONNECTING: statusMessage = R.string.watchdog_connecting; break;
+            case READY: statusMessage = Build.VERSION.SDK_INT >= 21 && !DesktopGuardUsageProbe.allowed(host)
+                    ? R.string.watchdog_need_usage : R.string.watchdog_complete; break;
+            case OFF: break;
         }
+        String statusText = text(statusMessage);
+        if (legacySetup) statusText += "\n" + text(R.string.watchdog_legacy_recovery);
+        setLabel(summary, statusText);
         summary.setTextColor(state == DesktopGuardState.Status.OFF ? 0xffb6c4d0
                 : state == DesktopGuardState.Status.READY || state == DesktopGuardState.Status.BASIC
                 || state == DesktopGuardState.Status.NEED_RECOVERY || state == DesktopGuardState.Status.CONNECTING
@@ -110,12 +118,11 @@ final class DesktopGuardDialog extends TvDialog {
         if (toggleButton.isChecked() != enabled) toggleButton.setChecked(enabled);
         updatingToggle = false;
         setLabel(home, text(R.string.quick_default_home) + " · " + text(isDefaultHome() ? R.string.watchdog_ready : R.string.watchdog_setup));
-        DesktopGuardState.Step step = nextStep();
-        int recoveryState = Build.VERSION.SDK_INT < 18 ? R.string.not_available
-                : !enabled ? R.string.watchdog_guard_off
+        int recoveryState = !enabled ? R.string.watchdog_guard_off
                 : step == DesktopGuardState.Step.CONNECTION ? R.string.watchdog_connection_pending
                 : step == DesktopGuardState.Step.NONE ? R.string.watchdog_ready : R.string.watchdog_setup;
-        setLabel(revival, text(R.string.watchdog_revival) + " · " + text(recoveryState));
+        setLabel(revival, recoverySupported ? text(R.string.watchdog_revival) + " · " + text(recoveryState)
+                : text(legacySetup ? R.string.watchdog_legacy_accessibility : R.string.watchdog_legacy_recovery));
         java.util.List<HomeGuardConflict.Candidate> conflicts = HomeGuardConflict.find(host);
         conflictCandidate = enabled && !conflicts.isEmpty() ? conflicts.get(0) : null;
         boolean hasConflict = conflictCandidate != null;
@@ -124,7 +131,8 @@ final class DesktopGuardDialog extends TvDialog {
         conflict.setEnabled(hasConflict);
         if (hasConflict) setLabel(conflict, host.getString(R.string.watchdog_conflict_row, conflictCandidate.appName)
                 + (conflicts.size() > 1 ? " (" + conflicts.size() + ")" : ""));
-        boolean canSetup = enabled && Build.VERSION.SDK_INT >= 18;
+        boolean canSetup = (enabled && recoverySupported) || legacySetup;
+        if (!canSetup && revival.hasFocus()) toggle.requestFocus();
         revival.setEnabled(canSetup);
         revival.setFocusable(canSetup);
         revival.setAlpha(canSetup ? 1f : .55f);
@@ -156,6 +164,13 @@ final class DesktopGuardDialog extends TvDialog {
         if (!isShowing() || host.isFinishing() || setupHelp != null || !DesktopGuard.enabled(host)) return;
         DesktopGuard.requestRecovery(host);
         DesktopGuardState.Step step = nextStep();
+        if (Build.VERSION.SDK_INT < 18) {
+            if (step == DesktopGuardState.Step.ACCESSIBILITY) {
+                openSetupPage(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+            }
+            refresh();
+            return;
+        }
         if (step == DesktopGuardState.Step.ACCESSIBILITY || step == DesktopGuardState.Step.REPAIR) {
             beginLocalAdb();
             return;

@@ -226,6 +226,10 @@ public final class HomeContentSettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (!HomeContentRegistry.requireSupport(this)) {
+            finish();
+            return;
+        }
         setContentView(R.layout.activity_gen_extensions);
 
         Config appearance = Config.load(this);
@@ -267,7 +271,7 @@ public final class HomeContentSettingsActivity extends Activity {
     private void closePage() {
         if (destroyed) return;
         destroyed = true;
-        catalogSource.close();
+        if (catalogSource != null) catalogSource.close();
         imageLoader.shutdownNow();
         installWorker.shutdownNow();
         if (installReceiverRegistered) {
@@ -318,7 +322,7 @@ public final class HomeContentSettingsActivity extends Activity {
         closePage();
         ViewGroup root = findViewById(android.R.id.content);
         PageImages.release(root);
-        galleryHost.removeAllViews();
+        if (galleryHost != null) galleryHost.removeAllViews();
         root.removeAllViews();
         super.onDestroy();
     }

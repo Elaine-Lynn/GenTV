@@ -96,4 +96,10 @@
     <string name="race_countdown_days">%1$dd %2$dt</string>
     <string name="last_opened">Sidst åbnet %1$s</string>
     <string name="watchdog_title">Angiv som standardstartskærm</string>
+    <string name="watchdog_legacy_needs_access">Beskyttelsen af startskærmen kører ikke. Slå tjenesten for startknappen til i tilgængelighedsindstillingerne.</string>
+    <string name="watchdog_legacy_basic">Grundlæggende beskyttelse af startskærmen er aktiv.</string>
+    <string name="watchdog_legacy_recovery">Procesgendannelse kræver Android 4.3 eller nyere.</string>
+    <string name="watchdog_legacy_accessibility">Åbn tilgængelighedsindstillinger</string>
+    <string name="key_mapping_legacy_unavailable">Tildeling af knapper på tværs af systemet kræver Android 4.3 eller nyere.</string>
+    <string name="home_content_legacy_unavailable">Gen-udvidelser kræver Android 5.0 eller nyere.</string>
 </resources>

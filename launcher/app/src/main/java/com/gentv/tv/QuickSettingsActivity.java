@@ -3,12 +3,12 @@ package com.gentv.tv;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Dialog;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.TextUtils;
@@ -117,9 +117,9 @@ public final class QuickSettingsActivity extends Activity {
         View firstFocus = medallion(quickStrip, R.drawable.ic_qs_input, R.string.inputs,
                 () -> launch(new Intent(this, MainActivity.class).setAction(MainActivity.ACTION_VIEW_INPUTS)));
         medallion(quickStrip, R.drawable.ic_qs_wifi, R.string.quick_network,
-                () -> launch(SystemSettings.intent(this, Settings.ACTION_WIFI_SETTINGS)));
+                () -> SystemSettings.open(this, Settings.ACTION_WIFI_SETTINGS, this::startTarget));
         medallion(quickStrip, R.drawable.ic_qs_display, R.string.quick_display,
-                () -> launch(SystemSettings.intent(this, Settings.ACTION_DISPLAY_SETTINGS)));
+                () -> SystemSettings.open(this, Settings.ACTION_DISPLAY_SETTINGS, this::startTarget));
         medallion(quickStrip, R.drawable.ic_qs_memory, R.string.quick_memory, this::showMemory);
 
         // Zone 2: Wallpaper & screensaver hero tile with the current wallpaper's cached thumbnail
@@ -127,23 +127,15 @@ public final class QuickSettingsActivity extends Activity {
 
         // Zone 3: 2x2 core bento control tiles
         // Gen extensions take the wide top tile; GenTV settings sits beside TV settings below it.
-        boolean extensions = HomeContentRegistry.supported();
         LinearLayout coreRow1 = horizontalRow(rows, 10);
-        if (extensions) {
-            bentoTile(coreRow1, R.drawable.ic_qs_extensions, R.string.quick_extensions,
-                    () -> launch(new Intent(this, HomeContentSettingsActivity.class)));
-        } else {
-            bentoTile(coreRow1, R.drawable.ic_qs_sliders, R.string.quick_gentv_settings,
-                    () -> openLauncher(null));
-        }
+        bentoTile(coreRow1, R.drawable.ic_qs_extensions, R.string.quick_extensions, () -> {
+            if (HomeContentRegistry.requireSupport(this)) launch(new Intent(this, HomeContentSettingsActivity.class));
+        });
 
         LinearLayout coreRow2 = horizontalRow(rows, 8);
-        if (extensions) {
-            bentoTile(coreRow2, R.drawable.ic_qs_sliders, R.string.quick_gentv_settings,
-                    () -> openLauncher(null));
-        }
+        bentoTile(coreRow2, R.drawable.ic_qs_sliders, R.string.quick_gentv_settings, () -> openLauncher(null));
         bentoTile(coreRow2, R.drawable.ic_qs_system, R.string.tv_settings,
-                () -> launch(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
+                () -> SystemSettings.open(this, Settings.ACTION_SETTINGS, this::startTarget));
 
         // Zone 4: Unified frosted utility plate (3x2 borderless grouped actions)
         rows.addView(buildUtilityPlate());
@@ -712,16 +704,15 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     private void launch(Intent target) {
-        if (target != null && target.getComponent() != null
-                && getPackageName().equals(target.getComponent().getPackageName())) {
-            openPage(target, 702);
-            return;
-        }
-        try {
-            startActivity(target);
-        } catch (ActivityNotFoundException | SecurityException e) {
+        if (!SystemSettings.tryLaunch(this, target, this::startTarget)) {
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private void startTarget(Intent target) {
+        if (target.getComponent() != null && getPackageName().equals(target.getComponent().getPackageName())) {
+            startPage(target, 702);
+        } else startActivity(target);
     }
 
     private void openLauncher(String focus) {
@@ -730,18 +721,23 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     private boolean openPage(Intent target, int request) {
+        if (SystemSettings.tryLaunch(this, target, intent -> startPage(intent, request))) return true;
+        Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+        return false;
+    }
+
+    private void startPage(Intent target, int request) {
         awaitingPage = true;
         pageReturnFocus = getCurrentFocus();
         ViewGroup rows = findViewById(R.id.rows);
         pageReturnFocusIndex = rows.getFocusables(View.FOCUS_FORWARD).indexOf(pageReturnFocus);
         try {
             startActivityForResult(target, request);
-            return true;
-        } catch (ActivityNotFoundException | SecurityException error) {
+        } catch (RuntimeException error) {
             awaitingPage = false;
             pageReturnFocus = null;
-            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
-            return false;
+            pageReturnFocusIndex = -1;
+            throw error;
         }
     }
 
@@ -842,6 +838,10 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     private void showKeyMapping() {
+        if (Build.VERSION.SDK_INT < 18) {
+            Toast.makeText(this, R.string.key_mapping_legacy_unavailable, Toast.LENGTH_LONG).show();
+            return;
+        }
         if (keyMappingDialog != null && keyMappingDialog.isShowing()) return;
         View previousFocus = getCurrentFocus();
         // Accessibility settings opens as a page, so this transient panel stays behind it and returns to the dialog.

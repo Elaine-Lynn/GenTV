@@ -11,4 +11,10 @@
     <string name="dock_edit_pick_place">Escolha o lugar da dock para esta app e prima OK. Voltar para cancelar.</string>
     <string name="more_inputs">Mais entradas</string>
     <string name="watchdog_title">Definir como ecrã inicial predefinido</string>
+    <string name="watchdog_legacy_needs_access">A proteção do ecrã principal está inativa. Ative o serviço do botão Início nas definições de acessibilidade.</string>
+    <string name="watchdog_legacy_basic">A proteção básica do ecrã principal está ativa.</string>
+    <string name="watchdog_legacy_recovery">A recuperação do processo requer o Android 4.3 ou posterior.</string>
+    <string name="watchdog_legacy_accessibility">Abrir definições de acessibilidade</string>
+    <string name="key_mapping_legacy_unavailable">O mapeamento global de botões requer o Android 4.3 ou posterior.</string>
+    <string name="home_content_legacy_unavailable">As extensões Gen requerem o Android 5.0 ou posterior.</string>
 </resources>

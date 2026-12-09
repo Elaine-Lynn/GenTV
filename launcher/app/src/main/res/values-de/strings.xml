@@ -69,4 +69,10 @@
     </plurals>
     <string name="greeting_with_name">%1$s, %2$s</string>
     <string name="watchdog_title">Als Standardstartbildschirm festlegen</string>
+    <string name="watchdog_legacy_needs_access">Der Startbildschirmschutz ist inaktiv. Aktiviere den Dienst für die Home-Taste in den Bedienungshilfen.</string>
+    <string name="watchdog_legacy_basic">Der grundlegende Startbildschirmschutz ist aktiv.</string>
+    <string name="watchdog_legacy_recovery">Die Prozesswiederherstellung erfordert Android 4.3 oder neuer.</string>
+    <string name="watchdog_legacy_accessibility">Bedienungshilfen öffnen</string>
+    <string name="key_mapping_legacy_unavailable">Die systemweite Tastenbelegung erfordert Android 4.3 oder neuer.</string>
+    <string name="home_content_legacy_unavailable">Gen-Erweiterungen erfordern Android 5.0 oder neuer.</string>
 </resources>

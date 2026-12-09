@@ -117,4 +117,10 @@
     <string name="race_race">Lopp</string>
     <string name="last_opened">Senast öppnad %1$s</string>
     <string name="watchdog_title">Ange som standardhemskärm</string>
+    <string name="watchdog_legacy_needs_access">Skyddet av startskärmen är inaktivt. Aktivera tjänsten för hemknappen i tillgänglighetsinställningarna.</string>
+    <string name="watchdog_legacy_basic">Det grundläggande skyddet av startskärmen är aktivt.</string>
+    <string name="watchdog_legacy_recovery">Processåterställning kräver Android 4.3 eller senare.</string>
+    <string name="watchdog_legacy_accessibility">Öppna tillgänglighetsinställningarna</string>
+    <string name="key_mapping_legacy_unavailable">Systemomfattande knapptilldelning kräver Android 4.3 eller senare.</string>
+    <string name="home_content_legacy_unavailable">Gen-tillägg kräver Android 5.0 eller senare.</string>
 </resources>

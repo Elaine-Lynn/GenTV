@@ -93,4 +93,10 @@
     </plurals>
     <string name="greeting_with_name">%1$s, %2$s</string>
     <string name="watchdog_title">Ustaw jako domyślny ekran główny</string>
+    <string name="watchdog_legacy_needs_access">Ochrona ekranu głównego jest nieaktywna. Włącz usługę przycisku Home w ustawieniach ułatwień dostępu.</string>
+    <string name="watchdog_legacy_basic">Podstawowa ochrona ekranu głównego działa.</string>
+    <string name="watchdog_legacy_recovery">Odzyskiwanie procesu wymaga Androida 4.3 lub nowszego.</string>
+    <string name="watchdog_legacy_accessibility">Otwórz ustawienia ułatwień dostępu</string>
+    <string name="key_mapping_legacy_unavailable">Globalne mapowanie przycisków wymaga Androida 4.3 lub nowszego.</string>
+    <string name="home_content_legacy_unavailable">Rozszerzenia Gen wymagają Androida 5.0 lub nowszego.</string>
 </resources>

@@ -220,17 +220,16 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
 
     private void play() {
         if (!active || closed || player != null || surface == null || !surface.isValid()) return;
-        ExoPlayer.Builder builder = new ExoPlayer.Builder(context);
-        // These clips are local files, not network streams. The default ~50-second video buffer
-        // can retain tens of MiB while paused behind a page, even for a short looping wallpaper.
-        builder.setLoadControl(new DefaultLoadControl.Builder()
-                .setBufferDurationsMs(1000, 5000, 500, 1000)
-                .setTargetBufferBytes((constrainedHeap ? 8 : 12) * 1024 * 1024)
-                .setPrioritizeTimeOverSizeThresholds(false)
-                .build());
-        ExoPlayer next = builder.build();
-        player = next;
         try {
+            // A short local clip does not need the streaming buffer's default size.
+            ExoPlayer next = new ExoPlayer.Builder(context)
+                    .setLoadControl(new DefaultLoadControl.Builder()
+                            .setBufferDurationsMs(1000, 5000, 500, 1000)
+                            .setTargetBufferBytes((constrainedHeap ? 8 : 12) * 1024 * 1024)
+                            .setPrioritizeTimeOverSizeThresholds(false)
+                            .build())
+                    .build();
+            player = next;
             next.setVideoSurface(surface);
             Uri uri = Uri.fromFile(file);
             next.setMediaItem(MediaItem.fromUri(uri));
@@ -267,19 +266,25 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
                 }
             });
             next.prepare();
-            if (active && !paused) next.play();
-        } catch (Exception error) {
+            if (player == next && active && !paused) next.play();
+        } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
             Log.w("GenTV.VideoWallpaper", "Cannot open video wallpaper", error);
-            failed(next);
+            showStillWallpaper();
         }
     }
 
     private void failed(ExoPlayer failed) {
         if (player != failed) return;
+        showStillWallpaper();
+    }
+
+    private void showStillWallpaper() {
         Log.w("GenTV.VideoWallpaper", "Video wallpaper unavailable; showing still wallpaper");
+        active = false;
+        paused = false;
+        video.removeCallbacks(repairPreview);
         release();
         resumePositionMs = 0;
-        active = false;
         video.setVisibility(View.GONE);
     }
 
@@ -294,15 +299,22 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     }
 
     private void release() {
-        if (player != null) {
-            long position = player.getCurrentPosition();
-            if (position > 0) resumePositionMs = position;
-            player.release();
-            player = null;
-        }
+        ExoPlayer previous = player;
+        player = null;
         lastLoopAt = 0;
         videoWidth = 0;
         videoHeight = 0;
+        if (previous == null) return;
+        try {
+            try {
+                long position = previous.getCurrentPosition();
+                if (position > 0) resumePositionMs = position;
+            } finally {
+                previous.release();
+            }
+        } catch (RuntimeException | LinkageError error) {
+            Log.w("GenTV.VideoWallpaper", "Cannot release video wallpaper", error);
+        }
     }
 
     private void releaseHeldFrame() {
@@ -312,7 +324,13 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     }
 
     @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
-        surface = new Surface(texture);
+        try {
+            surface = new Surface(texture);
+        } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
+            Log.w("GenTV.VideoWallpaper", "Cannot create video surface", error);
+            showStillWallpaper();
+            return;
+        }
         if (active) play();
     }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) { crop(); }

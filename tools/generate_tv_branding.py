@@ -184,6 +184,12 @@ def app_icon(artwork, res_dir, adaptive_name, legacy_paths):
 
 
 icon = app_icon(art / 'ic_gentv.svg', res, 'ic_launcher', ['drawable/ic_gentv.xml', 'mipmap-anydpi-v24/ic_launcher.xml'])
+# Frame the same mark closely for the inline home header, without the adaptive icon's padding.
+header_mark = vector(48, 50, 23, 24)
+header_mark_group = E.SubElement(header_mark, 'group', attrs(translateX=-30, translateY=-29))
+for node in drawn(icon)[1:]:
+    append(header_mark_group, node, {}, mono=True)
+write(res / 'drawable/ic_home_brand_mark.xml', header_mark)
 # The phone companion (Android 8+) shares the mark: vectors only, no PNG fallback.
 app_icon(phone_art / 'ic_gentv.svg', phone_res, 'ic_gentv', ['drawable/ic_gentv.xml'])
 

@@ -105,4 +105,10 @@
     <string name="race_finished">Bandera de quadres</string>
     <string name="last_opened">Obert per últim cop: %1$s</string>
     <string name="watchdog_title">Estableix com a inici predeterminat</string>
+    <string name="watchdog_legacy_needs_access">La protecció de la pantalla d’inici està inactiva. Activa el servei del botó Inici a la configuració d’accessibilitat.</string>
+    <string name="watchdog_legacy_basic">La protecció bàsica de la pantalla d’inici està activa.</string>
+    <string name="watchdog_legacy_recovery">La recuperació del procés requereix Android 4.3 o posterior.</string>
+    <string name="watchdog_legacy_accessibility">Obre la configuració d’accessibilitat</string>
+    <string name="key_mapping_legacy_unavailable">L’assignació global de tecles requereix Android 4.3 o posterior.</string>
+    <string name="home_content_legacy_unavailable">Les extensions de Gen requereixen Android 5.0 o posterior.</string>
 </resources>

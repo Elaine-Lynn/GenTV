@@ -11,7 +11,7 @@ import java.util.Map;
 
 /**
  * The typeface behind one of the font_* strings in res/values/fonts.xml, for views built in code. The string
- * points at a bundled font, or, in locales Outfit can't draw (values-vi), names a system family (#833).
+ * names a system family on Android 4.x and in Vietnamese (#833), and can point at a bundled font elsewhere.
  *
  * Each typeface is built once per process. A bundled font that fails to load falls back to the system family of
  * the same weight instead of throwing: ResourcesCompat.getFont throws Resources.NotFoundException when it gets
@@ -30,42 +30,43 @@ final class UiFont {
         int fontId;
         try {
             res.getValue(fontString, value, true);
-            name = String.valueOf(value.string);
+            name = value.string == null ? fallbackFamily(fontString) : value.string.toString();
             fontId = value.resourceId;
         } catch (RuntimeException error) {
             Log.w(TAG, "Font string " + fontString + " unreadable", error);
-            return Typeface.DEFAULT;
+            return Typeface.create(fallbackFamily(fontString), Typeface.NORMAL);
         }
+        // Different font roles can resolve to the same file but still need different fallback weights.
+        String key = fontString + ":" + name;
         synchronized (CACHE) {
-            Typeface cached = CACHE.get(name);
+            Typeface cached = CACHE.get(key);
             if (cached != null) return cached;
         }
-        Typeface typeface = load(context, name, fontId);
+        Typeface typeface = load(context, name, fontId, fontString);
         synchronized (CACHE) {
-            Typeface raced = CACHE.get(name);
+            Typeface raced = CACHE.get(key);
             if (raced != null) return raced;
-            CACHE.put(name, typeface);
+            CACHE.put(key, typeface);
         }
         return typeface;
     }
 
-    private static Typeface load(Context context, String name, int fontId) {
+    private static Typeface load(Context context, String name, int fontId, int fontString) {
         if (!name.startsWith("res/")) return Typeface.create(name, Typeface.NORMAL);
         try {
             Typeface font = androidx.core.content.res.ResourcesCompat.getFont(context, fontId);
             if (font != null) return font;
-        } catch (RuntimeException error) {
+        } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
             Log.w(TAG, "Bundled font " + name + " failed, using the system font", error);
         }
-        return Typeface.create(fallbackFamily(name), Typeface.NORMAL);
+        return Typeface.create(fallbackFamily(fontString), Typeface.NORMAL);
     }
 
-    /** The system family closest in weight to a bundled font file such as {@code res/font/outfit_medium.xml}. */
-    static String fallbackFamily(String name) {
-        String file = name.substring(name.lastIndexOf('/') + 1);
-        if (file.contains("extralight")) return "sans-serif-thin";
-        if (file.contains("light")) return "sans-serif-light";
-        if (file.contains("medium")) return "sans-serif-medium";
+    /** Use the requested role because the release resource optimizer renames bundled font paths. */
+    static String fallbackFamily(int fontString) {
+        if (fontString == R.string.font_extralight) return "sans-serif-thin";
+        if (fontString == R.string.font_light) return "sans-serif-light";
+        if (fontString == R.string.font_medium) return "sans-serif-medium";
         return "sans-serif";
     }
 }

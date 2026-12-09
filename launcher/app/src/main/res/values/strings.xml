@@ -252,4 +252,10 @@
     <string name="watchdog_guard_off">Guard off</string>
     <string name="watchdog_connection_pending">Connecting</string>
     <string name="key_mapping_service_first">Complete step 2 to enable the key service first.</string>
+    <string name="watchdog_legacy_needs_access">Home guard is not running. Enable the Home button service in Accessibility settings.</string>
+    <string name="watchdog_legacy_basic">Basic Home guard is running.</string>
+    <string name="watchdog_legacy_recovery">Process recovery requires Android 4.3 or later.</string>
+    <string name="watchdog_legacy_accessibility">Open Accessibility settings</string>
+    <string name="key_mapping_legacy_unavailable">Global key mapping requires Android 4.3 or later.</string>
+    <string name="home_content_legacy_unavailable">Gen extensions require Android 5.0 or later.</string>
 </resources>

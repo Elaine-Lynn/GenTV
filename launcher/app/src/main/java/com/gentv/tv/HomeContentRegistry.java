@@ -11,6 +11,7 @@ import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
 import android.content.pm.Signature;
 import android.os.Build;
+import android.widget.Toast;
 import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -72,6 +73,12 @@ final class HomeContentRegistry {
     }
     /** Gen plug-in apps need Android 5.0 (API 21): before it, Message.sendingUid cannot identify the provider. */
     static boolean supported(){return Build.VERSION.SDK_INT>=21;}
+
+    static boolean requireSupport(Context context) {
+        if (supported()) return true;
+        Toast.makeText(context, R.string.home_content_legacy_unavailable, Toast.LENGTH_LONG).show();
+        return false;
+    }
     static List<Extension> all(Context context) {
         Map<String,Extension> result=new LinkedHashMap<>();
         if(!supported())return new ArrayList<>();

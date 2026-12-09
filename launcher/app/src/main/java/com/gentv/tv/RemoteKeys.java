@@ -118,7 +118,7 @@ final class RemoteKeys {
      * runs, since the flag is also declared in the manifest metadata.
      */
     static void applyKeyFilter(AccessibilityService service, boolean keyFilter) {
-        if (keyFilter) return;
+        if (Build.VERSION.SDK_INT < 18 || keyFilter) return;
         AccessibilityServiceInfo info = service.getServiceInfo();
         if (info == null) return;
         info.flags &= ~AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS;
@@ -322,10 +322,10 @@ final class RemoteKeys {
                 start(ctx, dream);
                 break;
             case "settings":
-                start(ctx, SystemSettings.intent(ctx, Settings.ACTION_SETTINGS));
+                SystemSettings.open(ctx, Settings.ACTION_SETTINGS);
                 break;
             case "wifi":
-                start(ctx, SystemSettings.intent(ctx, Settings.ACTION_WIFI_SETTINGS));
+                SystemSettings.open(ctx, Settings.ACTION_WIFI_SETTINGS);
                 break;
             default:
                 break;   // "sleep" below Android 9: consumed, nothing to do

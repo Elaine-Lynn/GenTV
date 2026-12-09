@@ -108,4 +108,10 @@
     <string name="race_finished">Geblokte vlag</string>
     <string name="last_opened">Laatst geopend %1$s</string>
     <string name="watchdog_title">Als standaardstartscherm instellen</string>
+    <string name="watchdog_legacy_needs_access">De startschermbeveiliging is niet actief. Schakel de service voor de startknop in bij de toegankelijkheidsinstellingen.</string>
+    <string name="watchdog_legacy_basic">De basisbeveiliging van het startscherm is actief.</string>
+    <string name="watchdog_legacy_recovery">Procesherstel vereist Android 4.3 of hoger.</string>
+    <string name="watchdog_legacy_accessibility">Toegankelijkheidsinstellingen openen</string>
+    <string name="key_mapping_legacy_unavailable">Systeembrede knoptoewijzing vereist Android 4.3 of hoger.</string>
+    <string name="home_content_legacy_unavailable">Gen-extensies vereisen Android 5.0 of hoger.</string>
 </resources>

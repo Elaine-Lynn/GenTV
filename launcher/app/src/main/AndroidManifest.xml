@@ -64,6 +64,10 @@
         <intent>
             <action android:name="android.settings.DISPLAY_SETTINGS" />
         </intent>
+        <intent><action android:name="android.settings.VPN_SETTINGS" /></intent>
+        <intent><action android:name="android.settings.ACCESSIBILITY_SETTINGS" /></intent>
+        <intent><action android:name="android.settings.USAGE_ACCESS_SETTINGS" /></intent>
+        <intent><action android:name="android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS" /></intent>
         <intent>
             <action android:name="android.settings.MANAGE_APPLICATIONS_SETTINGS" />
         </intent>
@@ -306,6 +310,7 @@
         <service
             android:name=".GuardRevival"
             android:directBootAware="true"
+            android:enabled="@bool/api18_services_enabled"
             android:exported="true"
             android:label="@string/home_key_name"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
@@ -331,6 +336,7 @@
         </service>
         <service
             android:name=".InputKeyService"
+            android:enabled="@bool/api18_services_enabled"
             android:exported="false"
             android:label="@string/app_name"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

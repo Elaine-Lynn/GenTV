@@ -149,4 +149,10 @@
     <string name="watchdog_guard_off">守護已關閉</string>
     <string name="watchdog_connection_pending">連線中</string>
     <string name="key_mapping_service_first">請先完成第二步，開啟按鍵服務。</string>
+    <string name="watchdog_legacy_needs_access">守護尚未執行，請在無障礙設定中開啟 GenTV 的 Home 按鍵服務。</string>
+    <string name="watchdog_legacy_basic">基本桌面守護正在執行。</string>
+    <string name="watchdog_legacy_recovery">程序復原需要 Android 4.3 或更新版本。</string>
+    <string name="watchdog_legacy_accessibility">開啟無障礙設定</string>
+    <string name="key_mapping_legacy_unavailable">全域按鍵對應需要 Android 4.3 或更新版本。</string>
+    <string name="home_content_legacy_unavailable">Gen 擴充功能需要 Android 5.0 或更新版本。</string>
 </resources>

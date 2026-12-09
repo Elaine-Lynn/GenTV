@@ -860,7 +860,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnWifi.setOnClickListener(v -> openNetworkPill());
         btnVpn.setOnClickListener(v -> openVpnPill());
         btnWifi.setOnLongClickListener(v -> {
-            open(systemIntent(Settings.ACTION_WIFI_SETTINGS));
+            openSystemSettings(Settings.ACTION_WIFI_SETTINGS);
             return true;
         });
         launcherSettingsButton = cfg.launcherSettingsButton;
@@ -927,6 +927,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             brandPosition.rightMargin=Math.round(-4*density);
             header.addView(greeting,brandPosition);
             greeting.setVisibility(View.VISIBLE);
+            if (greetingName.isEmpty()) {
+                Drawable mark = CompatApi.drawable(this, R.drawable.ic_home_brand_mark).mutate();
+                mark.setAlpha(0x99);
+                greeting.setCompoundDrawablesRelativeWithIntrinsicBounds(mark, null, null, null);
+                greeting.setCompoundDrawablePadding(Math.round(6 * density));
+            }
             RelativeLayout.LayoutParams controlsPosition=(RelativeLayout.LayoutParams)findViewById(R.id.topButtons).getLayoutParams();
             controlsPosition.removeRule(RelativeLayout.ALIGN_BOTTOM);
             controlsPosition.removeRule(RelativeLayout.ALIGN_TOP);
@@ -1758,7 +1764,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (event.getKeyCode() != code) continue;
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
                 if (settingsKeyPanel) QuickSettingsGlass.open(this);
-                else open(systemIntent(Settings.ACTION_SETTINGS));
+                else openSystemSettings(Settings.ACTION_SETTINGS);
             }
             return true;
         }
@@ -3933,7 +3939,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             CompatApi.letterSpacing(greeting, -0.035f);
             greeting.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
             greeting.setTextSize(26.4f);
-            // Pure white at 60% opacity: the wordmark sits quietly over any wallpaper.
             greeting.setTextColor(0x99FFFFFF);
             greeting.setText("GenTV");
             greeting.setContentDescription("GenTV");
@@ -4243,7 +4248,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void openNetworkPill() {
         ProductEvents.send(this, "top_bar", "item", "network");
         Intent i = vpnPill ? null : vpnAppIntent();
-        open(i != null ? i : systemIntent(Settings.ACTION_WIFI_SETTINGS));
+        if (i != null) open(i);
+        else openSystemSettings(Settings.ACTION_WIFI_SETTINGS);
     }
 
     /** vpn_app's launch intent, or null when none is set or it is not installed. */
@@ -4261,7 +4267,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         ProductEvents.send(this, "top_bar", "item", "vpn");
         Intent i = vpnAppIntent();
         if (i != null || !appLibraryEnabled) {
-            open(i != null ? i : systemIntent(Settings.ACTION_VPN_SETTINGS));
+            if (i != null) open(i);
+            else openSystemSettings(Settings.ACTION_VPN_SETTINGS);
             return;
         }
         onLibraryRequested();
@@ -4292,9 +4299,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         btnVpn.setVisibility(View.VISIBLE);
     }
 
-    /** Every settings entry shares the standard intent and the vendor fallback (SystemSettings). */
-    private Intent systemIntent(String standardAction) {
-        return SystemSettings.intent(this, standardAction);
+    private void openSystemSettings(String action) {
+        if (childLock.showIfLocked()) return;
+        TvMetrics.action(this, "open_settings");
+        SystemSettings.open(this, action, this::startExternalActivity);
     }
 
     /** Hides the Inputs pill when it would have nothing to list: streaming boxes have no HDMI-in, AV or tuner. */
@@ -4397,15 +4405,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean open(Intent i) {
         if (childLock.showIfLocked()) return false;
         TvMetrics.action(this, Intent.ACTION_MAIN.equals(i.getAction()) ? "launch_app" : "open_settings");
-        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         try {
-            DesktopGuard.allowIntent(this, i);
-            startActivity(i);
+            startExternalActivity(i);
             return true;
-        } catch (ActivityNotFoundException | SecurityException e) {
+        } catch (RuntimeException e) {
+            android.util.Log.w("GenTV.Home", "Could not open " + i.getAction() + " " + i.getComponent(), e);
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
             return false;
         }
+    }
+
+    private void startExternalActivity(Intent intent) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        DesktopGuard.allowIntent(this, intent);
+        startActivity(intent);
     }
 
     /** `input_sources` in config.xml or a theme: "HW5=23" maps the framework input whose id ends in /HW5 to a vendor
@@ -4808,7 +4821,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     () -> startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST));
         } else {
             addInputRow(rows, popup, R.drawable.ic_settings, getString(R.string.settings), -1,
-                    () -> open(systemIntent(Settings.ACTION_SETTINGS)));
+                    () -> openSystemSettings(Settings.ACTION_SETTINGS));
         }
         panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
         popup.setWidth(Math.max((int) (220 * density), Math.min(panel.getMeasuredWidth(), (int) (360 * density))));
@@ -4827,16 +4840,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST));
         // Firmware that ships its own settings app next to the AOSP one (Xiaomi China is one): the
         // vendor app holds pages the AOSP settings has no row for, such as Account & Security with
-        // the ADB switch. Offered here only while one of them is installed.
+        // the ADB switch. Offered here only while one of the activities is usable.
         if (SystemSettings.vendorIntent(this) != null) {
             addSettingsMenuRow(rows, popup, R.string.native_settings, () -> {
-                Intent vendor = SystemSettings.vendorIntent(this);
-                if (vendor != null) open(vendor);
+                if (childLock.showIfLocked()) return;
+                TvMetrics.action(this, "open_settings");
+                if (!SystemSettings.tryLaunch(this, SystemSettings.vendorIntent(this), this::startExternalActivity)) {
+                    Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+                }
             });
         }
         addSettingsMenuRow(rows, popup, R.string.desktop_control_center, () -> QuickSettingsGlass.open(this));
-        if (HomeContentRegistry.supported()) addSettingsMenuRow(rows, popup, R.string.home_content_title,
-                () -> startActivity(new Intent(this, HomeContentSettingsActivity.class)));
+        addSettingsMenuRow(rows, popup, R.string.home_content_title, () -> {
+            if (HomeContentRegistry.requireSupport(this)) startActivity(new Intent(this, HomeContentSettingsActivity.class));
+        });
         if (moduleCards) addSettingsMenuRow(rows, popup, R.string.module_cards, this::showModuleCards);
         if (dockRow) addSettingsMenuRow(rows, popup, R.string.dock_edit, this::startDockEdit);
         addSettingsMenuRow(rows, popup, R.string.reorder, this::toggleReorder);

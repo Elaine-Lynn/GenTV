@@ -147,4 +147,10 @@
          last opened, e.g. "5 minutes ago" or "yesterday, 9:40 pm". -->
     <string name="last_opened">Последний запуск: %1$s</string>
     <string name="watchdog_title">Сделать главным экраном по умолчанию</string>
+    <string name="watchdog_legacy_needs_access">Защита главного экрана не запущена. Включите службу кнопки «Домой» в настройках специальных возможностей.</string>
+    <string name="watchdog_legacy_basic">Базовая защита главного экрана работает.</string>
+    <string name="watchdog_legacy_recovery">Для восстановления процесса требуется Android 4.3 или новее.</string>
+    <string name="watchdog_legacy_accessibility">Открыть настройки специальных возможностей</string>
+    <string name="key_mapping_legacy_unavailable">Для системного переназначения кнопок требуется Android 4.3 или новее.</string>
+    <string name="home_content_legacy_unavailable">Для расширений Gen требуется Android 5.0 или новее.</string>
 </resources>

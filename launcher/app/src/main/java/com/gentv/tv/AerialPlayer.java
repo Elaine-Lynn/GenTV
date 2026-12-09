@@ -171,15 +171,23 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
         if (currentFilm == null) return;
         File local = cache.cached(currentFilm.url);
         if (local == null) return;
-        boolean constrained = CompatApi.constrainedHeap(CompatApi.service(video.getContext(), android.app.ActivityManager.class));
-        // Films are already local. Bound compressed buffering instead of retaining the streaming default.
-        ExoPlayer next = new ExoPlayer.Builder(video.getContext())
-                .setLoadControl(new DefaultLoadControl.Builder()
-                        .setBufferDurationsMs(1000, 5000, 500, 1000)
-                        .setTargetBufferBytes((constrained ? 8 : 12) * 1024 * 1024)
-                        .setPrioritizeTimeOverSizeThresholds(false)
-                        .build())
-                .build();
+        ExoPlayer next;
+        try {
+            Context context = video.getContext();
+            boolean constrained = CompatApi.constrainedHeap(CompatApi.service(context, android.app.ActivityManager.class));
+            // Films are already local. Bound compressed buffering instead of retaining the streaming default.
+            next = new ExoPlayer.Builder(context)
+                    .setLoadControl(new DefaultLoadControl.Builder()
+                            .setBufferDurationsMs(1000, 5000, 500, 1000)
+                            .setTargetBufferBytes((constrained ? 8 : 12) * 1024 * 1024)
+                            .setPrioritizeTimeOverSizeThresholds(false)
+                            .build())
+                    .build();
+        } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
+            Log.w("GenTV.Aerial", "Cannot initialize screensaver player", error);
+            stop(); // A player initialization failure is independent of the selected film.
+            return;
+        }
         player = next;
         try {
             next.setVideoSurface(surface);
@@ -226,9 +234,14 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
                 }
             });
             next.prepare();
-            next.play();
-            handler.postDelayed(timeout, 30_000);
-        } catch (Exception error) { failed(next); }
+            if (player == next && active) {
+                next.play();
+                handler.postDelayed(timeout, 30_000);
+            }
+        } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
+            Log.w("GenTV.Aerial", "Cannot start screensaver video", error);
+            failed(next);
+        }
     }
 
     private void reportProgress() {
@@ -268,9 +281,14 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
         handler.removeCallbacks(timeout);
         handler.removeCallbacks(retry);
         handler.removeCallbacks(progress);
-        if (player != null) { player.release(); player = null; }
+        ExoPlayer previous = player;
+        player = null;
         prepared = false;
         firstFrameRendered = false;
+        if (previous != null) {
+            try { previous.release(); }
+            catch (RuntimeException | LinkageError error) { Log.w("GenTV.Aerial", "Cannot release screensaver player", error); }
+        }
     }
 
     private void cancelDownload() {
@@ -292,7 +310,13 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
     void stop() { active = false; cancelDownload(); release(); showFallback(); }
     void close() { closed = true; stop(); downloads.shutdownNow(); }
     @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
-        surface = new Surface(texture);
+        try {
+            surface = new Surface(texture);
+        } catch (RuntimeException | LinkageError | OutOfMemoryError error) {
+            Log.w("GenTV.Aerial", "Cannot create screensaver surface", error);
+            stop();
+            return;
+        }
         if (active) play();
     }
     @Override public void onSurfaceTextureSizeChanged(SurfaceTexture texture, int width, int height) { }
