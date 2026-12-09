@@ -322,10 +322,10 @@ final class RemoteKeys {
                 start(ctx, dream);
                 break;
             case "settings":
-                start(ctx, SystemSettings.intent(ctx, Settings.ACTION_SETTINGS));
+                SystemSettings.open(ctx, Settings.ACTION_SETTINGS);
                 break;
             case "wifi":
-                start(ctx, SystemSettings.intent(ctx, Settings.ACTION_WIFI_SETTINGS));
+                SystemSettings.open(ctx, Settings.ACTION_WIFI_SETTINGS);
                 break;
             default:
                 break;   // "sleep" below Android 9: consumed, nothing to do

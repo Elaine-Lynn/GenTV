@@ -2,7 +2,6 @@ package com.gentv.tv;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.drawable.Drawable;
@@ -203,7 +202,7 @@ public final class LauncherSettingsActivity extends Activity {
             refresh();
         });
         settingView(R.id.tvSettingsChoice).setOnClickListener(v ->
-                open(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
+                SystemSettings.open(this, Settings.ACTION_SETTINGS));
         refresh();
         VerticalGridView list = findViewById(R.id.settingsList);
         list.setNumColumns(1);
@@ -351,11 +350,4 @@ public final class LauncherSettingsActivity extends Activity {
         advancedChoice.setAlpha(animations ? 1f : 0.5f);
     }
 
-    private void open(Intent intent) {
-        try {
-            startActivity(intent);
-        } catch (ActivityNotFoundException | SecurityException e) {
-            Toast.makeText(this, R.string.not_available, Toast.LENGTH_LONG).show();
-        }
-    }
 }

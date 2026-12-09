@@ -1,7 +1,6 @@
 package com.gentv.tv;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -30,21 +29,15 @@ public final class XghSettingsRedirectActivity extends Activity {
             finish();
             return;
         }
-        try {
-            // This firmware reads the category only in HomeActivity.onNewIntent(), not onCreate().
-            startActivity(new Intent().setComponent(SETTINGS));
-        } catch (ActivityNotFoundException | SecurityException e) {
+        // This firmware reads the category only in HomeActivity.onNewIntent(), not onCreate().
+        if (!SystemSettings.tryLaunch(this, new Intent().setComponent(SETTINGS), this::startActivity)) {
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
             finish();
             return;
         }
         new Handler(Looper.getMainLooper()).postDelayed(() -> {
-            try {
-                startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("haqu://home?tag=" + tag))
-                        .setComponent(SETTINGS));
-            } catch (ActivityNotFoundException | SecurityException ignored) {
-                // The settings panel is already open; its default page remains usable.
-            }
+            SystemSettings.tryLaunch(this, new Intent(Intent.ACTION_VIEW, Uri.parse("haqu://home?tag=" + tag))
+                    .setComponent(SETTINGS), this::startActivity);
             finish();
         }, 1200);
     }

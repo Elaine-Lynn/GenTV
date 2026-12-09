@@ -362,14 +362,8 @@ public final class ChildSettingsActivity extends Activity {
     }
 
     private void openAccessibilitySettings() {
-        // Try launching directly: resolveActivity can hide OEM handlers on TV firmware.
         for (String action : new String[]{Settings.ACTION_ACCESSIBILITY_SETTINGS, Settings.ACTION_SETTINGS}) {
-            try {
-                startActivity(new Intent(action));
-                return;
-            } catch (android.content.ActivityNotFoundException | SecurityException unavailable) {
-                android.util.Log.w("GenTVChildLock", "Settings unavailable: " + action);
-            }
+            if (SystemSettings.tryLaunch(this, new Intent(action), this::startActivity)) return;
         }
         android.widget.Toast.makeText(this, R.string.child_lock_settings_unavailable,
                 android.widget.Toast.LENGTH_LONG).show();
