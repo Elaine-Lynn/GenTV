@@ -802,8 +802,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             @Override
             public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
                 if (dy != 0) updateWallpaperScrollState();
-                // Retained desktop content sits just above the first row, so it scrolls with it.
-                if (dy != 0 && homeContent != null) homeContent.followGrid(rv.computeVerticalScrollOffset());
+                syncHomeContentScroll();
                 if (!glassShown) return;
                 glassTargetY -= dy;
                 glassScrollShift -= dy;
@@ -2771,6 +2770,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (homeContent != null) {
             if (singleRow || position < COLUMNS) {
+                syncHomeContentScroll();
                 Rect header = new Rect();
                 clockBlock.getDrawingRect(header); root.offsetDescendantRectToMyCoords(clockBlock, header);
                 Rect tools = new Rect(); View toolbar = findViewById(R.id.topButtons);
@@ -2782,6 +2782,19 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             // Below the first row the content stays and scrolls with the dock (see the grid scroll listener).
         }
+    }
+
+    private void syncHomeContentScroll() {
+        if (homeContent == null) return;
+        if (singleRow) {
+            homeContent.followGrid(0);
+            return;
+        }
+        RecyclerView.LayoutManager layout = grid.getLayoutManager();
+        View firstTile = layout == null ? null : layout.findViewByPosition(0);
+        int offset = firstTile == null ? grid.computeVerticalScrollOffset()
+                : grid.getPaddingTop() - layout.getDecoratedTop(firstTile);
+        homeContent.followGrid(offset);
     }
 
     /**

@@ -653,6 +653,14 @@ final class HomeContentController {
                 @Override public void getOutline(View v,android.graphics.Outline o){o.setRoundRect(0,0,v.getWidth(),v.getHeight(),dp(10));}});
                 thumb.setClipToOutline(true);}
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(tw,th);lp.setMarginEnd(dp(12));line.addView(thumb,lp);
+        }else if(!item.icon.isEmpty()){
+            ImageView glyph=new ImageView(activity);
+            glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(24),dp(24));
+            lp.setMarginEnd(dp(12));
+            line.addView(glyph,lp);
+            load(item.icon,glyph,false,true,token,extension);
         }
         LinearLayout text=new LinearLayout(activity);text.setOrientation(LinearLayout.VERTICAL);
         TextView name=text(item.title,15,Color.WHITE,UiFont.get(activity,R.string.font_medium));name.setMaxLines(1);text.addView(name);
