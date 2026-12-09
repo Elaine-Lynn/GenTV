@@ -19,9 +19,19 @@ class TvUpdateBackupTest(unittest.TestCase):
         source['url'] = 'https://primary.example/tv/releases/gentv-tv-3.7.18.apk'
         result = backup_manifest(source)
         self.assertEqual(result['url'], 'https://github.com/Elaine-Lynn/GenTV/releases/download/v3.7.18/gentv-tv-v3.7.18-code40.apk')
-        for key in ('versionCode', 'sha256', 'signingCertificateSha256', 'minSdk', 'sizeBytes'):
+        for key in ('versionCode', 'sha256', 'signingCertificateSha256', 'sizeBytes'):
             self.assertEqual(result[key], source[key])
         self.assertNotEqual(result['url'], source['url'])
+
+    def test_backup_is_offered_to_android_7_and_later_only(self):
+        # One static file reaches every TV build: older builds cannot update below Android 7.0.
+        self.assertEqual(backup_manifest(self.metadata())['minSdk'], 24)
+        self.assertEqual(backup_manifest(dict(self.metadata(), minSdk=26))['minSdk'], 26)
+        source = self.metadata()
+        backup_manifest(source)
+        self.assertEqual(source['minSdk'], 17)   # the primary manifest keeps the APK's own minimum
+        for invalid in (None, '17', 0):
+            with self.assertRaises(ValueError): backup_manifest(dict(self.metadata(), minSdk=invalid))
 
     def test_prepare_refuses_mismatched_bytes_and_different_versioned_file(self):
         with tempfile.TemporaryDirectory() as temp:

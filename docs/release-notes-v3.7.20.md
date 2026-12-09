@@ -36,6 +36,6 @@
 
 ## 发布信息
 
-正式签名 APK 为 6,656,122 字节，SHA-256 为 `14cac3df657298b3b59a62837f4372e9120ec62bab04c1a11ade11ccfebeba7f`，证书 SHA-256 与既有正式证书一致。此更新为可选更新，`forceUpdate=false`。正式版单元测试、lintRelease、仓库与品牌检查通过；正式签名包在 Google TV 16 模拟器上全新安装并启动通过。图标形状、圆角、间距、文件夹与系统应用文件夹在 Android TV 模拟器上逐项验证，当贝 DBB3 Pro 上验证的是同源码的调试签名包。正式签名包的实机覆盖升级、Android 4.2 真机和完整自更新流程仍待验证。
+正式签名 APK 为 6,656,122 字节，SHA-256 为 `14cac3df657298b3b59a62837f4372e9120ec62bab04c1a11ade11ccfebeba7f`，证书 SHA-256 与既有正式证书一致。此更新为可选更新，`forceUpdate=false`。正式版单元测试、lintRelease、仓库与品牌检查通过；正式签名包在 Google TV 16 模拟器上全新安装并启动通过。图标形状、圆角、间距、文件夹与系统应用文件夹在 Android TV 模拟器上逐项验证，测试盒子上验证的是同源码的调试签名包。正式签名包的实机覆盖升级、Android 4.2 真机和完整自更新流程仍待验证。
 
 English summary: GenTV TV 3.7.20 (code 42) adds tile shape (banner, rounded square or circle with the app's own icon), corner radius and tile spacing settings and 8 apps per row; folders show their apps in the Home shape, system apps gather in a System apps folder at the end of Home, and More apps is gone. It also adds LAN file transfer to the TV, a Gen Extensions page from the server catalogue, glass media cards for plugin content and toolbox and dialog focus fixes. Rows below the dock is no longer a setting. The phone app is unchanged.
