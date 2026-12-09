@@ -28,9 +28,11 @@ final class HomeContentModel {
         /** {@code group}: heading of the media-grid list this row belongs to; empty when absent. */
         final String group;
         final double progress;
-        Item(String id, String title, String subtitle, String image, String icon, String activity, String actionId, double progress, String video, String group) {
+        final boolean showCaption;
+        Item(String id, String title, String subtitle, String image, String icon, String activity, String actionId, double progress, String video, String group, boolean showCaption) {
             this.id=id; this.title=title; this.subtitle=subtitle; this.image=image; this.icon=icon;
             this.activity=activity; this.actionId=actionId; this.progress=progress; this.video=video; this.group=group;
+            this.showCaption=showCaption;
         }
     }
     private HomeContentModel(String id, String template, String title, String subtitle, String privacy,
@@ -79,8 +81,10 @@ final class HomeContentModel {
             String video=channels?text(item,"video",1024,true):"";
             if (channels && (!video.matches("android\\.resource://[A-Za-z0-9_.]+/[1-9][0-9]{0,9}")
                     || !activity.isEmpty())) throw new JSONException("channel preview item");
+            Object caption=item.has("showCaption")?item.get("showCaption"):Boolean.FALSE;
+            if (!(caption instanceof Boolean)) throw new JSONException("showCaption");
             items.add(new Item(itemId,text(item,"title",80,true),text(item,"subtitle",160,false),
-                    image(item,"image"),channels?"":image(item,"icon"),activity,action,progress,video,text(item,"group",24,false)));
+                    image(item,"image"),channels?"":image(item,"icon"),activity,action,progress,video,text(item,"group",24,false), Boolean.TRUE.equals(caption)));
         }
         return new HomeContentModel(id,template,title,subtitle,privacy,background,ttl,items);
     }
