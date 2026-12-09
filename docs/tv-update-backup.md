@@ -6,6 +6,8 @@ https://raw.githubusercontent.com/Elaine-Lynn/GenTV/update-manifest/config.json
 
 主备 JSON 格式相同，均包含版本、包名、下载 URL、SHA-256、正式证书摘要、最低系统版本、文件大小和更新策略。备用的下载地址必须是本仓库的 GitHub Release 附件，不能指回主服务器。
 
+备用清单的 `minSdk` 不低于 24（发布脚本自动抬高，主清单仍是 APK 自己的最低版本）。备用是所有版本共用的静态文件，而 3.7.28 之前的版本在 Android 7.0 以下无法完成应用内更新、在 5.0 及以下还会在更新页崩溃；主服务器按 User-Agent 区分，见 `server/wallpaper/README.md`“按系统版本选择性推送”。3.7.28 及以后的电视在 Android 7.0 以下只是暂时收不到备用通道的更新，主通道恢复后照常收到。
+
 支持 `gentv-tv-v<versionName>-code<versionCode>.apk`，兼容早期 `gentv-tv-<versionName>.apk`。路径必须与清单的版本一致；只接受本仓库 HTTPS 地址，以及 GitHub 官方附件存储域名的受控跳转。包名、版本、SHA-256 和签名验证均保留，不绕过 TLS。
 
 主清单成功但主 APK 下载失败时，额外读取一次备用清单；只有 versionCode 和 SHA-256 与已选版本相同，才切换 GitHub 下载一次。失败后停止，不循环重试。“立即”指主请求判定失败后没有额外等待；连接、读取和系统 DNS 查询自身仍有耗时。首页自动检查频率保留，手动检查和自动检查使用同一主备流程。

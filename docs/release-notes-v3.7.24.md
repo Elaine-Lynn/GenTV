@@ -27,6 +27,6 @@
 
 ## 发布信息
 
-正式签名 APK 为 6,815,227 字节，SHA-256 为 `ed0e899d77e12062d211d0ae0d5dd1fa838c292225260578fca7f907933ae2fd`，证书 SHA-256 与既有正式证书一致，包内带有配置的友盟 AppKey。此更新为可选更新，`forceUpdate=false`。Release 单元测试、lintRelease、仓库与品牌检查及 GitHub CI 通过；主服务器、GitHub 附件与 ghfast.top 代理下载的 APK 均已匿名下载，核对大小、SHA-256 与正式签名，官网下载链接已更新。当贝 DBB3 Pro 上回归测试的是同源码调试签名包；正式签名包的实机覆盖升级与完整自更新流程仍待验证。
+正式签名 APK 为 6,815,227 字节，SHA-256 为 `ed0e899d77e12062d211d0ae0d5dd1fa838c292225260578fca7f907933ae2fd`，证书 SHA-256 与既有正式证书一致，包内带有配置的友盟 AppKey。此更新为可选更新，`forceUpdate=false`。Release 单元测试、lintRelease、仓库与品牌检查及 GitHub CI 通过；主服务器、GitHub 附件与 ghfast.top 代理下载的 APK 均已匿名下载，核对大小、SHA-256 与正式签名，官网下载链接已更新。测试盒子上回归测试的是同源码调试签名包；正式签名包的实机覆盖升级与完整自更新流程仍待验证。
 
 English summary: GenTV TV 3.7.24 (code 46). Home editing: "Add to Home" grows the top row by one place through a round + beside the shrunk row (Apps per row follows, up to 8) or replaces a place; edit mode hides the clock and top-right controls and says "Edit mode"; firmware apps collect into a System apps folder; lighter list menus; Home no longer blanks or drops its top row into place when it refreshes. The Control Center's "Set as Home" opens one setup dialog with the desktop guard, on by default, which returns to GenTV from the Home key or the stock launcher. Launcher settings add remote key mapping (up to 16 shortcuts per device profile). Share codes accept pasted GitHub links in more forms. The phone app is unchanged.

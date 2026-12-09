@@ -17,7 +17,7 @@
 
 - `GET /tv/extensions`：电视「Gen 扩展」页的目录，只列出已上线、经过审核的 GHCP 1 应用。字段为 `id`、`package`、`source`（`official` / `community`）、中英文 `name`、`summary`、`description`、`author`、`tags`，可选 `versionName`，以及 `screenshots`（`url` 带内容版本 `?v=`、`caption`）。
 - `GET /tv/extensions/<文件名>`：目录截图，只读，单张不超过 2 MiB。
-- 数据源是仓库中的 `extensions/catalog.json`，截图放在同一目录，随代码一起部署。截图必须是应用在 GenTV 桌面或应用内的真实截图；缺截图或字段不合规的条目不会出现在接口中。
+- 服务从 `EXTENSIONS_DIR` 指定的目录读取 `catalog.json` 和同目录中的截图。未设置时读取服务目录下的 `extensions/`。缺少截图或字段不合规的条目不会出现在接口中。
 - 电视端保存最后一次成功的目录供离线显示，没有内置的示例列表；目录不可用时只显示“暂时无法连接”。
 
 ## 自动识别天气城市（3.7.18 兼容）
@@ -62,6 +62,7 @@ sh install-on-server.sh /var/tmp/wallpaper-source.tar.gz <sha256>
 
 - `GET /tv/update?platform=tv` 读取 `/var/lib/gentv-tv/update.json`，字段为 `versionCode`、`versionName`、`packageName`、`url`、`sha256`。手机使用 `platform=mobile`（或无参数），对应独立的 `update-mobile.json`；缺少清单返回503，避免把电视包推给手机。
 - 暂停推送：`/var/lib/gentv-tv/update-hold.json` 以 versionName 为键，值是该版本自己的正式清单。User-Agent 为 `GenTV/<该版本>` 的电视收到自己的清单，判断为已是最新，不会弹出更新页；未列出的版本仍读取 `update.json`。键与清单里的 `versionName` 不一致的条目会被忽略。删除该文件即恢复推送。2026-12 用于暂停向 3.7.12～3.7.26 推送：这些版本的更新页会在 `UiFont.get` 崩溃。
+- 按系统版本选择性推送：服务器看不到电视的 Android 版本（User-Agent 只有 `GenTV/<版本>`），但每个版本都会在设备上核对清单的 `minSdk`，系统低于它时静默跳过，不打开更新页。3.7.28 之前的版本在 Android 5.0 及以下打开更新页会崩溃（字体 XML 在这些系统上丢失属性），在 Android 7.0 以下装不上应用内更新（安装器打不开 `content://`）。因此 User-Agent 低于 `GenTV/3.7.28` 的电视收到的清单 `minSdk` 会被抬到 24，3.7.28 及以后按 `update.json` 原样返回（`app.py` 的 `sdk_floor`）。GitHub 备用清单是所有版本共用的静态文件，固定写 24（`tools/tv_update_backup.py`）。Android 7.0 以下、仍在旧版本的电视无法通过应用内更新升级，需要手动或用手机助手安装 3.7.28 及以后的版本。
 - APK放在 `/var/lib/gentv-tv/releases/`，通过 `/tv/releases/` 只读访问。客户端只接受同API前缀HTTPS地址、最大8 MiB、匹配SHA256、同包名、同签名且版本严格递增的APK；用户确认下载，再由Android确认安装。
 - `POST /tv/stats` 接收 `{ "event":"session", "versionCode":13, "foregroundSeconds":42 }`；仅按UTC日期和版本累加会话数与秒数，SQLite位于 `/var/lib/gentv-tv/stats.sqlite3`。不保存请求原文、设备ID、安装ID或应用列表；该路由关闭Nginx访问日志。不提供公开统计读取接口。
 - 统计默认关闭，可在控制中心“更新与使用统计”开启。仅在前台会话结束时发送，失败丢弃；不是唯一用户数或新增设备数。桌面进入前台时每天最多检查一次更新；无后台服务。
@@ -171,9 +172,9 @@ use it.
 
 ## 应用磁贴图（`/tv/app-icons`）
 
-- `GET /tv/app-icons`：`{"icons":[{"package":"com.dangbeimarket","url":"https://api.gentv.app/tv/app-icons/<sha256>.png","width":640,"height":360}]}`。只列出服务器上已存在的图片，无数据时返回空数组；带 ETag，`Cache-Control: public, max-age=3600`。
+- `GET /tv/app-icons`：`{"icons":[{"package":"com.example.media","url":"https://api.gentv.app/tv/app-icons/<sha256>.png","width":640,"height":360}]}`。只列出服务器上已存在的图片，无数据时返回空数组；带 ETag，`Cache-Control: public, max-age=3600`。
 - `GET /tv/app-icons/<sha256>.<png|jpg|webp>`：只读图片，文件名即内容 SHA-256，`immutable` 长缓存。生产由 Nginx 直接从 `/var/lib/gentv-tv/app-icons/files/` 提供。
-- 来源：`app_icons.py` 拉取当贝桌面的“美化图标”列表（`APP_ICON_SOURCE_URL`，默认 `http://zmapi.dangbei.net/v2/appinfo?2`），只接受 `APP_ICON_IMAGE_HOSTS`（默认 `imgzm.qun7.com`）上的图片并改用 HTTPS 下载；校验包名、PNG/JPEG/WebP 文件头与尺寸，单图上限 2 MiB。请求不携带任何设备信息，客户端也不会直接访问上游。
+- `app_icons.py` 使用 `APP_ICON_SOURCE_URL` 配置图标目录来源，通过 `APP_ICON_IMAGE_HOSTS` 限定图片来源域名，并使用 HTTPS 下载。同步时校验包名、PNG/JPEG/WebP 文件头与尺寸，单图上限 2 MiB。请求不携带设备信息，客户端不直接访问上游。
 - `gentv-app-icons.timer` 每日运行一次，部署时先同步一次（失败不回滚部署）。新索引在全部图片写入后才原子替换；上游不可用或列表为空时保留旧索引，单张下载失败保留该包上一次的图片，不再被引用的旧文件随后删除。
 - 手动同步：`sudo systemctl start gentv-app-icons.service`；本地：`GENTV_STATE_DIR="$PWD/work/wallpaper-state" python3 server/wallpaper/app_icons.py`。
 

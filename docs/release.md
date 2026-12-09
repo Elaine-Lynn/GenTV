@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.27 / code49；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
+电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.28 / code50；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -12,9 +12,15 @@
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
 
+## 电视版 3.7.28
+
+从 `main`（`4c91b7b`，合并 #75）发布 `v3.7.28`，电视包为 3.7.28 / code50、最低 API 17、正式证书，`updatePrompt=standard`。修复 Android 5.0 及以下读不到自带字体导致的「软件更新」页、文件夹和菜单闪退（字体加载失败时改用系统字体），以及旧系统上的证书信任、输入源键、儿童模式、家长密码、静音键、`market:` 链接、图标和安装界面等问题；新增四档更新提醒。更新内容见[3.7.28 更新日志](release-notes-v3.7.28.md)，发布清单见[更新配置](releases/v3.7.28/config.json)。正式 APK 为 5,617,526 字节，SHA-256 为 `baae028eeec65a1a0e92f96c1f034238f40ed7d45d7c0605bcee271777efd4b0`；Release 单元测试、lintRelease、仓库检查和 GitHub CI 通过。已发布 GitHub Release（标签工作流 `Publish signed TV APK` 成功）、主备清单与官网（`/var/www/gentv/releases/20261209T015328Z-tv3728`，首页与英文页下载按钮、`agent.md`、`data/release.json` 更新到 3.7.28，并把 `experience/app.js` 安装命令里遗留的 3.7.25 文件名改为 3.7.28）；主服务器、GitHub 附件及官网的 APK 已核对 SHA-256，GitHub 附件证书与正式证书一致。
+
+推送范围：3.7.0～3.7.26 的字体代码同样有缺陷，收到新版本提示会在 Android 5.0 及以下反复闪退，因此 `update-hold.json` 在原有 3.7.12～3.7.26 之外加入 3.7.27，这些版本暂不收到应用内更新，需通过手机版、U 盘或官网手动升级；3.7.0～3.7.11（仅支持 Android 8 及以上）收到 3.7.28，已在 Android 9 模拟器上用 3.7.0、3.7.8 正式包覆盖安装 3.7.28 并启动，无崩溃；3.6.x 仍走兼容通道。GitHub 备用清单不受 `update-hold.json` 控制：主服务器不可达时，被暂停的版本可能从备用清单看到 3.7.28。儿童模式弹窗与静音键在 Android 4.2～5.1、旧系统的 HTTPS 更新检查和 Android 4.2 真机兼容仍待设备验证。
+
 ## 电视版 3.7.27
 
-从 `main`（`0f5a544`，合并 #63；功能来自 #62 与 #56）发布 `v3.7.27`，电视包为 3.7.27 / code49、最低 API 17、正式证书。重新设计 Gen 扩展页面（演示、横幅卡片、在首页显示什么、扩展内容总开关、全屏详情页），详情页「添加到首页」在需要时先下载安装，再像首页的「添加到首页」一样替换或增加第一行位置；首页只接受本进程 Gen 扩展页发起的放置请求；更新应用图标与横幅。更新内容见[3.7.27 更新日志](release-notes-v3.7.27.md)，发布清单见[更新配置](releases/v3.7.27/config.json)。正式 APK 为 5,600,611 字节，SHA-256 为 `c48e8feecdc1f743b7462b27b22769ee57cc7b057ea07bdd8b42e239530701d7`；Release 单元测试、lintRelease 和仓库检查通过。已发布 GitHub Release、主备清单与官网（`/var/www/gentv/releases/20261207T100950Z-tv3727`，同时把首页下载按钮和 `agent.md` 从 3.7.25 更新到 3.7.27）；主服务器、GitHub 附件及官网的 APK 已核对 SHA-256，公网 APK 证书与正式证书一致，3.6.x 旧客户端仍获得兼容通道。同源码的 Release 包已在当贝 DBB3 Pro 覆盖安装并验证 Gen 扩展页、详情页和首页扩展内容；完整自更新流程和 Android 4.2 真机兼容仍待验证。服务端 Gen 扩展目录（`homeShows`）尚未部署。
+从 `main`（`0f5a544`，合并 #63；功能来自 #62 与 #56）发布 `v3.7.27`，电视包为 3.7.27 / code49、最低 API 17、正式证书。重新设计 Gen 扩展页面（演示、横幅卡片、在首页显示什么、扩展内容总开关、全屏详情页），详情页「添加到首页」在需要时先下载安装，再像首页的「添加到首页」一样替换或增加第一行位置；首页只接受本进程 Gen 扩展页发起的放置请求；更新应用图标与横幅。更新内容见[3.7.27 更新日志](release-notes-v3.7.27.md)，发布清单见[更新配置](releases/v3.7.27/config.json)。正式 APK 为 5,600,611 字节，SHA-256 为 `c48e8feecdc1f743b7462b27b22769ee57cc7b057ea07bdd8b42e239530701d7`；Release 单元测试、lintRelease 和仓库检查通过。已发布 GitHub Release、主备清单与官网（`/var/www/gentv/releases/20261207T100950Z-tv3727`，同时把首页下载按钮和 `agent.md` 从 3.7.25 更新到 3.7.27）；主服务器、GitHub 附件及官网的 APK 已核对 SHA-256，公网 APK 证书与正式证书一致，3.6.x 旧客户端仍获得兼容通道。同源码的 Release 包已在测试盒子覆盖安装并验证 Gen 扩展页、详情页和首页扩展内容；完整自更新流程和 Android 4.2 真机兼容仍待验证。服务端 Gen 扩展目录（`homeShows`）尚未部署。
 
 ## 电视版 3.7.26
 
@@ -26,7 +32,7 @@
 
 ## 电视版 3.7.24
 
-从 `main`（`08e0320`，合并 #36 首页编辑、#34 与 #37 桌面守护和按键映射、#38 重建过渡及分享码粘贴链接）发布 `v3.7.24`，电视包为 3.7.24 / code46、最低 API 17、正式证书。首页「添加到首页」可在首行后增加一格并同步每行应用数量，编辑模式显示提示，系统应用收进「系统应用」文件夹，列表弹窗更轻，首页刷新不再黑屏或首行下落；控制中心「设为主屏幕」改为统一弹窗，桌面守护默认开启；GenTV 设置新增按键映射；分享码接受更多形式的 GitHub 链接。更新内容见[3.7.24 更新日志](release-notes-v3.7.24.md)，发布清单见[更新配置](releases/v3.7.24/config.json)。正式 APK 为 6,815,227 字节，SHA-256 为 `ed0e899d77e12062d211d0ae0d5dd1fa838c292225260578fca7f907933ae2fd`；Release 单元测试、lintRelease、仓库检查与 GitHub CI 通过。已发布 GitHub Release、主备清单与官网（`/var/www/gentv/releases/20261202T1330Z-tv3724`）；主服务器、GitHub 附件和 ghfast.top 代理下载的 APK 均已核对大小、SHA-256 与正式签名，3.6.x 旧客户端仍获得兼容通道。当贝 DBB3 Pro 回归测试的是同源码调试签名包；正式签名包的实机覆盖升级与完整自更新流程仍待验证。
+从 `main`（`08e0320`，合并 #36 首页编辑、#34 与 #37 桌面守护和按键映射、#38 重建过渡及分享码粘贴链接）发布 `v3.7.24`，电视包为 3.7.24 / code46、最低 API 17、正式证书。首页「添加到首页」可在首行后增加一格并同步每行应用数量，编辑模式显示提示，系统应用收进「系统应用」文件夹，列表弹窗更轻，首页刷新不再黑屏或首行下落；控制中心「设为主屏幕」改为统一弹窗，桌面守护默认开启；GenTV 设置新增按键映射；分享码接受更多形式的 GitHub 链接。更新内容见[3.7.24 更新日志](release-notes-v3.7.24.md)，发布清单见[更新配置](releases/v3.7.24/config.json)。正式 APK 为 6,815,227 字节，SHA-256 为 `ed0e899d77e12062d211d0ae0d5dd1fa838c292225260578fca7f907933ae2fd`；Release 单元测试、lintRelease、仓库检查与 GitHub CI 通过。已发布 GitHub Release、主备清单与官网（`/var/www/gentv/releases/20261202T1330Z-tv3724`）；主服务器、GitHub 附件和 ghfast.top 代理下载的 APK 均已核对大小、SHA-256 与正式签名，3.6.x 旧客户端仍获得兼容通道。测试盒子回归测试的是同源码调试签名包；正式签名包的实机覆盖升级与完整自更新流程仍待验证。
 
 ## 电视版 3.7.23
 
@@ -50,7 +56,7 @@
 
 ## 电视版 3.7.18
 
-从 `feature/3.7.18` 发布 `v3.7.18`，电视包为 3.7.18 / code40、最低 API 17。增加天气城市 IP 识别、在线壁纸、工具箱返回状态保留及 GitHub 自更新备用源。更新内容见[3.7.18 更新日志](release-notes-v3.7.18.md)，发布清单见[更新配置](releases/v3.7.18/config.json)。GitHub Release 附件、公开下载 APK、备用清单和主服务器清单已核对版本及 SHA-256；当贝 DBZ1 Pro 覆盖安装与首页启动通过，完整自更新流程仍待实机验收。
+从 `feature/3.7.18` 发布 `v3.7.18`，电视包为 3.7.18 / code40、最低 API 17。增加天气城市 IP 识别、在线壁纸、工具箱返回状态保留及 GitHub 自更新备用源。更新内容见[3.7.18 更新日志](release-notes-v3.7.18.md)，发布清单见[更新配置](releases/v3.7.18/config.json)。GitHub Release 附件、公开下载 APK、备用清单和主服务器清单已核对版本及 SHA-256；Android TV 真机覆盖安装与首页启动通过，完整自更新流程仍待实机验收。
 
 ## 电视版 3.7.17
 
@@ -90,7 +96,7 @@
 
 ## 电视版 3.7.8
 
-电视版 3.7.8 / code30 于 2026-11-04 发布，加入互动养鱼桌面。APK 为 4,414,362 字节，使用现有正式证书，更新策略为可选。当贝 DBB3 Pro 已验证从 3.7.7 覆盖升级后仍进入原先选择的养鱼桌面。官网 APK、含许可的分发 ZIP 和应用内更新 APK 已与本地签名构建逐一核对。
+电视版 3.7.8 / code30 于 2026-11-04 发布，加入互动养鱼桌面。APK 为 4,414,362 字节，使用现有正式证书，更新策略为可选。测试盒子已验证从 3.7.7 覆盖升级后仍进入原先选择的养鱼桌面。官网 APK、含许可的分发 ZIP 和应用内更新 APK 已与本地签名构建逐一核对。
 
 ## MAC 辅助统计更新
 
@@ -117,7 +123,7 @@ python3 tools/check_repository.py
 
 已有 debug 安装需先通过手机管理端导出桌面配置并保存主题/壁纸文件，人工确认后移除开发包、安装正式包，再恢复配置并核对默认 Home。当前没有执行这一步，也未删除设备数据。正式签名用户后续可正常使用已验证的同签名升级通道。
 
-服务器为旧 `GenTV/3.0` 至 `GenTV/3.6.x` 客户端保留 `update-legacy.json`；正式通道使用 `update.json`。不向旧开发安装强推无法安装的正式包。候选默认 `updatePrompt=standard`、`forceUpdate=false`、`minSupportedVersionCode=0`；提醒强度用 `--update-prompt badge|standard|persistent|force` 指定，各档行为见 `server/wallpaper/README.md`“更新提醒强度（电视）”。需要暂停向某些旧版本推送时，用 `update-hold.json` 给这些版本返回各自的正式清单（见 `server/wallpaper/README.md`），不要靠回退 `update.json`。
+服务器为旧 `GenTV/3.0` 至 `GenTV/3.6.x` 客户端保留 `update-legacy.json`；正式通道使用 `update.json`。不向旧开发安装强推无法安装的正式包。候选默认 `updatePrompt=standard`、`forceUpdate=false`、`minSupportedVersionCode=0`；提醒强度用 `--update-prompt badge|standard|persistent|force` 指定，各档行为见 `server/wallpaper/README.md`“更新提醒强度（电视）”。需要暂停向某些旧版本推送时，用 `update-hold.json` 给这些版本返回各自的正式清单（见 `server/wallpaper/README.md`），不要靠回退 `update.json`。按 Android 版本区分推送靠清单的 `minSdk`：服务器对 3.7.28 之前的版本返回 `minSdk` 24，备用清单固定 24（同见该 README）。
 
 ## 发布
 

@@ -17,6 +17,10 @@ CERT = '8d5b5378f9056880f3036d44bc2f4a48322141fbb8d8bc91951d61a4652d997f'
 # How firmly TVs offer a release (UpdatePolicy.java). Unspecified releases use the standard prompt.
 UPDATE_PROMPTS = ('badge', 'standard', 'persistent', 'force')
 DEFAULT_UPDATE_PROMPT = 'standard'
+# The backup manifest is one static file for every TV build, so it carries the minSdk that is safe for the oldest:
+# builds before 3.7.28 crash on their update page on Android 5.0 and older and cannot install an in-app update
+# below Android 7.0 (server/wallpaper/app.py: sdk_floor). A TV below it skips the offer on this channel only.
+BACKUP_MIN_SDK = 24
 
 
 def release_policy(prompt=DEFAULT_UPDATE_PROMPT):
@@ -47,6 +51,9 @@ def backup_manifest(metadata):
     prompt = data.get('updatePrompt', DEFAULT_UPDATE_PROMPT)
     if prompt not in UPDATE_PROMPTS or (prompt == 'force') != bool(data.get('forceUpdate', False)):
         raise ValueError('Inconsistent update prompt policy')
+    if type(data.get('minSdk')) is not int or data['minSdk'] < 1:
+        raise ValueError('Invalid minimum SDK')
+    data['minSdk'] = max(data['minSdk'], BACKUP_MIN_SDK)
     name = f'gentv-tv-v{version}-code{code}.apk'
     data['url'] = f'https://github.com/{REPO}/releases/download/v{version}/{name}'
     return data

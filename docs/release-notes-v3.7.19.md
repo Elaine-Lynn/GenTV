@@ -38,6 +38,6 @@
 
 ## 发布信息
 
-正式签名 APK 为 6,575,516 字节，SHA-256 为 `061a661bd82511694d43e40850df7293db02a4ac3fbf457afaa36cdb009a8441`。此更新为可选更新，`forceUpdate=false`。正式版单元测试、lintRelease 和仓库检查通过。上述功能在 Android TV 模拟器上逐项验证；当贝 DBB3 Pro 上验证的是同源码的调试签名包。正式签名包的实机覆盖升级、Android 4.2 真机和完整自更新流程仍待验证。
+正式签名 APK 为 6,575,516 字节，SHA-256 为 `061a661bd82511694d43e40850df7293db02a4ac3fbf457afaa36cdb009a8441`。此更新为可选更新，`forceUpdate=false`。正式版单元测试、lintRelease 和仓库检查通过。上述功能在 Android TV 模拟器上逐项验证；测试盒子上验证的是同源码的调试签名包。正式签名包的实机覆盖升级、Android 4.2 真机和完整自更新流程仍待验证。
 
 English summary: GenTV TV 3.7.19 (code 41) rebuilds the Control Center, About and Software update in a glass style, adds four-character share codes any GenTV can open, a dark wallpaper and screensaver gallery with a kitten video default for new installs, and fixes Move to folder with redesigned folder sheets. Built-in weather, IP city lookup and the fish pond desktop are removed. The phone app is unchanged.

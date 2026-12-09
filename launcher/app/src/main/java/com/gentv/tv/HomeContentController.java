@@ -62,7 +62,6 @@ final class HomeContentController {
     static final int REQUEST=1, SNAPSHOT=2, INVALIDATE=3;
     private static final int IMAGE_BYTES=2*1024*1024;
     private static final String TIVPLAY_PACKAGE = "com.ai.playtv";
-    private static final String LANTERN_TV_PACKAGE = "com.example.lanterntv";
     private final Activity activity;
     private final Host host;
     private final FrameLayout root, content, backgrounds;
@@ -312,8 +311,7 @@ final class HomeContentController {
             firstAction=gridPanel(panel,model,token);
         }else{
             boolean isSummary="summary".equals(model.template);
-            String sourcePackage = extension.activity.getPackageName();
-            boolean compactVideo = TIVPLAY_PACKAGE.equals(sourcePackage) || LANTERN_TV_PACKAGE.equals(sourcePackage);
+            boolean compactVideo = TIVPLAY_PACKAGE.equals(extension.activity.getPackageName());
             VideoHomeLayout videoLayout = compactVideo ? new VideoHomeLayout(root.getWidth(),
                     content.getLayoutParams().width, availableHeight, density, model.items.size()) : null;
             // Summary cards with glyphs (capability itemIcon) use a smaller type scale so the glyph leads.
@@ -494,7 +492,7 @@ final class HomeContentController {
     }
     /**
      * {@code media_grid} (capability {@code mediaGrid}): up to four columns, centred with margins. Item 1 is a tall lead
-     * card (about 4:5) with its title and subtitle at its top left; items 2–3 are two 16:10 cards stacked, cover only;
+     * card (about 4:5) with its title and subtitle at its top left; items 2–3 are two stacked 16:10 cards with optional cover captions;
      * items 4–9 are rows of up to two lists on glass panels, three rows each, every row a small 16:10 thumbnail beside
      * its title and subtitle. Consecutive rows with the same {@code group} form one list headed by it (rows without a
      * group are simply taken three at a time). Slots stay where they are when items are missing; nothing stretches. Up/Down move within a
@@ -556,8 +554,10 @@ final class HomeContentController {
         for(int l=0;l<lists.size();l++){
             List<HomeContentModel.Item> rows=lists.get(l);
             LinearLayout list=new LinearLayout(activity);list.setOrientation(LinearLayout.VERTICAL);
-            // Darker than the text-card glass: the list's small text has to read on any wallpaper.
-            list.setBackground(listSurface());int pad=dp(10);list.setPadding(pad,pad,pad,pad);
+            HomeContentModel.Item first = rows.get(0);
+            boolean textOnly = rows.size() == 1 && first.image.isEmpty() && first.activity.isEmpty();
+            list.setBackground(textOnly ? gridTextSurface(false) : listSurface());
+            int pad=dp(10);list.setPadding(pad,pad,pad,pad);
             String heading=rows.get(0).group;int headingH=0;
             if(!heading.isEmpty()){
                 TextView head=text(heading,15,0xE6FFFFFF,UiFont.get(activity,R.string.font_medium));head.setMaxLines(1);
@@ -592,11 +592,11 @@ final class HomeContentController {
         }
         return lists;
     }
-    /** A lead or middle card: its cover alone, the lead with its text at the top left; a text card without a cover. */
+    /** The lead has text at the top; stacked covers can opt into a caption. */
     private FrameLayout coverCard(HomeContentModel.Item item,boolean lead,int token){
         FrameLayout frame=new FrameLayout(activity);frame.setClipChildren(true);
         boolean cover=!item.image.isEmpty();
-        frame.setBackground(cover?mediaSurface(false):summarySurface(false));
+        frame.setBackground(cover ? mediaSurface(false) : gridTextSurface(false));
         if(cover){
             ImageView art=new ImageView(activity);art.setScaleType(ImageView.ScaleType.CENTER_CROP);
             art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -608,7 +608,19 @@ final class HomeContentController {
             shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x59000000,0x14000000,0x00000000}));
             frame.addView(shade,new FrameLayout.LayoutParams(-1,-1));
         }
-        if(!cover||lead){
+        if(cover&&!lead&&item.showCaption){
+            LinearLayout caption=new LinearLayout(activity);caption.setOrientation(LinearLayout.VERTICAL);
+            caption.setPadding(dp(15),dp(18),dp(15),dp(12));
+            caption.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                    new int[]{0x00060910,0xD9060910}));
+            TextView label=text(item.title,18,Color.WHITE,UiFont.get(activity,R.string.font_medium));
+            label.setMaxLines(1);label.setEllipsize(android.text.TextUtils.TruncateAt.END);caption.addView(label);
+            if(!item.subtitle.isEmpty()){
+                TextView sub=text(item.subtitle,13,0xE6FFFFFF,UiFont.get(activity,R.string.font_regular));
+                sub.setMaxLines(1);sub.setEllipsize(android.text.TextUtils.TruncateAt.END);caption.addView(sub);
+            }
+            frame.addView(caption,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));
+        }else if(!cover||lead){
             LinearLayout caption=new LinearLayout(activity);caption.setOrientation(LinearLayout.VERTICAL);
             caption.setGravity(cover?Gravity.TOP|Gravity.START:Gravity.CENTER_VERTICAL|Gravity.START);
             caption.setPadding(dp(22),dp(20),dp(22),dp(20));
@@ -639,6 +651,14 @@ final class HomeContentController {
                 @Override public void getOutline(View v,android.graphics.Outline o){o.setRoundRect(0,0,v.getWidth(),v.getHeight(),dp(10));}});
                 thumb.setClipToOutline(true);}
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(tw,th);lp.setMarginEnd(dp(12));line.addView(thumb,lp);
+        }else if(!item.icon.isEmpty()){
+            ImageView glyph=new ImageView(activity);
+            glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(24),dp(24));
+            lp.setMarginEnd(dp(12));
+            line.addView(glyph,lp);
+            load(item.icon,glyph,false,true,token,extension);
         }
         LinearLayout text=new LinearLayout(activity);text.setOrientation(LinearLayout.VERTICAL);
         TextView name=text(item.title,15,Color.WHITE,UiFont.get(activity,R.string.font_medium));name.setMaxLines(1);text.addView(name);
@@ -650,6 +670,12 @@ final class HomeContentController {
         frame.addView(line,new FrameLayout.LayoutParams(-1,-1));
         return frame;
     }
+    private GradientDrawable gridTextSurface(boolean focused) {
+        int[] colors = focused ? new int[]{0xE523344C, 0xF00B1524} : new int[]{0xD9121D30, 0xED080F1D};
+        GradientDrawable surface = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors);
+        surface.setCornerRadius(dp(20));
+        return surface;
+    }
     private GradientDrawable listSurface(){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xA6142036,0xB80D1626});d.setCornerRadius(dp(20));return d;}
     private GradientDrawable rowSurface(boolean focused){GradientDrawable d=new GradientDrawable();d.setCornerRadius(dp(14));d.setColor(focused?0x33FFFFFF:Color.TRANSPARENT);if(focused)d.setStroke(dp(1.5f),0xE0FFFFFF);return d;}
     private void gridAction(FrameLayout frame,HomeContentModel.Item item,HomeContentModel model,float focusScale,int token,boolean row){
@@ -657,7 +683,7 @@ final class HomeContentController {
         if(row)frame.setBackground(rowSurface(false));
         frame.setOnFocusChangeListener((v,f)->{
             if(row){v.setBackground(rowSurface(f));return;}
-            v.setBackground(text?summarySurface(f):mediaSurface(f));
+            v.setBackground(text ? gridTextSurface(f) : mediaSurface(f));
             ((FrameLayout)v).setForeground(f?ring(true):null);
             float scale=f&&!reduced?focusScale:1f;
             v.animate().scaleX(scale).scaleY(scale).setDuration(duration(180)).start();
