@@ -118,4 +118,10 @@
     <string name="tile_move">Di chuyển</string>
     <string name="tile_uninstall">Gỡ cài đặt</string>
     <string name="watchdog_title">Đặt làm màn hình chính mặc định</string>
+    <string name="watchdog_legacy_needs_access">Tính năng bảo vệ màn hình chính chưa chạy. Bật dịch vụ nút Home trong phần cài đặt Trợ năng.</string>
+    <string name="watchdog_legacy_basic">Tính năng bảo vệ cơ bản cho màn hình chính đang chạy.</string>
+    <string name="watchdog_legacy_recovery">Khôi phục tiến trình yêu cầu Android 4.3 trở lên.</string>
+    <string name="watchdog_legacy_accessibility">Mở cài đặt Trợ năng</string>
+    <string name="key_mapping_legacy_unavailable">Ánh xạ nút trên toàn hệ thống yêu cầu Android 4.3 trở lên.</string>
+    <string name="home_content_legacy_unavailable">Tiện ích Gen yêu cầu Android 5.0 trở lên.</string>
 </resources>

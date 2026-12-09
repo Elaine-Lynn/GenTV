@@ -66,4 +66,10 @@
     </plurals>
     <string name="greeting_with_name">%1$s %2$s</string>
     <string name="watchdog_title">ตั้งเป็นหน้าจอหลักเริ่มต้น</string>
+    <string name="watchdog_legacy_needs_access">การป้องกันหน้าจอหลักยังไม่ทำงาน เปิดบริการปุ่มหน้าแรกในการตั้งค่าการช่วยเหลือพิเศษ</string>
+    <string name="watchdog_legacy_basic">การป้องกันหน้าจอหลักขั้นพื้นฐานกำลังทำงาน</string>
+    <string name="watchdog_legacy_recovery">การกู้คืนกระบวนการต้องใช้ Android 4.3 ขึ้นไป</string>
+    <string name="watchdog_legacy_accessibility">เปิดการตั้งค่าการช่วยเหลือพิเศษ</string>
+    <string name="key_mapping_legacy_unavailable">การกำหนดปุ่มทั้งระบบต้องใช้ Android 4.3 ขึ้นไป</string>
+    <string name="home_content_legacy_unavailable">ส่วนขยาย Gen ต้องใช้ Android 5.0 ขึ้นไป</string>
 </resources>

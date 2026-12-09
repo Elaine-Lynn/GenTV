@@ -141,4 +141,10 @@
     <string name="race_countdown_days">%1$dd %2$dh</string>
     <string name="last_opened">Abierta por última vez %1$s</string>
     <string name="watchdog_title">Establecer como inicio predeterminado</string>
+    <string name="watchdog_legacy_needs_access">La protección de la pantalla de inicio está inactiva. Activa el servicio del botón de inicio en los ajustes de accesibilidad.</string>
+    <string name="watchdog_legacy_basic">La protección básica de la pantalla de inicio está activa.</string>
+    <string name="watchdog_legacy_recovery">La recuperación del proceso requiere Android 4.3 o posterior.</string>
+    <string name="watchdog_legacy_accessibility">Abrir ajustes de accesibilidad</string>
+    <string name="key_mapping_legacy_unavailable">La asignación global de botones requiere Android 4.3 o posterior.</string>
+    <string name="home_content_legacy_unavailable">Las extensiones Gen requieren Android 5.0 o posterior.</string>
 </resources>

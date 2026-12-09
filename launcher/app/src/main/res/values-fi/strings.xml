@@ -108,4 +108,10 @@
     <string name="race_finished">Ruutulippu</string>
     <string name="last_opened">Viimeksi avattu %1$s</string>
     <string name="watchdog_title">Aseta oletusaloitusnäytöksi</string>
+    <string name="watchdog_legacy_needs_access">Aloitusnäytön suojaus ei ole käynnissä. Ota kotipainikepalvelu käyttöön esteettömyysasetuksissa.</string>
+    <string name="watchdog_legacy_basic">Aloitusnäytön perussuojaus on käynnissä.</string>
+    <string name="watchdog_legacy_recovery">Prosessin palautus vaatii Android 4.3:n tai uudemman.</string>
+    <string name="watchdog_legacy_accessibility">Avaa esteettömyysasetukset</string>
+    <string name="key_mapping_legacy_unavailable">Järjestelmänlaajuinen näppäinten määritys vaatii Android 4.3:n tai uudemman.</string>
+    <string name="home_content_legacy_unavailable">Gen-laajennukset vaativat Android 5.0:n tai uudemman.</string>
 </resources>

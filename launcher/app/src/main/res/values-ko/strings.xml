@@ -143,4 +143,10 @@
     <!-- Cinematic top shelf (cinematic_home): %1$s is when it was last opened, e.g. "5분 전". -->
     <string name="last_opened">마지막 실행 %1$s</string>
     <string name="watchdog_title">기본 홈으로 설정</string>
+    <string name="watchdog_legacy_needs_access">홈 화면 보호가 실행 중이 아닙니다. 접근성 설정에서 홈 버튼 서비스를 켜세요.</string>
+    <string name="watchdog_legacy_basic">기본 홈 화면 보호가 실행 중입니다.</string>
+    <string name="watchdog_legacy_recovery">프로세스 복구에는 Android 4.3 이상이 필요합니다.</string>
+    <string name="watchdog_legacy_accessibility">접근성 설정 열기</string>
+    <string name="key_mapping_legacy_unavailable">시스템 전체 버튼 매핑에는 Android 4.3 이상이 필요합니다.</string>
+    <string name="home_content_legacy_unavailable">Gen 확장에는 Android 5.0 이상이 필요합니다.</string>
 </resources>

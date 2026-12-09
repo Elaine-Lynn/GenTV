@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
 import android.service.notification.NotificationListenerService;
 import android.service.notification.StatusBarNotification;
@@ -65,6 +66,16 @@ public class GuardRevival extends NotificationListenerService {
             catch (RuntimeException refused) { unlocked = null; }
         }
         recovery.start();
+    }
+    @Override public IBinder onBind(Intent intent) {
+        IBinder binder = super.onBind(intent);
+        // API 18–20 have a system binding, but no onListenerConnected callback.
+        if (Build.VERSION.SDK_INT < 21) connected = binder != null;
+        return binder;
+    }
+    @Override public boolean onUnbind(Intent intent) {
+        if (Build.VERSION.SDK_INT < 21) connected = false;
+        return super.onUnbind(intent);
     }
     @Override public void onListenerConnected() {
         connected = true;

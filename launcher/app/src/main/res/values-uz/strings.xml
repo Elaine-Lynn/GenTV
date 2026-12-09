@@ -107,4 +107,10 @@
     <string name="race_finished">Marra</string>
     <string name="last_opened">Oxirgi marta ochilgan: %1$s</string>
     <string name="watchdog_title">Standart bosh ekran qilish</string>
+    <string name="watchdog_legacy_needs_access">Bosh ekran himoyasi faol emas. Maxsus imkoniyatlar sozlamalarida bosh ekran tugmasi xizmatini yoqing.</string>
+    <string name="watchdog_legacy_basic">Bosh ekranning asosiy himoyasi faol.</string>
+    <string name="watchdog_legacy_recovery">Jarayonni tiklash uchun Android 4.3 yoki yangiroq versiya kerak.</string>
+    <string name="watchdog_legacy_accessibility">Maxsus imkoniyatlar sozlamalarini ochish</string>
+    <string name="key_mapping_legacy_unavailable">Tizim bo‘ylab tugmalarni sozlash uchun Android 4.3 yoki yangiroq versiya kerak.</string>
+    <string name="home_content_legacy_unavailable">Gen kengaytmalari uchun Android 5.0 yoki yangiroq versiya kerak.</string>
 </resources>

@@ -9,6 +9,7 @@ import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.TextUtils;
@@ -129,21 +130,13 @@ public final class QuickSettingsActivity extends Activity {
 
         // Zone 3: 2x2 core bento control tiles
         // Gen extensions take the wide top tile; GenTV settings sits beside TV settings below it.
-        boolean extensions = HomeContentRegistry.supported();
         LinearLayout coreRow1 = horizontalRow(rows, 10);
-        if (extensions) {
-            bentoTile(coreRow1, R.drawable.ic_qs_extensions, R.string.quick_extensions,
-                    () -> launch(new Intent(this, HomeContentSettingsActivity.class)));
-        } else {
-            bentoTile(coreRow1, R.drawable.ic_qs_sliders, R.string.quick_gentv_settings,
-                    () -> openLauncher(null));
-        }
+        bentoTile(coreRow1, R.drawable.ic_qs_extensions, R.string.quick_extensions, () -> {
+            if (HomeContentRegistry.requireSupport(this)) launch(new Intent(this, HomeContentSettingsActivity.class));
+        });
 
         LinearLayout coreRow2 = horizontalRow(rows, 8);
-        if (extensions) {
-            bentoTile(coreRow2, R.drawable.ic_qs_sliders, R.string.quick_gentv_settings,
-                    () -> openLauncher(null));
-        }
+        bentoTile(coreRow2, R.drawable.ic_qs_sliders, R.string.quick_gentv_settings, () -> openLauncher(null));
         bentoTile(coreRow2, R.drawable.ic_qs_system, R.string.tv_settings,
                 () -> launch(SystemSettings.intent(this, Settings.ACTION_SETTINGS)));
 
@@ -844,6 +837,10 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     private void showKeyMapping() {
+        if (Build.VERSION.SDK_INT < 18) {
+            Toast.makeText(this, R.string.key_mapping_legacy_unavailable, Toast.LENGTH_LONG).show();
+            return;
+        }
         if (keyMappingDialog != null && keyMappingDialog.isShowing()) return;
         View previousFocus = getCurrentFocus();
         // Accessibility settings opens as a page, so this transient panel stays behind it and returns to the dialog.

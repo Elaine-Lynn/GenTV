@@ -91,4 +91,10 @@
     </plurals>
     <string name="greeting_with_name">%1$s, %2$s</string>
     <string name="watchdog_title">Définir comme accueil par défaut</string>
+    <string name="watchdog_legacy_needs_access">La protection de l’écran d’accueil est inactive. Activez le service du bouton Accueil dans les paramètres d’accessibilité.</string>
+    <string name="watchdog_legacy_basic">La protection de base de l’écran d’accueil est active.</string>
+    <string name="watchdog_legacy_recovery">La récupération du processus nécessite Android 4.3 ou version ultérieure.</string>
+    <string name="watchdog_legacy_accessibility">Ouvrir les paramètres d’accessibilité</string>
+    <string name="key_mapping_legacy_unavailable">Le mappage global des touches nécessite Android 4.3 ou version ultérieure.</string>
+    <string name="home_content_legacy_unavailable">Les extensions Gen nécessitent Android 5.0 ou version ultérieure.</string>
 </resources>

@@ -95,4 +95,10 @@
     </plurals>
     <string name="greeting_with_name">%1$s، %2$s</string>
     <string name="watchdog_title">تعيين كشاشة رئيسية افتراضية</string>
+    <string name="watchdog_legacy_needs_access">حماية الشاشة الرئيسية متوقفة. فعّل خدمة زر الشاشة الرئيسية في إعدادات تسهيل الاستخدام.</string>
+    <string name="watchdog_legacy_basic">الحماية الأساسية للشاشة الرئيسية تعمل.</string>
+    <string name="watchdog_legacy_recovery">يتطلب استرداد العملية Android 4.3 أو إصدارًا أحدث.</string>
+    <string name="watchdog_legacy_accessibility">فتح إعدادات تسهيل الاستخدام</string>
+    <string name="key_mapping_legacy_unavailable">يتطلب تعيين الأزرار على مستوى النظام Android 4.3 أو إصدارًا أحدث.</string>
+    <string name="home_content_legacy_unavailable">تتطلب إضافات Gen نظام Android 5.0 أو إصدارًا أحدث.</string>
 </resources>

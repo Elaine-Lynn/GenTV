@@ -107,4 +107,10 @@
     <string name="race_finished">Målgang</string>
     <string name="last_opened">Sist åpnet %1$s</string>
     <string name="watchdog_title">Angi som standard startskjerm</string>
+    <string name="watchdog_legacy_needs_access">Beskyttelsen av startskjermen kjører ikke. Slå på tjenesten for hjemknappen i tilgjengelighetsinnstillingene.</string>
+    <string name="watchdog_legacy_basic">Grunnleggende beskyttelse av startskjermen er aktiv.</string>
+    <string name="watchdog_legacy_recovery">Prosessgjenoppretting krever Android 4.3 eller nyere.</string>
+    <string name="watchdog_legacy_accessibility">Åpne tilgjengelighetsinnstillinger</string>
+    <string name="key_mapping_legacy_unavailable">Systemomfattende knappetilordning krever Android 4.3 eller nyere.</string>
+    <string name="home_content_legacy_unavailable">Gen-utvidelser krever Android 5.0 eller nyere.</string>
 </resources>

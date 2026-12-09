@@ -18,9 +18,10 @@ final class DesktopGuardState {
                          boolean listenerAllowed, boolean listenerConnected) {
         if (!enabled) return Step.NONE;
         if (!serviceBound) return Step.ACCESSIBILITY;
+        if (!supported) return Step.NONE;
         if (!repair) return Step.REPAIR;
-        if (supported && !listenerAllowed) return Step.NOTIFICATION;
-        return supported && !listenerConnected ? Step.CONNECTION : Step.NONE;
+        if (!listenerAllowed) return Step.NOTIFICATION;
+        return listenerConnected ? Step.NONE : Step.CONNECTION;
     }
 
     static boolean releaseService(boolean owned, boolean neededElsewhere) { return owned && !neededElsewhere; }
