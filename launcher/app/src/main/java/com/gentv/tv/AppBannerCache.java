@@ -19,6 +19,9 @@ import java.io.InputStream;
 import java.lang.ref.WeakReference;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /** Bitmap banners stay encoded until drawn; entries retain only resource IDs and small headers. */
 final class AppBannerCache {
@@ -26,8 +29,13 @@ final class AppBannerCache {
     private final Map<String, WeakReference<Resources>> packages = new HashMap<>();
     private final Map<String, Source> headers = new HashMap<>();
     private final LruCache<String, Bitmap> pixels;
-    private int targetWidth;
-    private int decoded;
+    /** Decodes banners ahead of their first draw (prefetch); its one thread ends when it has been idle a while. */
+    private final ThreadPoolExecutor prefetcher = new ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS,
+            new LinkedBlockingQueue<>(), work -> new Thread(work, "GenTV-banners"));
+    /** Counts trim() and clear(): a prefetch queued before either one is dropped instead of refilling the cache. */
+    private volatile int generation;
+    private volatile int targetWidth;
+    private volatile int decoded;
 
     AppBannerCache(Context context, int width) {
         this.context = context.getApplicationContext();
@@ -35,11 +43,13 @@ final class AppBannerCache {
         pixels = new LruCache<String, Bitmap>(BannerArtSize.cacheBytes(Runtime.getRuntime().maxMemory())) {
             @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount(); }
         };
+        prefetcher.allowCoreThreadTimeOut(true);
     }
 
     void width(int width) { targetWidth = width; }
 
-    private Resources resources(String pkg) throws PackageManager.NameNotFoundException {
+    /** Called from the UI thread and the prefetch thread. */
+    private synchronized Resources resources(String pkg) throws PackageManager.NameNotFoundException {
         WeakReference<Resources> cached = packages.get(pkg);
         Resources resources = cached == null ? null : cached.get();
         if (resources == null) {
@@ -108,7 +118,7 @@ final class AppBannerCache {
                 if (sized != bitmap) bitmap.recycle(); // Not published to a view or renderer yet.
                 bitmap = sized;
             }
-            decoded++;
+            synchronized (this) { decoded++; }
             pixels.put(key, bitmap);
             return bitmap;
         } catch (Exception | OutOfMemoryError unavailable) {
@@ -116,7 +126,27 @@ final class AppBannerCache {
         }
     }
 
+    /**
+     * Decodes a banner's pixels on a background thread, so the first draw of a tile that scrolls into view finds
+     * them in the cache. Drawing a tile for the first time otherwise loads the app's resources and decodes its
+     * banner on the UI thread: on an Amlogic box the first move from the dock into the grid spent 35-50 ms a frame
+     * on that and dropped the frames the move starts with. Anything but a lazy banner of this cache is ignored.
+     */
+    void prefetch(Drawable drawable) {
+        if (!(drawable instanceof LazyBanner) || ((LazyBanner) drawable).cache != this) return;
+        Source source = ((LazyBanner) drawable).source;
+        if (pixels.get(source.key + ":" + Math.min(source.width, targetWidth)) != null) return;
+        int queuedIn = generation;
+        prefetcher.execute(() -> {
+            if (queuedIn != generation) return;
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+            bitmap(source);
+        });
+    }
+
     void trim() {
+        generation++;
+        prefetcher.getQueue().clear();
         // Display lists can still reference these pixels; eviction must not recycle a rendered bitmap.
         pixels.evictAll();
     }
@@ -124,7 +154,7 @@ final class AppBannerCache {
     void clear() {
         trim();
         headers.clear();
-        packages.clear();
+        synchronized (this) { packages.clear(); }
     }
 
     String stats() {
