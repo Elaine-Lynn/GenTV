@@ -9,7 +9,6 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
-import android.os.Build;
 import android.provider.Settings;
 import android.util.Log;
 import android.widget.Toast;
@@ -30,8 +29,7 @@ final class SystemSettings {
     }
 
     static void open(Context context, String action, Consumer<Intent> start) {
-        if (tryLaunch(context, glowBoxIntent(context, action), start)
-                || tryLaunch(context, new Intent(action), start)) return;
+        if (tryLaunch(context, new Intent(action), start)) return;
         for (String value : context.getResources().getStringArray(R.array.settings_fallback_components)) {
             ComponentName component = ComponentName.unflattenFromString(value);
             if (component != null && tryLaunch(context, new Intent().setComponent(component), start)) return;
@@ -65,7 +63,7 @@ final class SystemSettings {
                 ResolveInfo resolved = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
                 info = resolved == null ? null : resolved.activityInfo;
             }
-            if (info == null || info.name == null || info.name.contains("CTSDummy")
+            if (info == null || !isUsableSettingsActivity(info.name)
                     || !info.enabled || info.applicationInfo == null || !info.applicationInfo.enabled) return false;
             if (context.getPackageName().equals(info.packageName)) return true;
             return info.exported && (info.permission == null
@@ -78,13 +76,16 @@ final class SystemSettings {
         }
     }
 
+    /** Some Fire OS builds resolve settings to a CTS stub that cannot open the settings UI. */
+    static boolean isUsableSettingsActivity(String activityName) {
+        return activityName != null && !activityName.isEmpty() && !activityName.contains("CTSDummy");
+    }
+
     /** The first usable vendor settings entry from settings_fallback_components, or null
      *  when none is. China-market firmware keeps pages the AOSP TV settings has no row for -
      *  Xiaomi's Account & Security, where the ADB switch lives - in the vendor's own settings app;
      *  MainActivity's Settings menu offers it as "Native settings" while one is installed. */
     static Intent vendorIntent(Context context) {
-        Intent glowBox = glowBoxIntent(context, Settings.ACTION_SETTINGS);
-        if (glowBox != null) return glowBox;
         for (String value : context.getResources().getStringArray(R.array.settings_fallback_components)) {
             ComponentName component = ComponentName.unflattenFromString(value);
             if (component == null) continue;
@@ -92,30 +93,6 @@ final class SystemSettings {
             if (canOpen(context, candidate)) return candidate;
         }
         return null;
-    }
-
-    /** XGH-A01 exposes its own settings panel instead of the standard Android settings actions. */
-    private static Intent glowBoxIntent(Context context, String action) {
-        if (!"GlowBox".equalsIgnoreCase(Build.BRAND) || !"XGH-A01".equalsIgnoreCase(Build.MODEL)) return null;
-        Intent panel = new Intent().setClassName("com.dangbei.haqusetting",
-                "com.dangbei.haqusetting.ui.HomeActivity");
-        if (!canOpen(context, panel)) return null;
-        if (Settings.ACTION_SETTINGS.equals(action)) return panel;
-        if (Settings.ACTION_WIFI_SETTINGS.equals(action))
-            return XghSettingsRedirectActivity.intent(context, "side_function_tag_pre_wifi");
-        if (Settings.ACTION_DISPLAY_SETTINGS.equals(action))
-            return XghSettingsRedirectActivity.intent(context, "side_function_tag_pre_image");
-        if (XghSettingsRedirectActivity.ACTION_INPUT_SOURCE.equals(action))
-            return XghSettingsRedirectActivity.intent(context, "side_function_tag_pre_hdmi");
-        return null;
-    }
-
-    static Intent inputSourceIntent(Context context) {
-        return glowBoxIntent(context, XghSettingsRedirectActivity.ACTION_INPUT_SOURCE);
-    }
-
-    static Intent glowBoxNetworkIntent(Context context) {
-        return glowBoxIntent(context, Settings.ACTION_WIFI_SETTINGS);
     }
 
     /**

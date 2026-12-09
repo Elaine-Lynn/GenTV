@@ -197,14 +197,9 @@ public final class HomeContentSettingsActivity extends Activity {
         @Override public void onReceive(Context context, Intent intent) {
             int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
             if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                Intent confirm = intent.getParcelableExtra(Intent.EXTRA_INTENT);
-                if (confirm == null) return;
-                try {
-                    startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                } catch (ActivityNotFoundException | SecurityException unavailable) {
-                    ProductEvents.send(context, "extension", "step", "install", "result", "fail", "reason", "confirm_unavailable");
-                    finishInstall(R.string.ext_install_error);
-                }
+                if (ApkInstaller.confirm(HomeContentSettingsActivity.this, intent)) return;
+                ProductEvents.send(context, "extension", "step", "install", "result", "fail", "reason", "confirm_unavailable");
+                installOnScreen();
                 return;
             }
             ProductEvents.send(context, "extension", "step", "install", "result",
@@ -217,7 +212,8 @@ public final class HomeContentSettingsActivity extends Activity {
                 finishInstall(-1);
             } else {
                 Log.w(TAG, "Install failed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
-                finishInstall(R.string.ext_install_error);
+                if (ApkInstaller.retryOnScreen(status)) installOnScreen();
+                else finishInstall(R.string.ext_install_error);
             }
         }
     };
@@ -309,6 +305,8 @@ public final class HomeContentSettingsActivity extends Activity {
         } else if (waiting != null) {
             addingPackage = null;
             addingCertificate = null;
+        } else if (addingPackage != null && installDialog == null && installingPackage == null) {
+            discoverInstalledExtensions();   // back from the install screen: completeAdd once the app is there
         }
         // Back from Home or Settings: the first row or a consent may have changed meanwhile.
         if (!installedExtensions.isEmpty() && !setupSignature().equals(renderedSetup)) renderGallery(false);
@@ -1973,7 +1971,7 @@ public final class HomeContentSettingsActivity extends Activity {
         // a verified file stays cached, so the next press installs at once.
         // Some firmware (Dangbei, for one) removes that settings page: then download anyway, so the verified file
         // is ready the moment the permission is granted some other way.
-        if (Build.VERSION.SDK_INT >= 26 && !getPackageManager().canRequestPackageInstalls()) {
+        if (ApkInstaller.needsPermission(this)) {
             Intent allow = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     android.net.Uri.parse("package:" + getPackageName()));
             if (allow.resolveActivity(getPackageManager()) != null) {
@@ -2083,7 +2081,12 @@ public final class HomeContentSettingsActivity extends Activity {
                     page.installingFile = target;
                 });
                 ProductEvents.send(app, "extension", "step", "download", "result", "ok");
-                ApkSessionInstaller.commit(app, target, ACTION_INSTALL_RESULT);
+                try {
+                    ApkInstaller.commitSession(app, target, ACTION_INSTALL_RESULT);
+                } catch (IOException | RuntimeException sessionUnavailable) {
+                    Log.w(TAG, "Session unavailable, opening the install screen", sessionUnavailable);
+                    ui.post(page -> { if (page.installDialog == dialog) page.installOnScreen(); });
+                }
             } catch (IOException | RuntimeException error) {
                 if (Thread.currentThread().isInterrupted()) {
                     ProductEvents.send(app, "extension", "step", "download", "result", "cancelled");
@@ -2120,6 +2123,29 @@ public final class HomeContentSettingsActivity extends Activity {
         installDialog = null;
         dialog.dismiss();
         if (message != 0) Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
+
+    /**
+     * A session that could not install hands the APK to the system install screen (see ApkInstaller). "Add to Home"
+     * stays pending: onResume looks for the app again once the screen is closed.
+     */
+    private void installOnScreen() {
+        File file = installingFile;
+        installingFile = null;   // the screen still reads it: keep the cached file
+        String pkg = addingPackage, certificate = addingCertificate;
+        finishInstall(-1);
+        if (file == null || !file.isFile()) {
+            Toast.makeText(this, R.string.ext_install_error, Toast.LENGTH_LONG).show();
+            return;
+        }
+        addingPackage = pkg;
+        addingCertificate = certificate;
+        ProductEvents.send(this, "extension", "step", "install", "result", "screen");
+        ApkInstaller.openScreenOnly(this, file, installWorker, () -> {
+            addingPackage = null;
+            addingCertificate = null;
+            Toast.makeText(this, R.string.ext_install_error, Toast.LENGTH_LONG).show();
+        });
     }
 
     /** 0: installed; -1: the person declined; otherwise a message to show. Clears the downloaded file either way. */

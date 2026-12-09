@@ -931,6 +931,13 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     void trimArtwork() { bannerCache.trim(); }
 
+    /** Decodes the banners of the tiles from {@code from} (inclusive) to {@code to} ahead of their first draw. */
+    void prefetchArtwork(int from, int to) {
+        for (int i = Math.max(0, from), end = Math.min(to, items.size()); i < end; i++) {
+            bannerCache.prefetch(items.get(i).banner);
+        }
+    }
+
     /** A vivid colour sampled from the app's banner (or icon), cached per entry; a card's accent when it set one. */
     int ambientColorAt(int position) {
         if (position < 0 || position >= items.size()) return 0xFF444444;
@@ -1220,17 +1227,19 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                     CompatApi.translationZ(view.animate().scaleX(s).scaleY(s)
                             .translationY(focused && advancedEffects ? -4f * density : 0f),
                             focused && advancedEffects ? 8f * density : 0f)
-                            .setDuration(advancedEffects ? (focused ? 220 : 170) : (focused ? 260 : 180))
+                            // Short enough to finish with the glass (about 220-250 ms) and before the next key of a
+                            // quick run of presses; the longer zoom kept the screen moving well after the press.
+                            .setDuration(advancedEffects ? (focused ? 190 : 140) : (focused ? 200 : 140))
                             .setInterpolator(focused && !overshoot ? new DecelerateInterpolator(1.5f)
-                                    : new OvershootInterpolator(focused ? (advancedEffects ? 0.7f : 1.6f) : 0f))
+                                    : new OvershootInterpolator(focused ? (advancedEffects ? 0.6f : 1.0f) : 0f))
                             .withLayer().start();
                     if (advancedEffects) {
                         banner.animate().scaleX(focused ? 1.035f : 1f).scaleY(focused ? 1.035f : 1f)
-                                .setDuration(280).start();
+                                .setDuration(200).start();
                     }
                     name.animate().alpha(focused ? 1f : restNameAlpha)
                             .translationY(focused ? density * 4f : -density * 6f)
-                            .setDuration(220).start();
+                            .setDuration(160).start();
                 }
                 int pos = getBindingAdapterPosition();
                 if (focused && listener != null && pos != RecyclerView.NO_POSITION) {

@@ -62,7 +62,6 @@ final class HomeContentController {
     static final int REQUEST=1, SNAPSHOT=2, INVALIDATE=3;
     private static final int IMAGE_BYTES=2*1024*1024;
     private static final String TIVPLAY_PACKAGE = "com.ai.playtv";
-    private static final String LANTERN_TV_PACKAGE = "com.example.lanterntv";
     private final Activity activity;
     private final Host host;
     private final FrameLayout root, content, backgrounds;
@@ -312,8 +311,7 @@ final class HomeContentController {
             firstAction=gridPanel(panel,model,token);
         }else{
             boolean isSummary="summary".equals(model.template);
-            String sourcePackage = extension.activity.getPackageName();
-            boolean compactVideo = TIVPLAY_PACKAGE.equals(sourcePackage) || LANTERN_TV_PACKAGE.equals(sourcePackage);
+            boolean compactVideo = TIVPLAY_PACKAGE.equals(extension.activity.getPackageName());
             VideoHomeLayout videoLayout = compactVideo ? new VideoHomeLayout(root.getWidth(),
                     content.getLayoutParams().width, availableHeight, density, model.items.size()) : null;
             // Summary cards with glyphs (capability itemIcon) use a smaller type scale so the glyph leads.
@@ -653,6 +651,14 @@ final class HomeContentController {
                 @Override public void getOutline(View v,android.graphics.Outline o){o.setRoundRect(0,0,v.getWidth(),v.getHeight(),dp(10));}});
                 thumb.setClipToOutline(true);}
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(tw,th);lp.setMarginEnd(dp(12));line.addView(thumb,lp);
+        }else if(!item.icon.isEmpty()){
+            ImageView glyph=new ImageView(activity);
+            glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            glyph.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(dp(24),dp(24));
+            lp.setMarginEnd(dp(12));
+            line.addView(glyph,lp);
+            load(item.icon,glyph,false,true,token,extension);
         }
         LinearLayout text=new LinearLayout(activity);text.setOrientation(LinearLayout.VERTICAL);
         TextView name=text(item.title,15,Color.WHITE,UiFont.get(activity,R.string.font_medium));name.setMaxLines(1);text.addView(name);

@@ -114,11 +114,8 @@ public final class QuickSettingsActivity extends Activity {
 
         // Zone 1: 4 floating Apple Control Center circular medallions
         LinearLayout quickStrip = horizontalRow(rows, 14);
-        View firstFocus = medallion(quickStrip, R.drawable.ic_qs_input, R.string.inputs, () -> {
-            if (!SystemSettings.tryLaunch(this, SystemSettings.inputSourceIntent(this), this::startTarget)) {
-                launch(new Intent(this, MainActivity.class).setAction(MainActivity.ACTION_VIEW_INPUTS));
-            }
-        });
+        View firstFocus = medallion(quickStrip, R.drawable.ic_qs_input, R.string.inputs,
+                () -> launch(new Intent(this, MainActivity.class).setAction(MainActivity.ACTION_VIEW_INPUTS)));
         medallion(quickStrip, R.drawable.ic_qs_wifi, R.string.quick_network,
                 () -> SystemSettings.open(this, Settings.ACTION_WIFI_SETTINGS, this::startTarget));
         medallion(quickStrip, R.drawable.ic_qs_display, R.string.quick_display,

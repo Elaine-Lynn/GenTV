@@ -802,8 +802,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             @Override
             public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
                 if (dy != 0) updateWallpaperScrollState();
-                // Retained desktop content sits just above the first row, so it scrolls with it.
-                if (dy != 0 && homeContent != null) homeContent.followGrid(rv.computeVerticalScrollOffset());
+                syncHomeContentScroll();
                 if (!glassShown) return;
                 glassTargetY -= dy;
                 glassScrollShift -= dy;
@@ -844,11 +843,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (reducedMotion) {
                 Motion.reduce(s);
             } else if (!focusOvershoot) {
-                // Critically damped: glides straight onto the tile without swinging past it.
-                s.setSpring(new SpringForce().setStiffness(advancedEffects ? 520f : 440f).setDampingRatio(1f));
+                // Critically damped: glides straight onto the tile without swinging past it, settled in about
+                // 220 ms so it lands with the tile's zoom instead of trailing it.
+                s.setSpring(new SpringForce().setStiffness(advancedEffects ? 1100f : 1000f).setDampingRatio(1f));
             } else {
-                s.setSpring(new SpringForce().setStiffness(advancedEffects ? 320f : 260f)
-                        .setDampingRatio(advancedEffects ? 0.76f : 0.58f));
+                // A small swing (about 4 % past the tile) that settles in about 250 ms. The old 260/0.58 spring
+                // swung 11 % past and took over half a second to settle: the highlight trailed every key press.
+                s.setSpring(new SpringForce().setStiffness(advancedEffects ? 900f : 800f)
+                        .setDampingRatio(advancedEffects ? 0.8f : 0.72f));
             }
         }
 
@@ -2747,6 +2749,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         Rect r = placeGlass(position, card);
         float pad = 6f * density;        // matches GlassView's glow inset
         View item = (View) card.getParent();
+        // Once focus rests, decode the banners of the rows around it off the UI thread (AppBannerCache.prefetch).
+        grid.removeCallbacks(prefetchNearbyArtwork);
+        grid.postDelayed(prefetchNearbyArtwork, PREFETCH_ARTWORK_DELAY_MS);
 
         float contentDockTop = r.top;
         if (dockRow && (singleRow || position < COLUMNS)) {
@@ -2777,6 +2782,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (homeContent != null) {
             if (singleRow || position < COLUMNS) {
+                syncHomeContentScroll();
                 Rect header = new Rect();
                 clockBlock.getDrawingRect(header); root.offsetDescendantRectToMyCoords(clockBlock, header);
                 Rect tools = new Rect(); View toolbar = findViewById(R.id.topButtons);
@@ -2788,6 +2794,36 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             // Below the first row the content stays and scrolls with the dock (see the grid scroll listener).
         }
+    }
+
+    /** How long focus must rest before the nearby banners are decoded, so a quick run of presses queues nothing. */
+    private static final long PREFETCH_ARTWORK_DELAY_MS = 300;
+
+    /**
+     * The focused row, the one above it and the next three: a press of Down (or Left/Right in a single row) draws
+     * those tiles for the first time.
+     */
+    private final Runnable prefetchNearbyArtwork = () -> {
+        if (adapter == null || isDestroyed()) return;
+        int pos = lastFocused;
+        if (singleRow) adapter.prefetchArtwork(pos - COLUMNS, pos + 2 * COLUMNS);
+        else {
+            int row = pos / COLUMNS;
+            adapter.prefetchArtwork((row - 1) * COLUMNS, (row + 4) * COLUMNS);
+        }
+    };
+
+    private void syncHomeContentScroll() {
+        if (homeContent == null) return;
+        if (singleRow) {
+            homeContent.followGrid(0);
+            return;
+        }
+        RecyclerView.LayoutManager layout = grid.getLayoutManager();
+        View firstTile = layout == null ? null : layout.findViewByPosition(0);
+        int offset = firstTile == null ? grid.computeVerticalScrollOffset()
+                : grid.getPaddingTop() - layout.getDecoratedTop(firstTile);
+        homeContent.followGrid(offset);
     }
 
     /**
@@ -2925,19 +2961,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             heroShown = true;
         } else if (changed) {
-            if (advancedEffects) hero.animate().cancel();
-            hero.animate().alpha(0f).translationX(-12 * density).setDuration(120).withEndAction(() -> {
-                fillHero(position, label);
-                hero.setY(y);
-                hero.setTranslationX(12 * density);
-                hero.animate().alpha(1f).translationX(0f).setDuration(200).start();
-            }).start();
+            // The new name shows on the same frame as the focus move and only eases in: fading the old name out
+            // first left the shelf 120 ms behind every key press, and further behind on a quick run of presses.
+            hero.animate().cancel();
+            fillHero(position, label);
+            hero.setY(y);
+            hero.setAlpha(0.4f);
+            hero.setTranslationX(8 * density);
+            hero.animate().alpha(1f).translationX(0f).setDuration(160).start();
             if (ambientGlow && advancedEffects) {
                 transitionAmbient(color);
             } else if (ambientGlow && color != ambientColor) {
-                ambient.animate().alpha(0.35f).setDuration(200).withEndAction(() -> {
+                ambient.animate().alpha(0.35f).setDuration(120).withEndAction(() -> {
                     setAmbient(color);
-                    ambient.animate().alpha(1f).setDuration(500).start();
+                    ambient.animate().alpha(1f).setDuration(280).start();
                 }).start();
             }
         } else {
@@ -4210,7 +4247,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     private void openNetworkPill() {
         ProductEvents.send(this, "top_bar", "item", "network");
-        Intent i = vpnPill || SystemSettings.glowBoxNetworkIntent(this) != null ? null : vpnAppIntent();
+        Intent i = vpnPill ? null : vpnAppIntent();
         if (i != null) open(i);
         else openSystemSettings(Settings.ACTION_WIFI_SETTINGS);
     }

@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- U-APM's AAR says minSdk 21; UmengMetrics turns every collector off below Android 5.0. -->
+    <uses-sdk tools:overrideLibrary="com.umeng.umcrash" />
+
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:name="android.hardware.wifi" android:required="false" />
@@ -37,7 +40,6 @@
     <!-- Android 11+ package visibility: lets the launcher list the TV apps it shows as tiles, and the
          apps that declare a module card (docs/reference/modules.md). -->
     <queries>
-        <package android:name="com.dangbei.recentstask" />
         <intent><action android:name="com.gentv.tv.home.BIND_CONTENT" /></intent>
         <!-- The standard settings handlers, so package visibility doesn't hide them and send the pills to a vendor fallback by mistake. -->
         <intent>
@@ -96,7 +98,6 @@
         <package android:name="com.xiaomi.mitv.settings" />
         <package android:name="com.tcl.settings" />
         <package android:name="com.amazon.tv.launcher" />
-        <package android:name="com.dangbei.haqusetting" />
         <!-- Coocaa OS sources for the Inputs menu (coocaa_sources); see CoocaaSources. -->
         <provider android:authorities="com.skyworth.tv.provider" />
         <provider android:authorities="com.skyworth.tv.sdk.provider" />
@@ -116,9 +117,15 @@
         android:allowBackup="false"
         android:localeConfig="@xml/locales_config">
 
+        <!-- U-APM memory-leak monitor runs in its own :u_heap process; GenTV leaves that collector off. -->
+        <service
+            android:name="com.efs.sdk.memleaksdk.monitor.UMonitorService"
+            tools:node="remove" />
+
         <!-- Landscape TV design canvas, independent of the firmware's reported DPI. -->
         <meta-data android:name="design_width_in_dp" android:value="1280" />
         <meta-data android:name="design_height_in_dp" android:value="720" />
+        <meta-data android:name="UMENG_CHANNEL" android:value="${gentvChannel}" />
 
         <activity android:name=".ChildChallengeActivity"
             android:exported="false"
@@ -211,11 +218,6 @@
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:windowSoftInputMode="stateAlwaysHidden" />
-        <activity
-            android:name=".XghSettingsRedirectActivity"
-            android:exported="false"
-            android:excludeFromRecents="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar.Fullscreen" />
         <activity
             android:name=".HomeSettingsActivity"
             android:exported="false"

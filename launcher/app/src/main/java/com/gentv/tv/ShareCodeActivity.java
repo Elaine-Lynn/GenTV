@@ -1531,26 +1531,18 @@ public final class ShareCodeActivity extends Activity {
         downloadTask = null;
     }
 
-    @SuppressWarnings("deprecation")
     private void openInstaller(File apk, String packageName) {
-        try {
-            Uri uri = InstallerUri.forApk(this, apk);
-            Intent install = new Intent(Intent.ACTION_INSTALL_PACKAGE)
-                    .setDataAndType(uri, "application/vnd.android.package-archive")
-                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                    .putExtra(Intent.EXTRA_RETURN_RESULT, true);
-            pendingApk = apk;
-            pendingInstallPackage = packageName;
-            startActivityForResult(install, REQUEST_INSTALL);
-            share("install", "result", "start", "app", PLAYTV_PACKAGE.equals(packageName) ? "tivplay" : "listed");
-        } catch (RuntimeException | java.io.IOException error) {
+        pendingApk = apk;
+        pendingInstallPackage = packageName;
+        share("install", "result", "start", "app", PLAYTV_PACKAGE.equals(packageName) ? "tivplay" : "listed");
+        ApkInstaller.openScreen(this, apk, REQUEST_INSTALL, FILE_WORKER, () -> {
             share("install", "result", "fail", "reason", "installer_unavailable");
-            Log.w(TAG, "Could not open the APK installer", error);
+            Log.w(TAG, "No route could open the APK installer");
             pendingApk = null;
             pendingInstallPackage = null;
             refreshInstalledApps();
             Toast.makeText(this, R.string.share_code_install_failed, Toast.LENGTH_LONG).show();
-        }
+        });
     }
 
     @Override
