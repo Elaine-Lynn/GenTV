@@ -36,6 +36,28 @@ def held_release(agent):
     except (OSError, ValueError, AttributeError):
         return None
     return held if isinstance(held, dict) and held.get('versionName') == match[1] else None
+
+
+# TV builds before FIXED_TV_VERSION cannot take an in-app update on older Android: on Android 5.0 and older their
+# update page crashes (the bundled font's XML loses its attributes there) and Home reopens it in a loop; below
+# Android 7.0 the system installer cannot open the content:// APK they hand over.
+FIXED_TV_VERSION = (3, 7, 28)
+OLD_TV_MIN_SDK = 24
+
+
+def sdk_floor(agent, release):
+    """The release with minSdk raised to OLD_TV_MIN_SDK for a TV build older than FIXED_TV_VERSION.
+
+    The server cannot see a TV's Android version (the User-Agent names only the build), but every build checks the
+    manifest's minSdk on the device and skips a release above its own Android without opening the update page.
+    Older builds therefore update on Android 7.0+ only; FIXED_TV_VERSION and later read the manifest as published.
+    The static GitHub backup manifest carries OLD_TV_MIN_SDK for everyone (tools/tv_update_backup.py).
+    """
+    match = re.fullmatch(r'GenTV/([0-9]+)\.([0-9]+)\.([0-9]+)', agent)
+    if not match or tuple(int(part) for part in match.groups()) >= FIXED_TV_VERSION: return release
+    declared = release.get('minSdk') if isinstance(release, dict) else None
+    if type(declared) is not int or declared >= OLD_TV_MIN_SDK: return release   # no minSdk reads as 26 on a TV
+    return dict(release, minSdk=OLD_TV_MIN_SDK)
 ALLOWED = {'.jpg', '.jpeg', '.png', '.webp'}
 MAX_BYTES = 8 * 1024 * 1024
 MAX_VIDEO_BYTES = 100 * 1024 * 1024
@@ -236,7 +258,8 @@ def app(environ, start_response):
         except (OSError, ValueError):
             start_response('503 Service Unavailable', [('Content-Length', '0'), ('Cache-Control', 'no-store')]); return []
         if platform == ['tv']:
-            release = held_release(environ.get('HTTP_USER_AGENT', '')) or release
+            agent = environ.get('HTTP_USER_AGENT', '')
+            release = held_release(agent) or sdk_floor(agent, release)
         body = json.dumps(release, separators=(',', ':')).encode()
         kind = 'application/json; charset=utf-8'; cache = 'no-cache'
     elif path == '/tv/wallpaper':

@@ -123,7 +123,7 @@ python3 tools/check_repository.py
 
 已有 debug 安装需先通过手机管理端导出桌面配置并保存主题/壁纸文件，人工确认后移除开发包、安装正式包，再恢复配置并核对默认 Home。当前没有执行这一步，也未删除设备数据。正式签名用户后续可正常使用已验证的同签名升级通道。
 
-服务器为旧 `GenTV/3.0` 至 `GenTV/3.6.x` 客户端保留 `update-legacy.json`；正式通道使用 `update.json`。不向旧开发安装强推无法安装的正式包。候选默认 `updatePrompt=standard`、`forceUpdate=false`、`minSupportedVersionCode=0`；提醒强度用 `--update-prompt badge|standard|persistent|force` 指定，各档行为见 `server/wallpaper/README.md`“更新提醒强度（电视）”。需要暂停向某些旧版本推送时，用 `update-hold.json` 给这些版本返回各自的正式清单（见 `server/wallpaper/README.md`），不要靠回退 `update.json`。
+服务器为旧 `GenTV/3.0` 至 `GenTV/3.6.x` 客户端保留 `update-legacy.json`；正式通道使用 `update.json`。不向旧开发安装强推无法安装的正式包。候选默认 `updatePrompt=standard`、`forceUpdate=false`、`minSupportedVersionCode=0`；提醒强度用 `--update-prompt badge|standard|persistent|force` 指定，各档行为见 `server/wallpaper/README.md`“更新提醒强度（电视）”。需要暂停向某些旧版本推送时，用 `update-hold.json` 给这些版本返回各自的正式清单（见 `server/wallpaper/README.md`），不要靠回退 `update.json`。按 Android 版本区分推送靠清单的 `minSdk`：服务器对 3.7.28 之前的版本返回 `minSdk` 24，备用清单固定 24（同见该 README）。
 
 ## 发布
 
