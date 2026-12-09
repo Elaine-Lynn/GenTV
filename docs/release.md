@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.27 / code49；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
+电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.28 / code50；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -11,6 +11,12 @@
 ```
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
+
+## 电视版 3.7.28
+
+从 `main`（`4c91b7b`，合并 #75）发布 `v3.7.28`，电视包为 3.7.28 / code50、最低 API 17、正式证书，`updatePrompt=standard`。修复 Android 5.0 及以下读不到自带字体导致的「软件更新」页、文件夹和菜单闪退（字体加载失败时改用系统字体），以及旧系统上的证书信任、输入源键、儿童模式、家长密码、静音键、`market:` 链接、图标和安装界面等问题；新增四档更新提醒。更新内容见[3.7.28 更新日志](release-notes-v3.7.28.md)，发布清单见[更新配置](releases/v3.7.28/config.json)。正式 APK 为 5,617,526 字节，SHA-256 为 `baae028eeec65a1a0e92f96c1f034238f40ed7d45d7c0605bcee271777efd4b0`；Release 单元测试、lintRelease、仓库检查和 GitHub CI 通过。已发布 GitHub Release（标签工作流 `Publish signed TV APK` 成功）、主备清单与官网（`/var/www/gentv/releases/20261209T015328Z-tv3728`，首页与英文页下载按钮、`agent.md`、`data/release.json` 更新到 3.7.28，并把 `experience/app.js` 安装命令里遗留的 3.7.25 文件名改为 3.7.28）；主服务器、GitHub 附件及官网的 APK 已核对 SHA-256，GitHub 附件证书与正式证书一致。
+
+推送范围：3.7.0～3.7.26 的字体代码同样有缺陷，收到新版本提示会在 Android 5.0 及以下反复闪退，因此 `update-hold.json` 在原有 3.7.12～3.7.26 之外加入 3.7.27，这些版本暂不收到应用内更新，需通过手机版、U 盘或官网手动升级；3.7.0～3.7.11（仅支持 Android 8 及以上）收到 3.7.28，已在 Android 9 模拟器上用 3.7.0、3.7.8 正式包覆盖安装 3.7.28 并启动，无崩溃；3.6.x 仍走兼容通道。GitHub 备用清单不受 `update-hold.json` 控制：主服务器不可达时，被暂停的版本可能从备用清单看到 3.7.28。儿童模式弹窗与静音键在 Android 4.2～5.1、旧系统的 HTTPS 更新检查和 Android 4.2 真机兼容仍待设备验证。
 
 ## 电视版 3.7.27
 
