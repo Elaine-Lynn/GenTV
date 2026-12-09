@@ -11,6 +11,6 @@
 
 ## 发布信息
 
-正式签名 APK 为 7,503,532 字节，SHA-256 为 `2f83da996a08244a8db709e892d816d251a68a7e152455fa27d79c04a26dbfdd`。此更新为可选更新，`forceUpdate=false`。正式版单元测试、lintRelease 和仓库检查通过；已在当贝 DBZ1 Pro（`.85`）覆盖安装并启动，ADB 返回 `Success` 和 `Status: ok`。Android 4.2 真机、在线壁纸网络链路及完整自更新流程仍待实机验证。
+正式签名 APK 为 7,503,532 字节，SHA-256 为 `2f83da996a08244a8db709e892d816d251a68a7e152455fa27d79c04a26dbfdd`。此更新为可选更新，`forceUpdate=false`。正式版单元测试、lintRelease 和仓库检查通过；已在一台 Android TV 设备覆盖安装并启动，ADB 返回 `Success` 和 `Status: ok`。Android 4.2 真机、在线壁纸网络链路及完整自更新流程仍待实机验证。
 
 English summary: GenTV TV 3.7.18 (code 40) adds optional IP-based weather city lookup, an online wallpaper gallery, toolbox state restoration, and a verified GitHub update fallback. The phone app is unchanged.

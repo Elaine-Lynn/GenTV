@@ -118,7 +118,7 @@ python3 -m unittest discover -s tools -p 'test_child_question_bank.py'
 - 独立题包测试 5 项通过，逐题验证全部 10,595 道计算题的四个选项。
 - 本地 Android 模拟器集成检查 304 项通过，覆盖六级题包、跨轮避重复、预览隔离、草稿发布门槛和家长密码入口。
 - Release 单元测试、Lint 和 APK 构建通过；仓库品牌、边界、Python 测试及差异检查通过。
-- 本轮未连接、安装或操作 DBB3 Pro，盒子问题不参与本次验收。
+- Android TV 真机兼容性待另行验收。
 
 ## 审校发布门槛增补（2026-11-05）
 

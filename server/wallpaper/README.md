@@ -17,7 +17,7 @@
 
 - `GET /tv/extensions`：电视「Gen 扩展」页的目录，只列出已上线、经过审核的 GHCP 1 应用。字段为 `id`、`package`、`source`（`official` / `community`）、中英文 `name`、`summary`、`description`、`author`、`tags`，可选 `versionName`，以及 `screenshots`（`url` 带内容版本 `?v=`、`caption`）。
 - `GET /tv/extensions/<文件名>`：目录截图，只读，单张不超过 2 MiB。
-- 数据源是仓库中的 `extensions/catalog.json`，截图放在同一目录，随代码一起部署。截图必须是应用在 GenTV 桌面或应用内的真实截图；缺截图或字段不合规的条目不会出现在接口中。
+- 服务从 `EXTENSIONS_DIR` 指定的目录读取 `catalog.json` 和同目录中的截图。未设置时读取服务目录下的 `extensions/`。缺少截图或字段不合规的条目不会出现在接口中。
 - 电视端保存最后一次成功的目录供离线显示，没有内置的示例列表；目录不可用时只显示“暂时无法连接”。
 
 ## 自动识别天气城市（3.7.18 兼容）
@@ -171,9 +171,9 @@ use it.
 
 ## 应用磁贴图（`/tv/app-icons`）
 
-- `GET /tv/app-icons`：`{"icons":[{"package":"com.dangbeimarket","url":"https://api.gentv.app/tv/app-icons/<sha256>.png","width":640,"height":360}]}`。只列出服务器上已存在的图片，无数据时返回空数组；带 ETag，`Cache-Control: public, max-age=3600`。
+- `GET /tv/app-icons`：`{"icons":[{"package":"com.example.media","url":"https://api.gentv.app/tv/app-icons/<sha256>.png","width":640,"height":360}]}`。只列出服务器上已存在的图片，无数据时返回空数组；带 ETag，`Cache-Control: public, max-age=3600`。
 - `GET /tv/app-icons/<sha256>.<png|jpg|webp>`：只读图片，文件名即内容 SHA-256，`immutable` 长缓存。生产由 Nginx 直接从 `/var/lib/gentv-tv/app-icons/files/` 提供。
-- 来源：`app_icons.py` 拉取当贝桌面的“美化图标”列表（`APP_ICON_SOURCE_URL`，默认 `http://zmapi.dangbei.net/v2/appinfo?2`），只接受 `APP_ICON_IMAGE_HOSTS`（默认 `imgzm.qun7.com`）上的图片并改用 HTTPS 下载；校验包名、PNG/JPEG/WebP 文件头与尺寸，单图上限 2 MiB。请求不携带任何设备信息，客户端也不会直接访问上游。
+- `app_icons.py` 使用 `APP_ICON_SOURCE_URL` 配置图标目录来源，通过 `APP_ICON_IMAGE_HOSTS` 限定图片来源域名，并使用 HTTPS 下载。同步时校验包名、PNG/JPEG/WebP 文件头与尺寸，单图上限 2 MiB。请求不携带设备信息，客户端不直接访问上游。
 - `gentv-app-icons.timer` 每日运行一次，部署时先同步一次（失败不回滚部署）。新索引在全部图片写入后才原子替换；上游不可用或列表为空时保留旧索引，单张下载失败保留该包上一次的图片，不再被引用的旧文件随后删除。
 - 手动同步：`sudo systemctl start gentv-app-icons.service`；本地：`GENTV_STATE_DIR="$PWD/work/wallpaper-state" python3 server/wallpaper/app_icons.py`。
 
