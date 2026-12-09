@@ -160,6 +160,46 @@ class HeldUpdateTest(unittest.TestCase):
             self.assertEqual(fetch('GenTV/3.7.26'),49)
 
 
+class OldBuildSdkFloorTest(unittest.TestCase):
+    def test_builds_before_the_fixes_update_on_android_7_and_later_only(self):
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            state=Path(directory)
+            latest={'versionCode':51,'versionName':'3.7.29','minSdk':17,'sha256':'a'*64}
+            (state/'update.json').write_text(json.dumps(latest))
+            (state/'update-legacy.json').write_text('{"versionCode":21}')
+            (state/'update-hold.json').write_text(json.dumps({'3.7.20':{'versionCode':42,'versionName':'3.7.20','minSdk':17}}))
+            def fetch(agent):
+                with patch.object(app,'STATE',state):
+                    return json.loads(b''.join(app.app({'PATH_INFO':'/tv/update','QUERY_STRING':'platform=tv','REQUEST_METHOD':'GET',
+                                                        'HTTP_USER_AGENT':agent},lambda s,h:None)))
+            # Older builds: the same release, offered to Android 7.0+ only.
+            for agent in ('GenTV/3.7.14','GenTV/3.7.26','GenTV/3.7.27','GenTV/3.7.9'):
+                self.assertEqual(fetch(agent),dict(latest,minSdk=24))
+            # Builds with the fixes, and anything that is not a release build, read the manifest as published.
+            for agent in ('GenTV/3.7.28','GenTV/3.7.29','GenTV/3.8.0','GenTV/4.0.0','GenTV/3.10.0','GenTV/3.7.27-debug','curl',''):
+                self.assertEqual(fetch(agent),latest)
+            # A held build keeps its own manifest untouched; the legacy channel has no minSdk to raise.
+            self.assertEqual(fetch('GenTV/3.7.20'),{'versionCode':42,'versionName':'3.7.20','minSdk':17})
+            self.assertEqual(fetch('GenTV/3.6.1'),{'versionCode':21})
+            # A release that already asks for more, or names no minSdk (26 on a TV), is left alone.
+            for manifest in (dict(latest,minSdk=26),{'versionCode':51},dict(latest,minSdk='17')):
+                (state/'update.json').write_text(json.dumps(manifest))
+                self.assertEqual(fetch('GenTV/3.7.26'),manifest)
+
+    def test_phone_manifest_is_never_changed(self):
+        import tempfile
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as directory:
+            state=Path(directory)
+            (state/'update-mobile.json').write_text('{"versionCode":20,"minSdk":17}')
+            with patch.object(app,'STATE',state):
+                body=b''.join(app.app({'PATH_INFO':'/tv/update','QUERY_STRING':'platform=mobile','REQUEST_METHOD':'GET',
+                                       'HTTP_USER_AGENT':'GenTV/3.7.26'},lambda s,h:None))
+            self.assertEqual(json.loads(body),{'versionCode':20,'minSdk':17})
+
+
 class LegacyReleaseCompatibilityTest(unittest.TestCase):
     def test_debug_user_agent_uses_compatible_channel(self):
         import tempfile
