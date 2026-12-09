@@ -12,7 +12,7 @@ import java.util.Map;
 /** U-App metrics, always on alongside the GenTV-hosted metrics endpoint when the build carries an AppKey. */
 final class UmengMetrics {
     /** Debug builds report under their own channel so test traffic can be filtered out in the Umeng console. */
-    private static final String CHANNEL = BuildConfig.DEBUG ? "GenTV_TV_debug" : "GenTV_TV";
+    private static final String CHANNEL = BuildConfig.DEBUG ? "GenTV_TV_debug" : BuildConfig.CHANNEL;
     private static final String TAG = "GenTV/Umeng";
     private static boolean prepared;
     private static boolean initialized;

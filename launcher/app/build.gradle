@@ -20,6 +20,10 @@ def apiBaseUrl = (findProperty('gentvApiBaseUrl') ?: System.getenv('GENTV_API_BA
 def updateFallbackUrl = 'https://raw.githubusercontent.com/Elaine-Lynn/GenTV/update-manifest/config.json'
 // Umeng AppKey: Umeng stays off in builds without one; the release publisher refuses a build without it.
 def umengAppKey = (findProperty('gentvUmengAppKey') ?: System.getenv('GENTV_UMENG_APP_KEY') ?: releaseSecrets.getProperty('umengAppKey') ?: '').trim()
+def releaseChannel = (findProperty('gentvChannel') ?: System.getenv('GENTV_CHANNEL') ?: 'GenTV_TV').trim()
+if (!(releaseChannel ==~ /[A-Za-z0-9_.-]{1,64}/)) {
+    throw new GradleException('gentvChannel must be 1..64 characters of [A-Za-z0-9_.-]')
+}
 if (umengAppKey && !(umengAppKey ==~ /[0-9a-fA-F]{24}/)) {
     throw new GradleException('gentvUmengAppKey must be a 24-character hexadecimal AppKey')
 }
@@ -47,6 +51,8 @@ android {
         buildConfigField 'String', 'API_BASE_URL', '"' + apiBaseUrl + '"'
         buildConfigField 'String', 'UPDATE_FALLBACK_URL', '"' + updateFallbackUrl + '"'
         buildConfigField 'String', 'UMENG_APP_KEY', '"' + umengAppKey + '"'
+        buildConfigField 'String', 'CHANNEL', '"' + releaseChannel + '"'
+        manifestPlaceholders = [gentvChannel: releaseChannel]
     }
 
     signingConfigs {
