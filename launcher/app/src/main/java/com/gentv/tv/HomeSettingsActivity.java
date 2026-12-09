@@ -82,7 +82,13 @@ public class HomeSettingsActivity extends Activity implements HomeSetupFlow.Plat
             }
             waiting = true;
             left = false;
-            startActivityForResult(intent, REQUEST_HOME);
+            if (route == HomeSetupFlow.Route.ROLE) {
+                startActivityForResult(intent, REQUEST_HOME);
+            } else if (!SystemSettings.trySystemActivity(this, intent,
+                    target -> startActivityForResult(target, REQUEST_HOME))) {
+                waiting = false;
+                return false;
+            }
             chooseHint = Toast.makeText(this, R.string.home_setup_choose, Toast.LENGTH_LONG);
             chooseHint.show();
             return true;

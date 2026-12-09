@@ -4,10 +4,21 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import android.content.pm.ApplicationInfo;
+import android.provider.Settings;
 
 import org.junit.Test;
 
 public class SystemSettingsTest {
+    @Test public void permissionScreensRequireASystemHandler() {
+        assertTrue(SystemSettings.authorizationPage(Settings.ACTION_HOME_SETTINGS));
+        assertTrue(SystemSettings.authorizationPage(Settings.ACTION_ACCESSIBILITY_SETTINGS));
+        assertTrue(SystemSettings.authorizationPage(SystemSettings.USAGE_ACCESS));
+        assertTrue(SystemSettings.authorizationPage(SystemSettings.NOTIFICATION_ACCESS));
+        assertFalse(SystemSettings.authorizationPage(Settings.ACTION_SETTINGS));
+        assertFalse(SystemSettings.authorizationPage(Settings.ACTION_WIFI_SETTINGS));
+        assertFalse(SystemSettings.authorizationPage(null));
+    }
+
     @Test public void acceptsAStandardSettingsActivity() {
         assertTrue(SystemSettings.isUsableSettingsActivity("com.example.settings.SettingsActivity"));
     }
