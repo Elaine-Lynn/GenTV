@@ -116,6 +116,11 @@ final class DeviceNativeRoutes {
             return true;
         }
         return openActivity(context, start,
+                // Dangbei DBBOX5C firmware exposes no TvInputManager inputs and its documented
+                // INPUTSOURCE_CHOOSER action has no registered activity. Etna's exported X1 picker is
+                // the shared working entry on both the 2.2.0.1 and 3.3.0.8 firmwares.
+                new Intent("com.dangbei.lerad.hdmi.browser.x1").setPackage("com.dangbei.lerad.etna.sample"),
+                new Intent("com.dangbei.lerad.hdmi.browser").setPackage("com.dangbei.lerad.etna.sample"),
                 new Intent("coocaa.intent.action.SOURCE_DIALOG"),
                 new Intent("coocaa.intent.aigc.home.tvsource"),
                 new Intent("com.dangbei.action.INPUTSOURCE_CHOOSER_ACTIVITY").setPackage("com.huanglong.tvui"),

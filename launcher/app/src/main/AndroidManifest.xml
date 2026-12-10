@@ -116,6 +116,7 @@
         <package android:name="com.baofengtv.settings" />
         <package android:name="com.skyworth.setting" />
         <package android:name="com.droidlogic.tvsource" />
+        <package android:name="com.dangbei.lerad.etna.sample" />
         <package android:name="com.pptv.setting" />
         <package android:name="com.tianci.setting" />
         <package android:name="com.huanglong.tvui" />
