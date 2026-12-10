@@ -60,6 +60,7 @@ final class HomeContentController {
         boolean isSourceTileFocused(String key);
     }
     static final int REQUEST=1, SNAPSHOT=2, INVALIDATE=3;
+    private static final int MUSIC_STATE=4, MUSIC_COMMAND=5;
     private static final int IMAGE_BYTES=2*1024*1024;
     private static final String TIVPLAY_PACKAGE = "com.ai.playtv";
     private final Activity activity;
@@ -85,6 +86,9 @@ final class HomeContentController {
     private HomeContentModel snapshot, defaultGrid;
     private ServiceConnection connection;
     private Messenger reply;
+    private Messenger provider;
+    private HomeMusicState musicState;
+    private HomeMusicPanel musicPanel;
     private String key;
     private String backgroundKey;
     private int generation, direction;
@@ -192,8 +196,10 @@ final class HomeContentController {
                 main.post(()->{if(!current(token)){abandon(token);return;}if(e==null||!HomeContentRegistry.allowed(activity,e)){stop(false);return;}
                     extension=e;
                     defaultGrid=initial;
-                    if(defaultGrid!=null)show(defaultGrid,token);
-                    request(token);});});
+                    request(token);
+                    if(defaultGrid!=null)main.postDelayed(()->{
+                        if(current(token)&&snapshot==null)show(defaultGrid,token);
+                    },150);});});
         },200);
     }
 
@@ -218,6 +224,7 @@ final class HomeContentController {
         ++generation;
         main.removeCallbacks(requestTimeout);
         disconnect();
+        resetMusic();
         if(!keepSnapshot&&snapshot!=defaultGrid)show(defaultGrid,generation);
         main.removeCallbacks(refresh);
         main.postDelayed(refresh,5000);
@@ -234,6 +241,17 @@ final class HomeContentController {
         final HomeContentRegistry.Extension expected=extension;
         reply=new Messenger(new Handler(Looper.getMainLooper(),message->{
             if(!current(token)||extension!=expected||CompatApi.sendingUid(message)!=expected.uid||message.arg1!=token)return true;
+            if (message.what == MUSIC_STATE) {
+                try {
+                    HomeMusicState next = HomeMusicState.parse(message.getData().getString("state"));
+                    if (!next.image.isEmpty()) validateImage(next.image, expected);
+                    musicState = next;
+                    renderMusic();
+                } catch (Exception | LinkageError invalid) {
+                    resetMusic();
+                }
+                return true;
+            }
             if(message.what==INVALIDATE){
                 String source=key;long now=SystemClock.elapsedRealtime();boolean refetch=now-lastInvalidation>=1000;
                 lastInvalidation=now;stop(true);
@@ -264,13 +282,16 @@ final class HomeContentController {
         connection=new ServiceConnection(){
             @Override public void onServiceConnected(ComponentName name,IBinder binder){
                 if(!current(token)||extension!=expected)return;
+                provider = new Messenger(binder);
+                Messenger remote = provider;
                 Message request=Message.obtain(null,REQUEST);request.arg1=token;request.replyTo=reply;
                 Bundle b=new Bundle();b.putInt("protocolMajor",1);b.putString("component",expected.activity.flattenToShortString());
                 b.putString("locale",CompatApi.languageTag(CompatApi.locale(activity.getResources().getConfiguration())));
                 b.putInt("widthDp",(int)(content.getWidth()/density));b.putInt("heightDp",(int)(availableHeight/density));
                 b.putBoolean("channelPreview",true);b.putBoolean("itemIcon",true);b.putBoolean("mediaGrid",true);
+                b.putInt("musicPlayer", 1);
                 request.setData(b);
-                submit(()->{try{new Messenger(binder).send(request);}catch(Exception e){main.post(()->useDefaultAfterFailure(token));}});
+                submit(()->{try{remote.send(request);}catch(Exception e){main.post(()->useDefaultAfterFailure(token));}});
             }
             @Override public void onServiceDisconnected(ComponentName name){useDefaultAfterFailure(token);}
             @Override public void onBindingDied(ComponentName name){useDefaultAfterFailure(token);}
@@ -358,7 +379,19 @@ final class HomeContentController {
         movesDown.clear();topEdge.clear();topReturn=null;
         LinearLayout panel=new LinearLayout(activity);panel.setOrientation(LinearLayout.VERTICAL);
         panel.setClipChildren(false);panel.setClipToPadding(false);
-        if(channels){
+        musicPanel = null;
+        if (HomeContentModel.MUSIC_PLAYER.equals(model.template)) {
+            HomeContentRegistry.Extension source = extension;
+            musicPanel = new HomeMusicPanel(activity, availableHeight, new HomeMusicPanel.Actions() {
+                @Override public void send(String action) { sendMusic(action); }
+                @Override public void open() { openMusicFallback(model, source); }
+                @Override public void load(String uri, ImageView target) {
+                    HomeContentController.this.load(uri, target, false, false, generation, source);
+                }
+            });
+            panel.addView(musicPanel, new LinearLayout.LayoutParams(-1, -1));
+            renderMusic();
+        }else if(channels){
             channelPreview=new HomeChannelPreview(activity, model, extension,
                     ()->validAction(model,extension), ()->host.returnToTile(key), host::topBar);
             panel.addView(channelPreview,new LinearLayout.LayoutParams(-1,-1));
@@ -521,8 +554,10 @@ final class HomeContentController {
             }
         }
         pane=panel;content.addView(panel,new FrameLayout.LayoutParams(-1,-1));
-        panel.setAlpha(refreshing?1:0);panel.setTranslationX(refreshing||reduced?0:dp(20)*direction);panel.setTranslationY(refreshing||reduced||direction!=0?0:dp(20));
-        panel.animate().alpha(1).translationX(0).translationY(0).setDuration(refreshing?0:duration(280)).setInterpolator(new DecelerateInterpolator(2)).start();
+        if(!refreshing&&!HomeContentModel.MEDIA_GRID.equals(model.template)){
+            panel.setAlpha(0);panel.setTranslationX(reduced?0:dp(20)*direction);panel.setTranslationY(reduced||direction!=0?0:dp(20));
+            panel.animate().alpha(1).translationX(0).translationY(0).setDuration(duration(280)).setInterpolator(new DecelerateInterpolator(2)).start();
+        }
         host.contentVisible(true);
         if(wasFocused){View match=selected==null?null:panel.findViewWithTag(selected);if(match!=null)match.requestFocus();else if(firstAction!=null)firstAction.requestFocus();else host.returnToTile(key);}
         else {
@@ -545,6 +580,47 @@ final class HomeContentController {
         pruneImages();
         if(model.background.isEmpty())fadeBackground();
         else if(!model.background.equals(backgroundKey)){fadeBackground();load(model.background,null,true,false,token,extension);}
+    }
+
+    private void renderMusic() {
+        if (musicPanel == null) return;
+        musicPanel.render(musicState);
+        firstAction = musicPanel.target();
+        topEdge.clear();
+        topEdge.add(firstAction);
+    }
+
+    private void resetMusic() {
+        musicState = null;
+        renderMusic();
+    }
+
+    private void sendMusic(String action) {
+        Messenger remote = provider;
+        int token = generation;
+        if (remote == null || musicState == null || musicPanel == null || !current(token)) return;
+        Message command = Message.obtain(null, MUSIC_COMMAND);
+        command.arg1 = token;
+        Bundle data = new Bundle();
+        data.putString("action", action);
+        command.setData(data);
+        submit(() -> {
+            try {
+                remote.send(command);
+            } catch (Exception failure) {
+                main.post(() -> { if (current(token)) useDefaultAfterFailure(token); });
+            }
+        });
+    }
+
+    private void openMusicFallback(HomeContentModel model, HomeContentRegistry.Extension source) {
+        if (!validAction(model, source) || model.items.isEmpty()) return;
+        HomeContentModel.Item item = model.items.get(0);
+        try {
+            openContent(action(item, source), item, source, model);
+        } catch (Exception ignored) {
+            stop(true);
+        }
     }
     /**
      * {@code media_grid} (capability {@code mediaGrid}): up to four columns, centred with margins. Item 1 is a tall lead
@@ -703,18 +779,13 @@ final class HomeContentController {
             ImageView art=new ImageView(activity);
             art.setScaleType(ImageView.ScaleType.CENTER_CROP);
             art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            LinearLayout artworkRow=new LinearLayout(activity);
-            artworkRow.addView(new View(activity),new LinearLayout.LayoutParams(0,-1,2));
-            FrameLayout artwork=new FrameLayout(activity);
-            artwork.addView(art,new FrameLayout.LayoutParams(-1,-1));
+            frame.addView(art,new FrameLayout.LayoutParams(-1,-1));
             loadGridCover(item,art,false,token,reusableGrid);
             View shade=new View(activity);
             GradientDrawable.Orientation fade=root.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL
                     ?GradientDrawable.Orientation.RIGHT_LEFT:GradientDrawable.Orientation.LEFT_RIGHT;
-            shade.setBackground(new GradientDrawable(fade,new int[]{0xFF151F30,0x30151F30,0x00151F30}));
-            artwork.addView(shade,new FrameLayout.LayoutParams(-1,-1));
-            artworkRow.addView(artwork,new LinearLayout.LayoutParams(0,-1,3));
-            frame.addView(artworkRow,new FrameLayout.LayoutParams(-1,-1));
+            shade.setBackground(new GradientDrawable(fade,new int[]{0x9608111D,0x2008111D,0x0008111D}));
+            frame.addView(shade,new FrameLayout.LayoutParams(-1,-1));
             line.setPaddingRelative(dp(14),pad,dp(14),pad);
         }else if(!item.image.isEmpty()){
             int th=Math.max(1,Math.min(rowH-2*pad,dp(50))),tw=th*16/10;
@@ -840,24 +911,31 @@ final class HomeContentController {
         load(uri,cover,false,false,token,extension);
     }
     private void loadGridCover(HomeContentModel.Item item,ImageView view,boolean lead,int token,View reusableGrid){
-        // An identical public cover can stay visible during a refresh. Re-read it in the background
-        // so a provider can still update bytes at the same URI.
+        // Keep decoded public covers across foreground refreshes. A new image URI triggers a new read.
         android.util.Pair<String,String> coverKey=android.util.Pair.create(item.id,item.image);
-        view.setTag(coverKey);
-        View previous=reusableGrid==null?null:reusableGrid.findViewWithTag(coverKey);
-        if(previous instanceof ImageView){
-            android.graphics.drawable.Drawable drawable=((ImageView)previous).getDrawable();
-            if(drawable instanceof android.graphics.drawable.BitmapDrawable){
-                view.setImageBitmap(((android.graphics.drawable.BitmapDrawable)drawable).getBitmap());
-            }
-        }
         String fallback="";
         if(defaultGrid!=null&&item.image.startsWith("content://")){
             for(HomeContentModel.Item local:defaultGrid.items){
                 if(local.id.equals(item.id)){fallback=local.image;break;}
             }
         }
-        load(item.image,view,false,false,lead,token,extension,fallback);
+        if(reusableGrid!=null){
+            ImageView previous=reusableGrid.findViewWithTag(coverKey);
+            if(previous!=null&&previous.getDrawable() instanceof android.graphics.drawable.BitmapDrawable){
+                view.setImageBitmap(((android.graphics.drawable.BitmapDrawable)previous.getDrawable()).getBitmap());
+                view.setTag(coverKey);
+                return;
+            }
+            if(!fallback.isEmpty()){
+                android.util.Pair<String,String> fallbackKey=android.util.Pair.create(item.id,fallback);
+                previous=reusableGrid.findViewWithTag(fallbackKey);
+                if(previous!=null&&previous.getDrawable() instanceof android.graphics.drawable.BitmapDrawable){
+                    view.setImageBitmap(((android.graphics.drawable.BitmapDrawable)previous.getDrawable()).getBitmap());
+                    view.setTag(fallbackKey);
+                }
+            }
+        }
+        load(item.image,view,false,false,lead,token,extension,fallback,coverKey);
     }
     private static boolean hasIcons(HomeContentModel model){for(HomeContentModel.Item item:model.items)if(!item.icon.isEmpty())return true;return false;}
     /** The item's glyph drawn large at the card's right edge, about a third of it cut off, fading out to the left. */
@@ -904,9 +982,9 @@ final class HomeContentController {
     }
     /** {@code lead}: the media-grid lead cover (a tall card), decoded within 600 × 600 instead of 480 × 300. */
     private void load(String value,ImageView view,boolean background,boolean icon,boolean lead,int token,HomeContentRegistry.Extension e){
-        load(value,view,background,icon,lead,token,e,"");
+        load(value,view,background,icon,lead,token,e,"",null);
     }
-    private void load(String value,ImageView view,boolean background,boolean icon,boolean lead,int token,HomeContentRegistry.Extension e,String fallback){
+    private void load(String value,ImageView view,boolean background,boolean icon,boolean lead,int token,HomeContentRegistry.Extension e,String fallback,Object decodedTag){
         acceptingImages=true;
         android.os.CancellationSignal signal=new android.os.CancellationSignal();signals.add(signal);
         long deadline=SystemClock.elapsedRealtime()+2000;
@@ -944,7 +1022,11 @@ final class HomeContentController {
                 if(!current(token)||extension!=e||!acceptingImages||SystemClock.elapsedRealtime()>deadline
                         ||SystemClock.elapsedRealtime()>=expiresAt||imageBytes+CompatApi.allocationBytes(result)>12L*1024*1024){result.recycle();return;}
                 images.add(result);imageBytes+=CompatApi.allocationBytes(result);
-                if(background){backgroundKey=value;showBackground(result);}else if(view.getParent()!=null){view.setImageBitmap(result);pruneImages();}
+                if(background){backgroundKey=value;showBackground(result);}else if(view.getParent()!=null){
+                    view.setImageBitmap(result);
+                    if(decodedTag!=null)view.setTag(decodedTag);
+                    pruneImages();
+                }
             });
         });
         main.postDelayed(()->{signals.remove(signal);cancelSignal(signal);},2000);
@@ -959,7 +1041,7 @@ final class HomeContentController {
     }
     private void removeImage(ImageView image){image.animate().cancel();image.setImageDrawable(null);backgrounds.removeView(image);main.post(this::pruneImages);}
     private void fadeBackground(){backgroundKey=null;for(int i=0;i<backgrounds.getChildCount();i++){ImageView v=(ImageView)backgrounds.getChildAt(i);v.animate().cancel();v.animate().alpha(0).setDuration(duration(700)).withEndAction(()->removeImage(v)).start();}}
-    private void disconnect(){if(connection!=null){try{activity.unbindService(connection);}catch(RuntimeException ignored){}connection=null;}reply=null;}
+    private void disconnect(){if(connection!=null){try{activity.unbindService(connection);}catch(RuntimeException ignored){}connection=null;}reply=null;provider=null;}
     private void cancelSignal(android.os.CancellationSignal signal){
         // Cancellation may call a remote provider; never perform it on the UI thread.
         try{cancellations.execute(()->{try{signal.cancel();}catch(RuntimeException ignored){}});}catch(java.util.concurrent.RejectedExecutionException ignored){}
@@ -972,6 +1054,7 @@ final class HomeContentController {
     private void clearPresentation(boolean immediate){
         if(channelPreview!=null){channelPreview.release();channelPreview=null;}
         firstAction=null;snapshot=null;acceptingImages=false;movesDown.clear();topEdge.clear();topReturn=null;
+        musicPanel = null; musicState = null;
         // Only a pane that was shown may hand the shelf back. Every focus move stops the previous session, and a
         // spurious "hidden" here cancels the dock title's fade-out before it swaps in the newly focused app's name.
         boolean shown=pane!=null;
