@@ -10,3 +10,4 @@ class BackupTest(unittest.TestCase):
             snapshot=next(backup.glob('*/*.sqlite3'))
             with sqlite3.connect(snapshot) as restored:self.assertEqual(restored.execute('SELECT value FROM test').fetchone()[0],'preserved')
             self.assertEqual(snapshot.stat().st_mode & 0o077,0)
+            self.assertEqual(list(snapshot.parent.glob('.restore-*')),[])

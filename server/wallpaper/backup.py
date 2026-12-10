@@ -5,7 +5,6 @@ import os
 from pathlib import Path
 import shutil
 import sqlite3
-import tempfile
 os.umask(0o077)
 state=Path(os.environ.get('GENTV_STATE_DIR','/var/lib/gentv-tv'))
 root=Path(os.environ.get('GENTV_BACKUP_DIR','/var/backups/gentv-tv'))
@@ -17,11 +16,13 @@ try:
     for source in state.glob('*.sqlite3'):
         target=stage/source.name
         with sqlite3.connect(f'file:{source}?mode=ro',uri=True) as src, sqlite3.connect(target) as dst:src.backup(dst)
-        with tempfile.TemporaryDirectory() as tmp:
-            restored=Path(tmp)/source.name
+        restored=stage/('.restore-'+source.name)
+        try:
             shutil.copyfile(target,restored)
-            with sqlite3.connect(restored) as check:
+            with sqlite3.connect(f'file:{restored}?mode=ro&immutable=1',uri=True) as check:
                 if check.execute('PRAGMA integrity_check').fetchone()[0]!='ok':raise RuntimeError('Restore verification failed')
+        finally:
+            restored.unlink(missing_ok=True)
         count+=1
     for source in state.glob('update*.json'):
         json.loads(source.read_text());shutil.copyfile(source,stage/source.name)
