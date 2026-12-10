@@ -42,14 +42,15 @@ class ExtensionsTest(unittest.TestCase):
         self.assertEqual([e['package'] for e in result],
                          ['com.gentv.weather', 'com.example.lanterntv',
                           'com.earthpanda.hongguotv', 'com.ai.playtv', 'com.xingxuan.tv',
-                          'org.smarttube.stable', 'com.xx.blbl'])
+                          'com.dangbei.yungallery', 'org.smarttube.stable', 'com.xx.blbl'])
         self.assertEqual([e['source'] for e in result],
                          ['official', 'community', 'community', 'community', 'community', 'community',
-                          'community'])
+                          'community', 'community'])
         self.assertEqual(len(next(e for e in result if e['id'] == 'lantern-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'hongguo-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'smarttube')['screenshots']), 5)
         self.assertEqual(len(next(e for e in result if e['id'] == 'bbll')['screenshots']), 5)
+        self.assertEqual(len(next(e for e in result if e['id'] == 'yun-gallery')['screenshots']), 3)
         for item in result:
             if item['id'] in ('lantern-tv', 'hongguo-tv', 'smarttube', 'bbll'):
                 for shot in item['screenshots']:
