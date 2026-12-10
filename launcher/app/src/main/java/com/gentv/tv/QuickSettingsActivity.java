@@ -164,6 +164,7 @@ public final class QuickSettingsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (isFinishing()) return;
+        if (SystemSettings.onResume(this)) return;
         if (desktopGuardDialog != null && desktopGuardDialog.isShowing()) desktopGuardDialog.refresh();
         if (keyMappingDialog != null) keyMappingDialog.refreshStatus();
         if (updateDot != null) updateDot.setVisibility(TvCloud.updateAvailable(this) ? View.VISIBLE : View.GONE);
@@ -721,7 +722,10 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     private boolean openPage(Intent target, int request) {
-        if (SystemSettings.tryLaunch(this, target, intent -> startPage(intent, request))) return true;
+        boolean opened = SystemSettings.authorizationPage(target.getAction())
+                ? SystemSettings.trySystemActivity(this, target, intent -> startPage(intent, request))
+                : SystemSettings.tryLaunch(this, target, intent -> startPage(intent, request));
+        if (opened) return true;
         Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
         return false;
     }

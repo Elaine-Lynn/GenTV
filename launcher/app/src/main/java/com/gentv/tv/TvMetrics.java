@@ -47,6 +47,15 @@ public final class TvMetrics extends Application implements Application.Activity
         LegacyTrust.install(this);
         UmengMetrics.prepare(this);
         registerActivityLifecycleCallbacks(this);
+        // Reclaim old multi-GB aerial caches after upgrading, even when the saver is now off.
+        Thread cacheCleanup = new Thread(() -> {
+            try { new AerialCache(new java.io.File(getFilesDir(), "aerial-cache")).trim(); }
+            catch (java.io.IOException | RuntimeException failure) {
+                android.util.Log.w("GenTV.Aerial", "Cannot trim screensaver cache", failure);
+            }
+        }, "GenTV-aerial-cleanup");
+        cacheCleanup.setDaemon(true);
+        cacheCleanup.start();
     }
     static boolean enabled(Context c) { return TvCloud.enabled(); }
     static boolean emulator() {

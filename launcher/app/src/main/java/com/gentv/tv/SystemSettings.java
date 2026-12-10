@@ -6,17 +6,23 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.ComponentInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.provider.Settings;
+import android.os.SystemClock;
 import android.util.Log;
 import android.widget.Toast;
 import java.util.function.Consumer;
+import java.util.*;
 
 /** Opens firmware settings through the standard or vendor entry points. */
 final class SystemSettings {
     private static final String TAG = "GenTV.SystemSettings";
+    static final String USAGE_ACCESS = "android.settings.USAGE_ACCESS_SETTINGS";
+    static final String NOTIFICATION_ACCESS = "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS";
+    private static final Map<Context, SettingsFallback<Intent>> PENDING = new WeakHashMap<>();
 
     private SystemSettings() {}
 
@@ -29,50 +35,150 @@ final class SystemSettings {
     }
 
     static void open(Context context, String action, Consumer<Intent> start) {
-        if (tryLaunch(context, new Intent(action), start)) return;
+        PENDING.remove(context);
+        Consumer<Intent> tracked = target -> {
+            start.accept(target);
+            ActivityInfo info = resolve(context, target);
+            if (Settings.ACTION_SETTINGS.equals(action) && info != null
+                    && "com.xiaomi.mitv.settings".equals(info.packageName)) {
+                PENDING.put(context, new SettingsFallback<>(Collections.singletonList(
+                        new Intent("com.xiaomi.intent.action.show.globalsetting").setPackage(info.packageName)),
+                        SystemClock.elapsedRealtime()));
+            }
+        };
+        if (DeviceNativeRoutes.openSettings(context, action, tracked)
+                || tryLaunch(context, new Intent(action), tracked)) return;
         for (String value : context.getResources().getStringArray(R.array.settings_fallback_components)) {
             ComponentName component = ComponentName.unflattenFromString(value);
-            if (component != null && tryLaunch(context, new Intent().setComponent(component), start)) return;
+            if (component != null && tryLaunch(context, new Intent().setComponent(component), tracked)) return;
         }
         if (!Settings.ACTION_SETTINGS.equals(action)
-                && tryLaunch(context, new Intent(Settings.ACTION_SETTINGS), start)) return;
+                && (DeviceNativeRoutes.openSettings(context, Settings.ACTION_SETTINGS, tracked)
+                || tryLaunch(context, new Intent(Settings.ACTION_SETTINGS), tracked))) return;
         Toast.makeText(context, R.string.not_available, Toast.LENGTH_SHORT).show();
     }
 
     static boolean tryLaunch(Context context, Intent target, Consumer<Intent> start) {
-        if (!canOpen(context, target)) return false;
+        return tryActivity(context, target, start, false);
+    }
+
+    static boolean trySystemActivity(Context context, Intent target, Consumer<Intent> start) {
+        return tryActivity(context, target, start, true);
+    }
+
+    static ActivityInfo systemActivity(Context context, Intent target) {
+        ActivityInfo info = resolve(context, target);
+        return blockedBy(context, info, info == null ? null : info.permission, true) == null ? info : null;
+    }
+
+    static boolean openNetworkCandidates(Context context, Consumer<Intent> start, List<Intent> candidates) {
+        List<Intent> pages = new ArrayList<>();
+        Set<ComponentName> seen = new HashSet<>();
+        for (Intent candidate : candidates) {
+            ActivityInfo info = systemActivity(context, candidate);
+            if (info == null) continue;
+            ComponentName component = new ComponentName(info.packageName, info.name);
+            if (seen.add(component)) pages.add(new Intent(candidate).setComponent(component));
+        }
+        for (int index = 0; index < pages.size(); index++) {
+            if (!trySystemActivity(context, pages.get(index), start)) continue;
+            PENDING.put(context, new SettingsFallback<>(pages.subList(index + 1, pages.size()),
+                    SystemClock.elapsedRealtime()));
+            return true;
+        }
+        return false;
+    }
+
+    /** Called by the actual launching Activity; a normal Back after 800 ms consumes no fallback. */
+    static boolean onResume(Context context) {
+        SettingsFallback<Intent> pending = PENDING.get(context);
+        if (pending == null) return false;
+        Intent next;
+        while ((next = pending.next(SystemClock.elapsedRealtime())) != null) {
+            if ("com.xiaomi.intent.action.show.globalsetting".equals(next.getAction())) {
+                PENDING.remove(context);
+                return DeviceNativeRoutes.xiaomiSettingsPopup(context);
+            }
+            if (trySystemActivity(context, next, target -> {
+                if (!(context instanceof Activity)) target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                DesktopGuard.allowIntent(context, target);
+                context.startActivity(target);
+            })) return true;
+        }
+        PENDING.remove(context);
+        return false;
+    }
+
+    static boolean authorizationPage(String action) {
+        return Settings.ACTION_HOME_SETTINGS.equals(action)
+                || Settings.ACTION_ACCESSIBILITY_SETTINGS.equals(action)
+                || USAGE_ACCESS.equals(action) || NOTIFICATION_ACCESS.equals(action);
+    }
+
+    private static boolean tryActivity(Context context, Intent target, Consumer<Intent> start, boolean systemOnly) {
+        if (target == null) return false;
+        ActivityInfo info = resolve(context, target);
+        String route = target.getAction() + " " + (info == null
+                ? target.getComponent() : info.packageName + "/" + info.name);
+        String reason = blockedBy(context, info, info == null ? null : info.permission, systemOnly);
+        if (reason != null) {
+            Log.d(TAG, "Skipped " + route + ": " + reason);
+            return false;
+        }
         try {
-            start.accept(target);
+            // Pin firmware and permission routes to the exact activity we checked.
+            Intent launch = systemOnly ? new Intent(target).setComponent(new ComponentName(info.packageName, info.name))
+                    : target;
+            start.accept(launch);
+            Log.i(TAG, "Activity start accepted " + route);
             return true;
         } catch (RuntimeException failure) {
-            Log.w(TAG, "Firmware refused to open " + target.getAction() + " " + target.getComponent(), failure);
+            Log.w(TAG, "Activity launch failed " + route, failure);
             return false;
         }
     }
 
     private static boolean canOpen(Context context, Intent intent) {
-        if (intent == null) return false;
+        ActivityInfo info = resolve(context, intent);
+        return info != null && blockedBy(context, info, info.permission, false) == null;
+    }
+
+    private static ActivityInfo resolve(Context context, Intent intent) {
         try {
             PackageManager pm = context.getPackageManager();
             ComponentName component = intent.getComponent();
-            ActivityInfo info;
             if (component != null) {
                 // An explicit Intent can resolve to its own ComponentName even when the activity is absent.
-                info = pm.getActivityInfo(component, 0);
-            } else {
-                ResolveInfo resolved = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
-                info = resolved == null ? null : resolved.activityInfo;
+                return pm.getActivityInfo(component, 0);
             }
-            if (info == null || !isUsableSettingsActivity(info.name)
-                    || !info.enabled || info.applicationInfo == null || !info.applicationInfo.enabled) return false;
-            if (context.getPackageName().equals(info.packageName)) return true;
-            return info.exported && (info.permission == null
-                    || context.checkCallingOrSelfPermission(info.permission) == PackageManager.PERMISSION_GRANTED);
+            ResolveInfo resolved = pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY);
+            return resolved == null ? null : resolved.activityInfo;
         } catch (PackageManager.NameNotFoundException missing) {
-            return false;
+            return null;
         } catch (RuntimeException failure) {
             Log.w(TAG, "Could not check firmware settings entry " + intent.getAction() + " " + intent.getComponent(), failure);
-            return false;
+            return null;
+        }
+    }
+
+    static boolean isSystemComponent(ComponentInfo info) {
+        return info != null && info.applicationInfo != null && !userInstalled(info.applicationInfo.flags);
+    }
+
+    static String blockedBy(Context context, ComponentInfo info, String permission, boolean systemOnly) {
+        if (info == null) return "component missing";
+        if (!isUsableSettingsActivity(info.name) || !info.enabled
+                || info.applicationInfo == null || !info.applicationInfo.enabled) return "disabled or stub component";
+        if (systemOnly && !isSystemComponent(info)) return "not a system component";
+        if (context.getPackageName().equals(info.packageName)) return null;
+        if (!info.exported) return "component is not exported";
+        try {
+            if (permission == null || permission.isEmpty()
+                    || context.checkCallingOrSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) return null;
+            return "launch permission denied";
+        } catch (RuntimeException refused) {
+            Log.w(TAG, "Could not check permissions for " + info.name, refused);
+            return "permission check failed";
         }
     }
 

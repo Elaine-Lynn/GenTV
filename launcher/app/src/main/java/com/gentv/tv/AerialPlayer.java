@@ -61,6 +61,8 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
     private final Runnable progress = this::reportProgress;
     void setListener(Listener listener) { this.listener = listener; }
     private ExoPlayer player;
+    private File playingFile;
+    private boolean cacheReady;
     private boolean active, closed, prepared, firstFrameRendered;
     private int failures, videoWidth, videoHeight;
     private final Runnable retry = this::play;
@@ -106,9 +108,10 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
     void start() {
         if (closed || active) return;
         active = true;
+        cacheReady = false;
         cancelled = new AtomicBoolean(false);
         downloadFailures = 0;
-        // Fill unused budget on later entries too; existing files are never evicted.
+        // Reuse a full cache; only fill empty slots, rather than rotating network downloads.
         warmCache();
         if (surface != null && surface.isValid()) play();
     }
@@ -120,6 +123,13 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
         AtomicBoolean token = cancelled;
         downloads.execute(() -> {
             try {
+                cache.trim();
+                handler.post(() -> {
+                    if (!token.get() && active) {
+                        cacheReady = true;
+                        if (player == null && surface != null && surface.isValid()) play();
+                    }
+                });
                 // Resume unfinished files before starting another video.
                 List<Film> pending = new ArrayList<>(videos);
                 pending.sort((a, b) -> Boolean.compare(cache.partial(b.url), cache.partial(a.url)));
@@ -164,13 +174,14 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
     }
 
     private void play() {
-        if (!active || closed || (surface == null || !surface.isValid()) || videos.isEmpty()) return;
+        if (!active || closed || !cacheReady || (surface == null || !surface.isValid()) || videos.isEmpty()) return;
         release();
         showFallback();
         currentFilm = pickCached();
         if (currentFilm == null) return;
-        File local = cache.cached(currentFilm.url);
+        File local = cache.pin(currentFilm.url);
         if (local == null) return;
+        playingFile = local;
         ExoPlayer next;
         try {
             Context context = video.getContext();
@@ -289,6 +300,8 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
             try { previous.release(); }
             catch (RuntimeException | LinkageError error) { Log.w("GenTV.Aerial", "Cannot release screensaver player", error); }
         }
+        cache.unpin(playingFile);
+        playingFile = null;
     }
 
     private void cancelDownload() {

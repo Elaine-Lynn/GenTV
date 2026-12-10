@@ -6,7 +6,6 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.Dialog;
-import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -1215,6 +1214,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         GuardKeep.ensureHomeKey(this);
         if (inWallpaperMode) finishWallpaperMode();
         boolean childLocked = childLock.showIfLocked();
+        if (!childLocked && SystemSettings.onResume(this)) return;
         refreshUpdateDot();
         if (!childLocked) TvCloud.checkOnHome(this, this::refreshUpdateDot);
         if (desktopRevision >= 0) applyDesktopChange();
@@ -4302,7 +4302,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void openSystemSettings(String action) {
         if (childLock.showIfLocked()) return;
         TvMetrics.action(this, "open_settings");
-        SystemSettings.open(this, action, this::startExternalActivity);
+        SystemSettings.open(this, action);
     }
 
     /** Hides the Inputs pill when it would have nothing to list: streaming boxes have no HDMI-in, AV or tuner. */
@@ -4391,15 +4391,19 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             } catch (NumberFormatException ignored) {
             }
         }
+        if (SystemSettings.tryLaunch(this, i, this::startExternalActivity)) return;
         try {
-            if (getPackageManager().resolveActivity(i, 0) != null) {
-                startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                return;
-            }
-            startService(i);
-        } catch (Exception e) {
+            if (startService(i) != null) return;
+        } catch (RuntimeException failure) {
+            android.util.Log.w("GenTV.DeviceRoutes", "Configured source panel failed " + c, failure);
+        }
+        if (!openNativeInputPicker()) {
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
         }
+    }
+
+    private boolean openNativeInputPicker() {
+        return childLock.showIfLocked() || DeviceNativeRoutes.openInputPicker(this, this::startExternalActivity);
     }
 
     private boolean open(Intent i) {
@@ -4454,23 +4458,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // A CEC device is a child input of its HDMI port; the vendor source number belongs to the port
         // (MiTV-MFFU0). Only that lookup uses the parent: the generic path below still opens the child.
         String sourceId = inputId;
+        boolean hdmi = false;
         TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
         if (tim != null) {
             try {
                 TvInputInfo info = tim.getTvInputInfo(inputId);
-                if (info != null && info.getParentId() != null) sourceId = info.getParentId();
+                if (info != null) {
+                    hdmi = info.getType() == TvInputInfo.TYPE_HDMI;
+                    if (info.getParentId() != null) sourceId = info.getParentId();
+                }
             } catch (RuntimeException ignored) {
             }
         }
         Integer source = mappedSource(sourceId);
         if (source != null && source >= 0 && !inputAction.isEmpty()) {
-            try {
-                startActivity(new Intent(inputAction).putExtra("input", source.intValue())
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                return;
-            } catch (ActivityNotFoundException | SecurityException e) {
-                // fall through to the standard way
-            }
+            if (startInputActivity(new Intent(inputAction).putExtra("input", source.intValue()))) return;
         }
         Uri uri = TvContract.buildChannelUriForPassthroughInput(inputId);
         Intent view = (inputUriScheme.isEmpty()
@@ -4480,22 +4482,31 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // Aim it at the TV app first: apps installed later (a streaming app, a file manager) can claim the same
         // channel URI too, and with two or more handlers Android shows a chooser instead of the input (WhaleOS).
         if (!liveTvPkg.isEmpty()) {
-            try {
-                startActivity(new Intent(view).setPackage(liveTvPkg));
-                return;
-            } catch (ActivityNotFoundException | SecurityException ignored) {
-            }
+            if (startInputActivity(new Intent(view).setPackage(liveTvPkg))) return;
         }
-        try {
-            startActivity(view);
+        if (hdmi && DeviceNativeRoutes.openXgimiHdmi(this, inputId, this::startExternalActivity)) return;
+        if (hdmi && DeviceNativeRoutes.openDroidLogicHdmi(this, inputId, this::startExternalActivity)) return;
+        if (inputUriScheme.isEmpty()) {
+            if (DeviceNativeRoutes.openPassthrough(this, view, this::startExternalActivity)) return;
+        } else if (startInputActivity(view)) return;
+        if (!inputAction.isEmpty()
+                && startInputActivity(new Intent(inputAction).setDataAndType(uri, "vnd.android.cursor.item/channel"))) {
             return;
-        } catch (ActivityNotFoundException | SecurityException e) {
-            if (inputAction.isEmpty()) {
-                Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
-                return;
-            }
         }
-        open(new Intent(inputAction).setDataAndType(uri, "vnd.android.cursor.item/channel"));
+        if (!openNativeInputPicker()) {
+            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private boolean startInputActivity(Intent intent) {
+        try {
+            startExternalActivity(intent);
+            return true;
+        } catch (RuntimeException failure) {
+            android.util.Log.w("GenTV.DeviceRoutes", "Input launch failed " + intent.getAction()
+                    + " " + intent.getPackage(), failure);
+            return false;
+        }
     }
 
     /** Dropdown menu under the Inputs pill: HDMI ports (with connection state), AV and Live TV. */
@@ -4515,10 +4526,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         }).show();
             } else if (!sourcePanelService.isEmpty()) {
                 openSourcePanel();
-            } else if (liveTvIntent() != null) {
-                open(liveTvIntent());
-            } else {
-                Toast.makeText(this, R.string.no_inputs, Toast.LENGTH_SHORT).show();
+            } else if (!openNativeInputPicker()) {
+                Intent tuner = liveTvIntent();
+                if (tuner != null) open(tuner);
+                else Toast.makeText(this, R.string.no_inputs, Toast.LENGTH_SHORT).show();
             }
             return;
         }
@@ -4691,6 +4702,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (rows.getChildCount() == 0 && !sourcePanelService.isEmpty()) {
             addInputRow(rows, popup, R.drawable.ic_input, getString(R.string.inputs), -1, this::openSourcePanel);
         }
+        if (rows.getChildCount() == 0 && openNativeInputPicker()) return;
         Intent liveTv = liveTvIntent();
         if (liveTv != null && tunerId != null) {
             // Tune that input only when the Live TV package itself handles the URI.

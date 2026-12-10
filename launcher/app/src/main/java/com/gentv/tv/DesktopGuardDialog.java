@@ -187,7 +187,7 @@ final class DesktopGuardDialog extends TvDialog {
                 () -> {
                     setupHelp = null;
                     openSetupPage(new Intent(step == DesktopGuardState.Step.USAGE
-                            ? "android.settings.USAGE_ACCESS_SETTINGS" : "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS"));
+                            ? SystemSettings.USAGE_ACCESS : SystemSettings.NOTIFICATION_ACCESS));
                 }, android.R.string.cancel, null);
         setupHelp = sheet;
         sheet.setOnDismissListener(ignored -> {
