@@ -265,6 +265,53 @@
       ],
       "repository": "backrt/SmartTube",
       "signingCertificateSha256": "a317e7cc1c3847ed161f1ae3284e0dd8d2bb773065204b0f02f708f4092f469f"
+    },
+    {
+      "id": "bbll",
+      "package": "com.xx.blbl",
+      "source": "community",
+      "name": "BBLL",
+      "nameEn": "BBLL",
+      "summary": "在电视上浏览哔哩哔哩，并把最近观看直接显示在 GenTV 首页。",
+      "summaryEn": "Browse Bilibili on TV and see recently watched videos directly on GenTV Home.",
+      "description": "面向 Android TV 的第三方哔哩哔哩客户端。此 GenTV 适配版使用 GHCP 1；加入首页第一行后，聚焦图标即可看到最多 9 条最近观看、播放进度和已缓存封面；暂无历史时显示热门推荐，按 OK 可打开对应视频。应用内自更新已移除，后续版本由 GenTV 插件中心或 GitHub 提供。",
+      "descriptionEn": "A third-party Bilibili client for Android TV. This GenTV build uses GHCP 1: place it on the first Home row to see up to nine recently watched videos with progress and cached covers; recommendations appear when history is empty, and OK opens the selected video. In-app self-update is removed; updates are provided through the GenTV extension centre or GitHub.",
+      "author": "BBLL 开发者 / backrt GenTV 适配",
+      "authorEn": "BBLL developers / GenTV port by backrt",
+      "tags": ["哔哩哔哩", "视频", "电视", "GHCP 1"],
+      "tagsEn": ["Bilibili", "Video", "TV", "GHCP 1"],
+      "homeShows": ["最近观看或热门推荐", "播放进度", "最多 9 张封面"],
+      "homeShowsEn": ["History/recommendations", "Playback progress", "Up to nine covers"],
+      "versionName": "1.4.9-gentv.4",
+      "screenshots": [
+        {
+          "file": "bbll-gentv-home.jpg",
+          "caption": "桌面内容：最近观看或热门推荐、播放进度与 9 张封面",
+          "captionEn": "On Home: history or recommendations, progress and nine covers"
+        },
+        {
+          "file": "bbll-app-home.jpg",
+          "caption": "应用内：BBLL 热门首页",
+          "captionEn": "In the app: BBLL trending Home"
+        },
+        {
+          "file": "bbll-app-recommend.jpg",
+          "caption": "应用内：个性化推荐",
+          "captionEn": "In the app: personalized recommendations"
+        },
+        {
+          "file": "bbll-app-bangumi.jpg",
+          "caption": "应用内：番剧内容浏览",
+          "captionEn": "In the app: browse anime series"
+        },
+        {
+          "file": "bbll-app-detail.jpg",
+          "caption": "应用内：视频详情与选集",
+          "captionEn": "In the app: video details and episodes"
+        }
+      ],
+      "repository": "backrt/BBLL",
+      "signingCertificateSha256": "3782bf099d420c5af74cc9fe0288e3e11277856da018a9dc51ac1127462f9f1d"
     }
   ]
 }
