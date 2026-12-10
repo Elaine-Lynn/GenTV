@@ -11,15 +11,18 @@ import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
 import android.provider.Settings;
+import android.os.SystemClock;
 import android.util.Log;
 import android.widget.Toast;
 import java.util.function.Consumer;
+import java.util.*;
 
 /** Opens firmware settings through the standard or vendor entry points. */
 final class SystemSettings {
     private static final String TAG = "GenTV.SystemSettings";
     static final String USAGE_ACCESS = "android.settings.USAGE_ACCESS_SETTINGS";
     static final String NOTIFICATION_ACCESS = "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS";
+    private static final Map<Context, SettingsFallback<Intent>> PENDING = new WeakHashMap<>();
 
     private SystemSettings() {}
 
@@ -32,14 +35,26 @@ final class SystemSettings {
     }
 
     static void open(Context context, String action, Consumer<Intent> start) {
-        if (DeviceNativeRoutes.openSettings(context, action, start)
-                || tryLaunch(context, new Intent(action), start)) return;
+        PENDING.remove(context);
+        Consumer<Intent> tracked = target -> {
+            start.accept(target);
+            ActivityInfo info = resolve(context, target);
+            if (Settings.ACTION_SETTINGS.equals(action) && info != null
+                    && "com.xiaomi.mitv.settings".equals(info.packageName)) {
+                PENDING.put(context, new SettingsFallback<>(Collections.singletonList(
+                        new Intent("com.xiaomi.intent.action.show.globalsetting").setPackage(info.packageName)),
+                        SystemClock.elapsedRealtime()));
+            }
+        };
+        if (DeviceNativeRoutes.openSettings(context, action, tracked)
+                || tryLaunch(context, new Intent(action), tracked)) return;
         for (String value : context.getResources().getStringArray(R.array.settings_fallback_components)) {
             ComponentName component = ComponentName.unflattenFromString(value);
-            if (component != null && tryLaunch(context, new Intent().setComponent(component), start)) return;
+            if (component != null && tryLaunch(context, new Intent().setComponent(component), tracked)) return;
         }
         if (!Settings.ACTION_SETTINGS.equals(action)
-                && tryLaunch(context, new Intent(Settings.ACTION_SETTINGS), start)) return;
+                && (DeviceNativeRoutes.openSettings(context, Settings.ACTION_SETTINGS, tracked)
+                || tryLaunch(context, new Intent(Settings.ACTION_SETTINGS), tracked))) return;
         Toast.makeText(context, R.string.not_available, Toast.LENGTH_SHORT).show();
     }
 
@@ -49,6 +64,49 @@ final class SystemSettings {
 
     static boolean trySystemActivity(Context context, Intent target, Consumer<Intent> start) {
         return tryActivity(context, target, start, true);
+    }
+
+    static ActivityInfo systemActivity(Context context, Intent target) {
+        ActivityInfo info = resolve(context, target);
+        return blockedBy(context, info, info == null ? null : info.permission, true) == null ? info : null;
+    }
+
+    static boolean openNetworkCandidates(Context context, Consumer<Intent> start, List<Intent> candidates) {
+        List<Intent> pages = new ArrayList<>();
+        Set<ComponentName> seen = new HashSet<>();
+        for (Intent candidate : candidates) {
+            ActivityInfo info = systemActivity(context, candidate);
+            if (info == null) continue;
+            ComponentName component = new ComponentName(info.packageName, info.name);
+            if (seen.add(component)) pages.add(new Intent(candidate).setComponent(component));
+        }
+        for (int index = 0; index < pages.size(); index++) {
+            if (!trySystemActivity(context, pages.get(index), start)) continue;
+            PENDING.put(context, new SettingsFallback<>(pages.subList(index + 1, pages.size()),
+                    SystemClock.elapsedRealtime()));
+            return true;
+        }
+        return false;
+    }
+
+    /** Called by the actual launching Activity; a normal Back after 800 ms consumes no fallback. */
+    static boolean onResume(Context context) {
+        SettingsFallback<Intent> pending = PENDING.get(context);
+        if (pending == null) return false;
+        Intent next;
+        while ((next = pending.next(SystemClock.elapsedRealtime())) != null) {
+            if ("com.xiaomi.intent.action.show.globalsetting".equals(next.getAction())) {
+                PENDING.remove(context);
+                return DeviceNativeRoutes.xiaomiSettingsPopup(context);
+            }
+            if (trySystemActivity(context, next, target -> {
+                if (!(context instanceof Activity)) target.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                DesktopGuard.allowIntent(context, target);
+                context.startActivity(target);
+            })) return true;
+        }
+        PENDING.remove(context);
+        return false;
     }
 
     static boolean authorizationPage(String action) {

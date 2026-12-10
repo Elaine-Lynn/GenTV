@@ -1214,6 +1214,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         GuardKeep.ensureHomeKey(this);
         if (inWallpaperMode) finishWallpaperMode();
         boolean childLocked = childLock.showIfLocked();
+        if (!childLocked && SystemSettings.onResume(this)) return;
         refreshUpdateDot();
         if (!childLocked) TvCloud.checkOnHome(this, this::refreshUpdateDot);
         if (desktopRevision >= 0) applyDesktopChange();
@@ -4483,6 +4484,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!liveTvPkg.isEmpty()) {
             if (startInputActivity(new Intent(view).setPackage(liveTvPkg))) return;
         }
+        if (hdmi && DeviceNativeRoutes.openXgimiHdmi(this, inputId, this::startExternalActivity)) return;
         if (hdmi && DeviceNativeRoutes.openDroidLogicHdmi(this, inputId, this::startExternalActivity)) return;
         if (inputUriScheme.isEmpty()) {
             if (DeviceNativeRoutes.openPassthrough(this, view, this::startExternalActivity)) return;

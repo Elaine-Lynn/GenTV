@@ -11,6 +11,7 @@ def debugKeystore = new File(debugSigningDir, 'gentv-debug.p12')
 def debugSecrets = new Properties()
 if (debugSigningFile.isFile()) debugSigningFile.withInputStream { debugSecrets.load(it) }
 def expectedDebugCertificate = '88b8409533707c53011bb80b869869e6d58c400046cc814a09c5f7e07cc8a521'
+def nativeRoutesTest = providers.gradleProperty('gentvNativeRoutesTest').orNull == 'true'
 // GitHub Actions uses the Android debug key when the shared signing files are absent.
 def useLocalDebugKeystore = providers.environmentVariable('GITHUB_ACTIONS').orNull == 'true' &&
         !debugSigningFile.exists() && !debugKeystore.exists()
@@ -46,7 +47,7 @@ android {
         ndk {
             abiFilters 'armeabi-v7a', 'arm64-v8a'
         }
-        testInstrumentationRunner 'com.gentv.tv.DesktopIntegration'
+        testInstrumentationRunner nativeRoutesTest ? 'com.gentv.tv.NativeRoutesIntegration' : 'com.gentv.tv.DesktopIntegration'
         buildConfigField 'boolean', 'CHILD_TIMER_TEST_MODE', 'false'
         buildConfigField 'String', 'API_BASE_URL', '"' + apiBaseUrl + '"'
         buildConfigField 'String', 'UPDATE_FALLBACK_URL', '"' + updateFallbackUrl + '"'
@@ -210,4 +211,11 @@ def prepareInputProfiles = tasks.register('prepareInputProfiles', Copy) {
     into(layout.buildDirectory.dir('generated/inputProfiles'))
 }
 android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/inputProfiles'))
+
+// The native-route runner is independently selectable while legacy UI fixtures evolve.
+gradle.projectsEvaluated {
+    if (nativeRoutesTest) tasks.named('compileDebugAndroidTestJavaWithJavac').configure {
+        setSource(source.filter { it.name == 'NativeRoutesIntegration.java' })
+    }
+}
 tasks.named('preBuild') { dependsOn(prepareInputProfiles) }

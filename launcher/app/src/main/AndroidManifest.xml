@@ -110,10 +110,17 @@
         <package android:name="com.haier.tv.menusetting" />
         <package android:name="com.hisense.tv.inputs" />
         <package android:name="com.stv.globalsetting" />
+        <package android:name="com.stv.t2.globalsetting" />
+        <package android:name="com.stv.signalsourcemanager" />
+        <package android:name="com.helios.setting" />
         <package android:name="com.skyworthdigital.settings" />
         <package android:name="com.konka.tvsettings" />
         <package android:name="com.konka.systemsetting" />
         <package android:name="com.baofengtv.settings" />
+        <package android:name="com.baofengtv.sourceswitch" />
+        <package android:name="com.bftv.fui.biu" />
+        <package android:name="com.tianci.movieplatform" />
+        <package android:name="com.xgimi.xhplayer" />
         <package android:name="com.skyworth.setting" />
         <package android:name="com.droidlogic.tvsource" />
         <package android:name="com.dangbei.lerad.etna.sample" />
@@ -121,9 +128,22 @@
         <package android:name="com.tianci.setting" />
         <package android:name="com.huanglong.tvui" />
         <package android:name="com.cultraview.setting" />
+        <package android:name="com.cultraview.livetv" />
         <package android:name="com.mstar.tvsetting" />
         <intent><action android:name="coocaa.intent.action.SOURCE_DIALOG" /></intent>
         <intent><action android:name="coocaa.intent.aigc.home.tvsource" /></intent>
+        <intent><action android:name="com.android.sky.SendHotKey" /></intent>
+        <intent><action android:name="com.cultraview.common.signalsource" /></intent>
+        <intent><action android:name="com.mstar.tv.tvplayer.ui.intent.action.SOURCE_INFO" /></intent>
+        <intent><action android:name="android.settings.IMAGE_SETTINGS" /></intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="Settings" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="tvsetting" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="alliance" />

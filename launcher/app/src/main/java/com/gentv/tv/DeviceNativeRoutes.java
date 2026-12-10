@@ -12,6 +12,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
 import android.util.Log;
+import android.view.KeyEvent;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 
 /**
@@ -24,6 +27,9 @@ final class DeviceNativeRoutes {
     private static final String FENGOS_SETTINGS =
             "cn.formovie.fengos.settings/cn.formovie.fengos.settings.ui.activity.MainActivity";
     private static final String LETV_SETTINGS = "com.stv.globalsetting/com.stv.globalsetting.activity.SettingActivity";
+    private static final String LETV_OLD_SETTINGS = "com.stv.t2.globalsetting/com.stv.t2.globalsetting.GlobalSettingActivity";
+    private static final String LETV_INPUTS = "com.stv.signalsourcemanager/com.stv.signalsourcemanager.MainActivity";
+    private static final String WHALEY_SETTINGS = "com.helios.setting/com.helios.activity.StartActivity";
     private static final String SKYWORTH_SETTINGS =
             "com.skyworthdigital.settings/com.skyworthdigital.settings.activity.MainActivity";
     private static final String CHANGHONG_SETTINGS = "com.changhong.easysetting/com.changhong.easysetting.MainService";
@@ -40,6 +46,9 @@ final class DeviceNativeRoutes {
                                 "com.konka.tvsettings/com.konka.service.SettingService"), false)
                         || openActivity(context, start,
                                 main(FENGOS_SETTINGS),
+                                main(LETV_OLD_SETTINGS),
+                                explicit("com.xiaomi.mitv.settings.SETTINGS",
+                                        "com.xiaomi.mitv.settings/com.xiaomi.mitv.settings.entry.MainActivity"),
                                 main("com.haier.tv.menusetting/com.haier.tv.menusetting.RootActivity"),
                                 explicit(Settings.ACTION_SETTINGS, HISENSE_SETTINGS),
                                 main(LETV_SETTINGS),
@@ -48,14 +57,20 @@ final class DeviceNativeRoutes {
                                 main("com.konka.systemsetting/com.konka.systemsetting.MainActivity"),
                                 main("com.baofengtv.settings/com.baofengtv.settings.MainActivity"),
                                 main("com.android.settings/com.asu.settings.TvMainActivity"),
+                                main("com.tcl.settings/com.tcl.settings.ui.MainActivity"),
                                 main("com.tcl.settings/com.tcl.settings.MainActivity"),
                                 main("com.pptv.setting/com.pptv.setting.root.SettingsActivity"),
                                 main("com.amazon.tv.launcher/com.amazon.tv.launcher.ui.MainSettingsActivity")
-                                        .addCategory("android.intent.category.LEANBACK_SETTINGS"));
+                                        .addCategory("android.intent.category.LEANBACK_SETTINGS"),
+                                new Intent(Intent.ACTION_VIEW, Uri.parse("Settings://com.xgimi.misckey.main/mainPage")),
+                                new Intent(Intent.ACTION_VIEW, Uri.parse("tvsetting://com.huawei.homevision.settings/main")),
+                                main(WHALEY_SETTINGS));
             case Settings.ACTION_WIFI_SETTINGS:
                 return openNetwork(context, start);
             case Settings.ACTION_DISPLAY_SETTINGS:
                 return showService(context, changhong("StatusBar_to_videoset"), false)
+                        || sendSystemBroadcast(context, explicit("com.xiaomi.mitv.settings.BACKLIGHT_POPUP",
+                                "com.xiaomi.mitv.settings/com.xiaomi.mitv.settings.SettingsBroadcastReceiver"))
                         || SystemSettings.trySystemActivity(context,
                                 explicit(action, "com.tcl.settings/com.tcl.settings.PictureActivity"), start)
                         || showService(context, new Intent("com.tcl.settings.SHOW_WINDOW")
@@ -65,7 +80,11 @@ final class DeviceNativeRoutes {
                                 .putExtra("Key", "android.settings.PICTURE_SETTINGS"), false)
                         || openActivity(context, start,
                                 main("com.tianci.setting/com.tianci.setting.activity.PictureSoundSetting"),
-                                new Intent("android.settings.IMAGE_SETTINGS").setPackage("com.android.tv.settings"),
+                                new Intent("android.settings.IMAGE_SETTINGS"),
+                                // EUI's DisplayActivity may be private, and AOSP's brightness page
+                                // crashes on some LeTV sets. Use its exported settings containing Picture.
+                                main(LETV_SETTINGS),
+                                main(LETV_OLD_SETTINGS),
                                 explicit("com.pptv.intent.action.PICTUREAUDIO_ACTIVITY",
                                         "com.pptv.setting/com.pptv.setting.media.PictureAudioSettingActivity"));
             default:
@@ -74,24 +93,39 @@ final class DeviceNativeRoutes {
     }
 
     private static boolean openNetwork(Context context, Consumer<Intent> start) {
-        if (isEthernet(context) && openActivity(context, start,
-                new Intent("com.xiaomi.mitv.settings.ETHERNET_SETTINGS").setPackage("com.xiaomi.mitv.settings"),
-                main("com.skyworthdigital.settings/com.skyworthdigital.settings.activity.EthernetSettingActivity"))) {
-            return true;
-        }
-        return showService(context, changhong("StatusBar_to_netset"), false)
+        return letvPanel(context, "com.letv.action.network")
+                || showService(context, changhong("StatusBar_to_netset"), false)
                 || showService(context, xgimi("Settings://com.xgimi.settings.net/wifi_misckey"), false)
-                || openActivity(context, start,
-                        new Intent(Settings.ACTION_WIFI_SETTINGS).setPackage("cn.formovie.fengos.settings"),
-                        explicit("com.letv.setting.NETWORK",
-                                "com.stv.globalsetting/com.stv.globalsetting.activity.NetworkActivity"),
-                        explicit("android.settings.NETWORK_SETTINGS", HISENSE_SETTINGS),
-                        main("com.android.tv.settings/com.android.tv.settings.connectivity.NetworkActivity"),
-                        new Intent("android.intent.action.WIFISETTING").setPackage("com.tcl.settings"),
-                        explicit("com.pptv.intent.action.WIFI_ACTIVITY",
-                                "com.pptv.setting/com.pptv.setting.wifi.WifiWorkActivity"),
-                        explicit("com.xiaomi.mitv.settings.WIFI_SETTINGS",
-                                "com.xiaomi.mitv.settings/com.xiaomi.mitv.settings.wifi.MitvWifiActivity"));
+                || SystemSettings.openNetworkCandidates(context, start, networkCandidates(context));
+    }
+
+    static List<Intent> networkCandidates(Context context) {
+        List<Intent> routes = new ArrayList<>();
+        if (SystemSettings.systemActivity(context, main(FENGOS_SETTINGS)) != null)
+            routes.add(new Intent(Settings.ACTION_WIFI_SETTINGS));
+        routes.add(main(LETV_OLD_SETTINGS));
+        routes.add(explicit("com.letv.setting.NETWORK",
+                "com.stv.globalsetting/com.stv.globalsetting.activity.NetworkActivity"));
+        routes.add(explicit("android.settings.NETWORK_SETTINGS", HISENSE_SETTINGS));
+        if (isEthernet(context)) {
+            routes.add(new Intent("com.xiaomi.mitv.settings.ETHERNET_SETTINGS").setPackage("com.xiaomi.mitv.settings"));
+            routes.add(main("com.skyworthdigital.settings/com.skyworthdigital.settings.activity.EthernetSettingActivity"));
+        }
+        routes.add(explicit("com.xiaomi.mitv.settings.WIFI_SETTINGS",
+                "com.xiaomi.mitv.settings/com.xiaomi.mitv.settings.wifi.MitvWifiActivity"));
+        routes.add(main("com.android.tv.settings/com.android.tv.settings.connectivity.NetworkActivity"));
+        routes.add(new Intent(Settings.ACTION_WIFI_SETTINGS));
+        routes.add(explicit("com.pptv.intent.action.WIFI_ACTIVITY",
+                "com.pptv.setting/com.pptv.setting.wifi.WifiWorkActivity"));
+        routes.add(new Intent(Intent.ACTION_VIEW, Uri.parse("Settings://com.xgimi.settings.net/wifi_misckey")));
+        routes.add(new Intent(Intent.ACTION_VIEW, Uri.parse("tvsetting://com.huawei.homevision.settings/network")));
+        routes.add(main("com.baofengtv.settings/com.baofengtv.settings.MainActivity"));
+        routes.add(new Intent(Settings.ACTION_SETTINGS));
+        routes.add(main("com.tcl.settings/com.tcl.settings.ui.MainActivity"));
+        routes.add(new Intent("android.intent.action.WIFISETTING").setPackage("com.tcl.settings"));
+        routes.add(main("com.tcl.settings/com.tcl.settings.MainActivity"));
+        routes.add(main(WHALEY_SETTINGS));
+        return routes;
     }
 
     @SuppressWarnings("deprecation")
@@ -122,12 +156,77 @@ final class DeviceNativeRoutes {
                 new Intent("com.dangbei.lerad.hdmi.browser.x1").setPackage("com.dangbei.lerad.etna.sample"),
                 new Intent("com.dangbei.lerad.hdmi.browser").setPackage("com.dangbei.lerad.etna.sample"),
                 new Intent("coocaa.intent.action.SOURCE_DIALOG"),
-                new Intent("coocaa.intent.aigc.home.tvsource"),
-                new Intent("com.dangbei.action.INPUTSOURCE_CHOOSER_ACTIVITY").setPackage("com.huanglong.tvui"),
-                main("com.cultraview.setting/com.cultraview.setting.SourceActivity"),
-                main("com.mstar.tvsetting/com.foxconn.etvg.inputsource.FxcInputSourceActitvity"),
-                main("com.mstar.tvsetting/com.mstar.tvsetting.hotkey.InputSourceListViewActivity"),
-                new Intent(Intent.ACTION_VIEW, Uri.parse("alliance://start_signal")));
+                new Intent("coocaa.intent.aigc.home.tvsource"))
+                || sendSystemBroadcast(context, explicit("com.coocaa.action.SOURCE",
+                        "com.tianci.movieplatform/com.ccos.cooui.homepage.receiver.LaunchSourceReceiver"))
+                || openActivity(context, start,
+                        new Intent("com.dangbei.action.INPUTSOURCE_CHOOSER_ACTIVITY").setPackage("com.huanglong.tvui"))
+                || letvPanel(context, "com.letv.action.source")
+                || openLetvInputs(context, start)
+                || openActivity(context, start,
+                        main("com.mstar.tvsetting/com.foxconn.etvg.inputsource.FxcInputSourceActitvity"))
+                || sendSystemBroadcast(context, new Intent("com.android.sky.SendHotKey")
+                        .putExtra("specialKey", KeyEvent.KEYCODE_TV_INPUT))
+                || sendSystemBroadcast(context, explicit("baofengtv.action.SOURCE_SWITCH",
+                        "com.baofengtv.sourceswitch/com.baofengtv.sourceswitch.receiver.TVEventReceiver"))
+                || openActivity(context, start,
+                        main("com.bftv.fui.biu/com.bftv.fui.biu.views.activity.FRowActivity"))
+                || showService(context, explicit("coocaa.intent.action.SOURCE_SERVICE",
+                        "com.tianci.movieplatform/com.coocaa.homepage.vast.service.HomeService")
+                        .putExtra(Intent.EXTRA_KEY_EVENT, new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_TV_INPUT)), false)
+                || openActivity(context, start,
+                        main("com.cultraview.setting/com.cultraview.setting.SourceActivity"),
+                        new Intent("com.cultraview.common.signalsource"),
+                        main("com.mstar.tvsetting/com.mstar.tvsetting.hotkey.InputSourceListViewActivity"),
+                        new Intent("com.mstar.tv.tvplayer.ui.intent.action.SOURCE_INFO"),
+                        new Intent(Intent.ACTION_VIEW, Uri.parse("alliance://start_signal")));
+    }
+
+    private static boolean letvPanel(Context context, String action) {
+        return sendSystemBroadcast(context, new Intent(action).setPackage("com.stv.t2.globalsetting"));
+    }
+
+    private static boolean openLetvInputs(Context context, Consumer<Intent> start) {
+        Intent input = new Intent().setComponent(ComponentName.unflattenFromString(LETV_INPUTS))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        // Check before touching the vendor framework; other TVs never execute this workaround.
+        if (SystemSettings.systemActivity(context, input) == null) return false;
+        try { LetvDesktopTags.prime(Class.forName("letv.desktop.DesktopManager")); }
+        catch (Exception | LinkageError failure) {
+            Log.w(TAG, "LeTV desktop tags unavailable; trying exported input activity", failure);
+        }
+        return SystemSettings.trySystemActivity(context, input, start);
+    }
+
+    static boolean sendSystemBroadcast(Context context, Intent target) {
+        try {
+            for (ResolveInfo resolved : context.getPackageManager().queryBroadcastReceivers(target, 0)) {
+                android.content.pm.ActivityInfo info = resolved.activityInfo;
+                if (SystemSettings.blockedBy(context, info, info == null ? null : info.permission, true) != null) continue;
+                Intent checked = new Intent(target).setComponent(new ComponentName(info.packageName, info.name));
+                DesktopGuard.allowIntent(context, checked);
+                context.sendBroadcast(checked);
+                Log.i(TAG, "Broadcast accepted " + checked.getAction() + " " + checked.getComponent());
+                return true;
+            }
+        } catch (RuntimeException failure) {
+            Log.w(TAG, "Broadcast launch failed " + target.getAction(), failure);
+        }
+        return false;
+    }
+
+    static boolean xiaomiSettingsPopup(Context context) {
+        return sendSystemBroadcast(context, new Intent("com.xiaomi.intent.action.show.globalsetting")
+                .setPackage("com.xiaomi.mitv.settings"));
+    }
+
+    static boolean openXgimiHdmi(Context context, String inputId, Consumer<Intent> start) {
+        if (Build.VERSION.SDK_INT < 34 || inputId == null) return false;
+        java.util.regex.Matcher port = java.util.regex.Pattern.compile(
+                "^com\\.xgimi\\.tvinput/\\.inputservice\\.Hdmi([0-9])TvInputService/HW[0-9]+$").matcher(inputId);
+        if (!port.matches()) return false;
+        return SystemSettings.trySystemActivity(context, explicit("com.xgimi.action.hdmiPlayer",
+                "com.xgimi.xhplayer/com.xgimi.xhplayer.InputActivity").putExtra("sw", "HDMI" + port.group(1)), start);
     }
 
     private static boolean openTclInputPicker(Context context) {

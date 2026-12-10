@@ -164,6 +164,7 @@ public final class QuickSettingsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         if (isFinishing()) return;
+        if (SystemSettings.onResume(this)) return;
         if (desktopGuardDialog != null && desktopGuardDialog.isShowing()) desktopGuardDialog.refresh();
         if (keyMappingDialog != null) keyMappingDialog.refreshStatus();
         if (updateDot != null) updateDot.setVisibility(TvCloud.updateAvailable(this) ? View.VISIBLE : View.GONE);
