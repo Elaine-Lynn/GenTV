@@ -27,7 +27,9 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.UserManager;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
+import android.view.ViewParent;
 import android.view.ViewPropertyAnimator;
 import android.view.animation.DecelerateInterpolator;
 import android.view.animation.PathInterpolator;
@@ -139,6 +141,18 @@ final class CompatApi {
 
     static boolean laidOut(View view) {
         return Build.VERSION.SDK_INT >= 19 ? view.isLaidOut() : view.getWidth() > 0 && view.getHeight() > 0;
+    }
+
+    /** True when view is attached under ancestor so offsetDescendantRectToMyCoords cannot throw. */
+    static boolean isDescendantOf(ViewGroup ancestor, View view) {
+        if (ancestor == null || view == null) return false;
+        if (view == ancestor) return true;
+        ViewParent parent = view.getParent();
+        while (parent instanceof View) {
+            if (parent == ancestor) return true;
+            parent = parent.getParent();
+        }
+        return false;
     }
 
     static ViewPropertyAnimator translationZ(ViewPropertyAnimator animator, float z) {

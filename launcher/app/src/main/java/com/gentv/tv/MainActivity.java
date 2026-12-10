@@ -2648,7 +2648,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         wallpaperModeProgress = 0f;
         wallpaperModeExiting = false;
         inWallpaperMode = false;
-        if (focusBeforeWallpaperMode != null) focusBeforeWallpaperMode.requestFocus();
+        if (focusBeforeWallpaperMode != null) {
+            if (CompatApi.isDescendantOf(root, focusBeforeWallpaperMode)) {
+                focusBeforeWallpaperMode.requestFocus();
+            } else {
+                focusTile(lastFocused);
+            }
+        }
         focusBeforeWallpaperMode = null;
         restartIdleScreensaver();
     }
@@ -2732,6 +2738,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     public void onTileFocused(int position, View card) {
+        // Delayed focus callbacks can fire on a recycled or detached tile; offsetDescendantRectToMyCoords throws then.
+        if (adapter == null || position < 0 || position >= adapter.appCount()
+                || !CompatApi.isDescendantOf(root, card) || !(card.getParent() instanceof View)) {
+            return;
+        }
         int contentDirection = homeContentPosition < 0 ? 0 : Integer.compare(position, homeContentPosition) * (rtlAppGrid ? -1 : 1);
         homeContentPosition = position;
         lastFocused = position;
@@ -2904,7 +2915,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         int pos = Math.max(0, Math.min(lastFocused, adapter.appCount() - 1));
         RecyclerView.ViewHolder vh = grid.findViewHolderForAdapterPosition(pos);
         View card = vh == null ? null : vh.itemView.findViewById(R.id.card);
-        if (card == null || card.getWidth() <= 0 || !card.isFocused()) return;
+        if (card == null || card.getWidth() <= 0 || !card.isFocused()
+                || !CompatApi.isDescendantOf(root, card)) return;
         float pad = 6f * density;
         float scale = adapter.focusScale();
         int w = (int) (card.getWidth() * scale + 2 * pad);
@@ -3850,17 +3862,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         RecyclerView.ViewHolder vh = grid.findViewHolderForAdapterPosition(pos);
         if (vh != null) {
             View card = vh.itemView.findViewById(R.id.card);
-            // Already focused (e.g. back from an app): no focus change fires, so restore the glass by hand.
-            if (card.isFocused()) onTileFocused(pos, card);
-            else card.requestFocus();
-            return;
+            if (CompatApi.isDescendantOf(root, card)) {
+                // Already focused (e.g. back from an app): no focus change fires, so restore the glass by hand.
+                if (card.isFocused()) onTileFocused(pos, card);
+                else card.requestFocus();
+                return;
+            }
         }
         // Not laid out yet: scroll there, then focus once the scroll settles (in one jump while Home settles).
         if (!animations || settlingLayout) {
             grid.scrollToPosition(pos);
             grid.post(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 RecyclerView.ViewHolder h = grid.findViewHolderForAdapterPosition(pos);
-                if (h != null) h.itemView.findViewById(R.id.card).requestFocus();
+                View card = h == null ? null : h.itemView.findViewById(R.id.card);
+                if (CompatApi.isDescendantOf(root, card)) card.requestFocus();
             });
             return;
         }
@@ -3873,7 +3889,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 pendingFocusScroll = null;
                 RecyclerView.ViewHolder h = rv.findViewHolderForAdapterPosition(pos);
                 View target = h != null ? h.itemView.findViewById(R.id.card) : rv.getChildAt(0);
-                if (target != null) target.requestFocus();
+                if (CompatApi.isDescendantOf(root, target)) target.requestFocus();
             }
         };
         grid.addOnScrollListener(pendingFocusScroll);
