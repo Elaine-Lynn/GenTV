@@ -42,14 +42,16 @@ class ExtensionsTest(unittest.TestCase):
         self.assertEqual([e['package'] for e in result],
                          ['com.gentv.weather', 'com.example.lanterntv',
                           'com.earthpanda.hongguotv', 'com.ai.playtv', 'com.xingxuan.tv',
-                          'org.smarttube.stable'])
+                          'org.smarttube.stable', 'com.xx.blbl'])
         self.assertEqual([e['source'] for e in result],
-                         ['official', 'community', 'community', 'community', 'community', 'community'])
+                         ['official', 'community', 'community', 'community', 'community', 'community',
+                          'community'])
         self.assertEqual(len(next(e for e in result if e['id'] == 'lantern-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'hongguo-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'smarttube')['screenshots']), 5)
+        self.assertEqual(len(next(e for e in result if e['id'] == 'bbll')['screenshots']), 5)
         for item in result:
-            if item['id'] in ('lantern-tv', 'hongguo-tv', 'smarttube'):
+            if item['id'] in ('lantern-tv', 'hongguo-tv', 'smarttube', 'bbll'):
                 for shot in item['screenshots']:
                     self.assertLess((SHIPPED / shot['url'].split('/extensions/')[1].split('?')[0]).stat().st_size,
                                     100_000)
