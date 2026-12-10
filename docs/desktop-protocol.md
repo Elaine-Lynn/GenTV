@@ -92,24 +92,33 @@ pointer input also exit. Home/power keys reserved by Android retain system behav
 The fullscreen saver downloads H.264 SDR films directly from Apple's
 `sylvan.apple.com`, independently of the configured GenTV API. The catalogue is
 bundled; there is no separate screensaver catalogue endpoint. Complete files and
-partial transfers live in `files/aerial-cache`, with at most five completed videos.
-Only completed files are passed to the `TextureView`/`MediaPlayer`. They play in
+partial transfers live in `files/aerial-cache`, sharing a 512 MiB total budget and
+at most two video slots (a partial transfer occupies a slot too). Individual films
+must be smaller than 256 MiB, leaving room for resume metadata. Only completed
+files are passed to the video player. They play in
 shuffled rounds, without immediate repeats across rounds when multiple films exist.
 
-Each entry resumes a serial fill pass while fewer than five films are cached. The first
-completed film starts local playback while subsequent films download. A film that
-does not fit is refused before reading its body; playable films are never evicted
-to fetch more. On later entries, existing films play locally while unfinished
-downloads resume and unused slots are filled. The previous entry's film is avoided
-when another complete film is available. GenTV settings have no screensaver
-options; the cache stays bounded at five films and is only emptied with the app's
-storage, after which the next saver entry starts a fresh fill pass.
+Each entry resumes a serial fill pass while fewer than two films are cached. The first
+completed film starts local playback while the second downloads. A full cache is
+reused across entries without rotating network downloads. Existing URLs are reused
+without another request. New files that exceed the individual limit or have unknown
+length are refused before reading their bodies. The previous entry's film is avoided
+when another complete film is available.
 
-Exit cancels the transfer and retains the partial file. Resume uses Range and a
+App startup trims legacy caches even if the screensaver is disabled. Cache maintenance
+and download reservations remove the oldest completed files first when the byte or
+slot budget is exceeded; playback holds a file pin until the decoder is released.
+This uses cache completion time, not last playback time. A minimum 64 MiB of free
+disk space is reserved, checked both before and during transfer. Startup cleanup
+and screensaver cleanup run on worker threads, before local playback is selected.
+
+Exit cancels the transfer and retains one resumable partial file. Resume uses Range and a
 strong ETag in If-Range, checks Content-Range, and appends only matching bytes.
 A full 200 response replaces the partial; without a strong validator the transfer
-must restart to avoid mixing versions. Unknown lengths and files larger than the
-available budget are not downloaded. Low disk space also stops filling. Download
+must restart to avoid mixing versions. Other partials, partials older than seven days,
+unvalidated partials, redundant copies of completed films and orphan resume metadata
+are deleted. Completion atomically renames the partial instead of copying the video.
+Low disk space also stops filling. Download
 failures retry at most twice per entry, one minute apart. Undecodable local files
 are skipped for the session without automatic redownload.
 

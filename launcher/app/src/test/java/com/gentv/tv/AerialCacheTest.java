@@ -16,18 +16,24 @@ public class AerialCacheTest {
     private static final byte[] VIDEO = new byte[200_000];
     static { new Random(42).nextBytes(VIDEO); }
 
-    @Test public void sixthFilmDoesNotDownloadOrEvictCachedFilms() throws Exception {
+    @Test public void thirdFilmEvictsOldestAndCachedHitsDoNotDownloadAgain() throws Exception {
         File dir = temp.newFolder();
-        Fixture cache = new Fixture(dir, Long.MAX_VALUE);
-        for (int i = 0; i < 5; i++) assertNotNull(cache.download(URL + "?id=" + i, () -> false));
-        assertEquals(5, cache.count());
-        assertNull(cache.download(URL + "?id=5", () -> false));
-        assertEquals(5, cache.requests);
-        for (int i = 0; i < 5; i++) assertNotNull(cache.cached(URL + "?id=" + i));
+        Fixture cache = new Fixture(dir, 1_000_000);
+        File first = cache.download(URL, () -> false);
+        assertTrue(first.setLastModified(1000));
+        assertNotNull(cache.download(URL + "?second", () -> false));
+        assertNotNull(cache.download(URL, () -> false));
+        assertEquals(2, cache.requests);
+        assertNotNull(cache.download(URL + "?third", () -> false));
+        assertEquals(2, cache.count());
+        assertFalse(first.exists());
+        assertNotNull(cache.cached(URL + "?second"));
+        assertNotNull(cache.cached(URL + "?third"));
     }
 
     private static class Fixture extends AerialCache {
         int requests, transferred;
+        long declaredLength = VIDEO.length;
         boolean ignoreRange, wrongRange;
         String etag = "\"v1\"";
         AtomicBoolean interrupt;
@@ -48,7 +54,7 @@ public class AerialCacheTest {
                             : Integer.parseInt(range.substring(6, range.length() - 1));
                 }
                 @Override public int getResponseCode() { return offset() > 0 ? 206 : 200; }
-                @Override public long getContentLengthLong() { return VIDEO.length - offset(); }
+                @Override public long getContentLengthLong() { return declaredLength - offset(); }
                 @Override public String getHeaderField(String name) {
                     if (name.equals("ETag")) return etag;
                     if (name.equals("Content-Range")) return "bytes " + (wrongRange ? 0 : offset()) + "-" + (VIDEO.length - 1) + "/" + VIDEO.length;
@@ -105,12 +111,13 @@ public class AerialCacheTest {
         try { next.download(URL, () -> false); fail(); } catch (IOException expected) { }
         assertEquals(0, next.transferred); assertNull(next.cached(URL));
     }
-    @Test public void capacityRejectsBodyAndPreservesExistingVideo() throws Exception {
+    @Test public void capacityEvictsOldestBeforeDownloading() throws Exception {
         Fixture cache = new Fixture(temp.newFolder(), 300_000);
         assertNotNull(cache.download(URL, () -> false));
-        int bytes = cache.transferred;
-        assertNull(cache.download(URL + "?second", () -> false));
-        assertEquals(bytes, cache.transferred); assertNotNull(cache.cached(URL));
+        assertNotNull(cache.download(URL + "?second", () -> false));
+        assertEquals(2 * VIDEO.length, cache.transferred);
+        assertNull(cache.cached(URL));
+        assertEquals(1, cache.count());
     }
     @Test public void interruptionAfterLastBytePromotesWithoutAnotherRequest() throws Exception {
         File dir = temp.newFolder(); Fixture cache = new Fixture(dir, 500_000);
@@ -136,5 +143,115 @@ public class AerialCacheTest {
         cache.clear(); assertEquals(0, Objects.requireNonNull(dir.list()).length);
         cache.interrupt = null;
         assertNotNull(cache.download(URL, () -> false)); assertEquals(3, cache.requests);
+    }
+
+    private File seed(File directory, String name, int bytes, long modified) throws Exception {
+        File file = new File(directory, name);
+        Files.write(file.toPath(), new byte[bytes]);
+        assertTrue(file.setLastModified(modified));
+        return file;
+    }
+
+    @Test public void upgradeTrimsFiveVideosToNewestTwoWithoutDownloading() throws Exception {
+        File dir = temp.newFolder();
+        for (int i = 0; i < 5; i++) seed(dir, i + ".mov", 100, 1000 + i);
+        Fixture cache = new Fixture(dir, 1000);
+        cache.trim();
+        assertEquals(2, cache.count());
+        assertEquals(0, cache.requests);
+        assertTrue(new File(dir, "3.mov").exists());
+        assertTrue(new File(dir, "4.mov").exists());
+        assertEquals(2, Objects.requireNonNull(dir.list()).length);
+    }
+
+    @Test public void startupTrimEnforcesByteLimitAsWellAsVideoCount() throws Exception {
+        File dir = temp.newFolder();
+        File first = seed(dir, "first.mov", 200, 1000);
+        File second = seed(dir, "second.mov", 200, 2000);
+        new Fixture(dir, 300).trim();
+        assertFalse(first.exists());
+        assertTrue(second.exists());
+    }
+
+    @Test public void oversizedLegacyFilmIsRemovedWithoutReadingItsContents() throws Exception {
+        File dir = temp.newFolder();
+        File film = new File(dir, "oversized.mov");
+        try (RandomAccessFile file = new RandomAccessFile(film, "rw")) {
+            file.setLength(AerialCache.MAX_VIDEO_BYTES + 1);
+        }
+        new AerialCache(dir).trim();
+        assertFalse(film.exists());
+    }
+
+    @Test public void oversizedResponseIsRejectedBeforeBodyAndDoesNotEvict() throws Exception {
+        Fixture cache = new Fixture(temp.newFolder(), AerialCache.LIMIT);
+        File first = cache.download(URL, () -> false);
+        cache.declaredLength = AerialCache.MAX_VIDEO_BYTES + 1;
+        assertNull(cache.download(URL + "?large", () -> false));
+        assertEquals(VIDEO.length, cache.transferred);
+        assertTrue(first.exists());
+    }
+
+    @Test public void playingFileIsNotEvictedAndBecomesEligibleAfterRelease() throws Exception {
+        Fixture cache = new Fixture(temp.newFolder(), 1_000_000);
+        File first = cache.download(URL, () -> false);
+        assertTrue(first.setLastModified(1000));
+        File playing = cache.pin(URL);
+        try {
+            assertNotNull(playing);
+            File second = cache.download(URL + "?second", () -> false);
+            assertNotNull(cache.download(URL + "?third", () -> false));
+            assertTrue(first.exists());
+            assertFalse(second.exists());
+        } finally { cache.unpin(playing); }
+        assertNotNull(cache.download(URL + "?fourth", () -> false));
+        assertFalse(first.exists());
+    }
+
+    @Test public void allPinnedVideosRefuseNewBodyInsteadOfExceedingLimit() throws Exception {
+        Fixture cache = new Fixture(temp.newFolder(), 1_000_000);
+        cache.download(URL, () -> false);
+        cache.download(URL + "?second", () -> false);
+        File first = cache.pin(URL), second = cache.pin(URL + "?second");
+        int transferred = cache.transferred;
+        try {
+            assertNull(cache.download(URL + "?third", () -> false));
+            assertEquals(transferred, cache.transferred);
+            assertEquals(2, cache.count());
+        } finally { cache.unpin(first); cache.unpin(second); }
+    }
+
+    @Test public void changingDownloadKeepsOnlyOnePartialAndItsMetadata() throws Exception {
+        File dir = temp.newFolder();
+        interrupted(dir);
+        Fixture cache = new Fixture(dir, 500_000);
+        AtomicBoolean stopped = new AtomicBoolean(); cache.interrupt = stopped;
+        try { cache.download(URL + "?second", stopped::get); fail(); }
+        catch (InterruptedIOException expected) { }
+        assertFalse(cache.partial(URL));
+        assertTrue(cache.partial(URL + "?second"));
+        assertEquals(2, Objects.requireNonNull(dir.list()).length);
+    }
+
+    @Test public void staleAndUnvalidatedPartialsAndOrphanMetadataAreRemoved() throws Exception {
+        File dir = temp.newFolder();
+        Fixture cache = interrupted(dir);
+        File[] partials = dir.listFiles((d, name) -> name.endsWith(".part"));
+        assertTrue(partials[0].setLastModified(1000));
+        seed(dir, "unvalidated.part", 100, System.currentTimeMillis());
+        seed(dir, "orphan.etag", 5, 1000);
+        cache.trim();
+        assertEquals(0, Objects.requireNonNull(dir.list()).length);
+    }
+
+    @Test public void completedVideoAndInterruptedCopyDoNotCoexistAfterPromotion() throws Exception {
+        File dir = temp.newFolder();
+        interrupted(dir);
+        Fixture cache = new Fixture(dir, 500_000);
+        assertNotNull(cache.download(URL, () -> false));
+        assertEquals(1, Objects.requireNonNull(dir.list()).length);
+        assertEquals(1, cache.count());
+        cache.download(URL, () -> false);
+        assertEquals(1, cache.requests);
     }
 }

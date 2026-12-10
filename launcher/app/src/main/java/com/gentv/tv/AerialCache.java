@@ -7,17 +7,21 @@ import java.nio.charset.Charset;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.security.MessageDigest;
-import java.util.Locale;
+import java.util.*;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Persistent videos. Cache at most five complete films, retaining space for the OS.
- * Never evict playable films just to download more: a full cache plays offline until cleared. */
+/** Persistent, FIFO-bounded screensaver videos; complete and partial files share one budget. */
 class AerialCache {
-    static final int MAX_VIDEOS = 5;
-    static final long LIMIT = Long.MAX_VALUE;
+    static final int MAX_VIDEOS = 2;
+    static final long LIMIT = 512L * 1024 * 1024;
+    // Leave room for resume metadata when two maximum-size videos share the budget.
+    static final long MAX_VIDEO_BYTES = 256L * 1024 * 1024 - 1024;
+    static final long RESERVE_BYTES = 64L * 1024 * 1024;
+    private static final long PART_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000;
     private static final Object LOCK = new Object();
+    private static final Map<File, Integer> PLAYING = new HashMap<>();
     private static final Pattern RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)");
     private final File directory;
     private final long limit;
@@ -38,6 +42,21 @@ class AerialCache {
         try { File f = file(url, ".mov"); return f.isFile() && f.length() > 0 ? f : null; }
         catch (IOException e) { return null; }
     }
+    /** A short lock, separate from network I/O, protects the file until the decoder is released. */
+    File pin(String url) {
+        synchronized (PLAYING) {
+            File file = cached(url);
+            if (file != null) PLAYING.put(file, PLAYING.getOrDefault(file, 0) + 1);
+            return file;
+        }
+    }
+    void unpin(File file) {
+        synchronized (PLAYING) {
+            int count = PLAYING.getOrDefault(file, 0);
+            if (count <= 1) PLAYING.remove(file);
+            else PLAYING.put(file, count - 1);
+        }
+    }
     boolean partial(String url) {
         try { return file(url, ".part").isFile(); } catch (IOException e) { return false; }
     }
@@ -50,6 +69,61 @@ class AerialCache {
         File[] files = directory.listFiles();
         if (files != null) for (File f : files) bytes += f.length();
         return bytes;
+    }
+    private File[] oldest(String suffix) {
+        File[] files = directory.listFiles((dir, name) -> name.endsWith(suffix));
+        if (files == null) return new File[0];
+        Arrays.sort(files, Comparator.comparingLong(File::lastModified).thenComparing(File::getName));
+        return files;
+    }
+    private boolean remove(File file) throws IOException {
+        synchronized (PLAYING) {
+            if (PLAYING.containsKey(file)) return false;
+            if (file.exists() && !file.delete()) throw new IOException("Cannot trim screensaver cache");
+            return true;
+        }
+    }
+    private void discardPart(File part) throws IOException {
+        remove(part);
+        remove(new File(directory, part.getName().replace(".part", ".etag")));
+    }
+    /** Upgrade cleanup also runs without entering the screensaver. Keep only one resumable partial. */
+    void trim() throws IOException {
+        synchronized (LOCK) {
+            File[] parts = oldest(".part");
+            File keep = null;
+            for (int i = parts.length - 1; i >= 0; i--) {
+                File part = parts[i];
+                File complete = new File(directory, part.getName().replace(".part", ".mov"));
+                File metadata = new File(directory, part.getName().replace(".part", ".etag"));
+                String[] fields = metadata.isFile() && metadata.length() <= 1024
+                        ? new String(Files.readAllBytes(metadata.toPath()), Charset.forName("UTF-8")).split("\n", -1)
+                        : new String[0];
+                long expected = -1;
+                try { if (fields.length == 2) expected = Long.parseLong(fields[1]); }
+                catch (NumberFormatException ignored) { }
+                if (keep == null && !complete.isFile() && fields.length == 2 && strong(fields[0])
+                        && expected > 0 && expected <= MAX_VIDEO_BYTES && expected <= limit && part.length() <= expected
+                        && System.currentTimeMillis() - part.lastModified() <= PART_MAX_AGE_MS) keep = part;
+                else discardPart(part);
+            }
+            for (File metadata : oldest(".etag")) {
+                if (!new File(directory, metadata.getName().replace(".etag", ".part")).isFile()) remove(metadata);
+            }
+            for (File film : oldest(".mov")) {
+                if (film.length() == 0 || film.length() > MAX_VIDEO_BYTES) remove(film);
+            }
+            // A partial occupies a video slot too: it must not become a third completed film.
+            makeRoom(0, keep != null && keep.isFile() ? 1 : 0);
+            if (used() > limit && keep != null) discardPart(keep);
+        }
+    }
+    private boolean makeRoom(long extra, int slots) throws IOException {
+        for (File film : oldest(".mov")) {
+            if (count() + slots <= MAX_VIDEOS && used() + extra <= limit) break;
+            remove(film);
+        }
+        return count() + slots <= MAX_VIDEOS && used() + extra <= limit;
     }
     void cancel() { ConnectionAbort.abort(connection); }
     void clear() throws IOException {
@@ -64,10 +138,12 @@ class AerialCache {
     File download(String url, BooleanSupplier cancelled) throws IOException {
         synchronized (LOCK) {
             if (cancelled.getAsBoolean()) throw new InterruptedIOException();
+            trim();
             File hit = cached(url); if (hit != null) return hit;
-            if (count() >= MAX_VIDEOS) return null;
             if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cache unavailable");
             File part = file(url, ".part"), metadata = file(url, ".etag");
+            // There is a single active transfer. Never leave another URL's resumable copy behind.
+            for (File other : oldest(".part")) if (!other.equals(part)) discardPart(other);
             String saved = metadata.isFile() ? new String(Files.readAllBytes(metadata.toPath()), Charset.forName("UTF-8")) : "";
             String[] fields = saved.split("\\n", -1);
             String validator = fields[0];
@@ -86,7 +162,7 @@ class AerialCache {
             if (offset > 0 && !strong(validator)) {
                 Files.deleteIfExists(part.toPath()); offset = 0;
             }
-            if (used() >= limit || directory.getUsableSpace() < 16L * 1024 * 1024) return null;
+            if (directory.getUsableSpace() < RESERVE_BYTES) return null;
             HttpURLConnection c = open(url);
             connection = c;
             c.setRequestProperty("Accept-Encoding", "identity");
@@ -117,16 +193,16 @@ class AerialCache {
                     throw new IOException("Stale partial transfer");
                 } else throw new IOException("Video HTTP " + status);
                 // Known length lets us reject oversized videos before consuming the body.
-                long available = limit - used() + part.length();
-                if (total <= 0 || total > available) {
+                if (total <= 0 || total > MAX_VIDEO_BYTES || total > limit) {
                     Files.deleteIfExists(part.toPath()); Files.deleteIfExists(metadata.toPath());
                     return null;
                 }
-                if (total - offset > directory.getUsableSpace() - 16L * 1024 * 1024) return null;
+                if (total - offset > directory.getUsableSpace() - RESERVE_BYTES) return null;
                 String etag = c.getHeaderField("ETag");
                 byte[] meta = strong(etag) ? (etag + "\n" + total).getBytes(Charset.forName("UTF-8")) : new byte[0];
                 // Check metadata before writing it, so even partial transfers stay within budget.
-                if (used() - part.length() - metadata.length() + total + meta.length > limit) {
+                long extra = total + meta.length - part.length() - metadata.length();
+                if (total + meta.length > limit || !makeRoom(extra, 1)) {
                     Files.deleteIfExists(part.toPath()); Files.deleteIfExists(metadata.toPath());
                     return null;
                 }
@@ -138,6 +214,7 @@ class AerialCache {
                         if (cancelled.getAsBoolean()) throw new InterruptedIOException();
                         n = in.read(buffer); if (n == -1) break;
                         if (received + n > total) throw new IOException("Video exceeds declared length");
+                        if (n > directory.getUsableSpace() - RESERVE_BYTES) throw new IOException("Low disk space");
                         out.write(buffer, 0, n); received += n;
                     }
                     if (received != total) throw new IOException("Incomplete video");
