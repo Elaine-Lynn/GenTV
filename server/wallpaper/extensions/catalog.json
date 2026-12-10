@@ -219,6 +219,143 @@
       ],
       "repository": "papeelee700/xingxuan-tv",
       "signingCertificateSha256": "da79be6cf798df6430df199d6924dd7c4cdd6acf3e01bc678a7e5178ca4595c7"
+    },
+    {
+      "id": "yun-gallery",
+      "package": "com.dangbei.yungallery",
+      "source": "community",
+      "partner": true,
+      "name": "云相册",
+      "nameEn": "Cloud Album",
+      "summary": "家人用手机扫码上传，照片自动编成一段段回忆，在电视上轮播。",
+      "summaryEn": "Family members upload from their phones; photos become memories that play on TV.",
+      "description": "家庭共享的电视相册：家人用手机扫码即可把照片传到电视上，照片会按日子、家人和节日自动编成一段段「回忆」，以相框、缓慢推拉和配乐的幻灯片在大屏上播放。加入首页第一行后，聚焦图标即在桌面轮播最新的回忆；回忆不足三个时附上扫码上传卡，按确认键直接打开上传页。需要登录当贝账号。",
+      "descriptionEn": "A shared family album for TV: family members scan a code to send photos from their phones, and the photos are grouped by day, family member and holiday into memories that play as slideshows with photo frames, slow pans and music. On the first Home row, focusing its icon plays the newest memory over your wallpaper; with fewer than three memories it adds a scan-to-upload card, and OK opens the upload page. Requires a Dangbei account.",
+      "author": "当贝",
+      "authorEn": "Dangbei",
+      "tags": ["家庭相册", "回忆", "扫码上传", "需登录"],
+      "tagsEn": ["Family album", "Memories", "Scan to upload", "Sign-in required"],
+      "homeShows": ["最新回忆轮播", "回忆标题与日期", "扫码上传卡"],
+      "homeShowsEn": ["Latest memory slideshow", "Memory title and date", "Scan-to-upload card"],
+      "versionName": "2.3.0v1",
+      "screenshots": [
+        {
+          "file": "yungallery-home.webp",
+          "caption": "桌面内容：聚焦图标即轮播最新回忆",
+          "captionEn": "On Home: the newest memory plays when the icon is focused"
+        },
+        {
+          "file": "yungallery-memories.webp",
+          "caption": "应用内：回忆列表与扫码上传卡",
+          "captionEn": "In the app: memories and the scan-to-upload card"
+        },
+        {
+          "file": "yungallery-album.webp",
+          "caption": "应用内：家庭相册",
+          "captionEn": "In the app: the family album"
+        }
+      ],
+      "signingCertificateSha256": "ffc5f19a14f0cc09ce7b0568f67cd4041270e201731be6cfd52d500b59f76727",
+      "apk": {
+        "file": "yungallery-v2.3.0v1-code20301.apk",
+        "versionName": "2.3.0v1",
+        "versionCode": 20301,
+        "size": 26358173,
+        "sha256": "ef60b119832de76af7c81e1c7d28bc8b1b3a130a9bdbadf08ce726e1d4421db0"
+      }
+    },
+    {
+      "id": "smarttube",
+      "package": "org.smarttube.stable",
+      "source": "community",
+      "name": "SmartTube",
+      "nameEn": "SmartTube",
+      "summary": "无广告观看 YouTube，并把最近观看影片直接显示在 GenTV 首页。",
+      "summaryEn": "Watch YouTube without ads and see recently watched videos directly on GenTV Home.",
+      "description": "面向 Android TV 的开源 YouTube 客户端，支持 4K、HDR、遥控器操作、自动帧率、字幕、SponsorBlock 和 DeArrow，无需 Google 服务。此 GenTV 适配版使用 GHCP 1；加入首页第一行后，聚焦图标即可看到最多 9 个最近观看影片、播放进度和封面，按 OK 可继续播放。应用内自更新已移除，后续版本由 GenTV 插件中心或 GitHub 提供。",
+      "descriptionEn": "An open-source YouTube client for Android TV with 4K, HDR, remote navigation, automatic frame rate, captions, SponsorBlock and DeArrow, without requiring Google services. This GenTV build uses GHCP 1: place it on the first Home row to see up to nine recently watched videos with progress and covers, then press OK to resume. In-app self-update is removed; updates are provided through the GenTV extension centre or GitHub.",
+      "author": "SmartTube 开发者 / backrt GenTV 适配",
+      "authorEn": "SmartTube developers / GenTV port by backrt",
+      "tags": ["YouTube", "无广告", "SponsorBlock", "开源"],
+      "tagsEn": ["YouTube", "Ad-free", "SponsorBlock", "Open source"],
+      "homeShows": ["最近观看", "播放进度", "最多 9 个封面"],
+      "homeShowsEn": ["Recently watched", "Playback progress", "Up to nine covers"],
+      "screenshots": [
+        {
+          "file": "smarttube-gentv-home.jpg",
+          "caption": "桌面内容：最近观看、播放进度与 9 张封面",
+          "captionEn": "On Home: recently watched videos, progress and nine covers"
+        },
+        {
+          "file": "smarttube-home.jpg",
+          "caption": "应用内：首页推荐与时下流行",
+          "captionEn": "In the app: Home recommendations and trending videos"
+        },
+        {
+          "file": "smarttube-shorts.jpg",
+          "caption": "应用内：电视遥控器适配的短视频浏览",
+          "captionEn": "In the app: TV-remote-friendly Shorts browsing"
+        },
+        {
+          "file": "smarttube-kids.jpg",
+          "caption": "应用内：儿童内容与节目列表",
+          "captionEn": "In the app: kids content and programme lists"
+        },
+        {
+          "file": "smarttube-settings.jpg",
+          "caption": "设置：字幕、自动帧率、SponsorBlock 与备份",
+          "captionEn": "Settings: captions, auto frame rate, SponsorBlock and backup"
+        }
+      ],
+      "repository": "backrt/SmartTube",
+      "signingCertificateSha256": "a317e7cc1c3847ed161f1ae3284e0dd8d2bb773065204b0f02f708f4092f469f"
+    },
+    {
+      "id": "bbll",
+      "package": "com.xx.blbl",
+      "source": "community",
+      "name": "BBLL",
+      "nameEn": "BBLL",
+      "summary": "在电视上浏览哔哩哔哩，并把最近观看直接显示在 GenTV 首页。",
+      "summaryEn": "Browse Bilibili on TV and see recently watched videos directly on GenTV Home.",
+      "description": "面向 Android TV 的第三方哔哩哔哩客户端。此 GenTV 适配版使用 GHCP 1；加入首页第一行后，聚焦图标即可看到最多 9 条最近观看、播放进度和已缓存封面；暂无历史时显示热门推荐，按 OK 可打开对应视频。应用内自更新已移除，后续版本由 GenTV 插件中心或 GitHub 提供。",
+      "descriptionEn": "A third-party Bilibili client for Android TV. This GenTV build uses GHCP 1: place it on the first Home row to see up to nine recently watched videos with progress and cached covers; recommendations appear when history is empty, and OK opens the selected video. In-app self-update is removed; updates are provided through the GenTV extension centre or GitHub.",
+      "author": "BBLL 开发者 / backrt GenTV 适配",
+      "authorEn": "BBLL developers / GenTV port by backrt",
+      "tags": ["哔哩哔哩", "视频", "电视", "GHCP 1"],
+      "tagsEn": ["Bilibili", "Video", "TV", "GHCP 1"],
+      "homeShows": ["最近观看或热门推荐", "播放进度", "最多 9 张封面"],
+      "homeShowsEn": ["History/recommendations", "Playback progress", "Up to nine covers"],
+      "versionName": "1.4.9-gentv.4",
+      "screenshots": [
+        {
+          "file": "bbll-gentv-home.jpg",
+          "caption": "桌面内容：最近观看或热门推荐、播放进度与 9 张封面",
+          "captionEn": "On Home: history or recommendations, progress and nine covers"
+        },
+        {
+          "file": "bbll-app-home.jpg",
+          "caption": "应用内：BBLL 热门首页",
+          "captionEn": "In the app: BBLL trending Home"
+        },
+        {
+          "file": "bbll-app-recommend.jpg",
+          "caption": "应用内：个性化推荐",
+          "captionEn": "In the app: personalized recommendations"
+        },
+        {
+          "file": "bbll-app-bangumi.jpg",
+          "caption": "应用内：番剧内容浏览",
+          "captionEn": "In the app: browse anime series"
+        },
+        {
+          "file": "bbll-app-detail.jpg",
+          "caption": "应用内：视频详情与选集",
+          "captionEn": "In the app: video details and episodes"
+        }
+      ],
+      "repository": "backrt/BBLL",
+      "signingCertificateSha256": "3782bf099d420c5af74cc9fe0288e3e11277856da018a9dc51ac1127462f9f1d"
     }
   ]
 }
