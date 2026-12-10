@@ -221,6 +221,50 @@
       "signingCertificateSha256": "da79be6cf798df6430df199d6924dd7c4cdd6acf3e01bc678a7e5178ca4595c7"
     },
     {
+      "id": "yun-gallery",
+      "package": "com.dangbei.yungallery",
+      "source": "community",
+      "partner": true,
+      "name": "云相册",
+      "nameEn": "Cloud Album",
+      "summary": "家人用手机扫码上传，照片自动编成一段段回忆，在电视上轮播。",
+      "summaryEn": "Family members upload from their phones; photos become memories that play on TV.",
+      "description": "家庭共享的电视相册：家人用手机扫码即可把照片传到电视上，照片会按日子、家人和节日自动编成一段段「回忆」，以相框、缓慢推拉和配乐的幻灯片在大屏上播放。加入首页第一行后，聚焦图标即在桌面轮播最新的回忆；回忆不足三个时附上扫码上传卡，按确认键直接打开上传页。需要登录当贝账号。",
+      "descriptionEn": "A shared family album for TV: family members scan a code to send photos from their phones, and the photos are grouped by day, family member and holiday into memories that play as slideshows with photo frames, slow pans and music. On the first Home row, focusing its icon plays the newest memory over your wallpaper; with fewer than three memories it adds a scan-to-upload card, and OK opens the upload page. Requires a Dangbei account.",
+      "author": "当贝",
+      "authorEn": "Dangbei",
+      "tags": ["家庭相册", "回忆", "扫码上传", "需登录"],
+      "tagsEn": ["Family album", "Memories", "Scan to upload", "Sign-in required"],
+      "homeShows": ["最新回忆轮播", "回忆标题与日期", "扫码上传卡"],
+      "homeShowsEn": ["Latest memory slideshow", "Memory title and date", "Scan-to-upload card"],
+      "versionName": "2.3.0v1",
+      "screenshots": [
+        {
+          "file": "yungallery-home.webp",
+          "caption": "桌面内容：聚焦图标即轮播最新回忆",
+          "captionEn": "On Home: the newest memory plays when the icon is focused"
+        },
+        {
+          "file": "yungallery-memories.webp",
+          "caption": "应用内：回忆列表与扫码上传卡",
+          "captionEn": "In the app: memories and the scan-to-upload card"
+        },
+        {
+          "file": "yungallery-album.webp",
+          "caption": "应用内：家庭相册",
+          "captionEn": "In the app: the family album"
+        }
+      ],
+      "signingCertificateSha256": "ffc5f19a14f0cc09ce7b0568f67cd4041270e201731be6cfd52d500b59f76727",
+      "apk": {
+        "file": "yungallery-v2.3.0v1-code20301.apk",
+        "versionName": "2.3.0v1",
+        "versionCode": 20301,
+        "size": 26358173,
+        "sha256": "ef60b119832de76af7c81e1c7d28bc8b1b3a130a9bdbadf08ce726e1d4421db0"
+      }
+    },
+    {
       "id": "smarttube",
       "package": "org.smarttube.stable",
       "source": "community",
