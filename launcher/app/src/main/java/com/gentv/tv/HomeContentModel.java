@@ -28,11 +28,12 @@ final class HomeContentModel {
         /** {@code group}: heading of the media-grid list this row belongs to; empty when absent. */
         final String group;
         final double progress;
-        final boolean showCaption;
-        Item(String id, String title, String subtitle, String image, String icon, String activity, String actionId, double progress, String video, String group, boolean showCaption) {
+        final boolean showCaption, imageAsBackground;
+        Item(String id, String title, String subtitle, String image, String icon, String activity, String actionId, double progress, String video, String group, boolean showCaption, boolean imageAsBackground) {
             this.id=id; this.title=title; this.subtitle=subtitle; this.image=image; this.icon=icon;
             this.activity=activity; this.actionId=actionId; this.progress=progress; this.video=video; this.group=group;
             this.showCaption=showCaption;
+            this.imageAsBackground=imageAsBackground;
         }
     }
     private HomeContentModel(String id, String template, String title, String subtitle, String privacy,
@@ -83,8 +84,13 @@ final class HomeContentModel {
                     || !activity.isEmpty())) throw new JSONException("channel preview item");
             Object caption=item.has("showCaption")?item.get("showCaption"):Boolean.FALSE;
             if (!(caption instanceof Boolean)) throw new JSONException("showCaption");
+            Object rowBackground=item.opt("imageAsBackground");
+            if (item.has("imageAsBackground") && !(rowBackground instanceof Boolean)) {
+                throw new JSONException("imageAsBackground");
+            }
             items.add(new Item(itemId,text(item,"title",80,true),text(item,"subtitle",160,false),
-                    image(item,"image"),channels?"":image(item,"icon"),activity,action,progress,video,text(item,"group",24,false), Boolean.TRUE.equals(caption)));
+                    image(item,"image"),channels?"":image(item,"icon"),activity,action,progress,video,text(item,"group",24,false), Boolean.TRUE.equals(caption),
+                    MEDIA_GRID.equals(template) && Boolean.TRUE.equals(rowBackground)));
         }
         return new HomeContentModel(id,template,title,subtitle,privacy,background,ttl,items);
     }

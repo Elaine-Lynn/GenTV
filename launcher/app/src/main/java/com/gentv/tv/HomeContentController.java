@@ -82,7 +82,7 @@ final class HomeContentController {
     private final float density;
     private final boolean animations,reduced;
     private HomeContentRegistry.Extension extension;
-    private HomeContentModel snapshot;
+    private HomeContentModel snapshot, defaultGrid;
     private ServiceConnection connection;
     private Messenger reply;
     private String key;
@@ -101,13 +101,25 @@ final class HomeContentController {
     private View topReturn;
     private final Runnable requestTimeout=this::requestTimedOut;
     private void requestTimedOut(){
+        if(defaultGrid!=null || validAction(snapshot,extension)){
+            useDefaultAfterFailure(generation);
+            return;
+        }
         // One cold-start retry per focus, never an unbounded polling loop. Home remains usable throughout.
         if(!retried&&key!=null&&extension!=null&&snapshot==null&&host.allowedNow()){
             retried=true;disconnect();int token=++generation;
             main.postDelayed(()->request(token),500);
         }else stop(false);
     }
-    private final Runnable expiry=()->stop(true);
+    private final Runnable expiry=this::expireSnapshot;
+    private void expireSnapshot(){
+        if(defaultGrid==null||!host.allowedNow()||!HomeContentRegistry.allowed(activity,extension)){
+            stop(true);
+            return;
+        }
+        show(defaultGrid,generation);
+        main.postDelayed(refresh,5000);
+    }
     private final Runnable refresh=this::refreshSnapshot;
     private void refreshSnapshot(){if(key!=null&&host.allowedNow())request(++generation);}
 
@@ -176,9 +188,39 @@ final class HomeContentController {
         main.postDelayed(()->{
             if(!current(token)){abandon(token);return;}
             submit(()->{HomeContentRegistry.Extension e=HomeContentRegistry.find(activity,next);
+                HomeContentModel initial=readDefaultGrid(e);
                 main.post(()->{if(!current(token)){abandon(token);return;}if(e==null||!HomeContentRegistry.allowed(activity,e)){stop(false);return;}
-                    extension=e;request(token);});});
+                    extension=e;
+                    defaultGrid=initial;
+                    if(defaultGrid!=null)show(defaultGrid,token);
+                    request(token);});});
         },200);
+    }
+
+    private HomeContentModel readDefaultGrid(HomeContentRegistry.Extension source) {
+        if(source==null||source.defaultGrid==0||!HomeContentRegistry.allowed(activity,source))return null;
+        try {
+            HomeContentModel initial=HomeContentDefaultGrid.read(activity,source);
+            if(initial!=null)validate(initial,source);
+            return initial;
+        } catch(Exception|LinkageError invalid) {
+            return null;
+        }
+    }
+
+    private void useDefaultAfterFailure(int token){
+        if(!current(token))return;
+        boolean keepSnapshot=validAction(snapshot,extension);
+        if(!keepSnapshot&&(defaultGrid==null||!HomeContentRegistry.allowed(activity,extension))){
+            stop(false);
+            return;
+        }
+        ++generation;
+        main.removeCallbacks(requestTimeout);
+        disconnect();
+        if(!keepSnapshot&&snapshot!=defaultGrid)show(defaultGrid,generation);
+        main.removeCallbacks(refresh);
+        main.postDelayed(refresh,5000);
     }
     private boolean current(int token){return !disposed&&token==generation&&key!=null&&host.allowedNow();}
     /**
@@ -207,7 +249,13 @@ final class HomeContentController {
                     try {
                         HomeContentModel model=HomeContentModel.parse(json);
                         validate(model,expected);
-                        main.post(()->{if(current(token)&&extension==expected){main.removeCallbacks(requestTimeout);show(model,token);}});
+                        main.post(()->{
+                            if(current(token)&&extension==expected){
+                                main.removeCallbacks(requestTimeout);
+                                if(model.items.isEmpty()&&defaultGrid!=null)useDefaultAfterFailure(token);
+                                else show(model,token);
+                            }
+                        });
                     } catch(Exception|LinkageError invalid){main.post(()->{if(current(token))stop(false);});}
                 });
             }catch(RuntimeException invalid){stop(false);}
@@ -222,15 +270,15 @@ final class HomeContentController {
                 b.putInt("widthDp",(int)(content.getWidth()/density));b.putInt("heightDp",(int)(availableHeight/density));
                 b.putBoolean("channelPreview",true);b.putBoolean("itemIcon",true);b.putBoolean("mediaGrid",true);
                 request.setData(b);
-                submit(()->{try{new Messenger(binder).send(request);}catch(Exception e){main.post(()->{if(current(token))stop(false);});}});
+                submit(()->{try{new Messenger(binder).send(request);}catch(Exception e){main.post(()->useDefaultAfterFailure(token));}});
             }
-            @Override public void onServiceDisconnected(ComponentName name){if(current(token))stop(true);}
-            @Override public void onBindingDied(ComponentName name){if(current(token))stop(true);}
-            @Override public void onNullBinding(ComponentName name){if(current(token))stop(false);}
+            @Override public void onServiceDisconnected(ComponentName name){useDefaultAfterFailure(token);}
+            @Override public void onBindingDied(ComponentName name){useDefaultAfterFailure(token);}
+            @Override public void onNullBinding(ComponentName name){useDefaultAfterFailure(token);}
         };
         main.removeCallbacks(requestTimeout);main.postDelayed(requestTimeout,1000);
-        try{if(!activity.bindService(new Intent(HomeContentRegistry.ACTION).setComponent(expected.service),connection,Context.BIND_AUTO_CREATE))stop(false);}
-        catch(RuntimeException failure){stop(false);}
+        try{if(!activity.bindService(new Intent(HomeContentRegistry.ACTION).setComponent(expected.service),connection,Context.BIND_AUTO_CREATE))useDefaultAfterFailure(token);}
+        catch(RuntimeException failure){useDefaultAfterFailure(token);}
     }
     private void validate(HomeContentModel model,HomeContentRegistry.Extension e) throws Exception {
         HomeContentRegistry.Extension now=HomeContentRegistry.find(activity,e.key());
@@ -287,11 +335,19 @@ final class HomeContentController {
     private void show(HomeContentModel model,int token) {
         boolean wasFocused=inContent();
         String selected=wasFocused&&activity.getCurrentFocus().getTag() instanceof String?(String)activity.getCurrentFocus().getTag():null;
-        snapshot=model;expiresAt=SystemClock.elapsedRealtime()+model.ttlSeconds*1000L;
-        main.removeCallbacks(expiry);main.postDelayed(expiry,model.ttlSeconds*1000L);
-        // Content expiry is a hard boundary; refresh is foreground-only and bounded by the same session.
+        View reusableGrid=snapshot!=null&&validAction(snapshot,extension)
+                &&HomeContentModel.MEDIA_GRID.equals(snapshot.template)
+                &&"public".equals(snapshot.privacy)&&"public".equals(model.privacy)?pane:null;
+        snapshot=model;
+        main.removeCallbacks(expiry);
         main.removeCallbacks(refresh);
-        if(model.ttlSeconds>2)main.postDelayed(refresh,Math.max(1000,model.ttlSeconds*1000L-1000));
+        if(model==defaultGrid){
+            expiresAt=Long.MAX_VALUE;
+        }else{
+            expiresAt=SystemClock.elapsedRealtime()+model.ttlSeconds*1000L;
+            main.postDelayed(expiry,model.ttlSeconds*1000L);
+            if(model.ttlSeconds>2)main.postDelayed(refresh,Math.max(1000,model.ttlSeconds*1000L-1000));
+        }
         if(model.items.isEmpty()){boolean focused=inContent();clearPresentation(false);if(focused)host.returnToTile(key);host.contentEnded(key);return;}
         if(outgoing!=null){outgoing.animate().cancel();content.removeView(outgoing);outgoing=null;}
         View previousPane=pane;
@@ -308,7 +364,7 @@ final class HomeContentController {
             panel.addView(channelPreview,new LinearLayout.LayoutParams(-1,-1));
             firstAction=channelPreview.initialFocus();
         }else if(HomeContentModel.MEDIA_GRID.equals(model.template)){
-            firstAction=gridPanel(panel,model,token);
+            firstAction=gridPanel(panel,model,token,reusableGrid);
         }else{
             boolean isSummary="summary".equals(model.template);
             boolean compactVideo = TIVPLAY_PACKAGE.equals(extension.activity.getPackageName());
@@ -493,13 +549,13 @@ final class HomeContentController {
     /**
      * {@code media_grid} (capability {@code mediaGrid}): up to four columns, centred with margins. Item 1 is a tall lead
      * card (about 4:5) with its title and subtitle at its top left; items 2–3 are two stacked 16:10 cards with optional cover captions;
-     * items 4–9 are rows of up to two lists on glass panels, three rows each, every row a small 16:10 thumbnail beside
+     * items 4–9 are rows of up to two lists, three rows each, every row a small 16:10 thumbnail beside
      * its title and subtitle. Consecutive rows with the same {@code group} form one list headed by it (rows without a
      * group are simply taken three at a time). Slots stay where they are when items are missing; nothing stretches. Up/Down move within a
      * column (past its top to the top bar, past its bottom to the dock), Left/Right to the nearest item of the next
      * column. Entering from the dock lands on the lead card.
      */
-    private View gridPanel(LinearLayout panel,HomeContentModel model,int token){
+    private View gridPanel(LinearLayout panel,HomeContentModel model,int token,View reusableGrid){
         int lift=dp(10),columnGap=dp(32),gap=dp(20);
         TextView source=text(extension.label.toUpperCase(java.util.Locale.ROOT),12,0x8CFFFFFF,UiFont.get(activity,R.string.font_medium));
         source.setMaxLines(1);if(Build.VERSION.SDK_INT>=21)source.setLetterSpacing(0.18f);panel.addView(source);
@@ -534,7 +590,7 @@ final class HomeContentController {
         List<HomeContentModel.Item> items=model.items;
         // Lead.
         if(!items.isEmpty()){
-            FrameLayout lead=coverCard(items.get(0),true,token);
+            FrameLayout lead=coverCard(items.get(0),true,token,reusableGrid);
             row.addView(lead,new LinearLayout.LayoutParams(leadW,h));
             if(!items.get(0).activity.isEmpty()){gridAction(lead,items.get(0),model,1.04f,token,false);columns.get(0).add(lead);}
         }
@@ -543,7 +599,7 @@ final class HomeContentController {
             LinearLayout stack=new LinearLayout(activity);stack.setOrientation(LinearLayout.VERTICAL);
             stack.setClipChildren(false);stack.setClipToPadding(false);
             for(int i=1;i<Math.min(3,items.size());i++){
-                FrameLayout card=coverCard(items.get(i),false,token);
+                FrameLayout card=coverCard(items.get(i),false,token,reusableGrid);
                 LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(cardW,cardH);if(i>1)lp.topMargin=gap;
                 stack.addView(card,lp);
                 if(!items.get(i).activity.isEmpty()){gridAction(card,items.get(i),model,1.05f,token,false);columns.get(1).add(card);}
@@ -554,21 +610,21 @@ final class HomeContentController {
         for(int l=0;l<lists.size();l++){
             List<HomeContentModel.Item> rows=lists.get(l);
             LinearLayout list=new LinearLayout(activity);list.setOrientation(LinearLayout.VERTICAL);
-            HomeContentModel.Item first = rows.get(0);
-            boolean textOnly = rows.size() == 1 && first.image.isEmpty() && first.activity.isEmpty();
-            list.setBackground(textOnly ? gridTextSurface(false) : listSurface());
-            int pad=dp(10);list.setPadding(pad,pad,pad,pad);
+            list.setClipChildren(false);
             String heading=rows.get(0).group;int headingH=0;
             if(!heading.isEmpty()){
                 TextView head=text(heading,15,0xE6FFFFFF,UiFont.get(activity,R.string.font_medium));head.setMaxLines(1);
-                head.setPadding(dp(10),dp(6),dp(10),dp(4));head.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+                head.setPadding(dp(12),dp(1),dp(12),dp(8));head.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
                 head.measure(View.MeasureSpec.makeMeasureSpec(listW,View.MeasureSpec.AT_MOST),View.MeasureSpec.makeMeasureSpec(0,View.MeasureSpec.UNSPECIFIED));
                 headingH=head.getMeasuredHeight();list.addView(head);
             }
-            int rowH=(h-2*pad-headingH)/3;
+            int rowGap=dp(8);
+            int rowH=Math.max(1,(h-headingH-2*rowGap)/3);
             for(HomeContentModel.Item item:rows){
-                FrameLayout line=listRow(item,rowH,token);
-                list.addView(line,new LinearLayout.LayoutParams(-1,rowH));
+                FrameLayout line=listRow(item,rowH,token,reusableGrid);
+                LinearLayout.LayoutParams lineParams=new LinearLayout.LayoutParams(-1,rowH);
+                if(list.getChildCount()>(headingH==0?0:1))lineParams.topMargin=rowGap;
+                list.addView(line,lineParams);
                 if(!item.activity.isEmpty()){gridAction(line,item,model,1f,token,true);columns.get(2+l).add(line);}
             }
             LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(listW,h);lp.setMarginStart(columnGap);row.addView(list,lp);
@@ -593,7 +649,7 @@ final class HomeContentController {
         return lists;
     }
     /** The lead has text at the top; stacked covers can opt into a caption. */
-    private FrameLayout coverCard(HomeContentModel.Item item,boolean lead,int token){
+    private FrameLayout coverCard(HomeContentModel.Item item,boolean lead,int token,View reusableGrid){
         FrameLayout frame=new FrameLayout(activity);frame.setClipChildren(true);
         boolean cover=!item.image.isEmpty();
         frame.setBackground(cover ? mediaSurface(false) : gridTextSurface(false));
@@ -601,7 +657,7 @@ final class HomeContentController {
             ImageView art=new ImageView(activity);art.setScaleType(ImageView.ScaleType.CENTER_CROP);
             art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             frame.addView(art,new FrameLayout.LayoutParams(-1,-1));
-            load(item.image,art,false,false,lead,token,extension);
+            loadGridCover(item,art,lead,token,reusableGrid);
         }
         if(cover&&lead){
             View shade=new View(activity);
@@ -637,16 +693,36 @@ final class HomeContentController {
         return frame;
     }
     /** A list row: small 16:10 thumbnail (when the item has a cover) beside one line of title and one of subtitle. */
-    private FrameLayout listRow(HomeContentModel.Item item,int rowH,int token){
+    private FrameLayout listRow(HomeContentModel.Item item,int rowH,int token,View reusableGrid){
         FrameLayout frame=new FrameLayout(activity);
+        frame.setBackground(rowSurface(false));
         LinearLayout line=new LinearLayout(activity);line.setOrientation(LinearLayout.HORIZONTAL);line.setGravity(Gravity.CENTER_VERTICAL);
         int pad=dp(8);line.setPadding(dp(10),pad,dp(10),pad);
-        if(!item.image.isEmpty()){
-            int th=Math.min(rowH-2*pad,dp(50)),tw=th*16/10;
+        if(item.imageAsBackground && !item.image.isEmpty()){
+            if(Build.VERSION.SDK_INT>=21)frame.setClipToOutline(true);
+            ImageView art=new ImageView(activity);
+            art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout artworkRow=new LinearLayout(activity);
+            artworkRow.addView(new View(activity),new LinearLayout.LayoutParams(0,-1,2));
+            FrameLayout artwork=new FrameLayout(activity);
+            artwork.addView(art,new FrameLayout.LayoutParams(-1,-1));
+            loadGridCover(item,art,false,token,reusableGrid);
+            View shade=new View(activity);
+            GradientDrawable.Orientation fade=root.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL
+                    ?GradientDrawable.Orientation.RIGHT_LEFT:GradientDrawable.Orientation.LEFT_RIGHT;
+            shade.setBackground(new GradientDrawable(fade,new int[]{0xFF151F30,0x30151F30,0x00151F30}));
+            artwork.addView(shade,new FrameLayout.LayoutParams(-1,-1));
+            artworkRow.addView(artwork,new LinearLayout.LayoutParams(0,-1,3));
+            frame.addView(artworkRow,new FrameLayout.LayoutParams(-1,-1));
+            line.setPaddingRelative(dp(14),pad,dp(14),pad);
+        }else if(!item.image.isEmpty()){
+            int th=Math.max(1,Math.min(rowH-2*pad,dp(50))),tw=th*16/10;
             FrameLayout thumb=new FrameLayout(activity);thumb.setBackground(mediaSurface(false));
             ImageView art=new ImageView(activity);art.setScaleType(ImageView.ScaleType.CENTER_CROP);
             art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            thumb.addView(art,new FrameLayout.LayoutParams(-1,-1));load(item.image,art,false,false,false,token,extension);
+            thumb.addView(art,new FrameLayout.LayoutParams(-1,-1));
+            loadGridCover(item,art,false,token,reusableGrid);
             if(Build.VERSION.SDK_INT>=21){thumb.setOutlineProvider(new android.view.ViewOutlineProvider(){
                 @Override public void getOutline(View v,android.graphics.Outline o){o.setRoundRect(0,0,v.getWidth(),v.getHeight(),dp(10));}});
                 thumb.setClipToOutline(true);}
@@ -676,13 +752,25 @@ final class HomeContentController {
         surface.setCornerRadius(dp(20));
         return surface;
     }
-    private GradientDrawable listSurface(){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0xA6142036,0xB80D1626});d.setCornerRadius(dp(20));return d;}
-    private GradientDrawable rowSurface(boolean focused){GradientDrawable d=new GradientDrawable();d.setCornerRadius(dp(14));d.setColor(focused?0x33FFFFFF:Color.TRANSPARENT);if(focused)d.setStroke(dp(1.5f),0xE0FFFFFF);return d;}
+    private GradientDrawable rowSurface(boolean focused) {
+        GradientDrawable surface = new GradientDrawable();
+        surface.setColor(0xFF151F30);
+        if (focused) surface.setStroke(dp(1.5f), 0xE0FFFFFF);
+        surface.setCornerRadius(dp(12));
+        return surface;
+    }
     private void gridAction(FrameLayout frame,HomeContentModel.Item item,HomeContentModel model,float focusScale,int token,boolean row){
         boolean text=item.image.isEmpty();
-        if(row)frame.setBackground(rowSurface(false));
         frame.setOnFocusChangeListener((v,f)->{
-            if(row){v.setBackground(rowSurface(f));return;}
+            if (row) {
+                v.setBackground(rowSurface(f));
+                if (item.imageAsBackground && !item.image.isEmpty()) {
+                    GradientDrawable outline = rowSurface(f);
+                    outline.setColor(Color.TRANSPARENT);
+                    ((FrameLayout)v).setForeground(f ? outline : null);
+                }
+                return;
+            }
             v.setBackground(text ? gridTextSurface(f) : mediaSurface(f));
             ((FrameLayout)v).setForeground(f?ring(true):null);
             float scale=f&&!reduced?focusScale:1f;
@@ -734,7 +822,7 @@ final class HomeContentController {
     private static float centerY(View v){int[] at=new int[2];v.getLocationInWindow(at);return at[1]+v.getHeight()*v.getScaleY()/2f;}
     private boolean validAction(HomeContentModel displayed,HomeContentRegistry.Extension source){
         // A background refresh changes the request token, not the validity of the still-visible snapshot.
-        return !disposed&&source!=null&&extension==source&&snapshot==displayed&&key!=null
+        return !disposed&&displayed!=null&&source!=null&&extension==source&&snapshot==displayed&&key!=null
                 &&host.allowedNow()&&SystemClock.elapsedRealtime()<expiresAt&&HomeContentRegistry.allowed(activity,source);
     }
     private TextView text(String value,int size,int color,Typeface font){TextView t=new TextView(activity);t.setText(value);t.setTextSize(size);t.setTextColor(color);t.setTypeface(font!=null?font:Typeface.create("sans-serif",Typeface.NORMAL));t.setEllipsize(TextUtils.TruncateAt.END);t.setShadowLayer(dp(3),0,dp(1),0x99000000);return t;}
@@ -750,6 +838,26 @@ final class HomeContentController {
         cover.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         frame.addView(cover, new FrameLayout.LayoutParams(-1,-1));
         load(uri,cover,false,false,token,extension);
+    }
+    private void loadGridCover(HomeContentModel.Item item,ImageView view,boolean lead,int token,View reusableGrid){
+        // An identical public cover can stay visible during a refresh. Re-read it in the background
+        // so a provider can still update bytes at the same URI.
+        android.util.Pair<String,String> coverKey=android.util.Pair.create(item.id,item.image);
+        view.setTag(coverKey);
+        View previous=reusableGrid==null?null:reusableGrid.findViewWithTag(coverKey);
+        if(previous instanceof ImageView){
+            android.graphics.drawable.Drawable drawable=((ImageView)previous).getDrawable();
+            if(drawable instanceof android.graphics.drawable.BitmapDrawable){
+                view.setImageBitmap(((android.graphics.drawable.BitmapDrawable)drawable).getBitmap());
+            }
+        }
+        String fallback="";
+        if(defaultGrid!=null&&item.image.startsWith("content://")){
+            for(HomeContentModel.Item local:defaultGrid.items){
+                if(local.id.equals(item.id)){fallback=local.image;break;}
+            }
+        }
+        load(item.image,view,false,false,lead,token,extension,fallback);
     }
     private static boolean hasIcons(HomeContentModel model){for(HomeContentModel.Item item:model.items)if(!item.icon.isEmpty())return true;return false;}
     /** The item's glyph drawn large at the card's right edge, about a third of it cut off, fading out to the left. */
@@ -796,6 +904,9 @@ final class HomeContentController {
     }
     /** {@code lead}: the media-grid lead cover (a tall card), decoded within 600 × 600 instead of 480 × 300. */
     private void load(String value,ImageView view,boolean background,boolean icon,boolean lead,int token,HomeContentRegistry.Extension e){
+        load(value,view,background,icon,lead,token,e,"");
+    }
+    private void load(String value,ImageView view,boolean background,boolean icon,boolean lead,int token,HomeContentRegistry.Extension e,String fallback){
         acceptingImages=true;
         android.os.CancellationSignal signal=new android.os.CancellationSignal();signals.add(signal);
         long deadline=SystemClock.elapsedRealtime()+2000;
@@ -824,11 +935,16 @@ final class HomeContentController {
             Bitmap result=bitmap;
             main.post(()->{
                 signals.remove(signal);
-                if(result==null)return;
+                if(result==null){
+                    if(!fallback.isEmpty()&&view.getDrawable()==null&&current(token)&&extension==e&&acceptingImages){
+                        load(fallback,view,false,false,lead,token,e);
+                    }
+                    return;
+                }
                 if(!current(token)||extension!=e||!acceptingImages||SystemClock.elapsedRealtime()>deadline
                         ||SystemClock.elapsedRealtime()>=expiresAt||imageBytes+CompatApi.allocationBytes(result)>12L*1024*1024){result.recycle();return;}
                 images.add(result);imageBytes+=CompatApi.allocationBytes(result);
-                if(background){backgroundKey=value;showBackground(result);}else if(view.getParent()!=null)view.setImageBitmap(result);
+                if(background){backgroundKey=value;showBackground(result);}else if(view.getParent()!=null){view.setImageBitmap(result);pruneImages();}
             });
         });
         main.postDelayed(()->{signals.remove(signal);cancelSignal(signal);},2000);
@@ -873,7 +989,7 @@ final class HomeContentController {
         ++generation;main.removeCallbacksAndMessages(null);disconnect();
         for(Future<?> job:jobs)job.cancel(true);jobs.clear();workers.purge();imageWorkers.purge();
         for(android.os.CancellationSignal s:new ArrayList<>(signals))cancelSignal(s);signals.clear();
-        clearPresentation(immediate);extension=null;key=null;received=false;retried=false;
+        clearPresentation(immediate);extension=null;defaultGrid=null;key=null;received=false;retried=false;
         if(focused)host.returnToTile(previousKey);
         if(notify&&previousKey!=null)host.contentEnded(previousKey);
     }
