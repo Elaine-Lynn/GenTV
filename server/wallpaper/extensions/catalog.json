@@ -318,15 +318,15 @@
       "nameEn": "CloudStream",
       "summary": "在电视上浏览多个内容源，并把继续观看、封面和播放进度显示在 GenTV 首页。",
       "summaryEn": "Browse multiple content sources on TV and see Continue Watching, covers and progress on GenTV Home.",
-      "description": "面向 Android TV 的开源媒体浏览与播放应用，通过可选内容源扩展提供搜索、影片详情、剧集选择、播放记录和下载。此 GenTV 适配版使用 GHCP 1；加入首页第一行后，聚焦图标即可看到最多 9 条继续观看内容、播放进度和封面，按 OK 打开对应影片并恢复播放。内容源由用户在应用内自行选择，内容与播放可用性取决于所安装的来源。",
-      "descriptionEn": "An open-source media browser and player for Android TV, with optional source extensions for search, details, episode selection, history and downloads. This GenTV build uses GHCP 1: place it on the first Home row to see up to nine Continue Watching items with progress and covers, then press OK to open and resume. Users choose their own source extensions; content and playback availability depend on the installed sources.",
+      "description": "面向 Android TV 的开源媒体浏览与播放应用，通过可选内容源扩展提供搜索、影片详情、剧集选择、播放记录和下载。此 GenTV 适配版使用 GHCP 1；加入首页第一行后，聚焦图标即可看到最多 9 条继续观看内容、播放进度和封面，按 OK 打开对应影片并恢复播放。内容源由用户在应用内自行选择，内容与播放可用性取决于所安装的来源。应用内 APK 自更新已移除，后续版本由 GenTV 插件中心或 GitHub 提供。",
+      "descriptionEn": "An open-source media browser and player for Android TV, with optional source extensions for search, details, episode selection, history and downloads. This GenTV build uses GHCP 1: place it on the first Home row to see up to nine Continue Watching items with progress and covers, then press OK to open and resume. Users choose their own source extensions; content and playback availability depend on the installed sources. In-app APK updates are removed; updates come from the GenTV extension centre or GitHub.",
       "author": "CloudStream 开发者 / backrt GenTV 适配",
       "authorEn": "CloudStream developers / GenTV port by backrt",
       "tags": ["媒体浏览", "继续观看", "电视遥控", "开源"],
       "tagsEn": ["Media browser", "Continue watching", "TV remote", "Open source"],
       "homeShows": ["继续观看", "播放进度", "最多 9 张封面"],
       "homeShowsEn": ["Continue watching", "Playback progress", "Up to nine covers"],
-      "versionName": "4.9.1-GenTV.1",
+      "versionName": "4.9.1-GenTV.2",
       "screenshots": [
         {
           "file": "cloudstream-gentv-home.jpg",
