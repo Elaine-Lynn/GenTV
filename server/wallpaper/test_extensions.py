@@ -72,13 +72,17 @@ class ExtensionsTest(unittest.TestCase):
         self.assertNotEqual(first, extensions.manifest('https://x/tv', self.root)['extensions'][0]['screenshots'][0]['url'])
 
     def test_qishui_listing_requires_the_first_music_capable_release(self):
+        legacy = extensions.manifest('https://x/tv', SHIPPED, self.root,
+                                      lambda repository: None)['extensions']
+        self.assertNotIn('qishui-music-tv', [e['id'] for e in legacy])
         for version, visible in (('3.7.29', False), ('3.7.30', True), ('3.8.0', True)):
             with self.subTest(version=version):
                 items = extensions.manifest('https://x/tv', SHIPPED, self.root,
                                              lambda repository: None, user_agent='GenTV/' + version)['extensions']
                 music = [e for e in items if e['id'] == 'qishui-music-tv']
                 self.assertEqual(bool(music), visible)
-                self.assertEqual(len(items), 9 if visible else 8)
+                self.assertEqual([e for e in items if e['id'] != 'qishui-music-tv'], legacy)
+                self.assertEqual(len(items), len(legacy) + int(visible))
                 if visible:
                     self.assertEqual(music[0]['package'], 'com.earthpanda.qishuimusictv')
                     self.assertEqual(music[0]['minHostVersion'], '3.7.30')
