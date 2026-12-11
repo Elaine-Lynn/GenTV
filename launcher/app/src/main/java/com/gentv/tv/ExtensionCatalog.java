@@ -86,6 +86,8 @@ final class ExtensionCatalog {
     private static final java.util.regex.Pattern REPOSITORY =
             java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}");
     private static final java.util.regex.Pattern SHA256 = java.util.regex.Pattern.compile("[0-9a-f]{64}");
+    private static final java.util.regex.Pattern HOST_VERSION = java.util.regex.Pattern.compile(
+            "(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})\\.(0|[1-9][0-9]{0,5})");
 
     private final File cacheFile, imageDirectory;
     private final String base;
@@ -129,12 +131,17 @@ final class ExtensionCatalog {
     }
 
     static List<Entry> parse(String json, String base, boolean chinese) throws Exception {
+        return parse(json, base, chinese, BuildConfig.VERSION_NAME);
+    }
+
+    /** Both network responses and saved catalogues must respect the installed host version. */
+    static List<Entry> parse(String json, String base, boolean chinese, String hostVersion) throws Exception {
         JSONArray array = new JSONObject(json).getJSONArray("extensions");
         List<Entry> entries = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < array.length() && entries.size() < 100; i++) {
             JSONObject item = array.optJSONObject(i);
-            if (item == null) continue;
+            if (item == null || !supportsHost(item, hostVersion)) continue;
             String id = item.optString("id", ""), pkg = item.optString("package", "");
             String source = item.optString("source", "");
             if (id.isEmpty() || pkg.isEmpty() || !seen.add(pkg)
@@ -166,6 +173,26 @@ final class ExtensionCatalog {
                     Collections.unmodifiableList(tags), shows, Collections.unmodifiableList(shots), repository, apk));
         }
         return entries;
+    }
+
+    private static boolean supportsHost(JSONObject item, String hostVersion) {
+        if (!item.has("minHostVersion")) return true;
+        Object minimum = item.opt("minHostVersion");
+        int[] required = version(minimum instanceof String ? (String) minimum : null);
+        int[] current = version(hostVersion);
+        if (required == null || current == null) return false;
+        for (int i = 0; i < required.length; i++) {
+            if (current[i] != required[i]) return current[i] > required[i];
+        }
+        return true;
+    }
+
+    private static int[] version(String value) {
+        if (value == null) return null;
+        java.util.regex.Matcher match = HOST_VERSION.matcher(value);
+        if (!match.matches()) return null;
+        return new int[]{Integer.parseInt(match.group(1)), Integer.parseInt(match.group(2)),
+                Integer.parseInt(match.group(3))};
     }
 
     /** A list of short phrases in the TV's language (falling back to the primary one), longer ones left out. */

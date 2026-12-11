@@ -403,6 +403,39 @@
       ],
       "repository": "backrt/BBLL",
       "signingCertificateSha256": "3782bf099d420c5af74cc9fe0288e3e11277856da018a9dc51ac1127462f9f1d"
+    },
+    {
+      "id": "qishui-music-tv",
+      "package": "com.earthpanda.qishuimusictv",
+      "source": "community",
+      "name": "汽水音乐 TV",
+      "nameEn": "Qishui Music TV",
+      "summary": "聚焦图标即可在桌面控制音乐，查看封面与歌词。",
+      "summaryEn": "Focus its icon to control music and see artwork and lyrics on Home.",
+      "description": "面向 Android TV 的非官方汽水音乐客户端，提供听歌模式、推荐歌单、排行榜和搜索。将 GenTV 设为系统默认桌面，加入首页第一行并允许桌面内容后，可在首页播放或暂停、切换歌曲、查看歌词与进度。需要 Android 8.0 及以上、GenTV 3.7.30 及以上；曲目与播放可用性取决于上游接口、网络和曲目权益。",
+      "descriptionEn": "An unofficial Qishui Music client for Android TV, with listening modes, playlists, charts and search. Set GenTV as the system default Home, add the app to its first row and allow Home content to play or pause, change tracks and see lyrics and progress. Requires Android 8.0+ and GenTV 3.7.30+. Tracks and playback depend on upstream services, network access and music rights.",
+      "author": "QishuiMusicTV 开发者",
+      "authorEn": "QishuiMusicTV developers",
+      "tags": ["音乐", "歌词", "桌面播控", "Android 8+"],
+      "tagsEn": ["Music", "Lyrics", "Home controls", "Android 8+"],
+      "homeShows": ["桌面播放控制", "同步歌词", "专辑封面"],
+      "homeShowsEn": ["Playback controls", "Synced lyrics", "Album artwork"],
+      "versionName": "1.0.1",
+      "minHostVersion": "3.7.30",
+      "screenshots": [
+        {"file": "qishui-music-home.webp", "caption": "桌面内容：音乐控制、歌词与进度", "captionEn": "On Home: music controls, lyrics and progress"},
+        {"file": "qishui-music-app.webp", "caption": "应用内：听歌模式与推荐入口", "captionEn": "In the app: listening modes and recommendations"},
+        {"file": "qishui-music-charts.webp", "caption": "应用内：排行榜与歌曲", "captionEn": "In the app: charts and tracks"}
+      ],
+      "repository": "earthpanda/QishuiMusicTV",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7",
+      "apk": {
+        "file": "qishui-music-tv-v1.0.1-code3.apk",
+        "versionName": "1.0.1",
+        "versionCode": 3,
+        "size": 69532935,
+        "sha256": "2384db6a01b0121bc0830950d37226b1a9c9de6e5935818be9fb147276605c76"
+      }
     }
   ]
 }

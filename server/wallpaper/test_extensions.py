@@ -21,9 +21,10 @@ def entry(**changes):
     return value
 
 
-def call(path, method='GET'):
+def call(path, method='GET', user_agent='', etag=''):
     status = []
-    body = b''.join(app.app({'PATH_INFO': path, 'REQUEST_METHOD': method, 'wsgi.input': io.BytesIO()},
+    body = b''.join(app.app({'PATH_INFO': path, 'REQUEST_METHOD': method, 'wsgi.input': io.BytesIO(),
+                            'HTTP_USER_AGENT': user_agent, 'HTTP_IF_NONE_MATCH': etag},
                             lambda s, h: status.append((s, dict(h)))))
     return status[0][0], status[0][1], body
 
@@ -69,6 +70,63 @@ class ExtensionsTest(unittest.TestCase):
         self.assertTrue(first.startswith('https://x/tv/extensions/demo.jpg?v='))
         (self.root / 'demo.jpg').write_bytes(b'\xff\xd8changed')
         self.assertNotEqual(first, extensions.manifest('https://x/tv', self.root)['extensions'][0]['screenshots'][0]['url'])
+
+    def test_qishui_listing_requires_the_first_music_capable_release(self):
+        legacy = extensions.manifest('https://x/tv', SHIPPED, self.root,
+                                      lambda repository: None)['extensions']
+        self.assertNotIn('qishui-music-tv', [e['id'] for e in legacy])
+        for version, visible in (('3.7.29', False), ('3.7.30', True), ('3.8.0', True)):
+            with self.subTest(version=version):
+                items = extensions.manifest('https://x/tv', SHIPPED, self.root,
+                                             lambda repository: None, user_agent='GenTV/' + version)['extensions']
+                music = [e for e in items if e['id'] == 'qishui-music-tv']
+                self.assertEqual(bool(music), visible)
+                self.assertEqual([e for e in items if e['id'] != 'qishui-music-tv'], legacy)
+                self.assertEqual(len(items), len(legacy) + int(visible))
+                if visible:
+                    self.assertEqual(music[0]['package'], 'com.earthpanda.qishuimusictv')
+                    self.assertEqual(music[0]['minHostVersion'], '3.7.30')
+                    self.assertEqual(len(music[0]['screenshots']), 3)
+
+    def test_minimum_host_version_filters_old_and_unknown_clients_before_github_lookup(self):
+        self.write(entry(), entry(id='music', package='com.example.music', minHostVersion='3.7.30',
+                                  repository='Owner/Music', signingCertificateSha256='b' * 64))
+        for agent in ('', 'curl/8', 'GenTV/3.7.9', 'GenTV/3.7.29', 'GenTV/3.7.30-rc1',
+                      'GenTV/3.7', 'GenTV/3.7.030', 'Other/9.0.0'):
+            with self.subTest(agent=agent):
+                lookup = []
+                result = extensions.manifest('https://x/tv', self.root,
+                    github=lambda repo: lookup.append(repo), user_agent=agent)
+                self.assertEqual([e['id'] for e in result['extensions']], ['demo'])
+                self.assertEqual(lookup, [])
+        for agent in ('GenTV/3.7.30', 'GenTV/3.7.100', 'GenTV/3.8.0', 'GenTV/4.0.0'):
+            with self.subTest(agent=agent):
+                result = extensions.manifest('https://x/tv', self.root, github=lambda repo: None, user_agent=agent)
+                self.assertEqual([e['id'] for e in result['extensions']], ['demo', 'music'])
+                self.assertEqual(result['extensions'][1]['minHostVersion'], '3.7.30')
+
+    def test_invalid_minimum_host_version_never_turns_into_an_unrestricted_entry(self):
+        for minimum in (None, True, 30730, '', '3.7', '3.7.30-debug', '3.7.030', '3.7.1000000', []):
+            with self.subTest(minimum=minimum):
+                self.write(entry(), entry(id='music', package='com.example.music', minHostVersion=minimum))
+                result = extensions.manifest('https://x/tv', self.root, user_agent='GenTV/4.0.0')
+                self.assertEqual([e['id'] for e in result['extensions']], ['demo'])
+
+    def test_versioned_route_keeps_cache_validators_separate(self):
+        self.write(entry(), entry(id='music', package='com.example.music', minHostVersion='3.7.30'))
+        with patch.object(extensions, 'ROOT', self.root):
+            old_status, old_headers, old = call('/tv/extensions', user_agent='GenTV/3.7.29')
+            status, headers, new = call('/tv/extensions', user_agent='GenTV/3.7.30', etag=old_headers['ETag'])
+            self.assertEqual((old_status, status), ('200 OK', '200 OK'))
+            self.assertEqual(len(json.loads(old)['extensions']), 1)
+            self.assertEqual(len(json.loads(new)['extensions']), 2)
+            self.assertNotEqual(old_headers['ETag'], headers['ETag'])
+            self.assertEqual(headers['Vary'], 'User-Agent')
+            self.assertEqual(headers['Cache-Control'], 'private, max-age=600')
+            self.assertEqual(call('/tv/extensions', user_agent='GenTV/3.7.29', etag=headers['ETag'])[0], '200 OK')
+            status, cached_headers, body = call('/tv/extensions', user_agent='GenTV/3.7.30', etag=headers['ETag'])
+            self.assertEqual((status, body), ('304 Not Modified', b''))
+            self.assertEqual(cached_headers['Vary'], 'User-Agent')
 
     def test_english_falls_back_to_the_primary_text(self):
         self.write(entry())

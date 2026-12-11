@@ -249,6 +249,7 @@ final class HomeContentController {
         try {
             return HomeMusicDefault.read(activity, source);
         } catch (Exception | LinkageError invalid) {
+            android.util.Log.w("GenTV.HomeContent", "Packaged music presentation unavailable", invalid);
             return null;
         }
     }

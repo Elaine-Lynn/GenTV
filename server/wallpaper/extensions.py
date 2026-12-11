@@ -37,6 +37,7 @@ RELEASES = Path(os.environ.get('GENTV_STATE_DIR', '/var/lib/gentv-tv')) / 'relea
 APK_NAME = re.compile(r'[a-z0-9][a-z0-9._-]{0,94}\.apk')
 SHA256 = re.compile(r'[0-9a-f]{64}')
 REPOSITORY = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}')
+HOST_VERSION = re.compile(r'(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})')
 MAX_APK_BYTES = 128 * 1024 * 1024
 GITHUB_TTL = 1800
 GITHUB_RETRY = 300
@@ -235,7 +236,14 @@ def _entry(raw, base, root, releases, github):
     return result
 
 
-def manifest(base, root=None, releases=None, github=None):
+def _host_version(value):
+    match = HOST_VERSION.fullmatch(value) if isinstance(value, str) else None
+    if match is None:
+        raise ValueError('host version')
+    return tuple(int(part) for part in match.groups())
+
+
+def manifest(base, root=None, releases=None, github=None, user_agent=''):
     """The public catalogue; invalid entries are skipped so one bad edit never hides the rest."""
     root = Path(root or ROOT)
     releases = Path(releases or RELEASES)
@@ -250,10 +258,23 @@ def manifest(base, root=None, releases=None, github=None):
             raise ValueError('extensions')
     except (OSError, ValueError, AttributeError):
         return {'extensions': []}
+    try:
+        client = _host_version(user_agent[len('GenTV/'):]) if user_agent.startswith('GenTV/') else None
+    except (ValueError, AttributeError):
+        client = None
     result, seen = [], set()
     for item in entries[:MAX_ENTRIES]:
         try:
+            # Old TVs already send GenTV/<version>. Filter here before GitHub lookup: older
+            # clients cannot interpret a new compatibility field, even in an offline cache.
+            minimum = item.get('minHostVersion') if isinstance(item, dict) and 'minHostVersion' in item else None
+            if isinstance(item, dict) and 'minHostVersion' in item:
+                required = _host_version(minimum)
+                if client is None or client < required:
+                    continue
             entry = _entry(item, base.rstrip('/'), root, releases, github)
+            if minimum is not None:
+                entry['minHostVersion'] = minimum
         except (OSError, ValueError):
             continue
         if entry['id'] in seen or entry['package'] in seen:

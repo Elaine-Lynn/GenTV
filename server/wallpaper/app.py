@@ -296,8 +296,9 @@ def app(environ, start_response):
         kind = 'application/json; charset=utf-8'; cache = 'public, max-age=3600'
     elif path == '/tv/extensions':
         # Reviewed Gen Extensions catalogue; screenshot URLs carry their content version.
-        body = json.dumps(extensions.manifest(BASE), ensure_ascii=False, separators=(',', ':')).encode()
-        kind = 'application/json; charset=utf-8'; cache = 'public, max-age=600'
+        body = json.dumps(extensions.manifest(BASE, user_agent=environ.get('HTTP_USER_AGENT', '')),
+                          ensure_ascii=False, separators=(',', ':')).encode()
+        kind = 'application/json; charset=utf-8'; cache = 'private, max-age=600'
     elif path.startswith('/tv/extensions/'):
         name = path[len('/tv/extensions/'):]
         file = extensions.image_file(name)
@@ -340,6 +341,8 @@ def app(environ, start_response):
         start_response('404 Not Found', [('Content-Length', '0')]); return []
     etag = '"' + hashlib.sha256(body).hexdigest() + '"'
     headers = [('Content-Type', kind), ('Cache-Control', cache), ('ETag', etag), ('X-Content-Type-Options', 'nosniff')]
+    if path == '/tv/extensions':
+        headers.append(('Vary', 'User-Agent'))
     if environ.get('HTTP_IF_NONE_MATCH') == etag:
         start_response('304 Not Modified', headers); return []
     start_response('200 OK', headers + [('Content-Length', str(len(body)))])
