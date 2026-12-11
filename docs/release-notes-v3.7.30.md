@@ -18,8 +18,6 @@
 - 正式 APK 为 6,237,778 字节；SHA-256：`dc745e3c48b9cb7011f657b5d963f0c7acb74c61753b8487bf4f9e42ed96a163`。
 - Release 构建、lintRelease 和 644 项单元测试通过。缓存策略的 19 项单元测试通过。
 - 同一字节的正式 APK 已在 DBBOX5C（Android 11）、DBX5（Android 11）、Sony BRAVIA VH1（Android 12）和 Sony BRAVIA_PJ_XS1（Android 14）上完成安装、启动、Settings、网络、输入源、显示、扩展目录、壁纸目录及各五轮首页/控制中心往返检查；原默认 Home 保持不变，未发现新的 GenTV 崩溃日志。
-- DBBOX-A3 现有包签名不同，未卸载或覆盖，不计入通过设备。
 - 音乐实际播放、同步歌词、超过一秒的真实插件回调、真实 HDMI 画面与声音、CEC 唤醒、实体遥控器、重启和未出现品牌的背光入口尚未完成本轮实机验证。Android 4.2 真机兼容仍待验证；声明最低 API 不等于全部设备兼容。
-- 主更新清单最低 API 17；现有服务策略继续对 3.7.28 之前的客户端使用 API 24 推送门槛，GitHub 备用清单也为 API 24。3.6.x 保留原兼容通道。
 
 English summary: GenTV TV 3.7.30 (code 52) adds music Home content and waits for actual extension callbacks, improves loading and lyric layout, keeps grid artwork steadier, expands native settings/display/input routes, and bounds aerial caching to two video slots and 512 MiB with reuse and safe resume. The Gen Extensions catalogue adds and updates community apps, including Qishui Music TV for GenTV 3.7.30+. The official APK passed targeted checks on four Android 11–14 TVs/boxes without changing their default Home. Real music playback, slow provider callbacks, CEC, physical HDMI signals, remote/reboot behaviour and Android 4.2 hardware remain outside this validation. The phone companion is unchanged. This is an optional update.

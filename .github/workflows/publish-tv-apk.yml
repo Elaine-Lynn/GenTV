@@ -3,13 +3,25 @@ name: Publish signed TV APK
 on:
   push:
     tags: ['v3.7.30']
+    branches: [main]
+    paths: ['docs/release-notes-v3.7.30.md']
 
 permissions:
   contents: write
 
 jobs:
+  notes:
+    if: github.repository == 'Elaine-Lynn/GenTV' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sync published release notes
+        run: gh release edit v3.7.30 --notes-file docs/release-notes-v3.7.30.md
+
   release:
-    if: github.repository == 'Elaine-Lynn/GenTV'
+    if: github.repository == 'Elaine-Lynn/GenTV' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
