@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.29 / code51；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
+电视包 `com.gentv.tv`，本次正式发布 3.7.30 / code52，前一正式版为 3.7.29 / code51；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -11,6 +11,10 @@
 ```
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
+
+## 电视版 3.7.30
+
+功能代码基于 `main` 的 `0f1e370`，版本 3.7.30 / code52、最低 API 17，沿用正式证书、`updatePrompt=standard`、`forceUpdate=false`。新增音乐首页模板和实际回调等待，优化扩展宫格与封面刷新，补全厂商设置/显示/输入源路由，并将航拍缓存限制为两个视频槽位、512 MiB。更新内容及验证边界见[3.7.30 更新日志](release-notes-v3.7.30.md)，主备配置和校验值见[发布目录](releases/v3.7.30/)。APK 为 6,237,778 字节，SHA-256 为 `dc745e3c48b9cb7011f657b5d963f0c7acb74c61753b8487bf4f9e42ed96a163`，与四台实机测试的正式 APK 字节一致。Release 构建、lintRelease 和 644 项单元测试通过；四台设备的设置、网络、输入源、显示和重复导航通过。未修改默认 Home，音乐播放、慢回调、真实 HDMI/CEC/遥控器/重启和 Android 4.2 真机仍待验证。
 
 ## 电视版 3.7.29
 

@@ -1,0 +1,13 @@
+{
+  "versionCode": 52,
+  "versionName": "3.7.30",
+  "packageName": "com.gentv.tv",
+  "url": "https://github.com/Elaine-Lynn/GenTV/releases/download/v3.7.30/gentv-tv-v3.7.30-code52.apk",
+  "sha256": "dc745e3c48b9cb7011f657b5d963f0c7acb74c61753b8487bf4f9e42ed96a163",
+  "signingCertificateSha256": "8d5b5378f9056880f3036d44bc2f4a48322141fbb8d8bc91951d61a4652d997f",
+  "minSdk": 24,
+  "sizeBytes": 6237778,
+  "updatePrompt": "standard",
+  "forceUpdate": false,
+  "minSupportedVersionCode": 0
+}
