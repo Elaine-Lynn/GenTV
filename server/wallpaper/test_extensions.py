@@ -44,18 +44,19 @@ class ExtensionsTest(unittest.TestCase):
                          ['com.gentv.weather', 'com.example.lanterntv',
                           'com.earthpanda.hongguotv', 'com.ai.playtv', 'com.xingxuan.tv',
                           'com.dangbei.yungallery', 'org.smarttube.stable',
-                          'com.lagradost.cloudstream3', 'com.xx.blbl'])
+                          'com.lagradost.cloudstream3', 'com.xx.blbl', 'me.zhanghai.android.files'])
         self.assertEqual([e['source'] for e in result],
                          ['official', 'community', 'community', 'community', 'community', 'community',
-                          'community', 'community', 'community'])
+                          'community', 'community', 'community', 'community'])
         self.assertEqual(len(next(e for e in result if e['id'] == 'lantern-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'hongguo-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'smarttube')['screenshots']), 5)
         self.assertEqual(len(next(e for e in result if e['id'] == 'cloudstream')['screenshots']), 5)
         self.assertEqual(len(next(e for e in result if e['id'] == 'bbll')['screenshots']), 5)
+        self.assertEqual(len(next(e for e in result if e['id'] == 'materialfiles')['screenshots']), 5)
         self.assertEqual(len(next(e for e in result if e['id'] == 'yun-gallery')['screenshots']), 3)
         for item in result:
-            if item['id'] in ('lantern-tv', 'hongguo-tv', 'smarttube', 'cloudstream', 'bbll'):
+            if item['id'] in ('lantern-tv', 'hongguo-tv', 'smarttube', 'cloudstream', 'bbll', 'materialfiles'):
                 for shot in item['screenshots']:
                     self.assertLess((SHIPPED / shot['url'].split('/extensions/')[1].split('?')[0]).stat().st_size,
                                     100_000)
