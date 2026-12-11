@@ -1,5 +1,7 @@
 package com.gentv.tv;
 
+import java.util.Locale;
+
 /** Decisions are separate from privileged Android settings and foreground activity launches. */
 final class DesktopGuardPolicy {
     static boolean pendingHomeReturn(boolean enabled, boolean interactive, boolean unlocked, boolean sameBoot, long age) {
@@ -9,6 +11,15 @@ final class DesktopGuardPolicy {
     static String stockHomeAlias(String pkg) {
         return "com.dangbei.leard.leradlauncher".equals(pkg)
                 ? "com.dangbei.leard.leradlauncher.ui.main.MainActivity" : "";
+    }
+    static boolean firmwareSetup(int priority, String packageName, String activity) {
+        if (priority <= 0) return false;
+        String name = (packageName + "/" + activity).toLowerCase(Locale.ROOT);
+        return name.contains("setup") || name.contains("provision");
+    }
+    static boolean sonyTvInput(String manufacturer, CharSequence packageName) {
+        return "sony".equalsIgnoreCase(manufacturer) && packageName != null
+                && "com.sony.dtv.tvx".contentEquals(packageName);
     }
     static boolean redirect(boolean enabled, boolean interactive, boolean stockHome, boolean intentionalVisit,
                             long now, long previous) {

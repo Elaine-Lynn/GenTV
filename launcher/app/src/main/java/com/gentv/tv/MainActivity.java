@@ -204,6 +204,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private RemoteWallpaper remoteWallpaper;
     private ImageView blurredWallpaper;
     private final ExecutorService wallpaperBlurWorker = Executors.newSingleThreadExecutor();
+    private final HisenseFirmware.HomePicture hisensePicture = new HisenseFirmware.HomePicture();
     private int wallpaperBlurGeneration;
     private boolean wallpaperBlurred;
     private boolean wallpaperBlurReady;
@@ -1235,6 +1236,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return;
         }
         headerResumed = true;
+        if (hasWindowFocus()) hisensePicture.enter(this);
         screensaverOpening = false;
         // A fresh install fetches the first kitten video once and switches to it when it lands.
         if (!childLocked) DefaultWallpaper.ensure(this, () -> {
@@ -1522,6 +1524,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onPause() {
+        hisensePicture.leave();
         DesktopGuard.homeVisible(this, false);
         if (inWallpaperMode) finishWallpaperMode();
         super.onPause();
@@ -1640,6 +1643,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (hasFocus && headerResumed) hisensePicture.enter(this);
+        else hisensePicture.leave();
         if (!hasFocus && toolboxRestoreOpening) {
             toolboxRestoreOpening = false;
             getIntent().removeExtra(EXTRA_REOPEN_TOOLBOX);
@@ -4357,16 +4362,24 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return;
         }
         TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
+        boolean frameworkInputs = false;
         if (tim != null) {
             try {
                 for (TvInputInfo info : tim.getTvInputList()) {
-                    if (info.isPassthroughInput() && !(Build.VERSION.SDK_INT >= 24 && info.isHidden(this))) {
+                    if (info.isPassthroughInput() && !InputSources.hiddenByFirmware(Build.MODEL, info.getId())
+                            && !(Build.VERSION.SDK_INT >= 24 && info.isHidden(this))) {
+                        frameworkInputs = true;
                         any = true;
                         if (info.getType() == TvInputInfo.TYPE_HDMI
                                 && tim.getInputState(info.getId()) == TvInputManager.INPUT_STATE_CONNECTED) connected = true;
                     }
                 }
             } catch (RuntimeException ignored) { /* Vendor panel and tuner remain usable. */ }
+        }
+        if (!frameworkInputs && sourcePanelService.isEmpty()) {
+            int[] states = PhilipsHdmiSources.states(this);
+            any |= states.length > 0;
+            for (int state : states) connected |= state == TvInputManager.INPUT_STATE_CONNECTED;
         }
         updateInputIndicator(any, connected);
     }
@@ -4422,6 +4435,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      *  service, or an activity on sets whose panel is a dialog (BYINTEK U4's QuickSourceActivity). */
     private void openSourcePanel() {
         if (childLock.showIfLocked()) return;
+        HisenseFirmware.inputOpened();
         Intent i = new Intent(sourcePanelAction);
         ComponentName c = ComponentName.unflattenFromString(sourcePanelService);
         if (c != null) i.setComponent(c);
@@ -4445,7 +4459,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private boolean openNativeInputPicker() {
-        return childLock.showIfLocked() || DeviceNativeRoutes.openInputPicker(this, this::startExternalActivity);
+        if (childLock.showIfLocked()) return true;
+        boolean opened = DeviceNativeRoutes.openInputPicker(this, this::startExternalActivity);
+        if (opened) HisenseFirmware.inputOpened();
+        return opened;
     }
 
     private boolean open(Intent i) {
@@ -4497,9 +4514,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (childLock.showIfLocked()) return;
         TvMetrics.action(this, "switch_input");
+        HisenseFirmware.inputOpened();
         // A CEC device is a child input of its HDMI port; the vendor source number belongs to the port
         // (MiTV-MFFU0). Only that lookup uses the parent: the generic path below still opens the child.
         String sourceId = inputId;
+        CharSequence sourceLabel = null;
         boolean hdmi = false;
         TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
         if (tim != null) {
@@ -4507,12 +4526,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 TvInputInfo info = tim.getTvInputInfo(inputId);
                 if (info != null) {
                     hdmi = info.getType() == TvInputInfo.TYPE_HDMI;
-                    if (info.getParentId() != null) sourceId = info.getParentId();
+                    String parentId = info.getParentId();
+                    if (parentId != null) sourceId = parentId;
+                    if (sourceId.startsWith("com.droidlogic.tvinput/")) {
+                        TvInputInfo port = parentId == null ? info : tim.getTvInputInfo(parentId);
+                        if (port != null && port.getType() == TvInputInfo.TYPE_HDMI) sourceLabel = port.loadLabel(this);
+                    }
                 }
             } catch (RuntimeException ignored) {
             }
         }
         Integer source = mappedSource(sourceId);
+        if (sourceLabel != null && !Integer.valueOf(-1).equals(source)) {
+            Integer firmwareSource = DeviceNativeRoutes.xiaomiDroidLogicSource(this, sourceId, sourceLabel);
+            if (firmwareSource != null
+                    && DeviceNativeRoutes.openXiaomiHdmi(this, firmwareSource, this::startExternalActivity)) return;
+        }
         if (source != null && source >= 0 && !inputAction.isEmpty()) {
             if (startInputActivity(new Intent(inputAction).putExtra("input", source.intValue()))) return;
         }
@@ -4616,11 +4645,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         boolean tunerIsAnalog = false;
         if (tim != null) {
             List<TvInputInfo> inputs = new ArrayList<>(listed);
+            Map<String, String> xiaomiLabels = new HashMap<>();
+            for (TvInputInfo info : inputs) {
+                String id = info.getId();
+                if (info.getType() != TvInputInfo.TYPE_HDMI || !id.startsWith("com.droidlogic.tvinput/")) continue;
+                Integer mapped = DeviceNativeRoutes.xiaomiDroidLogicSource(this, id, info.loadLabel(this));
+                if (mapped != null) xiaomiLabels.put(id, InputSources.xiaomiHdmiLabel(mapped));
+            }
             // HDMI ports first in port order, then AV and the rest.
             Collections.sort(inputs, (a, b) -> {
                 boolean ha = a.getType() == TvInputInfo.TYPE_HDMI, hb = b.getType() == TvInputInfo.TYPE_HDMI;
                 if (ha != hb) return ha ? -1 : 1;
-                return String.valueOf(a.loadLabel(this)).compareToIgnoreCase(String.valueOf(b.loadLabel(this)));
+                String aLabel = xiaomiLabels.get(a.getId());
+                String bLabel = xiaomiLabels.get(b.getId());
+                if (aLabel == null) aLabel = String.valueOf(a.loadLabel(this));
+                if (bLabel == null) bLabel = String.valueOf(b.loadLabel(this));
+                return aLabel.compareToIgnoreCase(bLabel);
             });
             // An HDMI-CEC device (an Apple TV, a soundbar) gets an input of its own whose parent is the
             // port it sits on, so the port and the device would each get a row (Vestel MT7332: "HDMI 1"
@@ -4671,12 +4711,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 }
                 // Inputs hidden in the TV's Settings > Inputs stay out of the menu too.
                 if (!info.isPassthroughInput() || (Build.VERSION.SDK_INT >= 24 && info.isHidden(this))) continue;
+                if (InputSources.hiddenByFirmware(Build.MODEL, info.getId())) continue;
                 // input_sources can leave out ports the board reports but the set does not have ("HW8=-").
                 if (Integer.valueOf(-1).equals(mappedSource(info.getId()))) continue;
                 // A CEC device's row is added with its port, below.
                 if (info.getParentId() != null && inputIds.contains(info.getParentId())) continue;
                 CharSequence l = info.loadLabel(this);
-                String label = l == null ? info.getId() : l.toString();
+                String label = xiaomiLabels.get(info.getId());
+                if (label == null) label = l == null ? info.getId() : l.toString();
                 boolean hdmi = info.getType() == TvInputInfo.TYPE_HDMI;
                 if (hdmi && !label.toUpperCase(Locale.ROOT).contains("HDMI")) label = "HDMI " + label;
                 CharSequence custom = InputNames.tidy(Build.VERSION.SDK_INT >= 24 ? info.loadCustomLabel(this) : null);
@@ -4713,6 +4755,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 if (connectedOnly && InputFold.folds(hdmi, state)) fold(row, folded);
             }
         }
+        if (rows.getChildCount() == 0 && coocaa.isEmpty() && sourcePanelService.isEmpty()) {
+            int[] states = PhilipsHdmiSources.states(this);
+            for (int index = 0; index < states.length; index++) {
+                final int port = index + 1;
+                int state = states[index];
+                View row = addInputRow(rows, popup, R.drawable.ic_input, "HDMI " + port, state, () -> {
+                    if (childLock.showIfLocked()) return;
+                    TvMetrics.action(this, "switch_input");
+                    if (!PhilipsHdmiSources.open(this, port)) {
+                        Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+                    }
+                });
+                if (connectedOnly && InputFold.folds(true, state)) fold(row, folded);
+            }
+        }
         if (!folded.isEmpty()) {
             View more = getLayoutInflater().inflate(R.layout.item_input, rows, false);
             ((ImageView) more.findViewById(R.id.icon)).setImageResource(R.drawable.ic_input);
@@ -4746,7 +4803,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (rows.getChildCount() == 0 && openNativeInputPicker()) return;
         Intent liveTv = liveTvIntent();
-        if (liveTv != null && tunerId != null) {
+        if (liveTv == null && tunerId != null && InputSources.isOppoM632(Build.MODEL)) {
+            liveTv = DeviceNativeRoutes.systemTuner(this, TvContract.buildChannelsUriForInput(tunerId));
+        }
+        if (liveTv != null && tunerId != null && !liveTvPkg.isEmpty()) {
             // Tune that input only when the Live TV package itself handles the URI.
             // The unrestricted input player also resolves it (that is how HDMI opens), but on the
             // AIWA AI PONT SA that player stays black, and the Live TV package does not handle the
@@ -4771,7 +4831,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (liveTv != null) {
             if (rows.getChildCount() > 0) addSeparator(rows);
             final Intent liveTvIntent = liveTv;
-            addInputRow(rows, popup, R.drawable.ic_livetv, getString(R.string.live_tv), -1, () -> open(liveTvIntent));
+            addInputRow(rows, popup, R.drawable.ic_livetv, getString(R.string.live_tv), -1, () -> {
+                if (open(liveTvIntent)) HisenseFirmware.inputOpened();
+            });
         }
         if (rows.getChildCount() == 0) {
             Toast.makeText(this, R.string.no_inputs, Toast.LENGTH_SHORT).show();
