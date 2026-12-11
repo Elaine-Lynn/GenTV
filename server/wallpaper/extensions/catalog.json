@@ -466,7 +466,7 @@
       "tagsEn": ["Music", "Lyrics", "Home controls", "Android 8+"],
       "homeShows": ["桌面播放控制", "同步歌词", "专辑封面"],
       "homeShowsEn": ["Playback controls", "Synced lyrics", "Album artwork"],
-      "versionName": "1.0.1",
+      "versionName": "1.0.2",
       "minHostVersion": "3.7.30",
       "screenshots": [
         {"file": "qishui-music-home.webp", "caption": "桌面内容：音乐控制、歌词与进度", "captionEn": "On Home: music controls, lyrics and progress"},
@@ -476,11 +476,11 @@
       "repository": "earthpanda/QishuiMusicTV",
       "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7",
       "apk": {
-        "file": "qishui-music-tv-v1.0.1-code3.apk",
-        "versionName": "1.0.1",
-        "versionCode": 3,
-        "size": 69532935,
-        "sha256": "2384db6a01b0121bc0830950d37226b1a9c9de6e5935818be9fb147276605c76"
+        "file": "qishui-music-tv-v1.0.2-code4.apk",
+        "versionName": "1.0.2",
+        "versionCode": 4,
+        "size": 69533011,
+        "sha256": "054dcec4f35b31c45f8dc30ec6933a4df635967731b4e915e7a784ca079c44e3"
       }
     }
   ]
