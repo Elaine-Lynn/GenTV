@@ -13,6 +13,7 @@ import java.util.Set;
 /** Bounded GHCP 1 JSON. No Android views, intents or app-defined Parcelables cross this boundary. */
 final class HomeContentModel {
     static final String CHANNEL_PREVIEW = "channel_preview";
+    static final String MUSIC_PLAYER = "music_player";
     /** Optional (capability {@code mediaGrid}): a lead card, two stacked cards and up to two titled lists of three. */
     static final String MEDIA_GRID = "media_grid";
     static final int MAX_BYTES = 65536;
@@ -22,24 +23,27 @@ final class HomeContentModel {
     final String id, template, title, subtitle, privacy, background;
     final int ttlSeconds;
     final List<Item> items;
+    final HomeMusicPanel.Labels musicLabels;
     static final class Item {
         /** {@code icon}: optional monochrome glyph (capability {@code itemIcon}); empty when absent. */
         final String id, title, subtitle, image, icon, activity, actionId, video;
         /** {@code group}: heading of the media-grid list this row belongs to; empty when absent. */
         final String group;
         final double progress;
-        final boolean showCaption;
-        Item(String id, String title, String subtitle, String image, String icon, String activity, String actionId, double progress, String video, String group, boolean showCaption) {
+        final boolean showCaption, imageAsBackground;
+        Item(String id, String title, String subtitle, String image, String icon, String activity, String actionId, double progress, String video, String group, boolean showCaption, boolean imageAsBackground) {
             this.id=id; this.title=title; this.subtitle=subtitle; this.image=image; this.icon=icon;
             this.activity=activity; this.actionId=actionId; this.progress=progress; this.video=video; this.group=group;
             this.showCaption=showCaption;
+            this.imageAsBackground=imageAsBackground;
         }
     }
     private HomeContentModel(String id, String template, String title, String subtitle, String privacy,
-                             String background, int ttl, List<Item> items) {
+                             String background, int ttl, List<Item> items, HomeMusicPanel.Labels musicLabels) {
         this.id=id; this.template=template; this.title=title; this.subtitle=subtitle;
         this.privacy=privacy; this.background=background; this.ttlSeconds=ttl;
         this.items=Collections.unmodifiableList(items);
+        this.musicLabels = musicLabels;
     }
     static HomeContentModel parse(String json) throws JSONException {
         if (json == null || json.length()>MAX_BYTES || json.getBytes(java.nio.charset.Charset.forName("UTF-8")).length>MAX_BYTES)
@@ -51,7 +55,7 @@ final class HomeContentModel {
         JSONObject root=(JSONObject)value;
         if (integer(root,"protocolMajor",1,1)!=1) throw new JSONException("major");
         String id=text(root,"snapshotId",80,true), template=text(root,"template",20,true);
-        if (!template.equals("media_row")&&!template.equals("summary")&&!template.equals("feature")&&!template.equals(CHANNEL_PREVIEW)&&!template.equals(MEDIA_GRID)) throw new JSONException("template");
+        if (!template.equals("media_row")&&!template.equals("summary")&&!template.equals("feature")&&!template.equals(CHANNEL_PREVIEW)&&!template.equals(MEDIA_GRID)&&!template.equals(MUSIC_PLAYER)) throw new JSONException("template");
         String privacy=text(root,"privacy",12,true);
         if (!privacy.equals("public")&&!privacy.equals("personal")) throw new JSONException("privacy");
         int ttl=integer(root,"ttlSeconds",1,MAX_TTL_SECONDS);
@@ -83,12 +87,19 @@ final class HomeContentModel {
                     || !activity.isEmpty())) throw new JSONException("channel preview item");
             Object caption=item.has("showCaption")?item.get("showCaption"):Boolean.FALSE;
             if (!(caption instanceof Boolean)) throw new JSONException("showCaption");
+            Object rowBackground=item.opt("imageAsBackground");
+            if (item.has("imageAsBackground") && !(rowBackground instanceof Boolean)) {
+                throw new JSONException("imageAsBackground");
+            }
             items.add(new Item(itemId,text(item,"title",80,true),text(item,"subtitle",160,false),
-                    image(item,"image"),channels?"":image(item,"icon"),activity,action,progress,video,text(item,"group",24,false), Boolean.TRUE.equals(caption)));
+                    image(item,"image"),channels?"":image(item,"icon"),activity,action,progress,video,text(item,"group",24,false), Boolean.TRUE.equals(caption),
+                    MEDIA_GRID.equals(template) && Boolean.TRUE.equals(rowBackground)));
         }
-        return new HomeContentModel(id,template,title,subtitle,privacy,background,ttl,items);
+        HomeMusicPanel.Labels musicLabels = MUSIC_PLAYER.equals(template)
+                ? new HomeMusicPanel.Labels(root.getJSONObject("musicLabels")) : null;
+        return new HomeContentModel(id,template,title,subtitle,privacy,background,ttl,items,musicLabels);
     }
-    private static void checkStructure(String json) throws JSONException {
+    static void checkStructure(String json) throws JSONException {
         // Reject deep trees before Android's recursive parser touches them, and reject duplicate keys.
         List<Set<String>> objects=new ArrayList<>(); int depth=0;
         for(int i=0;i<json.length();i++) {
@@ -130,7 +141,7 @@ final class HomeContentModel {
         }
         return s;
     }
-    private static String image(JSONObject object,String key) throws JSONException {
+    static String image(JSONObject object,String key) throws JSONException {
         if (!object.has(key)||object.isNull(key)) return "";
         String s=text(object,key,1024,false);
         if (!s.isEmpty()&&!s.startsWith("content://")&&!s.startsWith("android.resource://"))throw new JSONException(key);

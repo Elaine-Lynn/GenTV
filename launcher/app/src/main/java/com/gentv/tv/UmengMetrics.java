@@ -1,9 +1,13 @@
 package com.gentv.tv;
 
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.UserManager;
 import android.util.Log;
 
 import com.umeng.analytics.MobclickAgent;
@@ -20,10 +24,60 @@ final class UmengMetrics {
     /** Debug builds report under their own channel so test traffic can be filtered out in the Umeng console. */
     private static final String CHANNEL = BuildConfig.DEBUG ? "GenTV_TV_debug" : BuildConfig.CHANNEL;
     private static final String TAG = "GenTV/Umeng";
-    private static boolean prepared;
-    private static boolean initialized;
+    private static final Startup STARTUP = new Startup();
+    private static BroadcastReceiver unlockReceiver;
     private static Activity reportedActivity;
     private static String reportedPage;
+
+    /** Coordinates deferred Umeng startup while Direct Boot keeps credential-encrypted SharedPreferences locked. */
+    static final class Startup {
+        interface Hooks {
+            boolean available();
+            boolean unlocked();
+            boolean consented();
+            boolean watchUnlock(Runnable onUnlocked);
+            void unwatchUnlock();
+            boolean preInit();
+            boolean init();
+            void onInitialized();
+        }
+
+        private boolean waiting;
+        private boolean prepared;
+        private boolean initialized;
+
+        synchronized boolean ready() {
+            return initialized;
+        }
+
+        synchronized void start(Hooks hooks) {
+            if (initialized || !hooks.available()) return;
+            if (!hooks.unlocked()) {
+                if (waiting) return;
+                waiting = true;
+                if (!hooks.watchUnlock(() -> start(hooks))) {
+                    waiting = false;
+                    return;
+                }
+                if (initialized) return;
+                // The unlock may have happened between the check and the registration.
+                if (!hooks.unlocked()) return;
+                waiting = false;
+                hooks.unwatchUnlock();
+            } else if (waiting) {
+                waiting = false;
+                hooks.unwatchUnlock();
+            }
+            if (!prepared) {
+                if (!hooks.preInit()) return;
+                prepared = true;
+            }
+            if (hooks.consented() && hooks.init()) {
+                initialized = true;
+                hooks.onInitialized();
+            }
+        }
+    }
 
     /** Builds without an AppKey (local and CI builds) leave Umeng off instead of initializing it with an empty key. */
     static boolean available() {
@@ -72,36 +126,88 @@ final class UmengMetrics {
         return true;
     }
 
+    private static boolean userUnlocked(Context context) {
+        return context != null && CompatApi.userUnlocked(CompatApi.service(context, UserManager.class));
+    }
+
+    private static Context appContext(Context context) {
+        Context app = context.getApplicationContext();
+        return app != null ? app : context;
+    }
+
+    private static boolean watchUnlock(Context app, Runnable onUnlocked) {
+        if (Build.VERSION.SDK_INT < 24 || unlockReceiver != null) return unlockReceiver != null;
+        BroadcastReceiver receiver = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                onUnlocked.run();
+            }
+        };
+        IntentFilter filter = new IntentFilter(Intent.ACTION_USER_UNLOCKED);
+        try {
+            if (Build.VERSION.SDK_INT >= 33) app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED);
+            else app.registerReceiver(receiver, filter);
+            unlockReceiver = receiver;
+            return true;
+        } catch (RuntimeException error) {
+            Log.w(TAG, "Cannot watch user unlock for Umeng", error);
+            return false;
+        }
+    }
+
+    private static void unwatchUnlock(Context app) {
+        BroadcastReceiver receiver = unlockReceiver;
+        if (receiver == null) return;
+        unlockReceiver = null;
+        try {
+            app.unregisterReceiver(receiver);
+        } catch (RuntimeException ignored) { }
+    }
+
     static void prepare(Context context) {
-        if (!available()) return;
+        if (context == null || !available()) return;
+        Context app = appContext(context);
+        // directBootAware services (HomeKeyService, GuardRevival) can start this process before user unlock;
+        // Umeng's background work_thread reads credential-encrypted SharedPreferences and crashes if started early.
+        STARTUP.start(new Startup.Hooks() {
+            @Override public boolean available() { return UmengMetrics.available(); }
+            @Override public boolean unlocked() { return userUnlocked(app); }
+            @Override public boolean consented() { return UmengMetrics.consented(app); }
+            @Override public boolean watchUnlock(Runnable onUnlocked) { return UmengMetrics.watchUnlock(app, onUnlocked); }
+            @Override public void unwatchUnlock() { UmengMetrics.unwatchUnlock(app); }
+            @Override public boolean preInit() { return preInitialize(app); }
+            @Override public boolean init() { return initialize(app); }
+            @Override public void onInitialized() { CrashRecorder.reportPending(app); }
+        });
+    }
+
+    private static boolean preInitialize(Context app) {
         configureApm();
         try {
             UMConfigure.setLogEnabled(BuildConfig.DEBUG);
-            UMConfigure.preInit(context, BuildConfig.UMENG_APP_KEY, CHANNEL);
-            prepared = true;
+            UMConfigure.preInit(app, BuildConfig.UMENG_APP_KEY, CHANNEL);
+            return true;
         } catch (RuntimeException | LinkageError error) {
             Log.w(TAG, "Umeng pre-initialization failed", error);
-            return;
+            return false;
         }
-        if (consented(context)) initialize(context);
     }
 
-    private static void initialize(Context context) {
-        if (initialized || !available() || !prepared) return;
+    private static boolean initialize(Context app) {
         try {
-            UMConfigure.init(context, BuildConfig.UMENG_APP_KEY, CHANNEL, UMConfigure.DEVICE_TYPE_BOX, null);
+            UMConfigure.init(app, BuildConfig.UMENG_APP_KEY, CHANNEL, UMConfigure.DEVICE_TYPE_BOX, null);
             MobclickAgent.setPageCollectionMode(MobclickAgent.PageMode.MANUAL);
-            initialized = true;
-            CrashRecorder.reportPending(context);
+            return true;
         } catch (RuntimeException | LinkageError error) {
             Log.w(TAG, "Umeng initialization failed", error);
+            return false;
         }
     }
 
     static void onActivityResumed(Activity activity) {
         if (activity == null || !consented(activity)) return;
-        initialize(activity);
-        if (!initialized || reportedActivity == activity) return;
+        if (!STARTUP.ready()) prepare(activity);
+        if (!STARTUP.ready() || reportedActivity == activity) return;
         try {
             String page = page(activity);
             MobclickAgent.onPageStart(page);
@@ -146,7 +252,7 @@ final class UmengMetrics {
 
     /** A product event with typed attributes (see {@link ProductEvents}). */
     static void event(Context context, String id, Map<String, Object> attributes) {
-        if (!consented(context) || !initialized) return;
+        if (!consented(context) || !STARTUP.ready()) return;
         try {
             MobclickAgent.onEventObject(context, id, attributes);
         } catch (RuntimeException | LinkageError error) {
@@ -155,7 +261,7 @@ final class UmengMetrics {
     }
 
     static void action(Context context, String action) {
-        if (consented(context) && initialized) {
+        if (consented(context) && STARTUP.ready()) {
             try {
                 MobclickAgent.onEvent(context, "gentv_action", action);
             } catch (RuntimeException | LinkageError error) {

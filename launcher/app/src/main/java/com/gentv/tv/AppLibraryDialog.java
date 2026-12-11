@@ -112,7 +112,7 @@ final class AppLibraryDialog {
     }
 
     private void highlight(View card, boolean animate) {
-        if (highlight == null || card.getParent() == null) return;
+        if (highlight == null || !CompatApi.isDescendantOf(shelf, card)) return;
         Rect rect = new Rect(0, 0, card.getWidth(), card.getHeight());
         shelf.offsetDescendantRectToMyCoords(card, rect);
         ViewGroup.LayoutParams lp = highlight.getLayoutParams();

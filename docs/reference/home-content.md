@@ -127,7 +127,21 @@ For an actionable item, GenTV revalidates that `activity` is enabled/exported, a
 getIntent().getStringExtra("com.gentv.tv.home.ACTION_ID");
 ```
 
-No caller-provided Intent flags, extras, grant flags or cross-package destinations are accepted. Activities must perform their own authorization and confirmation before any side effect. The host's child restriction still applies. GHCP 1 actions navigate to the app; the desktop is not a player/device-control surface.
+No caller-provided Intent flags, extras, grant flags or cross-package destinations are accepted. Activities must perform their own authorization and confirmation before any side effect. The host's child restriction still applies. Standard item actions navigate to the app.
+
+### Optional music player (musicPlayer = 1)
+
+Music template identifiers use the `music_` prefix. Each template still requires explicit host support.
+
+A host can advertise integer `musicPlayer=1` in REQUEST. A host that also supports seeking can advertise integer `musicSeek=1`. A provider returning template `music_player` supplies a standard snapshot with one item identifying the surface. The top-level `background` supplies a full-screen wallpaper when the surface is visible. Hosts that omit this capability can receive an empty standard snapshot.
+
+The provider supplies localized copy in the snapshot object `musicLabels`. Required fields are `start`, `play`, `pause`, `previous` and `next` (up to 40 characters each). Optional `loading` and `noLyrics` allow up to 100 characters each. A non-empty track title makes the playback surface visible. A provider with a ready starting queue can send the first track's metadata with status `idle`. The main transport button sends `start` in that state.
+
+The launch activity can declare `com.gentv.tv.home.MUSIC_PLAYER_DEFAULT` as an `android:resource` pointing to a packaged XML resource. Its root is `music_player`. Use the same label names as XML attributes referencing owned string resources, with optional `idleTitle` (80 characters), `unavailable` (100 characters) and `background` (an owned drawable). A compatible host can show this playback surface before a connection or live track is available. Selecting the start control connects if needed and sends one `start` after the host validates the snapshot. Receiving a snapshot or track state leaves playback under user control.
+
+The provider sends `what=4` with the request token in `arg1` and a JSON object in Bundle string `state`. Use up to 4,096 UTF-16 code units per update. The object carries `status` (`idle`, `loading`, `playing` or `paused`), title and artist (up to 80 and 100 characters), optional owned `image` URI, position and duration as integer seconds, exactly five lyric lines of up to 100 characters each, `activeLine` (-1 or 0–4), and Boolean `previous` and `next` flags. An empty title returns the surface to its packaged presentation when declared. With an empty title, optional `notice` (100 characters) indicates that data is unavailable. Optional Boolean `imagePending` lets the host keep the decoded artwork while a replacement is being fetched. Optional Boolean `seekable` lets the host focus its progress control only after the provider advertised `musicSeek=1` and the media supports accurate seeking. Providers send state after accepting a request and on changes. A ready queue may include lyric lines with `activeLine=-1` so the host can show lyrics before playback starts.
+
+The host sends `what=5` with the active token in `arg1` and Bundle string `action`. Supported actions are `start`, `play`, `pause`, `previous` and `next`. When both sides support `musicSeek`, the action `seek` also includes integer `position` in whole seconds; providers bound it to the current duration and seekable state. Providers validate the host UID and the active token on every command. Providers can fulfill a start request once data arrives while the requesting session is active. The host ignores stale tokens and bounds validation and rendering. If the connection is lost, the packaged presentation lets the user try to connect again. A snapshot refresh can reuse the active binding and controls.
 
 ## 5. Default presentation and keys
 
