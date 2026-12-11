@@ -1012,7 +1012,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             @Override public void topBar() { firstTopButton().requestFocus(); }
             @Override public void contentVisible(boolean visible) {
                 // The dock title is restored by contentEnded, with the focused app's own name.
-                if (visible) hideHero();
+                if (visible) hideHeroForContent();
             }
             @Override public void contentEnded(String key) {
                 // An extension icon skips its name while its content loads. If the content then ends or never
@@ -2781,7 +2781,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             lastContentDockTop = contentDockTop;
             // A Gen extension goes straight to its content: showing its name first and then swapping it for
             // the content was jarring. contentEnded restores the name if no content arrives.
-            if (expectsHomeContent(adapter.keyAt(position))) hideHero();
+            String focusedKey = adapter.keyAt(position);
+            if (homeContent != null && homeContent.visible() && focusedKey != null
+                    && focusedKey.equals(homeContent.sourceKey())) {
+                hideHeroForContent();
+            } else if (expectsHomeContent(focusedKey)) hideHero();
             else showHero(position, contentDockTop);
         } else {
             // Below the dock (or in a plain grid) the glow follows the tile without the big name; letting it
@@ -2936,6 +2940,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     // ---- top shelf -------------------------------------------------------------------------------
 
     private void showHero(int position, float dockTopInRoot) {
+        String key = adapter.keyAt(position);
+        if (homeContent != null && homeContent.visible() && key != null
+                && key.equals(homeContent.sourceKey())) {
+            hideHeroForContent();
+            return;
+        }
+        if (hero.getVisibility() != View.VISIBLE) hero.setVisibility(View.VISIBLE);
         String label = adapter.labelAt(position);
         int color = adapter.ambientColorAt(position);
         float y = dockTopInRoot - 14 * density - 26 * density - hero.getHeight();
@@ -3255,6 +3266,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             ambient.setAlpha(0f);
             heroArt.setAlpha(0f);
         }
+    }
+
+    /** Content already occupies this slot, so no dock title may remain or fade back over it. */
+    private void hideHeroForContent() {
+        hideHero();
+        stopAmbientAnimation();
+        hero.animate().cancel();
+        ambient.animate().cancel();
+        heroArt.animate().cancel();
+        heroShown = false;
+        hero.setAlpha(0f);
+        hero.setVisibility(View.INVISIBLE);
+        ambient.setAlpha(0f);
+        heroArt.setAlpha(0f);
+        heroName.setText("");
     }
 
     private void hideGlass() {

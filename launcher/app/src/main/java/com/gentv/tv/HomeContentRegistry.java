@@ -23,15 +23,17 @@ final class HomeContentRegistry {
     static final String META_SERVICE="com.gentv.tv.home.CONTENT_SERVICE";
     static final String META_VERSION="com.gentv.tv.home.PROTOCOL_MAJOR";
     static final String META_DEFAULT_GRID="com.gentv.tv.home.DEFAULT_GRID";
+    static final String META_MUSIC_DEFAULT="com.gentv.tv.home.MUSIC_PLAYER_DEFAULT";
     static final String ACTION="com.gentv.tv.home.BIND_CONTENT";
     static final String PREFS="home-content-consent";
     static final class Extension {
         final ComponentName activity, service;
         final String label, signer;
-        final int uid, defaultGrid;
-        Extension(ComponentName activity,ComponentName service,String label,String signer,int uid,int defaultGrid) {
+        final int uid, defaultGrid, musicDefault;
+        Extension(ComponentName activity,ComponentName service,String label,String signer,int uid,int defaultGrid,int musicDefault) {
             this.activity=activity;this.service=service;this.label=label;this.signer=signer;this.uid=uid;
             this.defaultGrid=defaultGrid;
+            this.musicDefault=musicDefault;
         }
         String key(){return activity.flattenToShortString();}
         String identity(){return signer+":"+service.flattenToShortString();}
@@ -61,7 +63,7 @@ final class HomeContentRegistry {
             String signer=signer(pm,c.getPackageName());
             if(signer==null)return null;
             return new Extension(c,service,a.loadLabel(pm).toString(),signer,a.applicationInfo.uid,
-                    a.metaData.getInt(META_DEFAULT_GRID,0));
+                    a.metaData.getInt(META_DEFAULT_GRID,0),a.metaData.getInt(META_MUSIC_DEFAULT,0));
         }catch(Exception|LinkageError invalid){return null;}
     }
     @SuppressWarnings("deprecation")

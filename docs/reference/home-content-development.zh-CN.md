@@ -433,7 +433,9 @@ App 只提供数据和图片，布局、文字样式、裁切、遮罩和动效�
 
 `PROTOCOL_MAJOR` 元数据、请求 `protocolMajor` 和 JSON `protocolMajor` 均为 `1`。不支持的主版本不得作为 GHCP 1 强行解释。未来不兼容变更必须使用新主版本；附加未知字段被忽略不意味着它们已经被支持。
 
-GHCP 1 不包含通用能力协商、App 获取展示授权状态的查询 API、统一错误码回调、分页、差量 patch、自定义模板、通用网络视频播放或直接设备控制。Service 被绑定不代表快照已经展示，发送成功也不代表渲染成功。App 不应根据是否收到下一次请求判断用户是否阅读了内容。
+GHCP 1 的基础能力范围不包含 App 查询展示授权状态、统一错误码回调、分页、差量更新、自定义模板或通用设备控制。Service 被绑定不代表快照已经展示，发送成功也不代表渲染成功。App 不应根据是否收到下一次请求判断用户是否阅读了内容。
+
+支持音乐播控的宿主在 REQUEST 中发送整数 `musicPlayer=1`；支持进度调整时再发送 `musicSeek=1`。音乐模板使用 `music_` 前缀，当前模板为 `music_player`。内容提供方在快照中提供本地化文案，状态和播控使用当前会话的请求 token。应用可以通过 `MUSIC_PLAYER_DEFAULT` 声明同一播放页的初始样式。拿到真实曲目后原位显示曲目信息和可用的待播放歌词，按下开始键才发送播放指令。仅当两端都支持进度扩展且媒体可定位时，状态返回 `seekable=true`，宿主的进度条才可聚焦并发送 `seek`。字段与版本兼容条件见 [音乐播放器扩展](home-content.md#optional-music-player-musicplayer--1)。
 
 GHCP 与 [ADB 桌面配置协议](../desktop-protocol.md)、[旧 Module Card 规范](modules.md)相互独立，不得复用后两者的权限或数据字段作为 GHCP 接入前提。
 

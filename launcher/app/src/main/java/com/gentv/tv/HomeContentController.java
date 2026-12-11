@@ -89,6 +89,8 @@ final class HomeContentController {
     private Messenger provider;
     private HomeMusicState musicState;
     private HomeMusicPanel musicPanel;
+    private HomeContentModel musicSnapshot, musicDefault;
+    private boolean musicStartPending, musicUnavailable;
     private String key;
     private String backgroundKey;
     private int generation, direction;
@@ -105,7 +107,7 @@ final class HomeContentController {
     private View topReturn;
     private final Runnable requestTimeout=this::requestTimedOut;
     private void requestTimedOut(){
-        if(defaultGrid!=null || validAction(snapshot,extension)){
+        if(musicDefault!=null || musicSnapshot!=null || defaultGrid!=null || validAction(snapshot,extension)){
             useDefaultAfterFailure(generation);
             return;
         }
@@ -117,6 +119,10 @@ final class HomeContentController {
     }
     private final Runnable expiry=this::expireSnapshot;
     private void expireSnapshot(){
+        if (musicSnapshot != null) {
+            useDefaultAfterFailure(generation);
+            return;
+        }
         if(defaultGrid==null||!host.allowedNow()||!HomeContentRegistry.allowed(activity,extension)){
             stop(true);
             return;
@@ -125,7 +131,15 @@ final class HomeContentController {
         main.postDelayed(refresh,5000);
     }
     private final Runnable refresh=this::refreshSnapshot;
-    private void refreshSnapshot(){if(key!=null&&host.allowedNow())request(++generation);}
+    private void refreshSnapshot(){
+        if (key == null || !host.allowedNow()) return;
+        if (musicSnapshot != null && provider != null) {
+            received = false;
+            sendSnapshotRequest(generation, extension, provider);
+        } else {
+            request(++generation);
+        }
+    }
 
     HomeContentController(Activity activity,FrameLayout root,boolean animations,boolean reduced,Host host) {
         this.activity=activity;this.root=root;this.animations=animations;this.reduced=reduced;this.host=host;
@@ -159,7 +173,8 @@ final class HomeContentController {
     /** Down stays inside the content (instead of returning to the dock) for channel lists and a grid's upper row. */
     boolean canMoveDown(){
         if(channelPreview!=null)return channelPreview.canMoveDown();
-        View focus=activity.getCurrentFocus();return focus!=null&&movesDown.contains(focus);
+        View focus=activity.getCurrentFocus();
+        return focus!=null&&(movesDown.contains(focus)||musicPanel!=null&&musicPanel.isTransportFocus(focus));
     }
     boolean enter(){if(snapshot==null||SystemClock.elapsedRealtime()>=expiresAt||!host.allowedNow()||firstAction==null)return false;return firstAction.requestFocus();}
     boolean back(){if(!inContent())return false;host.returnToTile(key);return true;}
@@ -187,20 +202,35 @@ final class HomeContentController {
         content.setLayoutParams(lp);availableHeight=height;
         if(next.equals(key)&&snapshot!=null&&SystemClock.elapsedRealtime()<expiresAt)return;
         if(next.equals(key)&&connection!=null)return;
-        direction=visualDirection;end(false,false);key=next;
+        direction=visualDirection;end(true,false);key=next;
         int token=generation;
+        boolean musicSupported = supportsMusic();
         main.postDelayed(()->{
             if(!current(token)){abandon(token);return;}
             submit(()->{HomeContentRegistry.Extension e=HomeContentRegistry.find(activity,next);
                 HomeContentModel initial=readDefaultGrid(e);
+                HomeContentModel initialMusic=musicSupported ? readMusicDefault(e) : null;
                 main.post(()->{if(!current(token)){abandon(token);return;}if(e==null||!HomeContentRegistry.allowed(activity,e)){stop(false);return;}
                     extension=e;
                     defaultGrid=initial;
+                    musicDefault=initialMusic;
+                    if (musicDefault != null) {
+                        expiresAt = Long.MAX_VALUE;
+                        show(musicDefault, token);
+                    }
                     request(token);
                     if(defaultGrid!=null)main.postDelayed(()->{
-                        if(current(token)&&snapshot==null)show(defaultGrid,token);
+                        if(current(token)&&snapshot==null&&musicSnapshot==null)show(defaultGrid,token);
                     },150);});});
         },200);
+    }
+
+    private boolean supportsMusic() {
+        return availableHeight >= dp(200) && content.getLayoutParams().width >= dp(480);
+    }
+
+    private static boolean isMusic(HomeContentModel model) {
+        return model != null && HomeContentModel.MUSIC_PLAYER.equals(model.template);
     }
 
     private HomeContentModel readDefaultGrid(HomeContentRegistry.Extension source) {
@@ -214,8 +244,35 @@ final class HomeContentController {
         }
     }
 
+    private HomeContentModel readMusicDefault(HomeContentRegistry.Extension source) {
+        if (source == null || !HomeContentRegistry.allowed(activity, source)) return null;
+        try {
+            return HomeMusicDefault.read(activity, source);
+        } catch (Exception | LinkageError invalid) {
+            return null;
+        }
+    }
+
     private void useDefaultAfterFailure(int token){
         if(!current(token))return;
+        if (musicDefault != null && HomeContentRegistry.allowed(activity, extension)) {
+            ++generation;
+            main.removeCallbacks(requestTimeout);
+            main.removeCallbacks(expiry);
+            main.removeCallbacks(refresh);
+            disconnect();
+            musicSnapshot = null;
+            musicState = null;
+            musicUnavailable |= musicStartPending || snapshot != musicDefault;
+            musicStartPending = false;
+            expiresAt = Long.MAX_VALUE;
+            show(musicDefault, generation);
+            return;
+        }
+        if (musicSnapshot != null) {
+            stop(true);
+            return;
+        }
         boolean keepSnapshot=validAction(snapshot,extension);
         if(!keepSnapshot&&(defaultGrid==null||!HomeContentRegistry.allowed(activity,extension))){
             stop(false);
@@ -224,7 +281,7 @@ final class HomeContentController {
         ++generation;
         main.removeCallbacks(requestTimeout);
         disconnect();
-        resetMusic();
+        musicState = null;
         if(!keepSnapshot&&snapshot!=defaultGrid)show(defaultGrid,generation);
         main.removeCallbacks(refresh);
         main.postDelayed(refresh,5000);
@@ -238,22 +295,32 @@ final class HomeContentController {
     private void request(int token) {
         if(!current(token)||extension==null){abandon(token);return;}
         disconnect();received=false;
+        musicState = null;
         final HomeContentRegistry.Extension expected=extension;
+        final boolean musicSupported = supportsMusic();
         reply=new Messenger(new Handler(Looper.getMainLooper(),message->{
             if(!current(token)||extension!=expected||CompatApi.sendingUid(message)!=expected.uid||message.arg1!=token)return true;
             if (message.what == MUSIC_STATE) {
+                if (!musicSupported) return true;
                 try {
                     HomeMusicState next = HomeMusicState.parse(message.getData().getString("state"));
                     if (!next.image.isEmpty()) validateImage(next.image, expected);
                     musicState = next;
-                    renderMusic();
+                    if (musicSnapshot != null) presentMusic(token);
                 } catch (Exception | LinkageError invalid) {
-                    resetMusic();
+                    if (musicSnapshot != null || musicDefault != null) useDefaultAfterFailure(token);
                 }
                 return true;
             }
             if(message.what==INVALIDATE){
                 String source=key;long now=SystemClock.elapsedRealtime();boolean refetch=now-lastInvalidation>=1000;
+                if (musicSnapshot != null && "public".equals(musicSnapshot.privacy)) {
+                    if (refetch && received) {
+                        lastInvalidation = now;
+                        refreshSnapshot();
+                    }
+                    return true;
+                }
                 lastInvalidation=now;stop(true);
                 if(refetch&&source!=null&&host.allowedNow())host.returnToTile(source);
                 return true;
@@ -262,36 +329,39 @@ final class HomeContentController {
             received=true;
             try {
                 String json=message.getData().getString("snapshot");
-                if(json==null||json.length()>HomeContentModel.MAX_BYTES){stop(false);return true;}
+                if(json==null||json.length()>HomeContentModel.MAX_BYTES){invalidSnapshot(token);return true;}
                 submit(()->{
                     try {
                         HomeContentModel model=HomeContentModel.parse(json);
+                        if (isMusic(model) && !musicSupported) throw new IllegalArgumentException("music capability");
                         validate(model,expected);
                         main.post(()->{
                             if(current(token)&&extension==expected){
                                 main.removeCallbacks(requestTimeout);
-                                if(model.items.isEmpty()&&defaultGrid!=null)useDefaultAfterFailure(token);
-                                else show(model,token);
+                                if (isMusic(model) && !model.items.isEmpty()) {
+                                    musicSnapshot = model;
+                                    scheduleExpiry(model);
+                                    presentMusic(token);
+                                    if (musicStartPending) sendMusicStart();
+                                } else if (musicSnapshot != null || musicDefault != null) {
+                                    useDefaultAfterFailure(token);
+                                } else if (model.items.isEmpty() && defaultGrid != null) {
+                                    useDefaultAfterFailure(token);
+                                } else {
+                                    show(model,token);
+                                }
                             }
                         });
-                    } catch(Exception|LinkageError invalid){main.post(()->{if(current(token))stop(false);});}
+                    } catch(Exception|LinkageError invalid){main.post(()->invalidSnapshot(token));}
                 });
-            }catch(RuntimeException invalid){stop(false);}
+            }catch(RuntimeException invalid){invalidSnapshot(token);}
             return true;
         }));
         connection=new ServiceConnection(){
             @Override public void onServiceConnected(ComponentName name,IBinder binder){
                 if(!current(token)||extension!=expected)return;
                 provider = new Messenger(binder);
-                Messenger remote = provider;
-                Message request=Message.obtain(null,REQUEST);request.arg1=token;request.replyTo=reply;
-                Bundle b=new Bundle();b.putInt("protocolMajor",1);b.putString("component",expected.activity.flattenToShortString());
-                b.putString("locale",CompatApi.languageTag(CompatApi.locale(activity.getResources().getConfiguration())));
-                b.putInt("widthDp",(int)(content.getWidth()/density));b.putInt("heightDp",(int)(availableHeight/density));
-                b.putBoolean("channelPreview",true);b.putBoolean("itemIcon",true);b.putBoolean("mediaGrid",true);
-                b.putInt("musicPlayer", 1);
-                request.setData(b);
-                submit(()->{try{remote.send(request);}catch(Exception e){main.post(()->useDefaultAfterFailure(token));}});
+                sendSnapshotRequest(token, expected, provider);
             }
             @Override public void onServiceDisconnected(ComponentName name){useDefaultAfterFailure(token);}
             @Override public void onBindingDied(ComponentName name){useDefaultAfterFailure(token);}
@@ -300,6 +370,41 @@ final class HomeContentController {
         main.removeCallbacks(requestTimeout);main.postDelayed(requestTimeout,1000);
         try{if(!activity.bindService(new Intent(HomeContentRegistry.ACTION).setComponent(expected.service),connection,Context.BIND_AUTO_CREATE))useDefaultAfterFailure(token);}
         catch(RuntimeException failure){useDefaultAfterFailure(token);}
+    }
+
+    private void invalidSnapshot(int token) {
+        if (!current(token)) return;
+        if (musicDefault != null) useDefaultAfterFailure(token);
+        else stop(musicSnapshot != null);
+    }
+
+    private void sendSnapshotRequest(int token, HomeContentRegistry.Extension source, Messenger remote) {
+        Message request = Message.obtain(null, REQUEST);
+        request.arg1 = token;
+        request.replyTo = reply;
+        Bundle data = new Bundle();
+        data.putInt("protocolMajor", 1);
+        data.putString("component", source.activity.flattenToShortString());
+        data.putString("locale", CompatApi.languageTag(CompatApi.locale(activity.getResources().getConfiguration())));
+        data.putInt("widthDp", (int)(content.getLayoutParams().width / density));
+        data.putInt("heightDp", (int)(availableHeight / density));
+        data.putBoolean("channelPreview", true);
+        data.putBoolean("itemIcon", true);
+        data.putBoolean("mediaGrid", true);
+        if (supportsMusic()) {
+            data.putInt("musicPlayer", 1);
+            data.putInt("musicSeek", 1);
+        }
+        request.setData(data);
+        main.removeCallbacks(requestTimeout);
+        main.postDelayed(requestTimeout, 1000);
+        submit(() -> {
+            try {
+                remote.send(request);
+            } catch (Exception failure) {
+                main.post(() -> useDefaultAfterFailure(token));
+            }
+        });
     }
     private void validate(HomeContentModel model,HomeContentRegistry.Extension e) throws Exception {
         HomeContentRegistry.Extension now=HomeContentRegistry.find(activity,e.key());
@@ -353,13 +458,7 @@ final class HomeContentController {
         if(!host.openContent(intent))returnFocus.clear();
     }
     void leftWindow(){returnFocus.leftWindow();}
-    private void show(HomeContentModel model,int token) {
-        boolean wasFocused=inContent();
-        String selected=wasFocused&&activity.getCurrentFocus().getTag() instanceof String?(String)activity.getCurrentFocus().getTag():null;
-        View reusableGrid=snapshot!=null&&validAction(snapshot,extension)
-                &&HomeContentModel.MEDIA_GRID.equals(snapshot.template)
-                &&"public".equals(snapshot.privacy)&&"public".equals(model.privacy)?pane:null;
-        snapshot=model;
+    private void scheduleExpiry(HomeContentModel model) {
         main.removeCallbacks(expiry);
         main.removeCallbacks(refresh);
         if(model==defaultGrid){
@@ -369,7 +468,23 @@ final class HomeContentController {
             main.postDelayed(expiry,model.ttlSeconds*1000L);
             if(model.ttlSeconds>2)main.postDelayed(refresh,Math.max(1000,model.ttlSeconds*1000L-1000));
         }
+    }
+
+    private void show(HomeContentModel model,int token) {
+        boolean wasFocused=inContent();
+        String selected=wasFocused&&activity.getCurrentFocus().getTag() instanceof String?(String)activity.getCurrentFocus().getTag():null;
+        View reusableGrid=snapshot!=null&&validAction(snapshot,extension)
+                &&HomeContentModel.MEDIA_GRID.equals(snapshot.template)
+                &&"public".equals(snapshot.privacy)&&"public".equals(model.privacy)?pane:null;
+        snapshot=model;
+        if (!isMusic(model)) scheduleExpiry(model);
         if(model.items.isEmpty()){boolean focused=inContent();clearPresentation(false);if(focused)host.returnToTile(key);host.contentEnded(key);return;}
+        if (musicPanel != null && isMusic(model)) {
+            musicPanel.setLabels(model.musicLabels, model.items.get(0).id);
+            renderMusic();
+            updateBackground(model, token);
+            return;
+        }
         if(outgoing!=null){outgoing.animate().cancel();content.removeView(outgoing);outgoing=null;}
         View previousPane=pane;
         boolean refreshing=previousPane!=null;
@@ -382,14 +497,17 @@ final class HomeContentController {
         musicPanel = null;
         if (HomeContentModel.MUSIC_PLAYER.equals(model.template)) {
             HomeContentRegistry.Extension source = extension;
-            musicPanel = new HomeMusicPanel(activity, availableHeight, new HomeMusicPanel.Actions() {
+            musicPanel = new HomeMusicPanel(activity, availableHeight, model.musicLabels, new HomeMusicPanel.Actions() {
                 @Override public void send(String action) { sendMusic(action); }
-                @Override public void open() { openMusicFallback(model, source); }
+                @Override public void seek(int position) { sendMusicCommand("seek", position); }
                 @Override public void load(String uri, ImageView target) {
                     HomeContentController.this.load(uri, target, false, false, generation, source);
                 }
             });
             panel.addView(musicPanel, new LinearLayout.LayoutParams(-1, -1));
+            musicPanel.setLabels(model.musicLabels, model.items.get(0).id);
+            firstAction = musicPanel.target();
+            topEdge.add(firstAction);
             renderMusic();
         }else if(channels){
             channelPreview=new HomeChannelPreview(activity, model, extension,
@@ -578,50 +696,86 @@ final class HomeContentController {
             previousPane.animate().cancel();content.removeView(previousPane);
         }
         pruneImages();
+        updateBackground(model, token);
+    }
+
+    private void updateBackground(HomeContentModel model, int token) {
         if(model.background.isEmpty())fadeBackground();
         else if(!model.background.equals(backgroundKey)){fadeBackground();load(model.background,null,true,false,token,extension);}
     }
 
-    private void renderMusic() {
-        if (musicPanel == null) return;
-        musicPanel.render(musicState);
-        firstAction = musicPanel.target();
-        topEdge.clear();
-        topEdge.add(firstAction);
+    private void presentMusic(int token) {
+        if (!current(token) || SystemClock.elapsedRealtime() >= expiresAt) return;
+        if (musicState == null || musicState.title.isEmpty()) {
+            if (musicDefault != null) {
+                if (snapshot != musicDefault) show(musicDefault, token);
+                else renderMusic();
+            } else if (pane != null) {
+                boolean focused = inContent();
+                clearPresentation(true);
+                if (focused) host.returnToTile(key);
+            }
+        } else if (snapshot != musicSnapshot) {
+            show(musicSnapshot, token);
+        } else {
+            renderMusic();
+        }
     }
 
-    private void resetMusic() {
-        musicState = null;
-        renderMusic();
+    private void renderMusic() {
+        HomeMusicState state = musicState != null && !musicState.title.isEmpty() ? musicState : null;
+        boolean starting = musicStartPending || musicState != null && "loading".equals(musicState.status);
+        boolean unavailable = musicUnavailable || musicState != null && !musicState.notice.isEmpty();
+        musicPanel.render(state, starting, unavailable);
     }
 
     private void sendMusic(String action) {
+        if (musicPanel == null || !validAction(snapshot, extension)) return;
+        if ("start".equals(action)) {
+            musicUnavailable = false;
+            if (musicSnapshot != null && provider != null) sendMusicStart();
+            else {
+                musicStartPending = true;
+                renderMusic();
+                if (connection == null) request(++generation);
+            }
+        } else {
+            sendMusicCommand(action);
+        }
+    }
+
+    private void sendMusicStart() {
+        musicStartPending = false;
+        sendMusicCommand("start");
+    }
+
+    private void sendMusicCommand(String action) {
+        sendMusicCommand(action, -1);
+    }
+
+    private void sendMusicCommand(String action, int position) {
         Messenger remote = provider;
         int token = generation;
-        if (remote == null || musicState == null || musicPanel == null || !current(token)) return;
+        if (remote == null || !current(token)) return;
         Message command = Message.obtain(null, MUSIC_COMMAND);
         command.arg1 = token;
         Bundle data = new Bundle();
         data.putString("action", action);
+        if (position >= 0) data.putInt("position", position);
         command.setData(data);
         submit(() -> {
             try {
                 remote.send(command);
             } catch (Exception failure) {
-                main.post(() -> { if (current(token)) useDefaultAfterFailure(token); });
+                main.post(() -> {
+                    if (!current(token)) return;
+                    musicUnavailable = true;
+                    useDefaultAfterFailure(token);
+                });
             }
         });
     }
 
-    private void openMusicFallback(HomeContentModel model, HomeContentRegistry.Extension source) {
-        if (!validAction(model, source) || model.items.isEmpty()) return;
-        HomeContentModel.Item item = model.items.get(0);
-        try {
-            openContent(action(item, source), item, source, model);
-        } catch (Exception ignored) {
-            stop(true);
-        }
-    }
     /**
      * {@code media_grid} (capability {@code mediaGrid}): up to four columns, centred with margins. Item 1 is a tall lead
      * card (about 4:5) with its title and subtitle at its top left; items 2–3 are two stacked 16:10 cards with optional cover captions;
@@ -986,6 +1140,8 @@ final class HomeContentController {
     }
     private void load(String value,ImageView view,boolean background,boolean icon,boolean lead,int token,HomeContentRegistry.Extension e,String fallback,Object decodedTag){
         acceptingImages=true;
+        boolean musicBackground = background && isMusic(snapshot);
+        boolean musicCover = musicPanel != null && musicPanel.expectsCover(view, value);
         android.os.CancellationSignal signal=new android.os.CancellationSignal();signals.add(signal);
         long deadline=SystemClock.elapsedRealtime()+2000;
         submitTo(imageWorkers,()->{
@@ -1004,22 +1160,30 @@ final class HomeContentController {
                 BitmapFactory.Options bounds=new BitmapFactory.Options();bounds.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,bounds);
                 if(bounds.outWidth<=0||bounds.outHeight<=0||bounds.outWidth>8192||bounds.outHeight>8192)throw new IllegalArgumentException("dimensions");
                 BitmapFactory.Options decode=new BitmapFactory.Options();decode.inSampleSize=1;
-                int maxW=background?1280:icon?320:lead?600:480,maxH=background?720:icon?320:lead?600:300;
+                int maxW=musicBackground?1920:musicCover?720:background?1280:icon?320:lead?600:480;
+                int maxH=musicBackground?1080:musicCover?720:background?720:icon?320:lead?600:300;
                 while((bounds.outWidth/decode.inSampleSize)>maxW||(bounds.outHeight/decode.inSampleSize)>maxH)decode.inSampleSize*=2;
-                decode.inPreferredConfig=icon?Bitmap.Config.ARGB_8888:Bitmap.Config.RGB_565;
+                decode.inPreferredConfig=icon||musicBackground||musicCover?Bitmap.Config.ARGB_8888:Bitmap.Config.RGB_565;
                 bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,decode);
                 if(icon&&bitmap!=null)bitmap=fadeLeft(bitmap);
             }catch(Exception|LinkageError invalid){/* A bad optional image never invalidates text. */}
             Bitmap result=bitmap;
             main.post(()->{
                 signals.remove(signal);
+                boolean currentMusicCover = musicCover && musicPanel != null && musicPanel.expectsCover(view, value);
                 if(result==null){
+                    if (currentMusicCover && current(token) && extension == e && acceptingImages) {
+                        view.setImageDrawable(null);
+                        pruneImages();
+                    }
                     if(!fallback.isEmpty()&&view.getDrawable()==null&&current(token)&&extension==e&&acceptingImages){
                         load(fallback,view,false,false,lead,token,e);
                     }
                     return;
                 }
-                if(!current(token)||extension!=e||!acceptingImages||SystemClock.elapsedRealtime()>deadline
+                if(!current(token)||extension!=e||!acceptingImages||musicCover&&!currentMusicCover
+                        ||musicBackground&&(!isMusic(snapshot)||!value.equals(snapshot.background)||value.equals(backgroundKey))
+                        ||SystemClock.elapsedRealtime()>deadline
                         ||SystemClock.elapsedRealtime()>=expiresAt||imageBytes+CompatApi.allocationBytes(result)>12L*1024*1024){result.recycle();return;}
                 images.add(result);imageBytes+=CompatApi.allocationBytes(result);
                 if(background){backgroundKey=value;showBackground(result);}else if(view.getParent()!=null){
@@ -1036,7 +1200,9 @@ final class HomeContentController {
         while(backgrounds.getChildCount()>1)removeImage((ImageView)backgrounds.getChildAt(0));
         ImageView old=backgrounds.getChildCount()==0?null:(ImageView)backgrounds.getChildAt(0);
         if(old!=null){old.animate().cancel();old.animate().alpha(0).setDuration(duration(700)).withEndAction(()->removeImage(old)).start();}
-        ImageView next=new ImageView(activity);next.setScaleType(ImageView.ScaleType.CENTER_CROP);next.setImageBitmap(bitmap);next.setColorFilter(0x55000000);next.setAlpha(0f);
+        ImageView next=new ImageView(activity);next.setScaleType(ImageView.ScaleType.CENTER_CROP);next.setImageBitmap(bitmap);
+        next.setColorFilter(snapshot != null && HomeContentModel.MUSIC_PLAYER.equals(snapshot.template) ? 0x24000000 : 0x55000000);
+        next.setAlpha(0f);
         backgrounds.addView(next,new FrameLayout.LayoutParams(-1,-1));next.animate().alpha(1).setDuration(duration(700)).start();
     }
     private void removeImage(ImageView image){image.animate().cancel();image.setImageDrawable(null);backgrounds.removeView(image);main.post(this::pruneImages);}
@@ -1054,7 +1220,7 @@ final class HomeContentController {
     private void clearPresentation(boolean immediate){
         if(channelPreview!=null){channelPreview.release();channelPreview=null;}
         firstAction=null;snapshot=null;acceptingImages=false;movesDown.clear();topEdge.clear();topReturn=null;
-        musicPanel = null; musicState = null;
+        musicPanel = null;
         // Only a pane that was shown may hand the shelf back. Every focus move stops the previous session, and a
         // spurious "hidden" here cancels the dock title's fade-out before it swaps in the newly focused app's name.
         boolean shown=pane!=null;
@@ -1073,6 +1239,8 @@ final class HomeContentController {
         for(Future<?> job:jobs)job.cancel(true);jobs.clear();workers.purge();imageWorkers.purge();
         for(android.os.CancellationSignal s:new ArrayList<>(signals))cancelSignal(s);signals.clear();
         clearPresentation(immediate);extension=null;defaultGrid=null;key=null;received=false;retried=false;
+        musicDefault = null; musicSnapshot = null; musicState = null;
+        musicStartPending = false; musicUnavailable = false;
         if(focused)host.returnToTile(previousKey);
         if(notify&&previousKey!=null)host.contentEnded(previousKey);
     }
@@ -1089,6 +1257,7 @@ final class HomeContentController {
     }
     void trimImages(){
         acceptingImages=false;
+        if (musicPanel != null) musicPanel.forgetCover();
         for(android.os.CancellationSignal signal:new ArrayList<>(signals))cancelSignal(signal);signals.clear();
         clearImages(content);
         for(int i=backgrounds.getChildCount()-1;i>=0;i--)removeImage((ImageView)backgrounds.getChildAt(i));
