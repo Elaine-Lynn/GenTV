@@ -356,6 +356,52 @@
       ],
       "repository": "backrt/BBLL",
       "signingCertificateSha256": "3782bf099d420c5af74cc9fe0288e3e11277856da018a9dc51ac1127462f9f1d"
+    },
+    {
+      "id": "materialfiles",
+      "package": "me.zhanghai.android.files",
+      "source": "community",
+      "name": "Material Files 文件管理器",
+      "nameEn": "Material Files",
+      "summary": "在电视上浏览文件，从 GenTV 首页快速打开收藏文件夹、内部存储和下载目录。",
+      "summaryEn": "Browse files on TV and open bookmarked folders, internal storage and Downloads from GenTV Home.",
+      "description": "适配 GenTV 的文件管理器，可浏览内部存储、搜索文件，并将常用文件夹加入书签。将图标放在 GenTV 首页第一行后，聚焦图标即可看到书签、存储位置和下载、图片等常用文件夹的快捷入口。",
+      "descriptionEn": "A file manager adapted for GenTV. Browse internal storage, search files and bookmark frequently used folders. Place its icon in the first GenTV Home row and focus it to see shortcuts to bookmarks, storage locations and common folders such as Downloads and Pictures.",
+      "author": "张海 / backrt GenTV 适配",
+      "authorEn": "Hai Zhang / GenTV port by backrt",
+      "tags": ["文件管理", "文件夹书签", "GHCP 1"],
+      "tagsEn": ["File management", "Folder bookmarks", "GHCP 1"],
+      "homeShows": ["文件夹书签", "存储位置", "常用文件夹"],
+      "homeShowsEn": ["Folder bookmarks", "Storage locations", "Common folders"],
+      "screenshots": [
+        {
+          "file": "materialfiles-gentv-home.jpg",
+          "caption": "桌面内容：书签、存储位置和常用文件夹",
+          "captionEn": "On Home: bookmarks, storage locations and common folders"
+        },
+        {
+          "file": "materialfiles-files.jpg",
+          "caption": "应用内：内部存储与文件夹列表",
+          "captionEn": "In the app: internal storage and folder list"
+        },
+        {
+          "file": "materialfiles-downloads.jpg",
+          "caption": "应用内：下载目录",
+          "captionEn": "In the app: Downloads folder"
+        },
+        {
+          "file": "materialfiles-pictures.jpg",
+          "caption": "应用内：图片目录",
+          "captionEn": "In the app: Pictures folder"
+        },
+        {
+          "file": "materialfiles-settings.jpg",
+          "caption": "设置：界面语言、主题和默认文件夹",
+          "captionEn": "Settings: interface language, theme and default folder"
+        }
+      ],
+      "repository": "backrt/MaterialFiles",
+      "signingCertificateSha256": "5d45723e75eeb98f9e5651cef0259b3e655657a743dc9915a837c0db42dbdecd"
     }
   ]
 }
