@@ -311,6 +311,53 @@
       "signingCertificateSha256": "a317e7cc1c3847ed161f1ae3284e0dd8d2bb773065204b0f02f708f4092f469f"
     },
     {
+      "id": "cloudstream",
+      "package": "com.lagradost.cloudstream3",
+      "source": "community",
+      "name": "CloudStream",
+      "nameEn": "CloudStream",
+      "summary": "在电视上浏览多个内容源，并把继续观看、封面和播放进度显示在 GenTV 首页。",
+      "summaryEn": "Browse multiple content sources on TV and see Continue Watching, covers and progress on GenTV Home.",
+      "description": "面向 Android TV 的开源媒体浏览与播放应用，通过可选内容源扩展提供搜索、影片详情、剧集选择、播放记录和下载。此 GenTV 适配版使用 GHCP 1；加入首页第一行后，聚焦图标即可看到最多 9 条继续观看内容、播放进度和封面，按 OK 打开对应影片并恢复播放。内容源由用户在应用内自行选择，内容与播放可用性取决于所安装的来源。应用内 APK 自更新已移除，后续版本由 GenTV 插件中心或 GitHub 提供。",
+      "descriptionEn": "An open-source media browser and player for Android TV, with optional source extensions for search, details, episode selection, history and downloads. This GenTV build uses GHCP 1: place it on the first Home row to see up to nine Continue Watching items with progress and covers, then press OK to open and resume. Users choose their own source extensions; content and playback availability depend on the installed sources. In-app APK updates are removed; updates come from the GenTV extension centre or GitHub.",
+      "author": "CloudStream 开发者 / backrt GenTV 适配",
+      "authorEn": "CloudStream developers / GenTV port by backrt",
+      "tags": ["媒体浏览", "继续观看", "电视遥控", "开源"],
+      "tagsEn": ["Media browser", "Continue watching", "TV remote", "Open source"],
+      "homeShows": ["继续观看", "播放进度", "最多 9 张封面"],
+      "homeShowsEn": ["Continue watching", "Playback progress", "Up to nine covers"],
+      "versionName": "4.9.1-GenTV.2",
+      "screenshots": [
+        {
+          "file": "cloudstream-gentv-home.jpg",
+          "caption": "桌面内容：继续观看、播放进度与 9 张封面",
+          "captionEn": "On Home: Continue Watching, progress and nine covers"
+        },
+        {
+          "file": "cloudstream-app-home.jpg",
+          "caption": "应用内：继续观看",
+          "captionEn": "In the app: Continue Watching"
+        },
+        {
+          "file": "cloudstream-app-search.jpg",
+          "caption": "应用内：遥控器与语音搜索",
+          "captionEn": "In the app: remote and voice search"
+        },
+        {
+          "file": "cloudstream-app-movie.jpg",
+          "caption": "应用内：电影详情与播放",
+          "captionEn": "In the app: movie details and playback"
+        },
+        {
+          "file": "cloudstream-app-series.jpg",
+          "caption": "应用内：剧集详情与选集",
+          "captionEn": "In the app: series details and episodes"
+        }
+      ],
+      "repository": "backrt/cloudstream",
+      "signingCertificateSha256": "832d65986beb843aeae8b94634e5a4af8445473918340ea30d33e21117a5cce7"
+    },
+    {
       "id": "bbll",
       "package": "com.xx.blbl",
       "source": "community",
@@ -402,6 +449,39 @@
       ],
       "repository": "backrt/MaterialFiles",
       "signingCertificateSha256": "5d45723e75eeb98f9e5651cef0259b3e655657a743dc9915a837c0db42dbdecd"
+    },
+    {
+      "id": "qishui-music-tv",
+      "package": "com.earthpanda.qishuimusictv",
+      "source": "community",
+      "name": "汽水音乐 TV",
+      "nameEn": "Qishui Music TV",
+      "summary": "聚焦图标即可在桌面控制音乐，查看封面与歌词。",
+      "summaryEn": "Focus its icon to control music and see artwork and lyrics on Home.",
+      "description": "面向 Android TV 的非官方汽水音乐客户端，提供听歌模式、推荐歌单、排行榜和搜索。将 GenTV 设为系统默认桌面，加入首页第一行并允许桌面内容后，可在首页播放或暂停、切换歌曲、查看歌词与进度。需要 Android 8.0 及以上、GenTV 3.7.30 及以上；曲目与播放可用性取决于上游接口、网络和曲目权益。",
+      "descriptionEn": "An unofficial Qishui Music client for Android TV, with listening modes, playlists, charts and search. Set GenTV as the system default Home, add the app to its first row and allow Home content to play or pause, change tracks and see lyrics and progress. Requires Android 8.0+ and GenTV 3.7.30+. Tracks and playback depend on upstream services, network access and music rights.",
+      "author": "QishuiMusicTV 开发者",
+      "authorEn": "QishuiMusicTV developers",
+      "tags": ["音乐", "歌词", "桌面播控", "Android 8+"],
+      "tagsEn": ["Music", "Lyrics", "Home controls", "Android 8+"],
+      "homeShows": ["桌面播放控制", "同步歌词", "专辑封面"],
+      "homeShowsEn": ["Playback controls", "Synced lyrics", "Album artwork"],
+      "versionName": "1.0.1",
+      "minHostVersion": "3.7.30",
+      "screenshots": [
+        {"file": "qishui-music-home.webp", "caption": "桌面内容：音乐控制、歌词与进度", "captionEn": "On Home: music controls, lyrics and progress"},
+        {"file": "qishui-music-app.webp", "caption": "应用内：听歌模式与推荐入口", "captionEn": "In the app: listening modes and recommendations"},
+        {"file": "qishui-music-charts.webp", "caption": "应用内：排行榜与歌曲", "captionEn": "In the app: charts and tracks"}
+      ],
+      "repository": "earthpanda/QishuiMusicTV",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7",
+      "apk": {
+        "file": "qishui-music-tv-v1.0.1-code3.apk",
+        "versionName": "1.0.1",
+        "versionCode": 3,
+        "size": 69532935,
+        "sha256": "2384db6a01b0121bc0830950d37226b1a9c9de6e5935818be9fb147276605c76"
+      }
     }
   ]
 }

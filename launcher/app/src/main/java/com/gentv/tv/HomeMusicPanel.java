@@ -7,6 +7,7 @@ import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -266,12 +267,12 @@ final class HomeMusicPanel extends FrameLayout {
     private SeekBar seekControl() {
         SeekBar bar = new SeekBar(getContext());
         bar.setMax(1000);
-        bar.setSplitTrack(false);
         bar.setBackgroundColor(Color.TRANSPARENT);
         bar.setProgressDrawable(new MusicProgressDrawable(dp(1)));
         bar.setThumb(new MusicProgressThumb(dp(18)));
         bar.setPadding(dp(9), 0, dp(9), 0);
         if (android.os.Build.VERSION.SDK_INT >= 21) {
+            bar.setSplitTrack(false);
             bar.setProgressTintList(null);
             bar.setProgressBackgroundTintList(null);
             bar.setThumbTintList(null);
@@ -410,6 +411,7 @@ final class HomeMusicPanel extends FrameLayout {
     private static final class MusicProgressDrawable extends Drawable {
         private final int trackHeight;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final RectF track = new RectF();
         private boolean focused;
 
         MusicProgressDrawable(int trackHeight) {
@@ -444,10 +446,12 @@ final class HomeMusicPanel extends FrameLayout {
             float bottom = top + trackHeight;
             float radius = trackHeight / 2f;
             paint.setColor(0xAAB4BEC9);
-            canvas.drawRoundRect(getBounds().left, top, getBounds().right, bottom, radius, radius, paint);
+            track.set(getBounds().left, top, getBounds().right, bottom);
+            canvas.drawRoundRect(track, radius, radius, paint);
             float filled = getBounds().left + getBounds().width() * (getLevel() / 10_000f);
             paint.setColor(focused ? BLUE : Color.WHITE);
-            canvas.drawRoundRect(getBounds().left, top, filled, bottom, radius, radius, paint);
+            track.right = filled;
+            canvas.drawRoundRect(track, radius, radius, paint);
         }
 
         @Override public int getIntrinsicWidth() {

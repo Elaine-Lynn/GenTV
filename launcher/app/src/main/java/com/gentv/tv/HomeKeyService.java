@@ -221,6 +221,7 @@ public class HomeKeyService extends AccessibilityService {
         if (DesktopGuard.enabled(this)) watchdogHomes.addAll(DesktopGuard.stockHomes(this));
         if (Build.VERSION.SDK_INT >= 21 && DesktopGuard.enabled(this) && usageProbe == null) {
             usageProbe = new DesktopGuardUsageProbe(this, component -> {
+                if (observeSonyTvInput(component.getPackageName())) return;
                 if (DesktopGuard.onHomeComponent(this, component, watchdogHomes)) { homeWindows++; openHome(); }
             });
         } else if (!DesktopGuard.enabled(this) && usageProbe != null) { usageProbe.stop(); usageProbe = null; }
@@ -241,6 +242,8 @@ public class HomeKeyService extends AccessibilityService {
         if (!config.stockHomeRedirect.isEmpty()) {
             Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(config.stockHomeRedirect);
             for (ResolveInfo ri : getPackageManager().queryIntentActivities(home, PackageManager.MATCH_DISABLED_COMPONENTS)) {
+                if (ri.activityInfo == null || DesktopGuardPolicy.firmwareSetup(ri.priority,
+                        ri.activityInfo.packageName, ri.activityInfo.name + "/" + ri.activityInfo.targetActivity)) continue;
                 stockHome.add(ri.activityInfo.name);
             }
         }
@@ -261,7 +264,8 @@ public class HomeKeyService extends AccessibilityService {
         // home_key_service.xml subscribes to no events, so the redirects ask for window changes only when one is on.
         AccessibilityServiceInfo info = getServiceInfo();
         if (info != null) {
-            boolean observe = !stockHome.isEmpty() || !powerOnLiveTv.isEmpty() || watchFront || DesktopGuard.enabled(this);
+            boolean observe = !stockHome.isEmpty() || !powerOnLiveTv.isEmpty() || watchFront || DesktopGuard.enabled(this)
+                    || (powerOnAlways && "sony".equalsIgnoreCase(Build.MANUFACTURER));
             if (observe) info.eventTypes |= AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
             else info.eventTypes &= ~AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
             setServiceInfo(info);
@@ -373,6 +377,7 @@ public class HomeKeyService extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
+        boolean sonyInput = observeSonyTvInput(event.getPackageName());
         if (DesktopGuard.onWindow(this, event, watchdogHomes)) {
             homeWindows++;
             openHome();
@@ -389,6 +394,7 @@ public class HomeKeyService extends AccessibilityService {
                 // a dialog, panel or overlay: the app under it is still in front
             }
         }
+        if (sonyInput) return;
         // power_on_home: the firmware opened Live TV by itself at power-on, before anyone pressed a key.
         if (powerOnRedirect(powerOnLiveTv, event.getPackageName(), SystemClock.elapsedRealtime(), powerOnUntil)) {
             openHome();
@@ -397,6 +403,16 @@ public class HomeKeyService extends AccessibilityService {
         // stock_home_redirect: the firmware turned the stock launcher back on and its home screen came up.
         CharSequence cls = event.getClassName();
         if (!stockHome.isEmpty() && cls != null && stockHome.contains(cls.toString())) openHome();
+    }
+
+    private long sonyInputSeenAt = -3000;
+
+    private boolean observeSonyTvInput(CharSequence packageName) {
+        if (!DesktopGuardPolicy.sonyTvInput(Build.MANUFACTURER, packageName)) return false;
+        // The TV player opening on CEC wake is foreground evidence. Leave the Home key itself usable.
+        sonyInputSeenAt = SystemClock.elapsedRealtime();
+        powerOnUntil = 0;
+        return true;
     }
 
     /** How long power_on_home stays armed after the screen turns on without a reboot. */
@@ -424,7 +440,8 @@ public class HomeKeyService extends AccessibilityService {
 
     /** power_on_home_always: Home, unless a key was pressed since the screen came on (the user has the TV). */
     private void homeAtPowerOn() {
-        if (stillArmed(SystemClock.elapsedRealtime(), powerOnUntil)) openHome();
+        long now = SystemClock.elapsedRealtime();
+        if (stillArmed(now, powerOnUntil) && now - sonyInputSeenAt >= 3000) openHome();
     }
 
     static boolean stillArmed(long now, long armedUntil) {

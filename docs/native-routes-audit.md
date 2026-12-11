@@ -7,16 +7,15 @@ Reference: Aerial TV commit `d38f1f5924c978943f5fd39dc6eb9db534dd3493`:
 - [Lite SystemIntents.kt](https://github.com/pengchujin/aerial-tv/blob/d38f1f5924c978943f5fd39dc6eb9db534dd3493/lite/src/main/java/app/orchard/tv/lite/SystemIntents.kt): older LeTV EUI settings and source/network broadcasts.
 
 This checklist covers the four GenTV control-center entry points (Settings, Network,
-Display/Picture, Inputs) and their launch fallbacks. It does not port Aerial's
-brightness-writing controls, Home takeover, or replace GenTV's existing per-model
-input enumeration/source-number profiles. Those are separate features.
+Display/Picture, Inputs) and their launch fallbacks. GenTV also supplements its
+existing source profiles with the Philips/Tencent HiSilicon and Xiaomi routes below.
 
 ## Settings and network entries
 
 | Firmware | Settings | Network | Relevant fallback / parameters |
 |---|---|---|---|
 | Changhong | `Changhong.EasySetting` → `com.changhong.easysetting/.MainService` | Same service, `StatusBar_to_netset=true` | Service failure continues to activities |
-| XGIMI | `SettingService`, `data=Settings://com.xgimi.misckey.main/mainPage` | `data=Settings://com.xgimi.settings.net/wifi_misckey` | `packageName=com.xgimi.misckey`, `unlocked=false`; VIEW URI fallback |
+| XGIMI | `SettingService`, `data=Settings://com.xgimi.misckey.main/mainPage` | `data=Settings://com.xgimi.settings.net/wifi_misckey` | `packageName=com.xgimi.misckey`, `unlocked=false`; VIEW URI and XK03U Android 8 `com.xgimi.newsettings.mock.MockActivity` fallbacks |
 | FengOS | `cn.formovie.fengos.settings/...MainActivity` | Standard Wi-Fi action before AOSP when native panel exists | Network action is not incorrectly restricted to the panel package |
 | Konka | `SettingService`, then `MainSettingsActivity` / `com.konka.systemsetting/.MainActivity` | Standard / settings fallback | Service action `com.konka.settings.action.SETTING_MAIN_VIEW` |
 | Xiaomi | `com.xiaomi.mitv.settings.SETTINGS` → `entry.MainActivity` | `WIFI_SETTINGS` → `MitvWifiActivity`; Ethernet action on wired connections | Settings bouncing within 800 ms tries `com.xiaomi.intent.action.show.globalsetting`; network uses next distinct page |
@@ -44,6 +43,11 @@ input enumeration/source-number profiles. Those are separate features.
 | LeTV | Exported EUI settings Activity containing Picture; older T2 settings fallback. Source reference says dedicated DisplayActivity is private on some sets, while AOSP brightness crashes on others. This is an OEM settings page, not a claim of direct display-tab navigation. |
 | PPTV | `PICTUREAUDIO_ACTIVITY` → `PictureAudioSettingActivity` |
 | Other firmware | Standard display action, configured fallbacks and vendor/main settings |
+| OPPO M632 | Prefer the firmware picture entry from Display. |
+| Android-based Hisense MSD6A648 | Check the middleware and exported system services. Use the firmware's 0–30 backlight. |
+| JMGO / VIMGO | Use ten light-engine levels when the firmware exposes the native DLP manager and returns a valid level. |
+| Xiaomi MiTV | Verify a one-step panel change and restoration before offering the native slider. |
+| Skyworth Tianci | Check the SkyIPC service descriptor and the native backlight field. Hisense and Tianci connections can bind again after disconnection. |
 
 ## Input picker and direct-player entries
 
@@ -63,7 +67,12 @@ input enumeration/source-number profiles. Those are separate features.
 | Cultraview | SourceActivity first; `com.cultraview.common.signalsource` player fallback |
 | MStar | InputSourceListViewActivity before `com.mstar.tv.tvplayer.ui.intent.action.SOURCE_INFO` |
 | HiSilicon YunOS | `alliance://start_signal` |
-| DroidLogic / standard | Existing explicit DroidLogic HDMI player and system passthrough handler; existing GenTV per-model/user routes keep priority |
+| Konka TV348, Android 4.4 | `com.konka.tvsettings/.RootActivity`, action `com.konka.tvsettings.intent.action.RootActivity`; opens the native TV page as the last picker fallback |
+| Philips/Tencent HiSilicon | When the framework has no visible source rows, check `/proc/hisi/msp/hdmirx` and the system source receiver, list HDMI 1–3 with connection state, and use the checked receiver to switch ports |
+| Xiaomi DroidLogic / standard | When the Xiaomi player is available, use a valid firmware `hdmiN_order` (23–25) for the HDMI label and player. Existing configured mappings, hidden inputs, explicit DroidLogic player, and system passthrough continue to handle their respective fallbacks |
+| OPPO M632 | Hide the absent MediaTek component and VGA inputs. With no configured Live TV app, route the tuner only when it has a unique eligible system package. |
+| Android-based Hisense MSD6A648 | After GenTV regains focus, release an external source back to Android through the native SourceService. A newly selected input takes precedence. |
+| Sony BRAVIA | Exclude high-priority setup or provisioning activities from stock Home detection. Leave the Sony TV player in front when it opens on CEC wake. |
 
 ## Checks and validation limits
 
