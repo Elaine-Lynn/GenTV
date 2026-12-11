@@ -17,7 +17,9 @@ final class HomeMusicDefault {
         Resources resources = context.getPackageManager().getResourcesForApplication(owner);
         if (!owner.equals(resources.getResourcePackageName(extension.musicDefault))) return null;
         try (XmlResourceParser xml = resources.getXml(extension.musicDefault)) {
-            int event = xml.nextTag();
+            int event;
+            do { event = xml.next(); }
+            while (event != XmlPullParser.START_TAG && event != XmlPullParser.END_DOCUMENT);
             if (event != XmlPullParser.START_TAG || !HomeContentModel.MUSIC_PLAYER.equals(xml.getName())) return null;
             JSONObject labels = new JSONObject();
             for (String key : new String[]{"idleTitle", "start", "loading", "unavailable", "play",

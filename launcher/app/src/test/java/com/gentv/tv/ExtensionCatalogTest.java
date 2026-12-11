@@ -32,6 +32,27 @@ public class ExtensionCatalogTest {
         assertEquals(SHOT, en.screenshots.get(0).url);
     }
 
+    @Test public void versionGateAlsoAppliesToSavedCatalogues() throws Exception {
+        String gated = catalog("").replace("\"versionName\":\"1.0.0\",",
+                "\"minHostVersion\":\"3.7.30\",\"versionName\":\"1.0.0\",");
+        for (String version : new String[]{"3.7.9", "3.7.29", "3.7.30-rc1", "3.7", "", null}) {
+            assertTrue(String.valueOf(version), ExtensionCatalog.parse(gated, BASE, true, version).isEmpty());
+            assertEquals(1, ExtensionCatalog.parse(catalog(""), BASE, true, version).size());
+        }
+        for (String version : new String[]{"3.7.30", "3.7.100", "3.8.0", "4.0.0"}) {
+            assertEquals(version, 1, ExtensionCatalog.parse(gated, BASE, true, version).size());
+        }
+    }
+
+    @Test public void malformedVersionRequirementsAreHidden() throws Exception {
+        for (String value : new String[]{"null", "true", "30730", "\"\"", "\"3.7\"", "\"3.7.030\"",
+                "\"3.7.30-debug\"", "\"3.7.1000000\"", "[]"}) {
+            String gated = catalog("").replace("\"versionName\":\"1.0.0\",",
+                    "\"minHostVersion\":" + value + ",\"versionName\":\"1.0.0\",");
+            assertTrue(value, ExtensionCatalog.parse(gated, BASE, true, "4.0.0").isEmpty());
+        }
+    }
+
     @Test public void readsWhatEachEntryShowsOnHome() throws Exception {
         String json = catalog("").replace("\"versionName\"",
                 "\"homeShows\":[\"实时气温\",\" 空气质量 \",\"\",\"风速\",\"第四项\"],"
