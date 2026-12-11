@@ -4,7 +4,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import app
 import extensions
@@ -239,6 +239,17 @@ class ExtensionsTest(unittest.TestCase):
                                            'signingCertificateSha256': 'd' * 64})
             extensions.manifest('https://x/tv', self.root, self.root, lookup)
             self.assertEqual(len(calls), 2)  # cached
+
+    def test_github_requests_use_the_configured_token(self):
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.read.return_value = b'{"ok":true}'
+        with patch.dict(extensions.os.environ, {'GENTV_GITHUB_TOKEN': 'catalog-token'}), \
+                patch.object(extensions.urllib.request, 'urlopen', return_value=response) as urlopen:
+            self.assertEqual(extensions._github_json('https://api.github.com/example'), {'ok': True})
+        request = urlopen.call_args.args[0]
+        self.assertEqual(request.get_header('Authorization'), 'Bearer catalog-token')
+        self.assertEqual(request.get_header('User-agent'), extensions.USER_AGENT)
 
     def test_github_failure_keeps_the_address_and_the_last_answer(self):
         def broken(url):

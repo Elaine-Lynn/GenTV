@@ -49,7 +49,11 @@ _github_lock = threading.Lock()
 
 
 def _github_json(url):
-    request = urllib.request.Request(url, headers={'Accept': 'application/vnd.github+json', 'User-Agent': USER_AGENT})
+    headers = {'Accept': 'application/vnd.github+json', 'User-Agent': USER_AGENT}
+    token = os.environ.get('GENTV_GITHUB_TOKEN', '').strip()
+    if token:
+        headers['Authorization'] = 'Bearer ' + token
+    request = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(request, timeout=GITHUB_TIMEOUT) as response:
         data = response.read(MAX_GITHUB_BYTES + 1)
     if len(data) > MAX_GITHUB_BYTES:
