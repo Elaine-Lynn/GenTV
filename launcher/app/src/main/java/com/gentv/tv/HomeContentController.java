@@ -205,7 +205,7 @@ final class HomeContentController {
         direction=visualDirection;end(true,false);key=next;
         int token=generation;
         boolean musicSupported = supportsMusic();
-        main.postDelayed(()->{
+        main.post(()->{
             if(!current(token)){abandon(token);return;}
             submit(()->{HomeContentRegistry.Extension e=HomeContentRegistry.find(activity,next);
                 HomeContentModel initial=readDefaultGrid(e);
@@ -222,7 +222,7 @@ final class HomeContentController {
                     if(defaultGrid!=null)main.postDelayed(()->{
                         if(current(token)&&snapshot==null&&musicSnapshot==null)show(defaultGrid,token);
                     },150);});});
-        },200);
+        });
     }
 
     private boolean supportsMusic() {
