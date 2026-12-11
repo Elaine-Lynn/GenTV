@@ -118,8 +118,7 @@ public final class QuickSettingsActivity extends Activity {
                 () -> launch(new Intent(this, MainActivity.class).setAction(MainActivity.ACTION_VIEW_INPUTS)));
         medallion(quickStrip, R.drawable.ic_qs_wifi, R.string.quick_network,
                 () -> SystemSettings.open(this, Settings.ACTION_WIFI_SETTINGS, this::startTarget));
-        medallion(quickStrip, R.drawable.ic_qs_display, R.string.quick_display,
-                () -> SystemSettings.open(this, Settings.ACTION_DISPLAY_SETTINGS, this::startTarget));
+        medallion(quickStrip, R.drawable.ic_qs_display, R.string.quick_display, displayBacklight::open);
         medallion(quickStrip, R.drawable.ic_qs_memory, R.string.quick_memory, this::showMemory);
 
         // Zone 2: Wallpaper & screensaver hero tile with the current wallpaper's cached thumbnail
@@ -792,7 +791,11 @@ public final class QuickSettingsActivity extends Activity {
         memoryAnimation.requestFocus();
     }
 
+    private final DisplayBacklight displayBacklight = new DisplayBacklight(this,
+            () -> SystemSettings.open(this, Settings.ACTION_DISPLAY_SETTINGS, this::startTarget));
+
     @Override protected void onPause() {
+        displayBacklight.pause();
         if (keyMappingDialog != null) keyMappingDialog.pauseCapture();
         super.onPause();
     }

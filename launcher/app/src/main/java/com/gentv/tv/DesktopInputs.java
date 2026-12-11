@@ -17,7 +17,10 @@ final class DesktopInputs {
         try {
             TvInputManager manager = (TvInputManager)ctx.getSystemService(Context.TV_INPUT_SERVICE);
             if (manager != null) for (TvInputInfo input : manager.getTvInputList()) {
-                if (input.isPassthroughInput()) result.put(input.getId(), InputNames.tidy(input.loadLabel(ctx)));
+                if (input.isPassthroughInput()
+                        && !InputSources.hiddenByFirmware(android.os.Build.MODEL, input.getId())) {
+                    result.put(input.getId(), InputNames.tidy(input.loadLabel(ctx)));
+                }
             }
         } catch (RuntimeException ignored) { /* No backend: apps and the original source menu still work. */ }
         return result;

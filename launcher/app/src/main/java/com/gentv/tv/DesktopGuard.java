@@ -124,6 +124,8 @@ final class DesktopGuard {
             String defaultPackage = current != null && current.activityInfo != null ? current.activityInfo.packageName : "";
             for (ResolveInfo resolved : context.getPackageManager().queryIntentActivities(home, PackageManager.MATCH_DISABLED_COMPONENTS)) {
                 if (resolved.activityInfo == null || context.getPackageName().equals(resolved.activityInfo.packageName)) continue;
+                if (DesktopGuardPolicy.firmwareSetup(resolved.priority, resolved.activityInfo.packageName,
+                        resolved.activityInfo.name + "/" + resolved.activityInfo.targetActivity)) continue;
                 boolean system = (resolved.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
                 if (system || defaultPackage.equals(resolved.activityInfo.packageName)) {
                     targets.add(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.name));
@@ -171,6 +173,7 @@ final class DesktopGuard {
 
     static boolean onHomeComponent(Context context, ComponentName component, Set<ComponentName> targets) {
         String pkg = component.getPackageName();
+        if (DesktopGuardPolicy.sonyTvInput(android.os.Build.MANUFACTURER, pkg)) return false;
         boolean stock = targets.contains(component);
         boolean intentional = pkg.equals(prefs(context).getString("visit_package", ""))
                 && boot(context).equals(prefs(context).getString("visit_boot", ""));

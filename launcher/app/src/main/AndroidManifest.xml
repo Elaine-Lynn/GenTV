@@ -123,6 +123,13 @@
         <package android:name="com.xgimi.xhplayer" />
         <package android:name="com.skyworth.setting" />
         <package android:name="com.droidlogic.tvsource" />
+        <package android:name="com.xiaomi.mitv.tvplayer" />
+        <package android:name="com.ktcp.launcher" />
+        <package android:name="com.heytap.tv.livetv" />
+        <package android:name="com.sony.dtv.tvx" />
+        <package android:name="com.jamdeo.tv.service" />
+        <package android:name="com.hisense.tv.tiletransition" />
+        <package android:name="com.tianci.ipc" />
         <package android:name="com.dangbei.lerad.etna.sample" />
         <package android:name="com.pptv.setting" />
         <package android:name="com.tianci.setting" />

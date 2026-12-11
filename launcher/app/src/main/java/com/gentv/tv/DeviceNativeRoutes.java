@@ -3,6 +3,7 @@ package com.gentv.tv;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.pm.ServiceInfo;
@@ -34,6 +35,9 @@ final class DeviceNativeRoutes {
             "com.skyworthdigital.settings/com.skyworthdigital.settings.activity.MainActivity";
     private static final String CHANGHONG_SETTINGS = "com.changhong.easysetting/com.changhong.easysetting.MainService";
     private static final String XGIMI_SETTINGS = "com.android.newsettings/com.xgimi.newsettings.SettingService";
+    private static final String XIAOMI_INPUT_PLAYER =
+            "com.xiaomi.mitv.tvplayer/com.xiaomi.mitv.tvplayer.ExternalSourceActivity";
+    private static final String XIAOMI_INPUT_ACTION = "com.xiaomi.mitv.tvplayer.EXTSRC_PLAY";
 
     private DeviceNativeRoutes() {}
 
@@ -63,12 +67,15 @@ final class DeviceNativeRoutes {
                                 main("com.amazon.tv.launcher/com.amazon.tv.launcher.ui.MainSettingsActivity")
                                         .addCategory("android.intent.category.LEANBACK_SETTINGS"),
                                 new Intent(Intent.ACTION_VIEW, Uri.parse("Settings://com.xgimi.misckey.main/mainPage")),
+                                main("com.android.newsettings/com.xgimi.newsettings.mock.MockActivity"),
                                 new Intent(Intent.ACTION_VIEW, Uri.parse("tvsetting://com.huawei.homevision.settings/main")),
                                 main(WHALEY_SETTINGS));
             case Settings.ACTION_WIFI_SETTINGS:
                 return openNetwork(context, start);
             case Settings.ACTION_DISPLAY_SETTINGS:
-                return showService(context, changhong("StatusBar_to_videoset"), false)
+                return (InputSources.isOppoM632(Build.MODEL) && SystemSettings.trySystemActivity(context,
+                                new Intent("android.settings.IMAGE_SETTINGS"), start))
+                        || showService(context, changhong("StatusBar_to_videoset"), false)
                         || sendSystemBroadcast(context, explicit("com.xiaomi.mitv.settings.BACKLIGHT_POPUP",
                                 "com.xiaomi.mitv.settings/com.xiaomi.mitv.settings.SettingsBroadcastReceiver"))
                         || SystemSettings.trySystemActivity(context,
@@ -179,7 +186,9 @@ final class DeviceNativeRoutes {
                         new Intent("com.cultraview.common.signalsource"),
                         main("com.mstar.tvsetting/com.mstar.tvsetting.hotkey.InputSourceListViewActivity"),
                         new Intent("com.mstar.tv.tvplayer.ui.intent.action.SOURCE_INFO"),
-                        new Intent(Intent.ACTION_VIEW, Uri.parse("alliance://start_signal")));
+                        new Intent(Intent.ACTION_VIEW, Uri.parse("alliance://start_signal")),
+                        explicit("com.konka.tvsettings.intent.action.RootActivity",
+                                "com.konka.tvsettings/com.konka.tvsettings.RootActivity"));
     }
 
     private static boolean letvPanel(Context context, String action) {
@@ -259,6 +268,47 @@ final class DeviceNativeRoutes {
         Intent target = main("com.droidlogic.tvsource/com.droidlogic.tvsource.DroidLogicTv")
                 .putExtra("id", inputId);
         return SystemSettings.trySystemActivity(context, target, start);
+    }
+
+    /** A tuner URI can also resolve to a file manager. Accept only a unique system package. */
+    static Intent systemTuner(Context context, Uri channels) {
+        Intent target = new Intent(Intent.ACTION_VIEW, channels);
+        String systemPackage = null;
+        try {
+            for (ResolveInfo resolved : context.getPackageManager()
+                    .queryIntentActivities(target, PackageManager.MATCH_DEFAULT_ONLY)) {
+                ActivityInfo info = resolved.activityInfo;
+                if (SystemSettings.blockedBy(context, info, info == null ? null : info.permission, true) != null) continue;
+                if (systemPackage != null && !systemPackage.equals(info.packageName)) return null;
+                systemPackage = info.packageName;
+            }
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
+        return systemPackage == null ? null : target.setPackage(systemPackage);
+    }
+
+    static Integer xiaomiDroidLogicSource(Context context, String inputId, CharSequence label) {
+        return InputSources.xiaomiHdmiSource(inputId, label, port -> {
+            if (SystemSettings.systemActivity(context, explicit(XIAOMI_INPUT_ACTION, XIAOMI_INPUT_PLAYER)) == null) {
+                return null;
+            }
+            try {
+                Class<?> configuration = Class.forName("mitv.common.ConfigurationManager");
+                Object manager = configuration.getMethod("getInstance").invoke(null);
+                if (manager == null) return null;
+                Object order = configuration.getMethod("queryTvConfigByKey", String.class)
+                        .invoke(manager, "hdmi" + port + "_order");
+                return order instanceof String ? (String) order : null;
+            } catch (Exception | LinkageError unavailable) {
+                return null;
+            }
+        });
+    }
+
+    static boolean openXiaomiHdmi(Context context, int source, Consumer<Intent> start) {
+        return SystemSettings.trySystemActivity(context,
+                explicit(XIAOMI_INPUT_ACTION, XIAOMI_INPUT_PLAYER).putExtra("input", source), start);
     }
 
     private static boolean openActivity(Context context, Consumer<Intent> start, Intent... targets) {
