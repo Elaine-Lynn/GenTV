@@ -97,7 +97,7 @@ final class HomeContentController {
     private long expiresAt, imageBytes, lastInvalidation;
     private View pane, outgoing;
     private View firstAction;
-    private boolean disposed, received, acceptingImages, retried;
+    private boolean disposed, received, acceptingImages;
     private int availableHeight;
     private HomeChannelPreview channelPreview;
     /** Media-grid cards with another card below them in their column. */
@@ -105,18 +105,6 @@ final class HomeContentController {
     /** Actions along the content's top edge, for Down from the top bar; the one that last went up there. */
     private final List<View> topEdge=new ArrayList<>();
     private View topReturn;
-    private final Runnable requestTimeout=this::requestTimedOut;
-    private void requestTimedOut(){
-        if(musicDefault!=null || musicSnapshot!=null || defaultGrid!=null || validAction(snapshot,extension)){
-            useDefaultAfterFailure(generation);
-            return;
-        }
-        // One cold-start retry per focus, never an unbounded polling loop. Home remains usable throughout.
-        if(!retried&&key!=null&&extension!=null&&snapshot==null&&host.allowedNow()){
-            retried=true;disconnect();int token=++generation;
-            main.postDelayed(()->request(token),500);
-        }else stop(false);
-    }
     private final Runnable expiry=this::expireSnapshot;
     private void expireSnapshot(){
         if (musicSnapshot != null) {
@@ -258,7 +246,6 @@ final class HomeContentController {
         if(!current(token))return;
         if (musicDefault != null && HomeContentRegistry.allowed(activity, extension)) {
             ++generation;
-            main.removeCallbacks(requestTimeout);
             main.removeCallbacks(expiry);
             main.removeCallbacks(refresh);
             disconnect();
@@ -280,7 +267,6 @@ final class HomeContentController {
             return;
         }
         ++generation;
-        main.removeCallbacks(requestTimeout);
         disconnect();
         musicState = null;
         if(!keepSnapshot&&snapshot!=defaultGrid)show(defaultGrid,generation);
@@ -338,7 +324,6 @@ final class HomeContentController {
                         validate(model,expected);
                         main.post(()->{
                             if(current(token)&&extension==expected){
-                                main.removeCallbacks(requestTimeout);
                                 if (isMusic(model) && !model.items.isEmpty()) {
                                     musicSnapshot = model;
                                     scheduleExpiry(model);
@@ -368,7 +353,6 @@ final class HomeContentController {
             @Override public void onBindingDied(ComponentName name){useDefaultAfterFailure(token);}
             @Override public void onNullBinding(ComponentName name){useDefaultAfterFailure(token);}
         };
-        main.removeCallbacks(requestTimeout);main.postDelayed(requestTimeout,1000);
         try{if(!activity.bindService(new Intent(HomeContentRegistry.ACTION).setComponent(expected.service),connection,Context.BIND_AUTO_CREATE))useDefaultAfterFailure(token);}
         catch(RuntimeException failure){useDefaultAfterFailure(token);}
     }
@@ -397,8 +381,6 @@ final class HomeContentController {
             data.putInt("musicSeek", 1);
         }
         request.setData(data);
-        main.removeCallbacks(requestTimeout);
-        main.postDelayed(requestTimeout, 1000);
         submit(() -> {
             try {
                 remote.send(request);
@@ -1239,7 +1221,7 @@ final class HomeContentController {
         ++generation;main.removeCallbacksAndMessages(null);disconnect();
         for(Future<?> job:jobs)job.cancel(true);jobs.clear();workers.purge();imageWorkers.purge();
         for(android.os.CancellationSignal s:new ArrayList<>(signals))cancelSignal(s);signals.clear();
-        clearPresentation(immediate);extension=null;defaultGrid=null;key=null;received=false;retried=false;
+        clearPresentation(immediate);extension=null;defaultGrid=null;key=null;received=false;
         musicDefault = null; musicSnapshot = null; musicState = null;
         musicStartPending = false; musicUnavailable = false;
         if(focused)host.returnToTile(previousKey);

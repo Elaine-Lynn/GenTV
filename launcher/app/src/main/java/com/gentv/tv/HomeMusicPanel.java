@@ -1,6 +1,7 @@
 package com.gentv.tv;
 
 import android.content.Context;
+import android.content.res.ColorStateList;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -19,6 +20,7 @@ import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.SeekBar;
 import android.widget.TextView;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -57,6 +59,7 @@ final class HomeMusicPanel extends FrameLayout {
     private final ImageView cover;
     private final TextView title, artist, elapsed, duration;
     private final ImageView previous, toggle, next;
+    private final ProgressBar loading;
     private final RecyclerView lyrics;
     private final LyricsAdapter lyricAdapter = new LyricsAdapter();
     private final int lyricRowHeight, lyricTextSize;
@@ -66,6 +69,7 @@ final class HomeMusicPanel extends FrameLayout {
     private ImageView lastTransport;
     private int seekPositionSeconds = -1;
     private boolean seeking;
+    private boolean startInProgress;
     private long seekPendingUntil, lastSeekKeyAt;
 
     HomeMusicPanel(Context context, int height, Labels labels, Actions actions) {
@@ -104,9 +108,26 @@ final class HomeMusicPanel extends FrameLayout {
         toggle = control(R.drawable.ic_home_music_play, labels.play);
         next = control(R.drawable.ic_home_music_next, labels.next);
         addControl(previous, "previous");
-        addControl(toggle, "play");
+        bindControl(toggle, "play");
+        loading = new ProgressBar(context, null, android.R.attr.progressBarStyleSmall);
+        loading.setIndeterminate(true);
+        loading.setFocusable(false);
+        loading.setClickable(false);
+        loading.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        loading.setVisibility(GONE);
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            loading.setIndeterminateTintList(ColorStateList.valueOf(Color.WHITE));
+        }
+        FrameLayout toggleSlot = new FrameLayout(context);
+        toggleSlot.setClipChildren(false);
+        toggleSlot.addView(toggle, new FrameLayout.LayoutParams(-1, -1));
+        FrameLayout.LayoutParams loadingParams = new FrameLayout.LayoutParams(
+                dp(28), dp(28), Gravity.CENTER);
+        toggleSlot.addView(loading, loadingParams);
+        transport.addView(toggleSlot, new LinearLayout.LayoutParams(0, dp(52), 1f));
         addControl(next, "next");
         toggle.setOnClickListener(view -> {
+            if (startInProgress) return;
             if (displayedState == null || "idle".equals(displayedState.status)) actions.send("start");
             else actions.send("playing".equals(displayedState.status) ? "pause" : "play");
         });
@@ -169,12 +190,20 @@ final class HomeMusicPanel extends FrameLayout {
 
     void render(HomeMusicState state, boolean starting, boolean unavailable) {
         displayedState = state;
+        startInProgress = starting;
         boolean isPlaying = state != null && "playing".equals(state.status);
         setControl(previous, state != null && state.previous);
         setControl(next, state != null && state.next);
-        toggle.setImageResource(isPlaying ? R.drawable.ic_home_music_pause : R.drawable.ic_home_music_play);
-        toggle.setColorFilter(toggle.isFocused() ? BLUE : Color.WHITE, PorterDuff.Mode.SRC_IN);
-        toggle.setContentDescription(isPlaying ? labels.pause : labels.play);
+        loading.setVisibility(starting ? VISIBLE : GONE);
+        if (starting) {
+            toggle.setImageDrawable(null);
+            toggle.setColorFilter(Color.TRANSPARENT);
+            toggle.setContentDescription(labels.loading);
+        } else {
+            toggle.setImageResource(isPlaying ? R.drawable.ic_home_music_pause : R.drawable.ic_home_music_play);
+            toggle.setColorFilter(toggle.isFocused() ? BLUE : Color.WHITE, PorterDuff.Mode.SRC_IN);
+            toggle.setContentDescription(isPlaying ? labels.pause : labels.play);
+        }
         title.setText(state == null ? labels.idleTitle : state.title);
         artist.setText(state == null ? "" : state.artist);
         int total = state == null ? 0 : state.duration;
@@ -188,6 +217,9 @@ final class HomeMusicPanel extends FrameLayout {
         duration.setText(total == 0 ? "--:--" : formatTime(total));
         boolean hasProgress = state != null && total > 0;
         boolean canSeek = hasProgress && state.seekable;
+        int progressVisibility = state == null ? INVISIBLE : VISIBLE;
+        progress.setVisibility(progressVisibility);
+        time.setVisibility(progressVisibility);
         progress.setEnabled(true);
         progress.setFocusable(true);
         progress.setFocusableInTouchMode(true);
@@ -223,14 +255,13 @@ final class HomeMusicPanel extends FrameLayout {
         lyricAdapter.set(values, state.activeLine);
         if (currentTitle.equals(state.title) && !current.isEmpty() && !activeText.isEmpty() && !current.equals(activeText)) {
             lyrics.animate().cancel();
-            lyrics.setTranslationY(dp(10));
-            lyrics.animate().translationY(0).setDuration(180).start();
+            lyrics.setTranslationY(0);
         }
         currentTitle = state.title;
         activeText = current;
     }
 
-    View target() { return progress; }
+    View target() { return displayedState == null ? toggle : progress; }
 
     boolean isTransportFocus(View view) {
         return view == previous || view == toggle || view == next;
@@ -243,7 +274,11 @@ final class HomeMusicPanel extends FrameLayout {
     void forgetCover() { coverUri = ""; }
 
     private void addControl(ImageView button, String action) {
+        bindControl(button, action);
         transport.addView(button, new LinearLayout.LayoutParams(0, dp(52), 1f));
+    }
+
+    private void bindControl(ImageView button, String action) {
         button.setTag(action);
         button.setOnClickListener(view -> actions.send((String) view.getTag()));
     }
