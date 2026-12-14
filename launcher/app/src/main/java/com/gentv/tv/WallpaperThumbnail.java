@@ -122,8 +122,10 @@ final class WallpaperThumbnail {
             source = Source.fallback();
         }
         Bitmap result = ensure(context, source);
-        // A video whose still is missing or blank waits for Home's playing frame instead of showing another picture.
-        if (result == null && !source.isFallback() && !source.video) result = ensure(context, Source.fallback());
+        // A missing preview falls back to a still until playback can repair it. A present but blank video still
+        // continues to wait for Home's frame, avoiding flashes between two unrelated pictures.
+        if (result == null && !source.isFallback() && (!source.video || source.file == null || !source.file.isFile()))
+            result = ensure(context, Source.fallback());
         return result;
     }
 

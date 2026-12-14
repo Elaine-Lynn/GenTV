@@ -161,6 +161,7 @@ public final class HomeContentSettingsActivity extends Activity {
     private Dialog installDialog;
     private String installingPackage;
     private File installingFile;
+    private ApkInstaller.SessionAttempt installSession;
     private boolean installReceiverRegistered;
     /**
      * "Add to Home" in progress: once this package is installed, signed with this certificate (the catalogue's) and
@@ -195,6 +196,7 @@ public final class HomeContentSettingsActivity extends Activity {
     /** Session installs report here: a confirmation screen to show, or how the install ended. */
     private final BroadcastReceiver installResult = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
+            if (installSession == null || !installSession.result(intent)) return;
             int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
             if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
                 if (ApkInstaller.confirm(HomeContentSettingsActivity.this, intent)) return;
@@ -273,6 +275,7 @@ public final class HomeContentSettingsActivity extends Activity {
         destroyed = true;
         if (catalogSource != null) catalogSource.close();
         imageLoader.shutdownNow();
+        closeInstallSession();
         installWorker.shutdownNow();
         if (installReceiverRegistered) {
             unregisterReceiver(installResult);
@@ -291,6 +294,7 @@ public final class HomeContentSettingsActivity extends Activity {
     @Override protected void onResume() {
         super.onResume();
         resumed = true;
+        if (installSession != null) installSession.resume();
         if (demo != null && !detailOpen) demo.play();
         if (showOnHomeWhenResumed != null) {
             HomeContentRegistry.Extension ext = showOnHomeWhenResumed;
@@ -314,6 +318,7 @@ public final class HomeContentSettingsActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        if (installSession != null) installSession.pause();
         if (demo != null) demo.stop();
         super.onPause();
     }
@@ -2023,6 +2028,9 @@ public final class HomeContentSettingsActivity extends Activity {
         dialog.setOnDismissListener(window -> {
             if (installDialog != dialog) return;
             installDialog = null;
+            closeInstallSession();
+            installingFile = null;
+            installingPackage = null;
             addingPackage = null;   // cancelled before the installer
             addingCertificate = null;
             if (installTask != null) installTask.cancel(true);
@@ -2079,14 +2087,10 @@ public final class HomeContentSettingsActivity extends Activity {
                     status.setText(R.string.ext_install_opening);
                     page.installingPackage = entry.packageName;
                     page.installingFile = target;
+                    page.installSession = ApkInstaller.install(page, target, page.installWorker,
+                            ACTION_INSTALL_RESULT, page::installOnScreen, page::installerReturned);
                 });
                 ProductEvents.send(app, "extension", "step", "download", "result", "ok");
-                try {
-                    ApkInstaller.commitSession(app, target, ACTION_INSTALL_RESULT);
-                } catch (IOException | RuntimeException sessionUnavailable) {
-                    Log.w(TAG, "Session unavailable, opening the install screen", sessionUnavailable);
-                    ui.post(page -> { if (page.installDialog == dialog) page.installOnScreen(); });
-                }
             } catch (IOException | RuntimeException error) {
                 if (Thread.currentThread().isInterrupted()) {
                     ProductEvents.send(app, "extension", "step", "download", "result", "cancelled");
@@ -2130,6 +2134,7 @@ public final class HomeContentSettingsActivity extends Activity {
      * stays pending: onResume looks for the app again once the screen is closed.
      */
     private void installOnScreen() {
+        closeInstallSession();
         File file = installingFile;
         installingFile = null;   // the screen still reads it: keep the cached file
         String pkg = addingPackage, certificate = addingCertificate;
@@ -2150,6 +2155,7 @@ public final class HomeContentSettingsActivity extends Activity {
 
     /** 0: installed; -1: the person declined; otherwise a message to show. Clears the downloaded file either way. */
     private void finishInstall(int result) {
+        closeInstallSession();
         File file = installingFile;
         String pkg = installingPackage;
         installingFile = null;
@@ -2169,6 +2175,19 @@ public final class HomeContentSettingsActivity extends Activity {
         } else if (result > 0) {
             Toast.makeText(this, result, Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void installerReturned() {
+        String pkg = addingPackage, certificate = addingCertificate;
+        finishInstall(-1);
+        addingPackage = pkg;
+        addingCertificate = certificate;
+        discoverInstalledExtensions();
+    }
+
+    private void closeInstallSession() {
+        if (installSession != null) installSession.close();
+        installSession = null;
     }
 
     private CharSequence appLabel(String pkg) {

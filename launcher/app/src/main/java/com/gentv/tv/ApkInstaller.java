@@ -9,6 +9,10 @@ import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.ComponentName;
+import android.content.pm.ResolveInfo;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.os.Build;
@@ -80,22 +84,111 @@ final class ApkInstaller {
 
     /**
      * Session first, then the install screen. Call on the main thread; copying runs on {@code worker}. The session
-     * reports to {@code resultAction} (see {@link #retryOnScreen(int)}); {@code failed} runs on the main thread when
-     * no route could start.
+     * reports to {@code resultAction}. The page forwards results and lifecycle changes to the returned attempt;
+     * {@code screenFallback} runs on the main thread if a session cannot hand off to the installer UI.
      */
-    static void install(Activity activity, File apk, Executor worker, String resultAction, Runnable failed) {
+    static SessionAttempt install(Activity activity, File apk, Executor worker, String resultAction,
+                                  Runnable screenFallback, Runnable screenClosed) {
+        SessionAttempt attempt = new SessionAttempt(activity, worker, screenFallback, screenClosed);
         Context app = activity.getApplicationContext();
         worker.execute(() -> {
             if (sessionsSupported()) {
                 try {
-                    commitSession(app, apk, resultAction);
+                    commitSession(app, apk, resultAction, id -> MAIN.post(() -> attempt.committed(id)));
                     return;
                 } catch (Exception | OutOfMemoryError unavailable) {
                     Log.w(TAG, "Session unavailable, opening the install screen: " + unavailable);
                 }
             }
-            screenFromWorker(activity, app, apk, -1, worker, failed, false);
+            MAIN.post(attempt::fallback);
         });
+        return attempt;
+    }
+
+    /** A commit returning successfully is not proof that the vendor installer ever opened. */
+    static final class SessionAttempt {
+        private static final long HANDOFF_TIMEOUT_MS = 15_000;
+        private final Activity activity;
+        private final Executor worker;
+        private final Runnable screenFallback, screenClosed;
+        private final Runnable returned = this::returnedWithoutResult;
+        private final InstallSessionState state = new InstallSessionState();
+        private boolean closed;
+        private final Runnable deadline = this::fallback;
+
+        SessionAttempt(Activity activity, Executor worker, Runnable screenFallback, Runnable screenClosed) {
+            this.activity = activity;
+            this.worker = worker;
+            this.screenFallback = screenFallback;
+            this.screenClosed = screenClosed;
+        }
+        void committed(int id) {
+            boolean ended = state.ended();
+            state.committed(id);
+            if (ended) abandon(id);
+            else arm();
+        }
+        boolean result(Intent intent) {
+            int id = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1);
+            boolean pending = intent.getIntExtra(PackageInstaller.EXTRA_STATUS,
+                    PackageInstaller.STATUS_FAILURE) == PackageInstaller.STATUS_PENDING_USER_ACTION;
+            if (!state.result(id, pending)) return false;
+            MAIN.removeCallbacks(deadline);
+            MAIN.removeCallbacks(returned);
+            if (pending) arm();
+            return true;
+        }
+        void pause() {
+            state.pause();
+            MAIN.removeCallbacks(deadline);
+            MAIN.removeCallbacks(returned);
+        }
+        void resume() {
+            if (closed) return;
+            if (state.returnedFromConfirmation()) {
+                // A vendor can close confirmation without its final broadcast. Allow a queued result to arrive,
+                // then clear the waiting UI; do not reopen an installer the user may have cancelled.
+                MAIN.removeCallbacks(returned);
+                MAIN.postDelayed(returned, 600);
+            } else { state.resume(); arm(); }
+        }
+        private void returnedWithoutResult() {
+            if (closed || !state.returnedFromConfirmation()) return;
+            state.close();
+            screenClosed.run();
+        }
+        void close() {
+            closed = true;
+            MAIN.removeCallbacks(deadline);
+            MAIN.removeCallbacks(returned);
+            if (state.close() && state.id() >= 0) abandon(state.id());
+        }
+        private void arm() {
+            MAIN.removeCallbacks(deadline);
+            if (state.waiting()) MAIN.postDelayed(deadline, HANDOFF_TIMEOUT_MS);
+        }
+        private void abandon(int id) {
+            Context app = activity.getApplicationContext();
+            TvCloud.IO.execute(() -> abandon(app, id));
+        }
+        private static void abandon(Context app, int id) {
+            if (Build.VERSION.SDK_INT < 21) return;
+            try { app.getPackageManager().getPackageInstaller().abandonSession(id); }
+            catch (RuntimeException unavailable) { Log.w(TAG, "Cannot abandon session " + id, unavailable); }
+        }
+        private void fallback() {
+            if (closed || !state.fallback()) return;
+            MAIN.removeCallbacks(deadline);
+            Log.w(TAG, "Session did not hand off to installer UI; trying the APK screen");
+            Context app = activity.getApplicationContext();
+            int id = state.id();
+            worker.execute(() -> {
+                if (id >= 0) abandon(app, id);
+                MAIN.post(() -> {
+                    if (!closed && !activity.isFinishing() && !activity.isDestroyed()) screenFallback.run();
+                });
+            });
+        }
     }
 
     /**
@@ -144,7 +237,7 @@ final class ApkInstaller {
 
     @SuppressWarnings("deprecation")
     private static boolean start(Activity activity, Uri uri, int requestCode) {
-        for (String action : new String[]{Intent.ACTION_INSTALL_PACKAGE, Intent.ACTION_VIEW}) {
+        for (String action : new String[]{Intent.ACTION_VIEW, Intent.ACTION_INSTALL_PACKAGE}) {
             Intent intent = new Intent(action).setDataAndType(uri, MIME).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             if ("content".equals(uri.getScheme())) intent.setClipData(ClipData.newRawUri("apk", uri));
             if (requestCode >= 0) {
@@ -152,6 +245,27 @@ final class ApkInstaller {
             } else {
                 // Some vendor installers crash in their own UI: keep them out of the launcher's task.
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            }
+            // Prefer a concrete system handler; TV firmwares sometimes consume an implicit install intent
+            // without opening UI. Keep the URI and ClipData grants on the explicit intent as well.
+            try {
+                for (ResolveInfo handler : activity.getPackageManager().queryIntentActivities(intent,
+                        PackageManager.MATCH_DEFAULT_ONLY)) {
+                    if (handler.activityInfo == null || handler.activityInfo.applicationInfo == null
+                            || (handler.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) == 0) continue;
+                    Intent explicit = new Intent(intent).setComponent(new ComponentName(
+                            handler.activityInfo.packageName, handler.activityInfo.name));
+                    try {
+                        if (requestCode >= 0) activity.startActivityForResult(explicit, requestCode);
+                        else activity.startActivity(explicit);
+                        Log.i(TAG, "Install screen " + action + " " + explicit.getComponent().flattenToShortString());
+                        return true;
+                    } catch (RuntimeException unavailable) {
+                        Log.w(TAG, "System installer rejected " + action, unavailable);
+                    }
+                }
+            } catch (RuntimeException unavailable) {
+                Log.w(TAG, "Cannot resolve system installer for " + action, unavailable);
             }
             try {
                 if (requestCode >= 0) activity.startActivityForResult(intent, requestCode);
@@ -241,15 +355,22 @@ final class ApkInstaller {
 
     /** Copies the APK into a new session and commits it; the result arrives as {@code resultAction}. Worker thread. */
     @TargetApi(21)
-    static void commitSession(Context context, File apk, String resultAction) throws IOException {
+    static int commitSession(Context context, File apk, String resultAction) throws IOException {
+        return commitSession(context, apk, resultAction, null);
+    }
+
+    @TargetApi(21)
+    private static int commitSession(Context context, File apk, String resultAction,
+                                     java.util.function.IntConsumer beforeCommit) throws IOException {
         PackageInstaller installer = context.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         params.setSize(apk.length());
         int id = installer.createSession(params);
         boolean committed = false;
-        PackageInstaller.Session session = installer.openSession(id);
+        PackageInstaller.Session session = null;
         try {
+            session = installer.openSession(id);
             try (InputStream in = new FileInputStream(apk);
                  OutputStream out = session.openWrite("base.apk", 0, apk.length())) {
                 byte[] buffer = new byte[256 * 1024];
@@ -261,10 +382,13 @@ final class ApkInstaller {
                     | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
             Intent result = new Intent(resultAction).setPackage(context.getPackageName());
             PendingIntent sender = PendingIntent.getBroadcast(context, id, result, flags);
+            // Bind the ID on the main queue before the system can deliver a result for this session.
+            if (beforeCommit != null) beforeCommit.accept(id);
             session.commit(sender.getIntentSender());
             committed = true;
+            return id;
         } finally {
-            session.close();
+            if (session != null) session.close();
             if (!committed) installer.abandonSession(id);
         }
     }

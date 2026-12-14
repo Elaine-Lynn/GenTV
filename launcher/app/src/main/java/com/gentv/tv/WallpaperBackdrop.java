@@ -141,7 +141,9 @@ final class WallpaperBackdrop {
                 return WallpaperBlur.fromFile(UserWallpaper.image(context, selected));
             if (UserWallpaper.isVideo(selected)) {
                 File preview = UserWallpaper.videoPreview(context, selected);
-                return UserWallpaper.previewUsable(preview) ? WallpaperBlur.fromFile(preview) : null;
+                if (UserWallpaper.previewUsable(preview)) return WallpaperBlur.fromFile(preview);
+                // Preview extraction and video playback can both be unsupported: keep a still background.
+
             }
             Config config = Config.load(context);
             if (resource == 0 && config.wallpaper != null) {

@@ -83,10 +83,12 @@ public final class FileTransferActivity extends Activity {
 
     /** The APK a session is installing, offered to the install screen if the session fails. */
     private File sessionApk;
+    private ApkInstaller.SessionAttempt installSession;
 
     /** Session installs report back here: a confirmation screen to show, or how the install ended. */
     private final BroadcastReceiver installResult = new BroadcastReceiver() {
         @Override public void onReceive(Context context, Intent intent) {
+            if (installSession == null || !installSession.result(intent)) return;
             int result = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
             Log.i(TAG, "APK session status " + result);
             if (result == PackageInstaller.STATUS_PENDING_USER_ACTION) {
@@ -98,6 +100,7 @@ public final class FileTransferActivity extends Activity {
                     "status", Math.max(0, result));
             File apk = sessionApk;
             sessionApk = null;
+            closeInstallSession();
             if (result == PackageInstaller.STATUS_SUCCESS || result == PackageInstaller.STATUS_FAILURE_ABORTED) return;
             Log.w(TAG, "APK session failed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
             if (apk != null && apk.isFile() && ApkInstaller.retryOnScreen(result)) {
@@ -107,6 +110,29 @@ public final class FileTransferActivity extends Activity {
             }
         }
     };
+
+    private void closeInstallSession() {
+        if (installSession != null) installSession.close();
+        installSession = null;
+    }
+
+    private void installOnScreen() {
+        File file = sessionApk;
+        sessionApk = null;
+        closeInstallSession();
+        if (file == null || !file.isFile()) { installFailed(); return; }
+        ApkInstaller.openScreenOnly(this, file, disk, this::installFailed);
+    }
+
+    @Override protected void onPause() {
+        if (installSession != null) installSession.pause();
+        super.onPause();
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (installSession != null) installSession.resume();
+    }
 
     private void installFailed() {
         Toast.makeText(this, R.string.share_code_install_failed, Toast.LENGTH_LONG).show();
@@ -528,6 +554,7 @@ public final class FileTransferActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        closeInstallSession();
         if (ApkInstaller.sessionsSupported()) unregisterReceiver(installResult);
         disk.shutdownNow();
         super.onDestroy();
@@ -546,8 +573,10 @@ public final class FileTransferActivity extends Activity {
         }
         if (apk) {
             // A session skips the vendor's file-based install screen; the screen is the fallback (see ApkInstaller).
+            closeInstallSession();
             sessionApk = file;
-            ApkInstaller.install(this, file, disk, ApkInstaller.ACTION_RESULT, this::installFailed);
+            installSession = ApkInstaller.install(this, file, disk, ApkInstaller.ACTION_RESULT,
+                    this::installOnScreen, () -> { sessionApk = null; closeInstallSession(); });
             return;
         }
         try {

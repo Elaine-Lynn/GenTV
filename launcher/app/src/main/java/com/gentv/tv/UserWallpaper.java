@@ -5,6 +5,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
+import android.os.Build;
+import android.util.Log;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -117,17 +119,38 @@ final class UserWallpaper {
         }
     }
 
+    interface ImageCheck { void check(File source) throws IOException; }
+    interface VideoPreview { void save(File source, File preview) throws IOException; }
+
     private static String importStream(Context context, InputStream input, String mime) throws IOException {
+        return importStream(context.getFilesDir(), input, mime, source -> {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(source.getAbsolutePath(), bounds);
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
+                throw new IOException("Cannot decode selected image");
+        }, (source, preview) -> {
+            try { saveVideoPreview(source, preview); }
+            catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
+                Log.w("GenTV.Wallpaper", "Video preview unavailable; keeping the downloaded video", unavailable);
+                throw new IOException("Video preview unavailable", unavailable);
+            }
+        });
+    }
+
+    /** Preview extraction is optional; incomplete bytes, invalid images and failed saves remain fatal. */
+    static String importStream(File filesDir, InputStream input, String mime,
+                               ImageCheck imageCheck, VideoPreview videoPreview) throws IOException {
         boolean image = mime != null && mime.startsWith("image/");
         boolean video = mime != null && mime.startsWith("video/");
         if (!image && !video) throw new IOException("Unsupported wallpaper format");
-        File folder = directory(context.getFilesDir());
+        File folder = directory(filesDir);
         if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Cannot create wallpaper folder");
         String id = (image ? IMAGE_ID : VIDEO_ID) + "_" + UUID.randomUUID().toString().replace("-", "");
         String extension = "video/webm".equals(mime) ? ".webm"
                 : "video/x-matroska".equals(mime) ? ".mkv" : ".mp4";
-        File target = image ? image(context, id) : new File(folder, id + extension);
-        File preview = video ? videoPreview(context, id) : null;
+        File target = new File(folder, id + (image ? ".image" : extension));
+        File preview = video ? new File(folder, id + ".preview.jpg") : null;
         File temporary = File.createTempFile("wallpaper-", ".tmp", folder);
         boolean saved = false;
         try {
@@ -144,13 +167,10 @@ final class UserWallpaper {
                 if (total == 0) throw new IOException("Selected file is empty");
             }
             if (image) {
-                BitmapFactory.Options bounds = new BitmapFactory.Options();
-                bounds.inJustDecodeBounds = true;
-                BitmapFactory.decodeFile(temporary.getAbsolutePath(), bounds);
-                if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
-                    throw new IOException("Cannot decode selected image");
+                imageCheck.check(temporary);
             } else {
-                saveVideoPreview(temporary, preview);
+                try { videoPreview.save(temporary, preview); }
+                catch (IOException unavailable) { preview.delete(); }
             }
             // Same private directory: rename is atomic and works on Android 4.2 (API 17).
             if (!temporary.renameTo(target)) throw new IOException("Cannot save wallpaper");
@@ -212,14 +232,19 @@ final class UserWallpaper {
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         Bitmap frame = null;
         try {
-            retriever.setDataSource(source.getAbsolutePath());
+            // Pass the open descriptor: vendor media services may not be able to reopen an app-private path.
+            try (FileInputStream input = new FileInputStream(source)) {
+                retriever.setDataSource(input.getFD(), 0, source.length());
+            }
             // Some TV decoders hand back an empty (flat green or black) frame; try a few others before keeping
             // one. A blank still that remains is replaced from the playing video (VideoWallpaperPlayer).
             long[] times = {1_000_000, 3_000_000, 500_000};
             int[] options = {MediaMetadataRetriever.OPTION_CLOSEST_SYNC, MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                     MediaMetadataRetriever.OPTION_CLOSEST};
             for (int i = 0; i < times.length; i++) {
-                Bitmap candidate = retriever.getFrameAtTime(times[i], options[i]);
+                Bitmap candidate = Build.VERSION.SDK_INT >= 27
+                        ? retriever.getScaledFrameAtTime(times[i], options[i], 400, 225)
+                        : retriever.getFrameAtTime(times[i], options[i]);
                 if (candidate == null) continue;
                 if (frame != null) frame.recycle();
                 frame = candidate;
@@ -235,7 +260,7 @@ final class UserWallpaper {
             throw new IOException("Cannot decode selected video", failure);
         } finally {
             if (frame != null) frame.recycle();
-            retriever.release();
+            try { retriever.release(); } catch (RuntimeException ignored) { }
         }
     }
 }
