@@ -56,7 +56,6 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
@@ -143,7 +142,7 @@ public final class HomeContentSettingsActivity extends Activity {
     private final List<ExtensionCatalog.Entry> catalogEntries = new ArrayList<>();
     private final List<StoreEntry> catalog = new ArrayList<>();
     private final List<HomeContentRegistry.Extension> installedExtensions = new ArrayList<>();
-    private final ExecutorService imageLoader = Executors.newFixedThreadPool(2);
+    private final PageWorker imageLoader = new PageWorker(Executors.newFixedThreadPool(2));
     private static final class ScreenshotCache extends LruCache<String, Bitmap> {
         ScreenshotCache() { super(4 * 1024 * 1024); }
         @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount(); }
@@ -156,7 +155,7 @@ public final class HomeContentSettingsActivity extends Activity {
     private static final String ACTION_INSTALL_RESULT = "com.gentv.tv.action.EXTENSION_INSTALL_RESULT";
     private static final String EXTRA_PACKAGE = "com.gentv.tv.extra.EXTENSION_PACKAGE";
     /** Downloads run one at a time and away from the screenshot loader. */
-    private final ExecutorService installWorker = Executors.newSingleThreadExecutor();
+    private final PageWorker installWorker = new PageWorker(Executors.newSingleThreadExecutor());
     private Future<?> installTask;
     private Dialog installDialog;
     private String installingPackage;
@@ -279,9 +278,9 @@ public final class HomeContentSettingsActivity extends Activity {
         destroyed = true;
         installHandoff.close();
         if (catalogSource != null) catalogSource.close();
-        imageLoader.shutdownNow();
+        imageLoader.close();
         closeInstallSession();
-        installWorker.shutdownNow();
+        installWorker.close();
         if (installReceiverRegistered) {
             unregisterReceiver(installResult);
             installReceiverRegistered = false;
@@ -310,7 +309,7 @@ public final class HomeContentSettingsActivity extends Activity {
         }
         StoreEntry waiting = installAfterPermission;
         installAfterPermission = null;
-        if (waiting != null && Build.VERSION.SDK_INT >= 26 && getPackageManager().canRequestPackageInstalls()) {
+        if (waiting != null && Build.VERSION.SDK_INT >= 26 && !ApkInstaller.needsPermission(this)) {
             startInstall(waiting);
         } else if (waiting != null) {
             addingPackage = null;

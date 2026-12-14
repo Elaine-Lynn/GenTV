@@ -106,10 +106,22 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     }
 
     void stop() {
-        video.removeCallbacks(repairPreview);
+        boolean wasActive = active;
+        active = false;
+        paused = false;
+        VideoWallpaperCleanup.run(VideoWallpaperPlayer::cleanupFailed,
+                () -> video.removeCallbacks(repairPreview),
+                () -> holdFrame(wasActive), this::release, () -> video.setVisibility(View.GONE));
+    }
+
+    private static void cleanupFailed(Throwable failure) {
+        Log.w("GenTV.VideoWallpaper", "Video view cleanup unavailable", failure);
+    }
+
+    private void holdFrame(boolean wasActive) {
         // Keep the last video frame behind Home while another page is open. Without it the
         // saved still preview flashes until ExoPlayer renders its first frame on return.
-        if (heldBitmap == null && active && video.isAvailable() && video.getAlpha() > 0f) {
+        if (heldBitmap == null && wasActive && video.isAvailable() && video.getAlpha() > 0f) {
             try {
                 Bitmap frame = video.getBitmap(holdWidth, holdHeight);
                 if (frame != null) {
@@ -120,10 +132,6 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
                 }
             } catch (RuntimeException | OutOfMemoryError ignored) { }
         }
-        active = false;
-        paused = false;
-        release();
-        video.setVisibility(View.GONE);
     }
 
     /** A translucent panel still shows Home behind it, so keep its last video frame visible. */
@@ -131,17 +139,8 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
         paused = true;
         // Keep a frame before a secondary Activity stops this TextureView. Some TVs
         // return a black bitmap from getBitmap() once the window has been paused.
-        if (heldBitmap == null && active && video.isAvailable() && video.getAlpha() > 0f) {
-            try {
-                Bitmap frame = video.getBitmap(holdWidth, holdHeight);
-                if (frame != null) {
-                    heldBitmap = frame;
-                    heldFrame.setImageBitmap(frame);
-                    heldFrame.setVisibility(View.VISIBLE);
-                }
-            } catch (RuntimeException | OutOfMemoryError ignored) { }
-        }
-        if (player != null) player.pause();
+        VideoWallpaperCleanup.run(VideoWallpaperPlayer::cleanupFailed, () -> holdFrame(active),
+                () -> { if (player != null) player.pause(); });
     }
 
     Bitmap frameForBlur() {
@@ -210,12 +209,14 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     boolean usesSmallHeap() { return constrainedHeap; }
 
     void close() {
+        if (closed) return;
         closed = true;
         stop();
         resumePositionMs = 0;
-        releaseHeldFrame();
-        video.setSurfaceTextureListener(null);
-        if (surface != null) { surface.release(); surface = null; }
+        Surface previous = surface;
+        surface = null;
+        VideoWallpaperCleanup.run(VideoWallpaperPlayer::cleanupFailed, this::releaseHeldFrame,
+                () -> video.setSurfaceTextureListener(null), () -> { if (previous != null) previous.release(); });
     }
 
     private void play() {
@@ -280,12 +281,8 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
 
     private void showStillWallpaper() {
         Log.w("GenTV.VideoWallpaper", "Video wallpaper unavailable; showing still wallpaper");
-        active = false;
-        paused = false;
-        video.removeCallbacks(repairPreview);
-        release();
+        stop();
         resumePositionMs = 0;
-        video.setVisibility(View.GONE);
     }
 
     private void crop() {
@@ -318,9 +315,11 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     }
 
     private void releaseHeldFrame() {
-        heldFrame.setVisibility(View.GONE);
-        heldFrame.setImageDrawable(null);
-        if (heldBitmap != null) { heldBitmap.recycle(); heldBitmap = null; }
+        // RenderThread/display lists may still reference a published frame after ImageView clears it.
+        // Let the bitmap be collected instead of recycling pixels that an old TV compositor still reads.
+        heldBitmap = null;
+        VideoWallpaperCleanup.run(VideoWallpaperPlayer::cleanupFailed,
+                () -> heldFrame.setVisibility(View.GONE), () -> heldFrame.setImageDrawable(null));
     }
 
     @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {

@@ -32,7 +32,8 @@ public class AerialCacheTest {
     }
 
     private static class Fixture extends AerialCache {
-        int requests, transferred;
+        int requests, transferred, disconnects;
+        RuntimeException responseFailure, bodyFailure;
         long declaredLength = VIDEO.length;
         boolean ignoreRange, wrongRange;
         String etag = "\"v1\"";
@@ -44,7 +45,7 @@ public class AerialCacheTest {
             requests++;
             headers = new HashMap<>();
             return new HttpURLConnection(new URL(url)) {
-                public void disconnect() { }
+                public void disconnect() { disconnects++; }
                 public boolean usingProxy() { return false; }
                 public void connect() { }
                 @Override public void setRequestProperty(String k, String v) { headers.put(k, v); }
@@ -53,7 +54,10 @@ public class AerialCacheTest {
                     return range == null || ignoreRange || !etag.equals(headers.get("If-Range")) ? 0
                             : Integer.parseInt(range.substring(6, range.length() - 1));
                 }
-                @Override public int getResponseCode() { return offset() > 0 ? 206 : 200; }
+                @Override public int getResponseCode() {
+                    if (responseFailure != null) throw responseFailure;
+                    return offset() > 0 ? 206 : 200;
+                }
                 @Override public long getContentLengthLong() { return declaredLength - offset(); }
                 @Override public String getHeaderField(String name) {
                     if (name.equals("ETag")) return etag;
@@ -61,6 +65,7 @@ public class AerialCacheTest {
                     return null;
                 }
                 @Override public InputStream getInputStream() {
+                    if (bodyFailure != null) throw bodyFailure;
                     return new ByteArrayInputStream(VIDEO, offset(), VIDEO.length - offset()) {
                         @Override public synchronized int read(byte[] b, int off, int len) {
                             int n = super.read(b, off, Math.min(len, 32000));
@@ -79,6 +84,30 @@ public class AerialCacheTest {
         assertNotNull(restarted.download(URL, () -> false));
         assertEquals(0, restarted.requests);
     }
+
+    @Test public void vendorBoundsFailureBecomesDownloadFailureAndCanRetry() throws Exception {
+        Fixture cache = new Fixture(temp.newFolder(), 500_000);
+        RuntimeException vendor = new IndexOutOfBoundsException("vendor response stream");
+        cache.bodyFailure = vendor;
+        try { cache.download(URL, () -> false); fail("unchecked exception escaped"); }
+        catch (IOException expected) { assertSame(vendor, expected.getCause()); }
+        assertEquals(1, cache.disconnects);
+        assertNull(cache.cached(URL));
+        cache.bodyFailure = null;
+        assertArrayEquals(VIDEO, Files.readAllBytes(cache.download(URL, () -> false).toPath()));
+        assertEquals(2, cache.disconnects);
+    }
+
+    @Test public void vendorHeaderFailureClosesConnectionAndKeepsOtherCachedFilm() throws Exception {
+        Fixture cache = new Fixture(temp.newFolder(), 500_000);
+        File local = cache.download(URL, () -> false);
+        cache.responseFailure = new ArrayIndexOutOfBoundsException("vendor header parser");
+        try { cache.download(URL + "?next", () -> false); fail("unchecked exception escaped"); }
+        catch (IOException expected) { assertSame(cache.responseFailure, expected.getCause()); }
+        assertArrayEquals(VIDEO, Files.readAllBytes(local.toPath()));
+        assertNull(cache.cached(URL + "?next"));
+        assertEquals(2, cache.disconnects);
+    }
     private Fixture interrupted(File dir) throws Exception {
         Fixture cache = new Fixture(dir, 500_000);
         AtomicBoolean stopped = new AtomicBoolean(); cache.interrupt = stopped;
@@ -94,6 +123,21 @@ public class AerialCacheTest {
         assertEquals("bytes=32000-", next.headers.get("Range"));
         assertEquals("\"v1\"", next.headers.get("If-Range"));
         assertEquals(VIDEO.length - 32000, next.transferred);
+    }
+
+    @Test public void damagedResumeMetadataRestartsWithoutSplicingOrIndexingMissingFields() throws Exception {
+        for (String saved : Arrays.asList("", "\n", "\"v1\"", "\"v1\"\n", "\"v1\"\n200000\nextra",
+                "\"v1\"\n-1", "\"v1\"\n999999999999999999999999", "W/\"v1\"\n200000")) {
+            File dir = temp.newFolder();
+            interrupted(dir);
+            File[] metadata = dir.listFiles((d, name) -> name.endsWith(".etag"));
+            assertNotNull(metadata);
+            Files.write(metadata[0].toPath(), saved.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            Fixture next = new Fixture(dir, 500_000);
+            assertArrayEquals(VIDEO, Files.readAllBytes(next.download(URL, () -> false).toPath()));
+            assertNull(next.headers.get("Range"));
+            assertEquals(VIDEO.length, next.transferred);
+        }
     }
     @Test public void serverIgnoringRangeRestartsRatherThanAppending() throws Exception {
         File dir = temp.newFolder(); interrupted(dir);

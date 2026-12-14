@@ -17,7 +17,6 @@ import org.json.JSONObject;
 import java.io.InputStream;
 import java.io.File;
 import java.util.concurrent.Executors;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -50,7 +49,7 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
     private final List<Film> videos = new ArrayList<>();
     private final List<Film> round = new ArrayList<>();
     private final AerialCache cache;
-    private final ExecutorService downloads = Executors.newSingleThreadExecutor();
+    private final PageWorker downloads = new PageWorker(Executors.newSingleThreadExecutor());
     private AtomicBoolean cancelled = new AtomicBoolean(true);
     private final java.util.Set<Film> badFilms = new java.util.HashSet<>();
     private Film currentFilm, lastFilm;
@@ -145,11 +144,14 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
                         if (!token.get() && active && player == null) play();
                     });
                 }
-            } catch (java.io.IOException error) {
-                if (!token.get()) handler.post(() -> {
+            } catch (java.io.IOException | RuntimeException error) {
+                if (!token.get()) {
+                    Log.w("GenTV.Aerial", "Cache fill failed; keeping the current video or image", error);
+                    handler.post(() -> {
                     if (!token.get() && active && ++downloadFailures < 3)
                         handler.postDelayed(downloadRetry, 60_000);
-                });
+                    });
+                }
             } finally {
                 handler.post(() -> {
                     downloading = false;
@@ -321,7 +323,7 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
         else release();
     }
     void stop() { active = false; cancelDownload(); release(); showFallback(); }
-    void close() { closed = true; stop(); downloads.shutdownNow(); }
+    void close() { closed = true; stop(); downloads.close(); }
     @Override public void onSurfaceTextureAvailable(SurfaceTexture texture, int width, int height) {
         try {
             surface = new Surface(texture);
