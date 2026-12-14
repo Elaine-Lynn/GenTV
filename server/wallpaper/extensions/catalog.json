@@ -482,6 +482,150 @@
         "size": 69533011,
         "sha256": "054dcec4f35b31c45f8dc30ec6933a4df635967731b4e915e7a784ca079c44e3"
       }
+    },
+    {
+      "id": "newpipe",
+      "package": "org.schabi.newpipe",
+      "source": "community",
+      "name": "NewPipe 定制版",
+      "nameEn": "NewPipe Custom",
+      "summary": "免登录浏览公开视频，从 GenTV 首页直达视频和音乐分类。",
+      "summaryEn": "Browse public videos without signing in and open video and music categories from GenTV Home.",
+      "description": "基于 NewPipe 的 Android 客户端。GenTV 适配版为游客提供视频和音乐分类入口，卡片封面未就绪时显示内置配图。将扩展加入 GenTV 首页并允许桌面内容后，聚焦应用图标即可查看可用入口。",
+      "descriptionEn": "An Android client based on NewPipe. This GenTV port provides guest shortcuts to video and music categories and uses bundled artwork while covers load. Add it to GenTV Home and allow Home content, then focus its icon to see the available shortcuts.",
+      "author": "NewPipe 团队 / earthpanda 适配",
+      "authorEn": "Team NewPipe / GenTV port by earthpanda",
+      "tags": [
+        "视频",
+        "音乐",
+        "开源"
+      ],
+      "tagsEn": [
+        "Video",
+        "Music",
+        "Open source"
+      ],
+      "homeShows": [
+        "游客视频入口",
+        "音乐分类",
+        "主题封面"
+      ],
+      "homeShowsEn": [
+        "Guest video shortcuts",
+        "Music categories",
+        "Cover artwork"
+      ],
+      "versionName": "0.29.4",
+      "screenshots": [
+        {
+          "file": "newpipe-tablet-browse.webp",
+          "caption": "平板截图：浏览视频列表",
+          "captionEn": "Tablet screenshot: browsing videos"
+        },
+        {
+          "file": "newpipe-tablet-player.png",
+          "caption": "平板截图：视频播放与相关推荐",
+          "captionEn": "Tablet screenshot: playback and related videos"
+        }
+      ],
+      "repository": "earthpanda/newpipe-custom",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
+    },
+    {
+      "id": "tvbox",
+      "package": "com.github.tvbox.osc.jun",
+      "source": "community",
+      "name": "TVBox 定制版",
+      "nameEn": "TVBox Custom",
+      "summary": "用 GenTV 首页的九张卡片直达搜索、直播、历史和文件传输。",
+      "summaryEn": "Open search, live TV, history and file transfers from nine cards on GenTV Home.",
+      "description": "面向 Android TV 的 TVBox 定制版。GenTV 首页按四列排列九张卡片，提供配置、导入、搜索、直播、观看历史、片源管理和文件传输等入口。视频与直播内容取决于用户配置的来源。",
+      "descriptionEn": "A TVBox build for Android TV. Its GenTV Home grid presents nine cards across four columns for setup, import, search, live TV, viewing history, source management and file transfers. Available video and live TV content depends on the sources you configure.",
+      "author": "TVBox 开源项目贡献者 / earthpanda 适配",
+      "authorEn": "TVBox contributors / GenTV port by earthpanda",
+      "tags": [
+        "电视",
+        "视频",
+        "直播"
+      ],
+      "tagsEn": [
+        "TV",
+        "Video",
+        "Live TV"
+      ],
+      "homeShows": [
+        "搜索与直播",
+        "观看历史",
+        "文件传输"
+      ],
+      "homeShowsEn": [
+        "Search and live TV",
+        "Viewing history",
+        "File transfers"
+      ],
+      "versionName": "1.0.1",
+      "screenshots": [
+        {
+          "file": "tvbox-gentv-grid-preview.webp",
+          "caption": "首页布局预览：使用项目横幅与九卡插图合成",
+          "captionEn": "Home layout preview assembled from the project banner and card artwork"
+        }
+      ],
+      "repository": "earthpanda/tvbox-custom",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
+    },
+    {
+      "id": "localsend",
+      "package": "org.localsend.localsend_app",
+      "source": "community",
+      "name": "LocalSend 定制版",
+      "nameEn": "LocalSend Custom",
+      "summary": "局域网收发文件。当前 APK 为 armeabi-v7a，需 Android 7.0 或以上。",
+      "summaryEn": "Send files over your local network. The APK requires armeabi-v7a and Android 7.0 or later.",
+      "description": "在同一局域网的设备之间发送和接收文件。GenTV 首页提供九张传输和设置快捷卡片。当前发布的 APK 面向支持 32 位 ARM（armeabi-v7a）的设备，最低要求 Android 7.0。",
+      "descriptionEn": "Send and receive files between devices on the same local network. GenTV Home provides nine cards for transfers and settings. This release is for devices that support 32-bit ARM (armeabi-v7a) and requires Android 7.0 or later.",
+      "author": "LocalSend 贡献者 / earthpanda 适配",
+      "authorEn": "LocalSend contributors / GenTV port by earthpanda",
+      "tags": [
+        "局域网",
+        "文件传输",
+        "开源"
+      ],
+      "tagsEn": [
+        "Local network",
+        "File sharing",
+        "Open source"
+      ],
+      "homeShows": [
+        "发送文件",
+        "接收文件",
+        "传输设置"
+      ],
+      "homeShowsEn": [
+        "Send files",
+        "Receive files",
+        "Transfer settings"
+      ],
+      "versionName": "1.19.1",
+      "screenshots": [
+        {
+          "file": "localsend-nearby-devices.jpg",
+          "caption": "手机截图：发现附近的设备",
+          "captionEn": "Phone screenshot: finding nearby devices"
+        },
+        {
+          "file": "localsend-send-files.jpg",
+          "caption": "手机截图：选择文件并发送到另一台设备",
+          "captionEn": "Phone screenshot: selecting files and sending to another device"
+        },
+        {
+          "file": "localsend-transfer.jpg",
+          "caption": "手机截图：查看文件传输进度",
+          "captionEn": "Phone screenshot: following transfer progress"
+        }
+      ],
+      "repository": "earthpanda/localsend-custom",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
     }
   ]
 }
