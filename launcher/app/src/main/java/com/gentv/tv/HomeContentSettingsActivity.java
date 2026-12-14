@@ -162,6 +162,7 @@ public final class HomeContentSettingsActivity extends Activity {
     private String installingPackage;
     private File installingFile;
     private ApkInstaller.SessionAttempt installSession;
+    private final InstallHandoff installHandoff = new InstallHandoff();
     private boolean installReceiverRegistered;
     /**
      * "Add to Home" in progress: once this package is installed, signed with this certificate (the catalogue's) and
@@ -199,9 +200,11 @@ public final class HomeContentSettingsActivity extends Activity {
             if (installSession == null || !installSession.result(intent)) return;
             int status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
             if (status == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                if (ApkInstaller.confirm(HomeContentSettingsActivity.this, intent)) return;
-                ProductEvents.send(context, "extension", "step", "install", "result", "fail", "reason", "confirm_unavailable");
-                installOnScreen();
+                installHandoff.whenResumed(() -> {
+                    if (ApkInstaller.confirm(HomeContentSettingsActivity.this, intent)) return;
+                    ProductEvents.send(context, "extension", "step", "install", "result", "fail", "reason", "confirm_unavailable");
+                    installOnScreen();
+                });
                 return;
             }
             ProductEvents.send(context, "extension", "step", "install", "result",
@@ -214,8 +217,9 @@ public final class HomeContentSettingsActivity extends Activity {
                 finishInstall(-1);
             } else {
                 Log.w(TAG, "Install failed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
-                if (ApkInstaller.retryOnScreen(status)) installOnScreen();
-                else finishInstall(R.string.ext_install_error);
+                if (ApkInstaller.retryOnScreen(status)) {
+                    installHandoff.whenResumed(HomeContentSettingsActivity.this::installOnScreen);
+                } else finishInstall(R.string.ext_install_error);
             }
         }
     };
@@ -273,6 +277,7 @@ public final class HomeContentSettingsActivity extends Activity {
     private void closePage() {
         if (destroyed) return;
         destroyed = true;
+        installHandoff.close();
         if (catalogSource != null) catalogSource.close();
         imageLoader.shutdownNow();
         closeInstallSession();
@@ -295,6 +300,7 @@ public final class HomeContentSettingsActivity extends Activity {
         super.onResume();
         resumed = true;
         if (installSession != null) installSession.resume();
+        installHandoff.resume();
         if (demo != null && !detailOpen) demo.play();
         if (showOnHomeWhenResumed != null) {
             HomeContentRegistry.Extension ext = showOnHomeWhenResumed;
@@ -318,6 +324,7 @@ public final class HomeContentSettingsActivity extends Activity {
 
     @Override protected void onPause() {
         resumed = false;
+        installHandoff.pause();
         if (installSession != null) installSession.pause();
         if (demo != null) demo.stop();
         super.onPause();
@@ -1967,6 +1974,7 @@ public final class HomeContentSettingsActivity extends Activity {
      */
     private void startInstall(StoreEntry entry) {
         if (installDialog != null || destroyed) return;
+        installHandoff.cancel();
         ProductEvents.send(this, "extension", "step", "download", "result", "start", "source", entry.official ? "official" : "community");
         if (Build.VERSION.SDK_INT < 21) {
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
@@ -2084,11 +2092,15 @@ public final class HomeContentSettingsActivity extends Activity {
                 }
                 ui.post(page -> {
                     if (page.installDialog != dialog) return;
-                    status.setText(R.string.ext_install_opening);
-                    page.installingPackage = entry.packageName;
-                    page.installingFile = target;
-                    page.installSession = ApkInstaller.install(page, target, page.installWorker,
-                            ACTION_INSTALL_RESULT, page::installOnScreen, page::installerReturned);
+                    page.installHandoff.whenResumed(() -> {
+                        if (page.destroyed || page.installDialog != dialog) return;
+                        status.setText(R.string.ext_install_opening);
+                        page.installingPackage = entry.packageName;
+                        page.installingFile = target;
+                        page.installSession = ApkInstaller.install(page, target, page.installWorker,
+                                ACTION_INSTALL_RESULT,
+                                () -> page.installHandoff.whenResumed(page::installOnScreen), page::installerReturned);
+                    });
                 });
                 ProductEvents.send(app, "extension", "step", "download", "result", "ok");
             } catch (IOException | RuntimeException error) {
@@ -2146,7 +2158,7 @@ public final class HomeContentSettingsActivity extends Activity {
         addingPackage = pkg;
         addingCertificate = certificate;
         ProductEvents.send(this, "extension", "step", "install", "result", "screen");
-        ApkInstaller.openScreenOnly(this, file, installWorker, () -> {
+        ApkInstaller.openScreenOnly(this, file, installWorker, installHandoff.dispatcher(), () -> {
             addingPackage = null;
             addingCertificate = null;
             Toast.makeText(this, R.string.ext_install_error, Toast.LENGTH_LONG).show();
@@ -2186,6 +2198,7 @@ public final class HomeContentSettingsActivity extends Activity {
     }
 
     private void closeInstallSession() {
+        installHandoff.cancel();
         if (installSession != null) installSession.close();
         installSession = null;
     }

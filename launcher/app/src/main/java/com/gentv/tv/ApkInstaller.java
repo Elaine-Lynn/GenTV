@@ -30,7 +30,10 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
 /**
  * The launcher's one way to hand an APK to Android. Updates, files from a phone, share codes and Gen extensions all
@@ -40,8 +43,8 @@ import java.util.concurrent.Executor;
  * <li>A PackageInstaller session (Android 5.0+). It skips the vendor's file-based install screen, some of which crash
  *     in their own recommendation feeds. Its result arrives as a broadcast: {@link #retryOnScreen(int)} says when a
  *     failed session should go on to the screen.</li>
- * <li>The system install screen: {@code ACTION_INSTALL_PACKAGE}, then {@code ACTION_VIEW} for vendor installers that
- *     register only that.</li>
+ * <li>A verified system installer, using {@code ACTION_VIEW} first for vendor compatibility, then
+ *     {@code ACTION_INSTALL_PACKAGE}. An arbitrary system APK viewer is not an installer.</li>
  * <li>For the screen, the APK's address: a FileProvider {@code content://} URI on 7.0+, {@code file://} below 7.0,
  *     whose installers cannot open {@code content://}. If the address cannot be used (the provider does not cover
  *     the file, or a private file cannot be opened for the installer to read), the APK is copied somewhere it can
@@ -197,17 +200,23 @@ final class ApkInstaller {
      */
     static void openScreen(Activity activity, File apk, int requestCode, Executor worker, Runnable failed) {
         Context app = activity.getApplicationContext();
-        worker.execute(() -> screenFromWorker(activity, app, apk, requestCode, worker, failed, true));
+        worker.execute(() -> screenFromWorker(activity, app, apk, requestCode, worker, failed, true, Runnable::run));
     }
 
     /** As {@link #openScreen}, for a page whose session already failed: the screen only, no session after it. */
     static void openScreenOnly(Activity activity, File apk, Executor worker, Runnable failed) {
+        openScreenOnly(activity, apk, worker, Runnable::run, failed);
+    }
+
+    static void openScreenOnly(Activity activity, File apk, Executor worker, Consumer<Runnable> handoff,
+                               Runnable failed) {
         Context app = activity.getApplicationContext();
-        worker.execute(() -> screenFromWorker(activity, app, apk, -1, worker, failed, false));
+        worker.execute(() -> screenFromWorker(activity, app, apk, -1, worker, failed, false, handoff));
     }
 
     private static void screenFromWorker(Activity activity, Context app, File apk, int requestCode,
-                                         Executor worker, Runnable failed, boolean sessionAfter) {
+                                         Executor worker, Runnable failed, boolean sessionAfter,
+                                         Consumer<Runnable> handoff) {
         Uri uri = null;
         try {
             uri = address(app, apk);
@@ -220,7 +229,7 @@ final class ApkInstaller {
             }
         }
         Uri ready = uri;
-        MAIN.post(() -> {
+        MAIN.post(() -> handoff.accept(() -> {
             if (activity.isFinishing() || activity.isDestroyed()) return;
             if (ready != null && start(activity, ready, requestCode)) return;
             if (!sessionAfter || !sessionsSupported()) { failed.run(); return; }
@@ -232,51 +241,68 @@ final class ApkInstaller {
                     MAIN.post(failed);
                 }
             });
-        });
+        }));
     }
 
     @SuppressWarnings("deprecation")
     private static boolean start(Activity activity, Uri uri, int requestCode) {
-        for (String action : new String[]{Intent.ACTION_VIEW, Intent.ACTION_INSTALL_PACKAGE}) {
-            Intent intent = new Intent(action).setDataAndType(uri, MIME).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            if ("content".equals(uri.getScheme())) intent.setClipData(ClipData.newRawUri("apk", uri));
-            if (requestCode >= 0) {
-                if (Intent.ACTION_INSTALL_PACKAGE.equals(action)) intent.putExtra(Intent.EXTRA_RETURN_RESULT, true);
-            } else {
-                // Some vendor installers crash in their own UI: keep them out of the launcher's task.
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            }
-            // Prefer a concrete system handler; TV firmwares sometimes consume an implicit install intent
-            // without opening UI. Keep the URI and ClipData grants on the explicit intent as well.
+        PackageManager packages = activity.getPackageManager();
+        List<InstallScreenRoutes.Candidate> candidates = new ArrayList<>();
+        for (boolean view : new boolean[]{true, false}) {
+            Intent intent = screenIntent(uri, requestCode, view);
             try {
-                for (ResolveInfo handler : activity.getPackageManager().queryIntentActivities(intent,
-                        PackageManager.MATCH_DEFAULT_ONLY)) {
+                for (ResolveInfo handler : packages.queryIntentActivities(intent, PackageManager.MATCH_DEFAULT_ONLY)) {
                     if (handler.activityInfo == null || handler.activityInfo.applicationInfo == null
-                            || (handler.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) == 0) continue;
-                    Intent explicit = new Intent(intent).setComponent(new ComponentName(
-                            handler.activityInfo.packageName, handler.activityInfo.name));
-                    try {
-                        if (requestCode >= 0) activity.startActivityForResult(explicit, requestCode);
-                        else activity.startActivity(explicit);
-                        Log.i(TAG, "Install screen " + action + " " + explicit.getComponent().flattenToShortString());
-                        return true;
-                    } catch (RuntimeException unavailable) {
-                        Log.w(TAG, "System installer rejected " + action, unavailable);
-                    }
+                            || !handler.activityInfo.exported || !handler.activityInfo.enabled) continue;
+                    String pkg = handler.activityInfo.packageName;
+                    candidates.add(new InstallScreenRoutes.Candidate(pkg, handler.activityInfo.name,
+                            (handler.activityInfo.applicationInfo.flags
+                                    & (ApplicationInfo.FLAG_SYSTEM | ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0,
+                            packages.checkPermission("android.permission.INSTALL_PACKAGES", pkg)
+                                    == PackageManager.PERMISSION_GRANTED, view));
                 }
             } catch (RuntimeException unavailable) {
-                Log.w(TAG, "Cannot resolve system installer for " + action, unavailable);
-            }
-            try {
-                if (requestCode >= 0) activity.startActivityForResult(intent, requestCode);
-                else activity.startActivity(intent);
-                Log.i(TAG, "Install screen " + action + " " + uri.getScheme());
-                return true;
-            } catch (ActivityNotFoundException | SecurityException unavailable) {
-                Log.w(TAG, "No install screen for " + action + ": " + unavailable);
+                Log.w(TAG, "Cannot resolve system installer for " + intent.getAction(), unavailable);
             }
         }
-        return false;
+        for (InstallScreenRoutes.Candidate candidate : InstallScreenRoutes.select(candidates)) {
+            Intent explicit = screenIntent(uri, requestCode, candidate.view).setComponent(
+                    new ComponentName(candidate.packageName, candidate.className));
+            try {
+                if (requestCode >= 0) activity.startActivityForResult(explicit, requestCode);
+                else activity.startActivity(explicit);
+                Log.i(TAG, "Install screen " + explicit.getAction() + " " + explicit.getComponent().flattenToShortString());
+                return true;
+            } catch (RuntimeException unavailable) {
+                Log.w(TAG, "System installer rejected " + explicit.getComponent(), unavailable);
+            }
+        }
+        // Package visibility or vendor resolvers can hide a component. INSTALL_PACKAGE still asks for an
+        // installer; implicit VIEW could silently open the same file manager we deliberately excluded above.
+        try {
+            Intent intent = screenIntent(uri, requestCode, false);
+            if (requestCode >= 0) activity.startActivityForResult(intent, requestCode);
+            else activity.startActivity(intent);
+            Log.i(TAG, "Install screen " + intent.getAction() + " " + uri.getScheme());
+            return true;
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            Log.w(TAG, "No install screen: " + unavailable);
+            return false;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private static Intent screenIntent(Uri uri, int requestCode, boolean view) {
+        Intent intent = new Intent(view ? Intent.ACTION_VIEW : Intent.ACTION_INSTALL_PACKAGE)
+                .setDataAndType(uri, MIME).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        if ("content".equals(uri.getScheme())) intent.setClipData(ClipData.newRawUri("apk", uri));
+        if (requestCode >= 0) {
+            if (!view) intent.putExtra(Intent.EXTRA_RETURN_RESULT, true);
+        } else {
+            // Keep a crashing vendor installer out of the launcher's task.
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        }
+        return intent;
     }
 
     /** The address the install screen reads the APK from. */

@@ -41,6 +41,15 @@
          apps that declare a module card (docs/reference/modules.md). -->
     <queries>
         <intent><action android:name="com.gentv.tv.home.BIND_CONTENT" /></intent>
+        <!-- Resolve both installer routes on Android 11+, including vendor VIEW-only install screens. -->
+        <intent>
+            <action android:name="android.intent.action.INSTALL_PACKAGE" />
+            <data android:mimeType="application/vnd.android.package-archive" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:mimeType="application/vnd.android.package-archive" />
+        </intent>
         <!-- The standard settings handlers, so package visibility doesn't hide them and send the pills to a vendor fallback by mistake. -->
         <intent>
             <action android:name="android.settings.SETTINGS" />
