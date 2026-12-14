@@ -17,17 +17,20 @@ import android.util.LruCache;
 import android.util.TypedValue;
 import java.io.InputStream;
 import java.lang.ref.WeakReference;
-import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.ConcurrentHashMap;
+import android.os.Handler;
+import android.os.Looper;
 
 /** Bitmap banners stay encoded until drawn; entries retain only resource IDs and small headers. */
 final class AppBannerCache {
     private final Context context;
-    private final Map<String, WeakReference<Resources>> packages = new HashMap<>();
-    private final Map<String, Source> headers = new HashMap<>();
+    private final Map<String, WeakReference<Resources>> packages = new ConcurrentHashMap<>();
+    private final Map<String, Source> headers = new ConcurrentHashMap<>();
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private final LruCache<String, Bitmap> pixels;
     /** Decodes banners ahead of their first draw (prefetch); its one thread ends when it has been idle a while. */
     private final ThreadPoolExecutor prefetcher = new ThreadPoolExecutor(1, 1, 5, TimeUnit.SECONDS,
@@ -48,8 +51,8 @@ final class AppBannerCache {
 
     void width(int width) { targetWidth = width; }
 
-    /** Called from the UI thread and the prefetch thread. */
-    private synchronized Resources resources(String pkg) throws PackageManager.NameNotFoundException {
+    /** Resource loading belongs to the app loader/prefetch worker, never Drawable.draw(). */
+    private Resources resources(String pkg) throws PackageManager.NameNotFoundException {
         WeakReference<Resources> cached = packages.get(pkg);
         Resources resources = cached == null ? null : cached.get();
         if (resources == null) {
@@ -97,7 +100,11 @@ final class AppBannerCache {
         }
     }
 
-    private Bitmap bitmap(Source source) {
+    private Bitmap cached(Source source) {
+        return pixels.get(source.key + ":" + Math.min(source.width, targetWidth));
+    }
+
+    private Bitmap bitmap(Source source, int queuedIn) {
         int width = Math.min(source.width, targetWidth);
         String key = source.key + ":" + width;
         Bitmap cached = pixels.get(key);
@@ -118,8 +125,8 @@ final class AppBannerCache {
                 if (sized != bitmap) bitmap.recycle(); // Not published to a view or renderer yet.
                 bitmap = sized;
             }
-            synchronized (this) { decoded++; }
-            pixels.put(key, bitmap);
+            decoded++;
+            if (queuedIn == generation) pixels.put(key, bitmap);
             return bitmap;
         } catch (Exception | OutOfMemoryError unavailable) {
             return null;
@@ -134,19 +141,11 @@ final class AppBannerCache {
      */
     void prefetch(Drawable drawable) {
         if (!(drawable instanceof LazyBanner) || ((LazyBanner) drawable).cache != this) return;
-        Source source = ((LazyBanner) drawable).source;
-        if (pixels.get(source.key + ":" + Math.min(source.width, targetWidth)) != null) return;
-        int queuedIn = generation;
-        prefetcher.execute(() -> {
-            if (queuedIn != generation) return;
-            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
-            bitmap(source);
-        });
+        ((LazyBanner) drawable).request();
     }
 
     void trim() {
         generation++;
-        prefetcher.getQueue().clear();
         // Display lists can still reference these pixels; eviction must not recycle a rendered bitmap.
         pixels.evictAll();
     }
@@ -154,7 +153,7 @@ final class AppBannerCache {
     void clear() {
         trim();
         headers.clear();
-        synchronized (this) { packages.clear(); }
+        packages.clear();
     }
 
     String stats() {
@@ -176,6 +175,8 @@ final class AppBannerCache {
         private final AppBannerCache cache;
         private final Source source;
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+        private boolean loading;
+        private int failedGeneration = -1, failedWidth = -1;
         LazyBanner(AppBannerCache cache, Source source) { this.cache = cache; this.source = source; }
         @Override public int getIntrinsicWidth() { return source.width; }
         @Override public int getIntrinsicHeight() { return source.height; }
@@ -186,8 +187,25 @@ final class AppBannerCache {
         @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
         @Override public void setColorFilter(ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
         @Override public void draw(Canvas canvas) {
-            Bitmap bitmap = cache.bitmap(source);
+            Bitmap bitmap = cache.cached(source);
             if (bitmap != null) canvas.drawBitmap(bitmap, null, getBounds(), paint);
+            else request();
+        }
+        private void request() {
+            if (loading || cache.cached(source) != null
+                    || failedGeneration == cache.generation && failedWidth == cache.targetWidth) return;
+            loading = true;
+            int queuedIn = cache.generation, width = cache.targetWidth;
+            cache.prefetcher.execute(() -> {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                Bitmap decoded = queuedIn == cache.generation ? cache.bitmap(source, queuedIn) : null;
+                MAIN.post(() -> {
+                    loading = false;
+                    if (queuedIn != cache.generation) { invalidateSelf(); return; }
+                    if (decoded == null) { failedGeneration = queuedIn; failedWidth = width; }
+                    invalidateSelf();
+                });
+            });
         }
         @Override public ConstantState getConstantState() {
             return new ConstantState() {

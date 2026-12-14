@@ -53,7 +53,6 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /** Receive files from a phone or computer while this page is visible; opening files stays a user action. */
@@ -64,7 +63,7 @@ public final class FileTransferActivity extends Activity {
     /** The QR, its caption, the address plate and the progress line all share this width. */
     private static final int BLOCK = 288;
     private final Handler main = new Handler(Looper.getMainLooper());
-    private final ExecutorService disk = Executors.newSingleThreadExecutor();
+    private final PageWorker disk = new PageWorker(Executors.newSingleThreadExecutor());
     private final FilesAdapter adapter = new FilesAdapter();
     private ReceivedFiles storage;
     private LanFileReceiver receiver;
@@ -556,7 +555,7 @@ public final class FileTransferActivity extends Activity {
     @Override protected void onDestroy() {
         closeInstallSession();
         if (ApkInstaller.sessionsSupported()) unregisterReceiver(installResult);
-        disk.shutdownNow();
+        disk.close();
         super.onDestroy();
     }
 

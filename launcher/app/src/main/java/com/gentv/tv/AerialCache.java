@@ -23,6 +23,26 @@ class AerialCache {
     private static final Object LOCK = new Object();
     private static final Map<File, Integer> PLAYING = new HashMap<>();
     private static final Pattern RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)");
+    private static final class Resume {
+        final String validator;
+        final long expected;
+        Resume(String validator, long expected) { this.validator = validator; this.expected = expected; }
+    }
+
+    /** Damaged/old metadata starts a fresh transfer; do not index split fields from disk. */
+    private Resume resume(File metadata) throws IOException {
+        if (!metadata.isFile() || metadata.length() > 1024) return new Resume("", -1);
+        String saved = new String(Files.readAllBytes(metadata.toPath()), Charset.forName("UTF-8"));
+        int newline = saved.indexOf('\n');
+        if (newline <= 0 || newline != saved.lastIndexOf('\n')) return new Resume("", -1);
+        String validator = saved.substring(0, newline);
+        try {
+            long expected = Long.parseLong(saved.substring(newline + 1));
+            if (strong(validator) && expected > 0 && expected <= MAX_VIDEO_BYTES && expected <= limit)
+                return new Resume(validator, expected);
+        } catch (NumberFormatException ignored) { }
+        return new Resume("", -1);
+    }
     private final File directory;
     private final long limit;
     private volatile HttpURLConnection connection;
@@ -96,14 +116,8 @@ class AerialCache {
                 File part = parts[i];
                 File complete = new File(directory, part.getName().replace(".part", ".mov"));
                 File metadata = new File(directory, part.getName().replace(".part", ".etag"));
-                String[] fields = metadata.isFile() && metadata.length() <= 1024
-                        ? new String(Files.readAllBytes(metadata.toPath()), Charset.forName("UTF-8")).split("\n", -1)
-                        : new String[0];
-                long expected = -1;
-                try { if (fields.length == 2) expected = Long.parseLong(fields[1]); }
-                catch (NumberFormatException ignored) { }
-                if (keep == null && !complete.isFile() && fields.length == 2 && strong(fields[0])
-                        && expected > 0 && expected <= MAX_VIDEO_BYTES && expected <= limit && part.length() <= expected
+                Resume saved = resume(metadata);
+                if (keep == null && !complete.isFile() && saved.expected > 0 && part.length() <= saved.expected
                         && System.currentTimeMillis() - part.lastModified() <= PART_MAX_AGE_MS) keep = part;
                 else discardPart(part);
             }
@@ -136,6 +150,14 @@ class AerialCache {
 
     /** Returns null when budget/free space prevents another film. Caller keeps local playback. */
     File download(String url, BooleanSupplier cancelled) throws IOException {
+        try { return downloadChecked(url, cancelled); }
+        catch (RuntimeException failure) {
+            // Old vendor HTTP/file implementations can throw unchecked exceptions, including bounds failures.
+            throw new IOException("Screensaver video transfer failed", failure);
+        }
+    }
+
+    private File downloadChecked(String url, BooleanSupplier cancelled) throws IOException {
         synchronized (LOCK) {
             if (cancelled.getAsBoolean()) throw new InterruptedIOException();
             trim();
@@ -144,12 +166,9 @@ class AerialCache {
             File part = file(url, ".part"), metadata = file(url, ".etag");
             // There is a single active transfer. Never leave another URL's resumable copy behind.
             for (File other : oldest(".part")) if (!other.equals(part)) discardPart(other);
-            String saved = metadata.isFile() ? new String(Files.readAllBytes(metadata.toPath()), Charset.forName("UTF-8")) : "";
-            String[] fields = saved.split("\\n", -1);
-            String validator = fields[0];
-            long expected = -1;
-            try { if (fields.length == 2) expected = Long.parseLong(fields[1]); }
-            catch (NumberFormatException ignored) { }
+            Resume saved = resume(metadata);
+            String validator = saved.validator;
+            long expected = saved.expected;
             long offset = part.length();
             // A process may stop after writing the last byte but before renaming the file.
             if (offset > 0 && offset == expected && used() <= limit) {

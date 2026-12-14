@@ -69,6 +69,13 @@ public class HomeKeyService extends AccessibilityService {
     private Map<Integer, String> holdAppKeys = Collections.emptyMap();
     private Map<Integer, String> holdAppScancodes = Collections.emptyMap();
     private long userMappingRevision;
+    private boolean configReady, destroyed;
+
+    boolean userUnlocked() {
+        return CompatApi.userUnlocked(CompatApi.service(this, UserManager.class));
+    }
+
+    private boolean configurationAvailable() { return !destroyed && configReady && userUnlocked(); }
 
     /** Waits for the user to unlock when Android binds this service at boot; null once the config is read. */
     private BroadcastReceiver unlockReceiver;
@@ -148,13 +155,15 @@ public class HomeKeyService extends AccessibilityService {
     /** The opt-in broadcast: arm this binding now, or drop the receiver if the opt-in was turned off. */
     static void applyStandbyOptIn() {
         HomeKeyService service = running;
-        if (service == null) return;
+        if (service == null || !service.configurationAvailable()) return;
         if (GuardKeep.offInStandby(service)) service.armStandbyExit();
         else service.disarmStandbyExit();
     }
 
     @Override
     public void onDestroy() {
+        destroyed = true;
+        configReady = false;
         if (running == this) running = null;
         stopWaitingForUnlock();
         watchHomeDialogs(false);
@@ -203,6 +212,8 @@ public class HomeKeyService extends AccessibilityService {
     }
 
     private void loadConfig() {
+        if (destroyed || !userUnlocked()) { configReady = false; return; }
+        configReady = false;
         // Keycodes and the panel choice can also come from a theme; theme.sh restarts this service.
         Config config = Config.load(this);
         // restore_key_services: note that this helper runs, so Home can put it back after a force stop. Here, not
@@ -281,6 +292,7 @@ public class HomeKeyService extends AccessibilityService {
             gamepads = new GamepadPassthrough(this);
             gamepads.start();
         }
+        configReady = true;
     }
 
     /** A tap's target: the "front:" entry while the button's own app is already in front, else the usual one. */
@@ -299,6 +311,8 @@ public class HomeKeyService extends AccessibilityService {
 
     @Override
     protected boolean onKeyEvent(KeyEvent event) {
+        // Direct Boot can deliver keys before the unlock broadcast/config load. Let Android handle them.
+        if (!configurationAvailable()) return false;
         if (event.getKeyCode() == KeyEvent.KEYCODE_HOME && event.getAction() == KeyEvent.ACTION_UP) homeKeyEvents++;
         if (RemoteKeyCapture.handle(event)) return true;
         if (userMappingRevision != RemoteKeyMappings.revision(this)) {
@@ -376,6 +390,7 @@ public class HomeKeyService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (!configurationAvailable()) return;
         if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         boolean sonyInput = observeSonyTvInput(event.getPackageName());
         if (DesktopGuard.onWindow(this, event, watchdogHomes)) {
@@ -489,9 +504,9 @@ public class HomeKeyService extends AccessibilityService {
     /** BOOT_COMPLETED may follow the first accessibility bind. Recheck only while Home guard is active. */
     static void checkBootHome() {
         HomeKeyService service = running;
-        if (service == null) return;
+        if (service == null || !service.configurationAvailable()) return;
         service.handler.postDelayed(() -> {
-            if (!DesktopGuard.enabled(service) || service.watchdogHomes.isEmpty()
+            if (!service.configurationAvailable() || !DesktopGuard.enabled(service) || service.watchdogHomes.isEmpty()
                     || DesktopGuard.homeVisibleThisBoot(service)) return;
             service.probeAtBoot("guard_complete_probe_boot");
         }, 1500);
@@ -522,6 +537,7 @@ public class HomeKeyService extends AccessibilityService {
     }
 
     private void openHome() {
+        if (!configurationAvailable()) return;
         handler.removeCallbacks(returnHome);
         homeLaunches++;
         DesktopGuard.requestHomeReturn(this);
@@ -585,7 +601,7 @@ public class HomeKeyService extends AccessibilityService {
         } else if (watch && homeDialogs == null) {
             BroadcastReceiver receiver = new BroadcastReceiver() {
                 @Override public void onReceive(Context context, Intent intent) {
-                    if (!DesktopGuard.enabled(context) || !DesktopGuard.interactive(context)
+                    if (!configurationAvailable() || !DesktopGuard.enabled(context) || !DesktopGuard.interactive(context)
                             || !isHomeDialogReason(intent.getStringExtra("reason"))) return;
                     homeBroadcasts++;
                     DesktopGuard.homePressed(context);

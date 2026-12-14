@@ -11,6 +11,15 @@ import java.util.List;
 /** Runs against Android storage and PackageManager, without changing Home or system settings. */
 public final class DesktopIntegration extends Instrumentation {
     private int checks;
+    private static AppAdapter.LoadedApps fixtureApps(List<android.content.pm.ResolveInfo> fixture) {
+        List<AppAdapter.LoadedApp> apps = new ArrayList<>();
+        java.util.Set<String> packages = new java.util.HashSet<>();
+        for (android.content.pm.ResolveInfo info : fixture) {
+            packages.add(info.activityInfo.packageName);
+            apps.add(new AppAdapter.LoadedApp(info, info.activityInfo.nonLocalizedLabel.toString(), null, null));
+        }
+        return new AppAdapter.LoadedApps(apps, packages, false);
+    }
     private boolean cloudUiOnly;
     private boolean homeContentOnly;
     private boolean resetCloudPolicy;
@@ -563,14 +572,14 @@ public final class DesktopIntegration extends Instrumentation {
                 @Override public java.io.File getFilesDir(){return moreFixture;}
             };
             AppAdapter limited=new AppAdapter(isolated,null,5,Config.load(isolated));
-            limited.reload(java.util.Collections.emptyList(),fixture.subList(0,30));
+            limited.reload(java.util.Collections.emptyList(),fixtureApps(fixture.subList(0,30)));
             check(limited.appCount()==30 && !limited.hasOverflow() && !limited.isLibraryAt(30),"thirty apps hide More APP: "+limited.appCount()+"/"+limited.hasOverflow());
-            limited.reload(java.util.Collections.emptyList(),fixture);
+            limited.reload(java.util.Collections.emptyList(),fixtureApps(fixture));
             check(limited.appCount()==30 && limited.hasOverflow() && limited.isLibraryAt(30),"thirty-one apps show More APP");
             check(MoreApps.missing(fixture,app -> app.activityInfo.packageName,limited::containsPackage).size()==1,"overflow catalog excludes every visible app");
             check(limited.movableKeys().size()==31,"reorder retains overflow tail");
             check(limited.containsPackage("com.gentv.fixture.p00") && !limited.containsPackage("com.gentv.fixture.p30"),"catalog predicate only includes visible apps");
-            limited.reload(java.util.Collections.emptyList(),fixture.subList(0,29));
+            limited.reload(java.util.Collections.emptyList(),fixtureApps(fixture.subList(0,29)));
             check(limited.appCount()==29 && !limited.hasOverflow(),"removing overflow hides entry");limited.clear();
             for(java.io.File file:moreFixture.listFiles())file.delete();moreFixture.delete();
             result.putString("result", "PASS " + checks + " Android integration checks");

@@ -98,7 +98,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
@@ -203,7 +202,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private VideoWallpaperPlayer videoWallpaper;
     private RemoteWallpaper remoteWallpaper;
     private ImageView blurredWallpaper;
-    private final ExecutorService wallpaperBlurWorker = Executors.newSingleThreadExecutor();
+    private final PageWorker wallpaperBlurWorker = new PageWorker(Executors.newSingleThreadExecutor());
+    private final PageWorker appWorker = new PageWorker(Executors.newSingleThreadExecutor());
+    private final LatestLoad appLoads = new LatestLoad();
+    private AppAdapter.LoadedApps loadedApps;
     private final HisenseFirmware.HomePicture hisensePicture = new HisenseFirmware.HomePicture();
     private int wallpaperBlurGeneration;
     private boolean wallpaperBlurred;
@@ -1376,6 +1378,44 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      *                 on a return to the same tiles it would only mark a change that didn't happen.
      */
     private void reloadApps(boolean animate, boolean rebuild, boolean entrance) {
+        if (!rebuild) { applyReloadApps(animate, false, entrance); return; }
+        if (isFinishing() || isDestroyed()) return;
+        int request = appLoads.begin();
+        int since = packageSequence;
+        appWorker.execute(() -> {
+            if (!appLoads.current(request)) return;
+            try {
+                android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
+                int sequence = currentPackageSequence(since);
+                List<ResolveInfo> leanback = getPackageManager().queryIntentActivities(
+                        new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0);
+                List<Cards.Card> none = Collections.emptyList();
+                List<Cards.Card> discovered = moduleCards ? CardFeature.run(() -> Cards.discover(this, hiddenApps,
+                        () -> Cards.load(Cards.storeFile(this)), leanback), none) : none;
+                AppAdapter.LoadedApps loaded = adapter.loadApps(leanback);
+                handler.post(() -> {
+                    if (!appLoads.current(request) || isFinishing() || isDestroyed()) return;
+                    cards = discovered;
+                    loadedApps = loaded;
+                    packageSequence = sequence;
+                    applyReloadApps(animate, true, entrance);
+                });
+            } catch (RuntimeException | LinkageError | OutOfMemoryError unavailable) {
+                android.util.Log.w("GenTV.Apps", "Cannot refresh Home apps", unavailable);
+                handler.post(() -> {
+                    if (!appLoads.current(request) || isFinishing() || isDestroyed()) return;
+                    tileRefresh.invalidate();
+                    // Keep the previous usable grid; on a cold start still reveal Home's controls.
+                    if (loadedApps == null) loadedApps = new AppAdapter.LoadedApps(
+                            Collections.emptyList(), Collections.emptySet(), false);
+                    applyReloadApps(animate, true, entrance);
+                });
+            }
+        });
+    }
+
+    private void applyReloadApps(boolean animate, boolean rebuild, boolean entrance) {
+        if (loadedApps == null) return;
         if (homeContent != null) homeContent.stop(true);
         cancelPendingFocusScroll();
         // Capture the app before rebinding can move focus and overwrite its key.
@@ -1436,6 +1476,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * ones and cards stay off for this process.
      */
     private void reloadTiles() {
+        if (loadedApps == null) return; // The initial resource scan is still running off the main thread.
         if (reordering) endReorder();   // an app installed or removed while reordering: keep the order so far
         // Read these before reload(): rebinding can move focus to the first tile and overwrite them.
         final String returnKey = lastFocusedKey;
@@ -1444,19 +1485,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // An updated app may bring new artwork; the backdrop is cheap to make again.
         heroArtCache.clear();
         heroArtKey = null;
-        // One LEANBACK query for both the tiles and the card checks.
-        final List<ResolveInfo> leanback = getPackageManager().queryIntentActivities(
-                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0);
-        cards = moduleCards ? CardFeature.run(() -> Cards.discover(this, hiddenApps,
-                () -> Cards.load(Cards.storeFile(this)), leanback), none) : none;
-        adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none), leanback);
+        adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none), loadedApps);
         // New mirrored tile artwork rebuilds the tiles once; focus is kept, and nothing runs mid-reorder.
         AppIconMirror.refresh(this, adapter.tilePackages(), () -> {
-            if (!isFinishing() && !reordering) reloadTiles();
+            if (!isFinishing() && !reordering) reloadApps(false);
         });
         lastFocusedKey = returnKey;
         lastFocused = returnSlot;
-        packageSequence = currentPackageSequence(packageSequence);
         if (!reordering) recordFirstRow();
     }
 
@@ -1482,7 +1517,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         desktopRevision = revision;
         DesktopExtras.clearImages();   // a reset or new tile image must not come back from the cache
-        reloadTiles();
+        reloadApps(false);
         restoreFocus();
     }
 
@@ -1491,6 +1526,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * reload() the view that holds focus may no longer show the app it had.
      */
     private void restoreFocus() {
+        if (loadedApps == null) return;
         final String returnKey = lastFocusedKey;
         final int returnSlot = lastFocused;
         grid.post(() -> {
@@ -1627,6 +1663,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // process in the foreground; never blank the screen the owner is looking at.
         if (!MemoryTrimPolicy.shouldRelease(level, started)) return;
         adapter.clear();
+        loadedApps = null;
+        appLoads.begin(); // A scan already in flight must not restore artwork after a memory trim.
         // Detach the adapter too: with Home stopped no layout pass runs, so the tile views (and the bitmaps
         // they hold) would stay attached until Home comes back. setAdapter(null) recycles them now.
         grid.setAdapter(null);
@@ -1667,6 +1705,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onDestroy() {
+        appLoads.close();
+        appWorker.close();
         if (homeContent != null) homeContent.close();
         super.onDestroy();
         unregisterReceiver(packageReceiver);
@@ -1675,7 +1715,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             remoteWallpaper.close();
             videoWallpaper.close();
         }
-        wallpaperBlurWorker.shutdownNow();
+        wallpaperBlurWorker.close();
         if (Build.VERSION.SDK_INT >= 21 && modernCallbacks != null) modernCallbacks.stop();
         else unregisterReceiver(legacyNetworkReceiver);
     }
@@ -5435,8 +5475,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!saved) {
             Toast.makeText(this, R.string.card_not_saved, Toast.LENGTH_SHORT).show();
             promptsPaused = true;
+        } else {
+            List<Cards.Card> updated = new ArrayList<>();
+            for (Cards.Card current : cards) updated.add(current == card
+                    ? new Cards.Card(card.pkg, card.component, card.label, card.appLabel, card.caption,
+                            card.accent, card.digest, show ? Cards.State.SHOWN : Cards.State.HIDDEN) : current);
+            cards = updated;
         }
         reloadTiles();
+        reloadApps(false); // Also supersede a package scan that may have read the old decision.
     }
 
     /** Dropdown under the Settings pill (hold OK): every discovered card, its package and key; OK toggles Shown and Hidden. */

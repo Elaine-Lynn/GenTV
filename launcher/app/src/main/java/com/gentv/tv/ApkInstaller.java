@@ -67,7 +67,13 @@ final class ApkInstaller {
 
     /** Android 8.0+ asks the user once to let GenTV install apps. */
     static boolean needsPermission(Context context) {
-        return Build.VERSION.SDK_INT >= 26 && !context.getPackageManager().canRequestPackageInstalls();
+        if (Build.VERSION.SDK_INT < 26) return false;
+        try { return !context.getPackageManager().canRequestPackageInstalls(); }
+        catch (SecurityException denied) {
+            // Some vendor app-ops implementations throw instead of returning false, even with the manifest grant.
+            Log.w(TAG, "Cannot query install permission", denied);
+            return true;
+        }
     }
 
     /** Opens the page that lets GenTV install apps; false when the TV has none. */
