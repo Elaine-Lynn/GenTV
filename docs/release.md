@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.30 / code52；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
+电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.31 / code53；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -11,6 +11,14 @@
 ```
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
+
+## 电视版 3.7.31
+
+从发布提交 `60158e1` 推送 `v3.7.31`，标签工作流 [Publish signed TV APK](https://github.com/Elaine-Lynn/GenTV/actions/runs/49282087889) 成功，GitHub Release 已公开并设为 latest。主更新清单、`update-manifest` 分支和官网均已同步到 3.7.31 / code53，保持 `updatePrompt=standard`、`forceUpdate=false`。更新内容见[3.7.31 更新日志](release-notes-v3.7.31.md)，主备配置和校验值见[发布目录](releases/v3.7.31/)。手机版与旧版兼容通道保持不变。
+
+正式 APK 为 6,243,261 字节，SHA-256 为 `dc9a9e94372c8904f64b16ef6d14a7d5e9a6fc4de91c016fca7dd4d95f18e3ab`。GitHub、主服务器与官网的 APK 和许可证 ZIP 已回下载核对摘要，公网 APK 证书与正式证书一致。Release 构建、lintRelease、684 项单元测试、仓库检查、服务端及工具测试通过。同一功能代码的候选包完成四款 Android 11–14 设备的针对性回归，Android 9 完成视频专项验证；交付的 code53 正式包另在 DBBOX5C（Android 11）和 Sony BRAVIA_PJ_XS1（Android 14）完成覆盖升级、首页/控制中心/扩展目录检查以及安装后 APK 摘要核对，桌面配置和原默认 Home 保持不变。
+
+线上扩展目录与当前源码语义一致，包含 NewPipe、TVBox、LocalSend；汽水音乐 1.0.2 继续仅向 3.7.30 及以上展示。Android 4.2 / 4.4、知麻 Z2、Direct Boot 锁定启动及完整长时稳定性不在本轮实机验证范围内。
 
 ## 电视版 3.7.30
 
