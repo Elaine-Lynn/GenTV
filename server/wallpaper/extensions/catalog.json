@@ -518,14 +518,24 @@
       "versionName": "0.29.4",
       "screenshots": [
         {
-          "file": "newpipe-tablet-browse.webp",
-          "caption": "平板截图：浏览视频列表",
-          "captionEn": "Tablet screenshot: browsing videos"
+          "file": "newpipe-gentv-home.webp",
+          "caption": "GenTV 首页的视频卡片及搜索、订阅和播放列表入口",
+          "captionEn": "Video cards and shortcuts to search, subscriptions and playlists on GenTV Home"
         },
         {
-          "file": "newpipe-tablet-player.png",
-          "caption": "平板截图：视频播放与相关推荐",
-          "captionEn": "Tablet screenshot: playback and related videos"
+          "file": "newpipe-search.png",
+          "caption": "YouTube 搜索框与电视屏幕键盘",
+          "captionEn": "YouTube search with the TV on-screen keyboard"
+        },
+        {
+          "file": "newpipe-bookmarks.png",
+          "caption": "收藏播放列表的空列表画面",
+          "captionEn": "Empty bookmarked playlists page"
+        },
+        {
+          "file": "newpipe-settings.png",
+          "caption": "影音、下载、外观和更新设置",
+          "captionEn": "Settings for video and audio, downloads, appearance and updates"
         }
       ],
       "repository": "earthpanda/newpipe-custom",
@@ -566,9 +576,24 @@
       "versionName": "1.0.1",
       "screenshots": [
         {
-          "file": "tvbox-gentv-grid-preview.webp",
-          "caption": "首页布局预览：使用项目横幅与九卡插图合成",
-          "captionEn": "Home layout preview assembled from the project banner and card artwork"
+          "file": "tvbox-gentv-home.png",
+          "caption": "GenTV 首页九卡，含片源配置、搜索、历史和文件传输",
+          "captionEn": "Nine GenTV Home cards for sources, search, history and file transfer"
+        },
+        {
+          "file": "tvbox-home.png",
+          "caption": "应用首页的功能导航与豆瓣热播海报",
+          "captionEn": "App home with feature shortcuts and popular titles from Douban"
+        },
+        {
+          "file": "tvbox-search.png",
+          "caption": "影视搜索、遥控器键盘、热门词和搜索历史",
+          "captionEn": "Video search with a remote-friendly keyboard, trending terms and history"
+        },
+        {
+          "file": "tvbox-settings.png",
+          "caption": "片源、播放器、解码和画面选项",
+          "captionEn": "Settings for sources, player, decoding and display"
         }
       ],
       "repository": "earthpanda/tvbox-custom",
@@ -609,19 +634,24 @@
       "versionName": "1.19.1",
       "screenshots": [
         {
-          "file": "localsend-nearby-devices.jpg",
-          "caption": "手机截图：发现附近的设备",
-          "captionEn": "Phone screenshot: finding nearby devices"
+          "file": "localsend-gentv-home.png",
+          "caption": "GenTV 首页九卡，含收发文件、接收记录和网络诊断",
+          "captionEn": "Nine GenTV Home cards for transfers, receive history and network diagnostics"
         },
         {
-          "file": "localsend-send-files.jpg",
-          "caption": "手机截图：选择文件并发送到另一台设备",
-          "captionEn": "Phone screenshot: selecting files and sending to another device"
+          "file": "localsend-receive.png",
+          "caption": "接收页显示本机别名与网页接收入口",
+          "captionEn": "Receive page with the device alias and a receive-via-link option"
         },
         {
-          "file": "localsend-transfer.jpg",
-          "caption": "手机截图：查看文件传输进度",
-          "captionEn": "Phone screenshot: following transfer progress"
+          "file": "localsend-send.png",
+          "caption": "发送页的文件类型选项和附近设备区",
+          "captionEn": "Send page with file type options and nearby device discovery"
+        },
+        {
+          "file": "localsend-settings.png",
+          "caption": "主题、语言、快速保存和 PIN 设置",
+          "captionEn": "Settings for theme, language, quick save and PIN"
         }
       ],
       "repository": "earthpanda/localsend-custom",
