@@ -44,10 +44,12 @@ class ExtensionsTest(unittest.TestCase):
                          ['com.gentv.weather', 'com.example.lanterntv',
                           'com.earthpanda.hongguotv', 'com.ai.playtv', 'com.xingxuan.tv',
                           'com.dangbei.yungallery', 'org.smarttube.stable',
-                          'com.lagradost.cloudstream3', 'com.xx.blbl', 'me.zhanghai.android.files'])
+                          'com.lagradost.cloudstream3', 'com.xx.blbl', 'me.zhanghai.android.files',
+                          'org.schabi.newpipe', 'com.github.tvbox.osc.jun', 'org.localsend.localsend_app'])
         self.assertEqual([e['source'] for e in result],
                          ['official', 'community', 'community', 'community', 'community', 'community',
-                          'community', 'community', 'community', 'community'])
+                          'community', 'community', 'community', 'community',
+                          'community', 'community', 'community'])
         self.assertEqual(len(next(e for e in result if e['id'] == 'lantern-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'hongguo-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'smarttube')['screenshots']), 5)
@@ -55,6 +57,12 @@ class ExtensionsTest(unittest.TestCase):
         self.assertEqual(len(next(e for e in result if e['id'] == 'bbll')['screenshots']), 5)
         self.assertEqual(len(next(e for e in result if e['id'] == 'materialfiles')['screenshots']), 5)
         self.assertEqual(len(next(e for e in result if e['id'] == 'yun-gallery')['screenshots']), 3)
+        for extension_id in ('newpipe', 'tvbox', 'localsend'):
+            item = next(e for e in result if e['id'] == extension_id)
+            self.assertEqual(len(item['screenshots']), 4)
+            for shot in item['screenshots']:
+                self.assertLessEqual((SHIPPED / shot['url'].split('/extensions/')[1].split('?')[0]).stat().st_size,
+                                     2 * 1024 * 1024)
         for item in result:
             if item['id'] in ('lantern-tv', 'hongguo-tv', 'smarttube', 'cloudstream', 'bbll', 'materialfiles'):
                 for shot in item['screenshots']:
@@ -71,6 +79,39 @@ class ExtensionsTest(unittest.TestCase):
         self.assertTrue(first.startswith('https://x/tv/extensions/demo.jpg?v='))
         (self.root / 'demo.jpg').write_bytes(b'\xff\xd8changed')
         self.assertNotEqual(first, extensions.manifest('https://x/tv', self.root)['extensions'][0]['screenshots'][0]['url'])
+
+    def test_new_community_listings_keep_repository_downloads_and_pinned_signer(self):
+        releases = {
+            'newpipe': ('earthpanda/newpipe-custom', '0.29.4', 'NewPipe-0.29.4.apk'),
+            'tvbox': ('earthpanda/tvbox-custom', '1.0.1', 'TVBox_1.0.1.apk'),
+            'localsend': ('earthpanda/localsend-custom', '1.19.1', 'LocalSend-1.19.1-armeabi-v7a.apk'),
+        }
+        certificate = '07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7'
+
+        def github(repository):
+            for repo, version, filename in releases.values():
+                if repository == repo:
+                    return {'repository': {'url': 'https://github.com/' + repo, 'fullName': repo},
+                            'apk': {'url': f'https://github.com/{repo}/releases/download/v{version}/{filename}',
+                                    'fileName': filename, 'versionName': version, 'size': 1234,
+                                    'sha256': 'a' * 64, 'publishedAt': '2026-12-14T00:00:00Z'}}
+            return None
+
+        for agent in ('', 'GenTV/3.7.29', 'GenTV/3.7.30'):
+            with self.subTest(agent=agent):
+                items = extensions.manifest('https://x/tv', SHIPPED, self.root, github,
+                                             user_agent=agent)['extensions']
+                for extension_id, (repository, version, filename) in releases.items():
+                    item = next(e for e in items if e['id'] == extension_id)
+                    self.assertEqual(item['source'], 'community')
+                    self.assertEqual(item['repository']['fullName'], repository)
+                    self.assertEqual(item['apk']['fileName'], filename)
+                    self.assertEqual(item['apk']['versionName'], version)
+                    self.assertEqual(item['apk']['signingCertificateSha256'], certificate)
+                if agent == 'GenTV/3.7.30':
+                    local = next(e for e in items if e['id'] == 'localsend')
+                    self.assertIn('armeabi-v7a', local['summary'])
+                    self.assertIn('Android 7.0', local['summary'])
 
     def test_qishui_listing_requires_the_first_music_capable_release(self):
         legacy = extensions.manifest('https://x/tv', SHIPPED, self.root,
