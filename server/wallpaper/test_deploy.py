@@ -11,12 +11,15 @@ class DeploymentRollbackTest(unittest.TestCase):
             for prefix in ('/srv/','/var/','/etc/'):
                 source=source.replace(prefix,str(state)+prefix)
             paths=['/etc/gentv-wallpaper.env','/etc/nginx/sites-available/api.gentv.app','/etc/nginx/snippets/gentv-tv-api.locations.conf','/etc/nginx/snippets/gentv-trusted-proxies.conf','/etc/nginx/conf.d/gentv-limits.conf']
-            paths += ['/etc/systemd/system/'+unit for unit in ('gentv-wallpaper.service','gentv-retention.service','gentv-retention.timer','gentv-backup.service','gentv-backup.timer','gentv-health.service','gentv-health.timer','gentv-app-icons.service','gentv-app-icons.timer')]
+            paths += ['/etc/systemd/system/'+unit for unit in ('gentv-wallpaper.service','gentv-retention.service','gentv-retention.timer','gentv-backup.service','gentv-backup.timer','gentv-health.service','gentv-health.timer','gentv-app-icons.service','gentv-app-icons.timer','gentv-extension-mirror.service','gentv-extension-mirror.timer')]
             for path in paths:
                 file=state/path.lstrip('/');file.parent.mkdir(parents=True,exist_ok=True);file.write_text('original '+path)
             old=state/'srv/gentv/wallpaper/releases/old';old.mkdir(parents=True)
             current=old.parent.parent/'current';current.symlink_to(old)
             (state/'var/tmp').mkdir(parents=True)
+            mirror = state/'var/lib/gentv-tv/extension-mirror'
+            mirror.mkdir(parents=True)
+            (mirror/'index.json').write_text('{}')
             payload=root/'payload';(payload/'deploy').mkdir(parents=True)
             (payload/'requirements.txt').write_text('')
             for unit in script.parent.iterdir():
@@ -27,6 +30,8 @@ class DeploymentRollbackTest(unittest.TestCase):
             helpers={
                 'sudo':'#!/bin/sh\n[ "$1" != -n ] || shift\nexec "$@"\n',
                 'systemctl':'#!/bin/sh\nexit 0\n',
+                'apksigner':'#!/bin/sh\nexit 0\n',
+                'aapt':'#!/bin/sh\nexit 0\n',
                 'nginx':'#!/bin/sh\nif [ "$FAIL_STAGE" = nginx ] && [ ! -f "$FAIL_MARKER" ]; then touch "$FAIL_MARKER"; exit 1; fi\nexit 0\n',
                 'curl':'''#!/bin/sh
 case "$*" in

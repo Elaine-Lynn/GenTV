@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import shutil
@@ -5,9 +6,11 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
+from urllib.error import HTTPError
 
 import app
 import extensions
+import extension_sync
 
 SHIPPED = Path(__file__).parent / 'extensions'
 
@@ -39,19 +42,15 @@ class ExtensionsTest(unittest.TestCase):
         (self.root / 'catalog.json').write_text(json.dumps({'extensions': list(entries)}), encoding='utf-8')
 
     def test_shipped_catalog_lists_only_the_released_extensions(self):
-        result = extensions.manifest('https://api.gentv.app/tv', SHIPPED, self.root, lambda repository: None)['extensions']
+        result = extensions.manifest('https://api.gentv.app/tv', SHIPPED, self.root, self.root / 'mirror')['extensions']
         self.assertEqual([e['package'] for e in result],
                          ['com.gentv.weather', 'com.example.lanterntv',
                           'com.earthpanda.hongguotv', 'com.ai.playtv', 'com.xingxuan.tv',
                           'com.dangbei.yungallery', 'org.smarttube.stable',
                           'com.lagradost.cloudstream3', 'com.xx.blbl', 'me.zhanghai.android.files',
                           'org.schabi.newpipe', 'com.github.tvbox.osc.jun', 'org.localsend.localsend_app',
-                          'org.jellyfin.androidtv', 'org.courville.nova', 'com.fredrikburmester.streamyfin'])
-        self.assertEqual([e['source'] for e in result],
-                         ['official', 'community', 'community', 'community', 'community', 'community',
-                          'community', 'community', 'community', 'community',
-                          'community', 'community', 'community',
-                          'community', 'community', 'community'])
+                          'org.jellyfin.androidtv', 'org.courville.nova'])
+        self.assertEqual([e['source'] for e in result], ['official'] + ['community'] * (len(result) - 1))
         self.assertEqual(len(next(e for e in result if e['id'] == 'lantern-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'hongguo-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'smarttube')['screenshots']), 5)
@@ -60,7 +59,6 @@ class ExtensionsTest(unittest.TestCase):
         self.assertEqual(len(next(e for e in result if e['id'] == 'materialfiles')['screenshots']), 5)
         self.assertEqual(len(next(e for e in result if e['id'] == 'jellyfin')['screenshots']), 5)
         self.assertEqual(len(next(e for e in result if e['id'] == 'nova')['screenshots']), 5)
-        self.assertEqual(len(next(e for e in result if e['id'] == 'streamyfin')['screenshots']), 5)
         self.assertEqual(len(next(e for e in result if e['id'] == 'yun-gallery')['screenshots']), 3)
         for extension_id in ('newpipe', 'tvbox', 'localsend'):
             item = next(e for e in result if e['id'] == extension_id)
@@ -69,7 +67,7 @@ class ExtensionsTest(unittest.TestCase):
                 self.assertLessEqual((SHIPPED / shot['url'].split('/extensions/')[1].split('?')[0]).stat().st_size,
                                      2 * 1024 * 1024)
         for item in result:
-            if item['id'] in ('lantern-tv', 'hongguo-tv', 'smarttube', 'cloudstream', 'bbll', 'materialfiles', 'jellyfin', 'nova', 'streamyfin'):
+            if item['id'] in ('lantern-tv', 'hongguo-tv', 'smarttube', 'cloudstream', 'bbll', 'materialfiles', 'jellyfin', 'nova'):
                 for shot in item['screenshots']:
                     self.assertLess((SHIPPED / shot['url'].split('/extensions/')[1].split('?')[0]).stat().st_size,
                                     100_000)
@@ -85,47 +83,48 @@ class ExtensionsTest(unittest.TestCase):
         (self.root / 'demo.jpg').write_bytes(b'\xff\xd8changed')
         self.assertNotEqual(first, extensions.manifest('https://x/tv', self.root)['extensions'][0]['screenshots'][0]['url'])
 
-    def test_new_community_listings_keep_repository_downloads_and_pinned_signer(self):
-        releases = {
-            'newpipe': ('earthpanda/newpipe-custom', '0.29.4', 'NewPipe-0.29.4.apk'),
-            'tvbox': ('earthpanda/tvbox-custom', '1.0.1', 'TVBox_1.0.1.apk'),
-            'localsend': ('earthpanda/localsend-custom', '1.19.1', 'LocalSend-1.19.1-armeabi-v7a.apk'),
-        }
-        certificate = '07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7'
-
-        def github(repository):
-            for repo, version, filename in releases.values():
-                if repository == repo:
-                    return {'repository': {'url': 'https://github.com/' + repo, 'fullName': repo},
-                            'apk': {'url': f'https://github.com/{repo}/releases/download/v{version}/{filename}',
-                                    'fileName': filename, 'versionName': version, 'size': 1234,
-                                    'sha256': 'a' * 64, 'publishedAt': '2026-12-14T00:00:00Z'}}
-            return None
-
+    def test_new_community_listings_keep_pinned_signers_and_hosted_downloads(self):
+        mirror = self.root / 'mirror'
+        (mirror / 'apks').mkdir(parents=True)
+        apk = 'gentv-ext-' + 'a' * 64 + '.apk'
+        (mirror / 'apks' / apk).write_bytes(b'APK')
+        ids = {'newpipe', 'tvbox', 'localsend'}
+        snapshot = {row['id']: {'identity': extensions.mirror_identity(row),
+                               'apk': {'file': apk, 'versionName': 'v1', 'versionCode': 1,
+                                       'size': 3, 'sha256': 'a' * 64}}
+                    for row in extensions.catalog_entries(SHIPPED) if row['id'] in ids}
+        extension_sync.write_snapshot(mirror, snapshot)
         for agent in ('', 'GenTV/3.7.29', 'GenTV/3.7.30'):
-            with self.subTest(agent=agent):
-                items = extensions.manifest('https://x/tv', SHIPPED, self.root, github,
-                                             user_agent=agent)['extensions']
-                for extension_id, (repository, version, filename) in releases.items():
-                    item = next(e for e in items if e['id'] == extension_id)
-                    self.assertEqual(item['source'], 'community')
-                    self.assertEqual(item['repository']['fullName'], repository)
-                    self.assertEqual(item['apk']['fileName'], filename)
-                    self.assertEqual(item['apk']['versionName'], version)
-                    self.assertEqual(item['apk']['signingCertificateSha256'], certificate)
-                if agent == 'GenTV/3.7.30':
-                    local = next(e for e in items if e['id'] == 'localsend')
-                    self.assertIn('armeabi-v7a', local['summary'])
-                    self.assertIn('Android 7.0', local['summary'])
+            items = extensions.manifest('https://x/tv', SHIPPED, self.root, mirror,
+                                         user_agent=agent)['extensions']
+            for item in (e for e in items if e['id'] in ids):
+                identity = snapshot[item['id']]['identity']
+                self.assertEqual(item['repository']['fullName'], identity['upstream'])
+                self.assertEqual(item['apk']['url'], 'https://x/tv/releases/' + apk)
+                self.assertEqual(item['apk']['signingCertificateSha256'], identity['certificate'])
+
+    def test_xingxuan_serves_the_pinned_original_without_github(self):
+        row = next(e for e in extensions.catalog_entries(SHIPPED) if e['id'] == 'xingxuan-tv')
+        pinned = row['apk']
+        file = self.root / pinned['file']
+        with file.open('wb') as output:
+            output.truncate(pinned['size'])
+        with patch('urllib.request.urlopen', side_effect=AssertionError('API must not use the network')):
+            items = extensions.manifest('https://x/tv', SHIPPED, self.root, self.root / 'mirror')['extensions']
+        xingxuan = next(e for e in items if e['id'] == 'xingxuan-tv')
+        self.assertEqual(xingxuan['apk']['url'], 'https://x/tv/releases/' + pinned['file'])
+        self.assertEqual(xingxuan['apk']['sha256'], pinned['sha256'])
+        self.assertEqual(xingxuan['apk']['signingCertificateSha256'], row['signingCertificateSha256'])
+        self.assertFalse(any(e['id'] == 'streamyfin' for e in items))
 
     def test_qishui_listing_requires_the_first_music_capable_release(self):
         legacy = extensions.manifest('https://x/tv', SHIPPED, self.root,
-                                      lambda repository: None)['extensions']
+                                      self.root / 'mirror')['extensions']
         self.assertNotIn('qishui-music-tv', [e['id'] for e in legacy])
         for version, visible in (('3.7.29', False), ('3.7.30', True), ('3.8.0', True)):
             with self.subTest(version=version):
                 items = extensions.manifest('https://x/tv', SHIPPED, self.root,
-                                             lambda repository: None, user_agent='GenTV/' + version)['extensions']
+                                             self.root / 'mirror', user_agent='GenTV/' + version)['extensions']
                 music = [e for e in items if e['id'] == 'qishui-music-tv']
                 self.assertEqual(bool(music), visible)
                 self.assertEqual([e for e in items if e['id'] != 'qishui-music-tv'], legacy)
@@ -135,20 +134,17 @@ class ExtensionsTest(unittest.TestCase):
                     self.assertEqual(music[0]['minHostVersion'], '3.7.30')
                     self.assertEqual(len(music[0]['screenshots']), 3)
 
-    def test_minimum_host_version_filters_old_and_unknown_clients_before_github_lookup(self):
+    def test_minimum_host_version_filters_old_and_unknown_clients(self):
         self.write(entry(), entry(id='music', package='com.example.music', minHostVersion='3.7.30',
                                   repository='Owner/Music', signingCertificateSha256='b' * 64))
         for agent in ('', 'curl/8', 'GenTV/3.7.9', 'GenTV/3.7.29', 'GenTV/3.7.30-rc1',
                       'GenTV/3.7', 'GenTV/3.7.030', 'Other/9.0.0'):
             with self.subTest(agent=agent):
-                lookup = []
-                result = extensions.manifest('https://x/tv', self.root,
-                    github=lambda repo: lookup.append(repo), user_agent=agent)
+                result = extensions.manifest('https://x/tv', self.root, user_agent=agent)
                 self.assertEqual([e['id'] for e in result['extensions']], ['demo'])
-                self.assertEqual(lookup, [])
         for agent in ('GenTV/3.7.30', 'GenTV/3.7.100', 'GenTV/3.8.0', 'GenTV/4.0.0'):
             with self.subTest(agent=agent):
-                result = extensions.manifest('https://x/tv', self.root, github=lambda repo: None, user_agent=agent)
+                result = extensions.manifest('https://x/tv', self.root, user_agent=agent)
                 self.assertEqual([e['id'] for e in result['extensions']], ['demo', 'music'])
                 self.assertEqual(result['extensions'][1]['minHostVersion'], '3.7.30')
 
@@ -195,7 +191,7 @@ class ExtensionsTest(unittest.TestCase):
         self.assertNotIn('homeShowsEn', items['same'])
 
     def test_shipped_catalog_says_what_each_extension_shows(self):
-        for item in extensions.manifest('https://x/tv', SHIPPED, self.root, lambda repository: None)['extensions']:
+        for item in extensions.manifest('https://x/tv', SHIPPED, self.root, self.root / 'mirror')['extensions']:
             self.assertTrue(2 <= len(item['homeShows']) <= 3, item['id'])
 
     def test_invalid_entries_are_skipped_without_hiding_the_rest(self):
@@ -260,69 +256,146 @@ class ExtensionsTest(unittest.TestCase):
                          signingCertificateSha256='b' * 64))
         self.assertEqual(extensions.manifest('https://x/tv', self.root, self.root / 'releases')['extensions'], [])
 
-    def test_community_repository_supplies_its_newest_release(self):
-        calls = []
+    def test_sync_publishes_only_verified_mirrors_and_retains_last_good_download(self):
+        mirror = self.root / 'mirror'
+        raw = entry(repository='Owner/Demo', signingCertificateSha256='d' * 64)
+        self.write(raw)
+        version = 2
+        broken = False
+        payload = b'APK v2'
+        downloads = []
+        now = 10000
 
-        def fetch(url):
-            calls.append(url)
-            if url.endswith('/releases/latest'):
-                return {'tag_name': 'v0.2', 'published_at': '2026-12-01T00:00:00Z', 'assets': [
-                    {'name': 'notes.txt', 'size': 3},
-                    {'name': 'Demo-v0.2.apk', 'size': 9, 'digest': 'sha256:' + 'c' * 64,
-                     'browser_download_url': 'https://github.com/Owner/Demo/releases/download/v0.2/Demo-v0.2.apk'}]}
-            return {'full_name': 'Owner/Demo', 'description': 'A demo', 'stargazers_count': 5, 'forks_count': 1,
-                    'license': {'spdx_id': 'MIT'}, 'pushed_at': '2026-12-01T01:00:00Z'}
+        def fetch(path, etag):
+            if path.endswith('/releases/latest'):
+                return {'tag_name': f'v{version}', 'assets': [
+                    {'name': 'demo.apk', 'size': len(payload), 'digest': 'sha256:' + hashlib.sha256(payload).hexdigest(),
+                     'browser_download_url': f'https://github.com/Owner/Demo/releases/download/v{version}/demo.apk'}]}, f'"v{version}"'
+            return {'full_name': 'Owner/Demo', 'description': 'Demo', 'stargazers_count': 5}, '"repo"'
 
-        lookup = lambda repository: extensions.github_release(repository, fetch, now=1000.0)
-        self.write(entry(repository='Owner/Demo', signingCertificateSha256='d' * 64))
-        with patch.dict(extensions._github_cache, clear=True):
-            item = extensions.manifest('https://x/tv', self.root, self.root, lookup)['extensions'][0]
-            self.assertEqual(item['repository'], {'url': 'https://github.com/Owner/Demo', 'fullName': 'Owner/Demo',
-                                                  'description': 'A demo', 'stars': 5, 'forks': 1, 'license': 'MIT',
-                                                  'pushedAt': '2026-12-01T01:00:00Z'})
-            self.assertEqual(item['apk'], {'url': 'https://github.com/Owner/Demo/releases/download/v0.2/Demo-v0.2.apk',
-                                           'fileName': 'Demo-v0.2.apk', 'size': 9, 'sha256': 'c' * 64,
-                                           'versionName': 'v0.2', 'publishedAt': '2026-12-01T00:00:00Z',
-                                           'signingCertificateSha256': 'd' * 64})
-            extensions.manifest('https://x/tv', self.root, self.root, lookup)
-            self.assertEqual(len(calls), 2)  # cached
+        def download(asset, output):
+            downloads.append(asset['url'])
+            output.write(payload)
+
+        def verify(path, identity):
+            self.assertEqual(path.read_bytes(), payload)
+            self.assertEqual(identity['certificate'], 'd' * 64)
+            if broken:
+                raise ValueError('signer changed')
+            return version
+
+        with patch.object(extension_sync, 'DISK_RESERVE', 0):
+            first = extension_sync.sync(self.root, mirror, fetch, download, verify, clock=lambda: now)
+            self.assertEqual(first['mirrored'], ['demo'])
+            extension_sync.sync(self.root, mirror, fetch, download, verify, clock=lambda: now)
+            self.assertEqual(len(downloads), 1)
+            with patch('urllib.request.urlopen', side_effect=AssertionError('API must not use the network')):
+                before = extensions.manifest('https://x/tv', self.root, mirror=mirror)['extensions'][0]
+            self.assertEqual(before['repository']['stars'], 5)
+            name = before['apk']['fileName']
+            self.assertEqual(before['apk']['url'], 'https://x/tv/releases/' + name)
+            self.assertEqual((mirror / 'apks' / name).read_bytes(), payload)
+            now += extension_sync.RELEASE_INTERVAL
+            version, payload, broken = 3, b'APK v3', True
+            self.assertIn('signer changed', extension_sync.sync(self.root, mirror, fetch, download, verify, clock=lambda: now)['failures']['demo:release'])
+            self.assertEqual(extensions.manifest('https://x/tv', self.root, mirror=mirror)['extensions'][0], before)
+            self.assertEqual(list((mirror / 'apks').iterdir()), [mirror / 'apks' / name])
+            broken = False
+            now += extension_sync.RETRY_INTERVAL
+            extension_sync.sync(self.root, mirror, fetch, download, verify, clock=lambda: now)
+            current = extensions.manifest('https://x/tv', self.root, mirror=mirror)['extensions'][0]
+            self.assertEqual(current['apk']['versionCode'], 3)
+            self.assertTrue((mirror / 'apks' / name).is_file())
+            self.write(dict(raw, signingCertificateSha256='e' * 64))
+            self.assertNotIn('apk', extensions.manifest('https://x/tv', self.root, mirror=mirror)['extensions'][0])
 
     def test_github_requests_use_the_configured_token(self):
         response = MagicMock()
         response.__enter__.return_value = response
         response.read.return_value = b'{"ok":true}'
-        with patch.dict(extensions.os.environ, {'GENTV_GITHUB_TOKEN': 'catalog-token'}), \
-                patch.object(extensions.urllib.request, 'urlopen', return_value=response) as urlopen:
-            self.assertEqual(extensions._github_json('https://api.github.com/example'), {'ok': True})
-        request = urlopen.call_args.args[0]
+        response.headers = {'ETag': '"new"'}
+        with patch.dict(extension_sync.os.environ, {'GENTV_GITHUB_TOKEN': 'catalog-token'}), \
+                patch.object(extension_sync.urllib.request, 'build_opener') as build:
+            build.return_value.open.return_value = response
+            self.assertEqual(extension_sync.github_json('Owner/Demo', '"old"'), ({'ok': True}, '"new"'))
+        request = build.return_value.open.call_args.args[0]
         self.assertEqual(request.get_header('Authorization'), 'Bearer catalog-token')
-        self.assertEqual(request.get_header('User-agent'), extensions.USER_AGENT)
+        self.assertEqual(request.get_header('User-agent'), extension_sync.USER_AGENT)
+        self.assertEqual(request.get_header('If-none-match'), '"old"')
 
-    def test_github_failure_keeps_the_address_and_the_last_answer(self):
-        def broken(url):
-            raise OSError('offline')
-
+    def test_conditional_release_reuses_mirror_and_checks_repo_less_often(self):
+        mirror = self.root / 'mirror'
         self.write(entry(repository='Owner/Demo', signingCertificateSha256='d' * 64))
-        with patch.dict(extensions._github_cache, clear=True):
-            item = extensions.manifest('https://x/tv', self.root, self.root,
-                                       lambda r: extensions.github_release(r, broken, now=1.0))['extensions'][0]
-            self.assertEqual(item['repository'], {'url': 'https://github.com/Owner/Demo', 'fullName': 'Owner/Demo'})
-            self.assertNotIn('apk', item)
-            good = {'repository': {'url': 'u'}, 'apk': {'url': 'a'}}
-            extensions._github_cache['Owner/Demo'] = (0.0, good)
-            self.assertIs(extensions.github_release('Owner/Demo', broken, now=5.0), good)
+        repo = {'full_name': 'Owner/Demo'}
+        payload = b'APK'
+        release = {'assets': [{'name': 'demo.apk', 'size': len(payload),
+                              'digest': 'sha256:' + hashlib.sha256(payload).hexdigest(),
+                              'browser_download_url': 'https://github.com/Owner/Demo/releases/download/v1/demo.apk'}]}
+        fetch = MagicMock(side_effect=[(repo, '"repo"'), (release, '"r1"'), (None, '"r1"')])
+        download = MagicMock(side_effect=lambda asset, output: output.write(payload))
+        with patch.object(extension_sync, 'DISK_RESERVE', 0):
+            extension_sync.sync(self.root, mirror, fetch, download, lambda *_: 1, clock=lambda: 10000)
+            original = extensions.read_snapshot(mirror)['demo']['apk']
+            result = extension_sync.sync(self.root, mirror, fetch, download, lambda *_: 1,
+                                         clock=lambda: 10000 + extension_sync.RELEASE_INTERVAL)
+        self.assertEqual(result['requests'], 1)
+        fetch.assert_called_with('Owner/Demo/releases/latest', '"r1"')
+        download.assert_called_once()
+        self.assertEqual(extensions.read_snapshot(mirror)['demo']['apk'], original)
+
+    def test_rate_limit_pauses_all_jobs_across_runs(self):
+        mirror = self.root / 'mirror'
+        self.write(entry(repository='Owner/Demo', signingCertificateSha256='d' * 64),
+                   entry(id='second', package='com.example.second', repository='Owner/Second',
+                         signingCertificateSha256='d' * 64))
+        limited = HTTPError('https://api.github.com/', 429, 'limited', {'Retry-After': '900'}, None)
+        fetch = MagicMock(side_effect=limited)
+        first = extension_sync.sync(self.root, mirror, fetch, clock=lambda: 10000)
+        self.assertEqual(first['requests'], 1)
+        self.assertEqual(first['pauseUntil'], 10900)
+        second = extension_sync.sync(self.root, mirror, fetch, clock=lambda: 10600)
+        self.assertEqual(second['requests'], 0)
+        fetch.assert_called_once()
+        third = extension_sync.sync(self.root, mirror, fetch, clock=lambda: 10900)
+        self.assertEqual(third['requests'], 1)
+        self.assertEqual(fetch.call_count, 2)
+
+    def test_due_jobs_drain_in_batches_under_a_persistent_hourly_budget(self):
+        mirror = self.root / 'mirror'
+        pinned = {'file': 'demo.apk', 'size': 3, 'sha256': 'a' * 64, 'versionCode': 1}
+        self.write(*(entry(id=f'demo-{i}', package=f'com.example.demo{i}', repository=f'Owner/Demo-{i}',
+                           signingCertificateSha256='d' * 64, apk=pinned) for i in range(8)))
+        fetch = MagicMock(side_effect=lambda path, etag: ({'full_name': path}, ''))
+        with patch.object(extension_sync, 'MAX_REQUESTS_PER_HOUR', 6):
+            first = extension_sync.sync(self.root, mirror, fetch, clock=lambda: 10000)
+            second = extension_sync.sync(self.root, mirror, fetch, clock=lambda: 10001)
+            self.assertEqual((first['requests'], second['requests']), (4, 2))
+            self.assertEqual(extension_sync.sync(self.root, mirror, fetch, clock=lambda: 13599)['requests'], 0)
+            last = extension_sync.sync(self.root, mirror, fetch, clock=lambda: 13601)
+        self.assertEqual(last['requests'], 2)
+        self.assertEqual(last['repositories'], 8)
+        self.assertEqual(len({call.args[0] for call in fetch.call_args_list}), 8)
+
+    def test_unavailable_upstream_leaves_reviewed_entry_visible(self):
+        mirror = self.root / 'mirror'
+        self.write(entry(repository='Owner/Demo', signingCertificateSha256='d' * 64))
+        fetch = MagicMock(side_effect=OSError('offline'))
+        extension_sync.sync(self.root, mirror, fetch)
+        item = extensions.manifest('https://x/tv', self.root, mirror=mirror)['extensions'][0]
+        self.assertEqual(item['repository'], {'url': 'https://github.com/Owner/Demo', 'fullName': 'Owner/Demo'})
+        self.assertNotIn('apk', item)
+        fetch.assert_called_once_with('Owner/Demo', '')
 
     def test_github_release_needs_one_apk_with_a_digest(self):
-        repo = {'full_name': 'Owner/Demo'}
         apk = {'name': 'a.apk', 'size': 1, 'digest': 'sha256:' + 'c' * 64,
                'browser_download_url': 'https://github.com/Owner/Demo/releases/download/v1/a.apk'}
         for release in ({'assets': []}, {'assets': [apk, dict(apk, name='b.apk')]},
                         {'assets': [dict(apk, digest='')]}, {'prerelease': True, 'assets': [apk]},
                         {'assets': [dict(apk, browser_download_url='https://evil.example/a.apk')]}):
             with self.assertRaises(ValueError):
-                extensions._github_info('Owner/Demo', repo, release)
+                extension_sync.release_asset('Owner/Demo', release)
         with self.assertRaises(ValueError):
-            extensions._github_info('Owner/Demo', dict(repo, archived=True), {'assets': [apk]})
+            extension_sync.repository_metadata('Owner/Demo', {'full_name': 'Owner/Demo', 'archived': True})
 
 
 if __name__ == '__main__':

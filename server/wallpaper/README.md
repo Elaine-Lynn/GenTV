@@ -21,6 +21,10 @@
 - 电视端保存最后一次成功的目录供离线显示，没有内置的示例列表；目录不可用时只显示“暂时无法连接”。
 - 可选 `minHostVersion` 指定插件所需的最低 GenTV 版本（严格的三段数字版本，例如 `3.7.30`）。服务按既有 `User-Agent: GenTV/<版本>` 做数值比较：低于门槛、未提供版本、格式不明的请求均不返回该插件；未配置门槛的原有插件保持可见。新版电视端读取在线或离线目录时也会再次筛选。
 - 目录响应使用 `Cache-Control: private, max-age=600` 和 `Vary: User-Agent`；ETag 根据筛选后的响应内容生成，不能跨 GenTV 版本复用新旧列表。
+- `gentv-extension-mirror.timer` 每 5 分钟检查待同步任务。每个仓库的资料每 24 小时刷新，自动镜像的 Release 正常每 30 分钟检查。每轮最多发出 4 个 GitHub API 请求，滚动 60 分钟最多 48 个，待查条目按到期时间顺延。同步状态和请求额度持久化在 `/var/lib/gentv-tv/extension-mirror/`，服务重启和手动触发共用同一额度。
+- 同步发送上次的 ETag，`304` 继续使用已保存的数据。遇到 GitHub 限流，按 `Retry-After` 或 `X-RateLimit-Reset` 暂停，有连续失败时延长等待。目录接口只读本地索引，Nginx 从同一个 `/tv/releases/` 前缀提供镜像 APK。固定托管 APK 只同步仓库资料。
+- 镜像只接受最新正式 Release 的唯一 APK。服务器通过 `aapt` 和 `apksigner` 检查包名、版本号、签名，并核对 GitHub 提供的大小和 SHA-256。校验失败保留上次成功的下载；没有成功同步过的条目仍显示，但没有安装包。
+- 镜像按 SHA-256 命名，重复同步不重复下载，旧 APK 从被替换或下架起保留七天。镜像目录预算为 2560 MiB，并保留至少 2 GiB 磁盘空间。部署前安装 `aapt`、`apksigner` 及 Java 运行时，首次上线前运行 `sudo systemctl start gentv-extension-mirror.service` 预热。已发布的 3.7.31 支持相同的下载路径，但仍有自身的 128 MiB 上限。
 - 汽水音乐 TV 使用 `music_player` 首页内容模板。当前正式版 3.7.29 不支持该模板，因此目录门槛设为 **3.7.30（含）**；新版 GenTV 发布前，对现有正式版保持隐藏。插件本身需要 Android 8.0+。v1.0.2（code 4）的 GitHub Release APK 已核对文件摘要和签名，原样托管在 GenTV 下载服务，以免服务器访问 GitHub API 被限流时无法安装；目录保留项目链接，后续更新需同步托管文件及固定元数据。
 
 ## 自动识别天气城市（3.7.18 兼容）

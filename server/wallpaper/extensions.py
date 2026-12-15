@@ -5,19 +5,13 @@ app is reviewed in Git. Screenshots sit next to it and are real captures of the 
 screen; ``manifest()`` turns their names into content-versioned URLs. Entries whose screenshots are
 missing are left out rather than shown with stand-in art.
 
-An entry can be installed from the TV when it names an APK and the signing certificate that APK must carry:
-``apk`` for a file GenTV hosts under ``/tv/releases/`` (pinned size and SHA-256, listed only while the file is
-there), or ``repository`` for a community app published on GitHub, whose newest release supplies the APK and
-whose public repository facts are shown next to it. GitHub answers are cached; while GitHub cannot be read the
-entry still shows its repository address but offers no download.
+An entry can be installed from a pinned hosted APK or from a verified GitHub APK
+mirrored by extension_sync.py. Request handling only reads local files.
 """
 import hashlib
 import json
 import os
 import re
-import threading
-import time
-import urllib.request
 from pathlib import Path
 from urllib.parse import quote
 
@@ -33,81 +27,36 @@ ID = re.compile(r'[a-z0-9][a-z0-9-]{0,63}')
 PACKAGE = re.compile(r'[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+')
 SOURCES = ('official', 'community')
 TEXT_LIMITS = {'name': 40, 'summary': 120, 'description': 600, 'author': 60}
-RELEASES = Path(os.environ.get('GENTV_STATE_DIR', '/var/lib/gentv-tv')) / 'releases'
+STATE = Path(os.environ.get('GENTV_STATE_DIR', '/var/lib/gentv-tv'))
+RELEASES = STATE / 'releases'
+MIRROR = STATE / 'extension-mirror'
 APK_NAME = re.compile(r'[a-z0-9][a-z0-9._-]{0,94}\.apk')
 SHA256 = re.compile(r'[0-9a-f]{64}')
 REPOSITORY = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}')
 HOST_VERSION = re.compile(r'(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})')
 MAX_APK_BYTES = 256 * 1024 * 1024
-GITHUB_TTL = 1800
-GITHUB_RETRY = 300
-GITHUB_TIMEOUT = 6
-MAX_GITHUB_BYTES = 512 * 1024
-USER_AGENT = 'GenTV-Extensions/1.0'
-_github_cache = {}
-_github_lock = threading.Lock()
+MIRROR_NAME = re.compile(r'gentv-ext-[a-f0-9]{64}\.apk')
 
 
-def _github_json(url):
-    headers = {'Accept': 'application/vnd.github+json', 'User-Agent': USER_AGENT}
-    token = os.environ.get('GENTV_GITHUB_TOKEN', '').strip()
-    if token:
-        headers['Authorization'] = 'Bearer ' + token
-    request = urllib.request.Request(url, headers=headers)
-    with urllib.request.urlopen(request, timeout=GITHUB_TIMEOUT) as response:
-        data = response.read(MAX_GITHUB_BYTES + 1)
-    if len(data) > MAX_GITHUB_BYTES:
-        raise ValueError('GitHub answer too large')
-    return json.loads(data.decode('utf-8'))
-
-
-def _github_info(repository, repo, release):
-    """Public repository facts and the newest release's only APK, or ValueError for anything else."""
-    if not isinstance(repo, dict) or not isinstance(release, dict):
-        raise ValueError('GitHub answer')
-    if repo.get('private') or repo.get('archived') or str(repo.get('full_name', '')).lower() != repository.lower():
-        raise ValueError('repository')
-    if release.get('draft') or release.get('prerelease'):
-        raise ValueError('release')
-    apks = [a for a in release.get('assets') or [] if isinstance(a, dict) and str(a.get('name', '')).lower().endswith('.apk')]
-    if len(apks) != 1:
-        raise ValueError('a release must carry exactly one APK')
-    asset = apks[0]
-    digest, url, size = str(asset.get('digest') or ''), str(asset.get('browser_download_url') or ''), asset.get('size')
-    sha = digest[len('sha256:'):] if digest.startswith('sha256:') else ''
-    if not SHA256.fullmatch(sha) or not url.startswith(f'https://github.com/{repository}/releases/download/') \
-            or not isinstance(size, int) or not 0 < size <= MAX_APK_BYTES:
-        raise ValueError('asset')
-    licence = (repo.get('license') or {}).get('spdx_id') or ''
-    return {
-        'repository': {'url': f'https://github.com/{repository}', 'fullName': repository,
-                       'description': str(repo.get('description') or '')[:200],
-                       'stars': int(repo.get('stargazers_count') or 0), 'forks': int(repo.get('forks_count') or 0),
-                       'license': '' if licence == 'NOASSERTION' else str(licence)[:40],
-                       'pushedAt': str(repo.get('pushed_at') or '')[:32]},
-        'apk': {'url': url, 'fileName': str(asset['name'])[:120], 'size': size, 'sha256': sha,
-                'versionName': str(release.get('tag_name') or '')[:32],
-                'publishedAt': str(release.get('published_at') or '')[:32]},
-    }
-
-
-def github_release(repository, fetch=None, now=None):
-    """Cached GitHub facts for a repository; a failed refresh keeps the last good answer for a while."""
-    now = time.time() if now is None else now
-    with _github_lock:
-        cached = _github_cache.get(repository)
-        if cached and now < cached[0]:
-            return cached[1]
-    fetch = fetch or _github_json
+def read_snapshot(directory):
     try:
-        info = _github_info(repository, fetch(f'https://api.github.com/repos/{repository}'),
-                            fetch(f'https://api.github.com/repos/{repository}/releases/latest'))
-        expires = now + GITHUB_TTL
-    except (OSError, ValueError, KeyError, TypeError):
-        info, expires = (cached[1] if cached else None), now + GITHUB_RETRY
-    with _github_lock:
-        _github_cache[repository] = (expires, info)
-    return info
+        with (Path(directory) / 'index.json').open('rb') as file:
+            data = file.read(MAX_CATALOG_BYTES + 1)
+        if len(data) <= MAX_CATALOG_BYTES:
+            snapshot = json.loads(data)
+            if isinstance(snapshot, dict):
+                return snapshot
+    except (OSError, ValueError):
+        pass
+    return {}
+
+
+def mirror_identity(raw):
+    repository = raw.get('repository')
+    if not isinstance(repository, str) or not REPOSITORY.fullmatch(repository):
+        raise ValueError('repository')
+    return {'upstream': repository, 'package': raw['package'], 'certificate': _certificate(raw),
+            'pinned': 'apk' in raw}
 
 
 def _certificate(raw):
@@ -162,7 +111,7 @@ def _text(entry, key, limit_key=None):
     return value.strip()
 
 
-def _entry(raw, base, root, releases, github):
+def _entry(raw, base, root, releases, mirror, snapshot):
     if not isinstance(raw, dict):
         raise ValueError('entry')
     entry_id, package = raw.get('id'), raw.get('package')
@@ -229,11 +178,16 @@ def _entry(raw, base, root, releases, github):
         certificate = _certificate(raw)
         apk = _hosted_apk(raw['apk'], base, releases) if 'apk' in raw else None
         if repository is not None:
-            info = github(repository)
-            if info:
-                result['repository'] = info['repository']
+            info = snapshot.get(entry_id)
+            if isinstance(info, dict) and info.get('identity') == mirror_identity(raw):
+                if isinstance(info.get('repository'), dict):
+                    result['repository'].update(info['repository'])
                 if 'apk' not in raw:
-                    apk = dict(info['apk'])
+                    cached = info.get('apk')
+                    if isinstance(cached, dict) and MIRROR_NAME.fullmatch(str(cached.get('file', ''))):
+                        apk = _hosted_apk(cached, base, mirror / 'apks')
+                        if apk and cached.get('publishedAt'):
+                            apk['publishedAt'] = cached['publishedAt']
         if apk:
             apk['signingCertificateSha256'] = certificate
             result['apk'] = apk
@@ -247,36 +201,42 @@ def _host_version(value):
     return tuple(int(part) for part in match.groups())
 
 
-def manifest(base, root=None, releases=None, github=None, user_agent=''):
-    """The public catalogue; invalid entries are skipped so one bad edit never hides the rest."""
+def catalog_entries(root):
+    with (Path(root) / 'catalog.json').open('rb') as file:
+        data = file.read(MAX_CATALOG_BYTES + 1)
+    if len(data) > MAX_CATALOG_BYTES:
+        raise ValueError('catalog too large')
+    raw = json.loads(data)
+    if not isinstance(raw, dict) or not isinstance(raw.get('extensions'), list):
+        raise ValueError('extensions')
+    return raw['extensions'][:MAX_ENTRIES]
+
+
+def manifest(base, root=None, releases=None, mirror=None, user_agent=''):
+    """The public catalogue; the deployed catalogue remains authoritative for visibility and signers."""
     root = Path(root or ROOT)
     releases = Path(releases or RELEASES)
-    github = github or github_release
+    mirror = Path(mirror or MIRROR)
     try:
-        data = (root / 'catalog.json').read_bytes()
-        if len(data) > MAX_CATALOG_BYTES:
-            raise ValueError('catalog too large')
-        raw = json.loads(data.decode('utf-8'))
-        entries = raw.get('extensions')
-        if not isinstance(entries, list):
-            raise ValueError('extensions')
-    except (OSError, ValueError, AttributeError):
+        entries = catalog_entries(root)
+    except (OSError, ValueError):
         return {'extensions': []}
+    snapshot = read_snapshot(mirror)
     try:
         client = _host_version(user_agent[len('GenTV/'):]) if user_agent.startswith('GenTV/') else None
     except (ValueError, AttributeError):
         client = None
     result, seen = [], set()
-    for item in entries[:MAX_ENTRIES]:
+    for item in entries:
         try:
-            # Old TVs already send GenTV/<version>. Filter here before GitHub lookup: older
+            # Old TVs already send GenTV/<version>. Filter here before showing cached entries: older
             # clients cannot interpret a new compatibility field, even in an offline cache.
             minimum = item.get('minHostVersion') if isinstance(item, dict) and 'minHostVersion' in item else None
             if isinstance(item, dict) and 'minHostVersion' in item:
                 required = _host_version(minimum)
                 if client is None or client < required:
                     continue
-            entry = _entry(item, base.rstrip('/'), root, releases, github)
+            entry = _entry(item, base.rstrip('/'), root, releases, mirror, snapshot)
             if minimum is not None:
                 entry['minHostVersion'] = minimum
         except (OSError, ValueError):
