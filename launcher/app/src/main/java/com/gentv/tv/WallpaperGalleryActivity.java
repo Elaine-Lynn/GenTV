@@ -98,8 +98,11 @@ public final class WallpaperGalleryActivity extends Activity {
     private final List<GalleryShelf> shelfModels = new ArrayList<>();
     private final ShelfAdapter shelfAdapter = new ShelfAdapter();
     private TextView statusPill;
-    /** The screensaver choice: aerial videos, the current wallpaper, or off. */
+    /** The screensaver choice: aerial videos, the flip clock, the current wallpaper, or off. */
     private final List<TextView> styleChips = new ArrayList<>();
+    /** The flip clock's design and brightness, shown only while it is the screensaver. */
+    private final List<TextView> clockStyleChips = new ArrayList<>(), clockBrightnessChips = new ArrayList<>();
+    private View clockRows;
     private LinearLayout timeRow;
     private boolean applying;
     private String activeCatalogId = "";
@@ -1550,6 +1553,7 @@ public final class WallpaperGalleryActivity extends Activity {
         styleChips.clear();
         String[][] choices = {
                 {ScreensaverIdle.STYLE_AERIAL, copy("航拍视频", "Aerial")},
+                {ScreensaverIdle.STYLE_FLIP_CLOCK, copy("翻页时钟", "Flip clock")},
                 {ScreensaverIdle.STYLE_WALLPAPER, copy("当前壁纸", "Wallpaper")},
                 {"", copy("关闭屏保", "Off")}};
         for (int i = 0; i < choices.length; i++) {
@@ -1566,14 +1570,11 @@ public final class WallpaperGalleryActivity extends Activity {
         plate.addView(switchRow, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        // Hairline divider
-        View divider = new View(this);
-        divider.setBackgroundColor(0x16FFFFFF);
-        LinearLayout.LayoutParams divLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        divLp.topMargin = dp(14);
-        divLp.bottomMargin = dp(14);
-        plate.addView(divider, divLp);
+        clockRows = buildClockRows();
+        plate.addView(clockRows, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        addDivider(plate);
 
         // Row 2: Screensaver start delay time chips (2 min / 10 min / 60 min)
         timeRow = new LinearLayout(this);
@@ -1619,6 +1620,79 @@ public final class WallpaperGalleryActivity extends Activity {
         return section;
     }
 
+    private void addDivider(LinearLayout plate) {
+        View divider = new View(this);
+        divider.setBackgroundColor(0x16FFFFFF);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+        params.topMargin = dp(14);
+        params.bottomMargin = dp(14);
+        plate.addView(divider, params);
+    }
+
+    private View buildClockRows() {
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setClipChildren(false);
+        rows.setClipToPadding(false);
+
+        String[] names = {copy("石墨", "Graphite"), copy("冰川", "Glacier"),
+                copy("白瓷", "Porcelain"), copy("晨光家居", "Morning home")};
+        clockStyleChips.clear();
+        for (FlipClockStyle style : FlipClockStyle.values()) {
+            clockStyleChips.add(screensaverChip(names[style.ordinal()], style.key, () -> {
+                ProductEvents.send(this, "screensaver_setting", "clock_style", style.key);
+                saveClockSetting(edit -> edit.putString(FlipClockStyle.STYLE_KEY, style.key));
+            }));
+        }
+        addDivider(rows);
+        addClockRow(rows, copy("时钟样式", "Clock design"), clockStyleChips);
+
+        String[] levels = {copy("最亮", "Brightest"), copy("较亮", "Bright"), copy("较暗", "Dim"), copy("最暗", "Dimmest")};
+        clockBrightnessChips.clear();
+        for (int i = 0; i < FlipClockStyle.BRIGHTNESS_STEPS; i++) {
+            final int step = i;
+            clockBrightnessChips.add(screensaverChip(levels[i], step, () -> {
+                ProductEvents.send(this, "screensaver_setting", "clock_brightness", step);
+                saveClockSetting(edit -> edit.putInt(FlipClockStyle.BRIGHTNESS_KEY, step));
+            }));
+        }
+        addDivider(rows);
+        addClockRow(rows, copy("时钟亮度", "Clock brightness"), clockBrightnessChips);
+        return rows;
+    }
+
+    private void addClockRow(LinearLayout rows, String label, List<TextView> chips) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
+        TextView title = new TextView(this);
+        title.setText(label);
+        title.setTextColor(INK_LIGHT);
+        title.setTextSize(15.5f);
+        title.setTypeface(fontMedium);
+        row.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        for (TextView chip : chips) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+            if (chip != chips.get(0)) params.setMarginStart(dp(10));
+            row.addView(chip, params);
+        }
+        rows.addView(row, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+    }
+
+    private interface SettingEdit { void apply(SharedPreferences.Editor edit); }
+
+    private void saveClockSetting(SettingEdit change) {
+        SharedPreferences prefs = settingsPrefs();
+        SharedPreferences.Editor edit = prefs.edit();
+        change.apply(edit);
+        edit.putLong(Config.SETTINGS_REVISION_KEY, prefs.getLong(Config.SETTINGS_REVISION_KEY, 0) + 1).apply();
+        updateScreensaverUi();
+    }
+
     private SharedPreferences settingsPrefs() {
         return getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
     }
@@ -1654,7 +1728,7 @@ public final class WallpaperGalleryActivity extends Activity {
         return ScreensaverIdle.style(settingsPrefs().getString(ScreensaverIdle.STYLE_KEY, ScreensaverIdle.STYLE_AERIAL));
     }
 
-    /** Aerial or wallpaper turns the screensaver on (with its last start time); "" turns it off. */
+    /** A style turns the screensaver on (with its last start time); "" turns it off. */
     private void setScreensaverStyle(String style) {
         ProductEvents.send(this, "screensaver_setting", "style", style.isEmpty() ? "off" : style);
         SharedPreferences prefs = settingsPrefs();
@@ -1691,6 +1765,11 @@ public final class WallpaperGalleryActivity extends Activity {
         boolean enabled = current > 0;
         String style = enabled ? currentScreensaverStyle() : "";
         for (TextView chip : styleChips) styleScreensaverChip(chip, style.equals(chip.getTag()));
+        if (clockRows != null) clockRows.setVisibility(ScreensaverIdle.STYLE_FLIP_CLOCK.equals(style) ? View.VISIBLE : View.GONE);
+        String clock = FlipClockStyle.of(settingsPrefs().getString(FlipClockStyle.STYLE_KEY, "")).key;
+        int brightness = FlipClockStyle.brightness(settingsPrefs().getInt(FlipClockStyle.BRIGHTNESS_KEY, 0));
+        for (TextView chip : clockStyleChips) styleScreensaverChip(chip, clock.equals(chip.getTag()));
+        for (TextView chip : clockBrightnessChips) styleScreensaverChip(chip, (Integer) chip.getTag() == brightness);
         if (timeRow != null) {
             timeRow.setAlpha(enabled ? 1f : 0.55f);
         }

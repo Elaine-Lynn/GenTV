@@ -127,7 +127,7 @@ public final class TvMetrics extends Application implements Application.Activity
         } catch (Exception ignored) { sending = false; }
     }
     @Override public void onActivityResumed(Activity a) {
-        if (a instanceof AerialScreensaverActivity) return; // passive playback is not active usage
+        if (a instanceof ScreensaverActivity) return; // passive playback is not active usage
         visible = a;
         UmengMetrics.onActivityResumed(a);
         if (enabled(this)) {

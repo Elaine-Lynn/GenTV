@@ -53,5 +53,6 @@ public class ScreensaverIdleTest {
         org.junit.Assert.assertEquals(ScreensaverIdle.STYLE_AERIAL, ScreensaverIdle.style("unknown"));
         org.junit.Assert.assertEquals(ScreensaverIdle.STYLE_AERIAL, ScreensaverIdle.style(ScreensaverIdle.STYLE_AERIAL));
         org.junit.Assert.assertEquals(ScreensaverIdle.STYLE_WALLPAPER, ScreensaverIdle.style(ScreensaverIdle.STYLE_WALLPAPER));
+        org.junit.Assert.assertEquals(ScreensaverIdle.STYLE_FLIP_CLOCK, ScreensaverIdle.style(ScreensaverIdle.STYLE_FLIP_CLOCK));
     }
 }

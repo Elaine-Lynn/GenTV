@@ -333,7 +333,14 @@
             android:noHistory="true"
             android:theme="@style/Theme.GenTV.Screensaver" />
 
-        <!-- Clock fallback for the configured remote-key screensaver action. Home idle uses aerials. -->
+        <activity
+            android:name=".FlipClockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@style/Theme.GenTV.Screensaver" />
+
+        <!-- Clock fallback for the configured remote-key screensaver action. Home idle opens one of the two above. -->
         <activity
             android:name=".ClockActivity"
             android:exported="false"

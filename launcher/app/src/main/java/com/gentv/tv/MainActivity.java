@@ -175,11 +175,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private float wallpaperModeProgress;
     private final Runnable showIdleScreensaver = () -> {
         if (!screensaverIdle.due(android.os.SystemClock.elapsedRealtime())) return;
-        // "Current wallpaper": Home itself steps back to the full-screen wallpaper until a key is pressed.
-        boolean wallpaper = ScreensaverIdle.STYLE_WALLPAPER.equals(screensaverStyle);
-        ProductEvents.send(this, "screensaver_start", "trigger", "idle", "style", wallpaper ? "wallpaper" : "aerial");
-        if (wallpaper) openWallpaperMode();
-        else openScreensaver();
+        startScreensaver("idle", screensaverStyle);
     };
     private String liveTvAction;
     private String liveTvInputId;
@@ -1699,7 +1695,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             startPendingTileFocus();
             showCardPrompt();
             // A key pressed while the screensaver faded acts here, as if Home had been in front already.
-            for (KeyEvent key : AerialScreensaverActivity.takeKeysForHome()) replayKey(key);
+            for (KeyEvent key : ScreensaverActivity.takeKeysForHome()) replayKey(key);
         }
     }
 
@@ -2560,7 +2556,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (inWallpaperMode) { closeWallpaperMode(); return; }
         if (homeContent != null && homeContent.back()) return;
         // Back from later rows returns to the first row; Back on the first screen starts the chosen screensaver
-        // (the aerial videos), or shows the wallpaper when that is the screensaver or it is off.
+        // (the aerial videos or the flip clock), or shows the wallpaper when that is the screensaver or it is off.
         GridLayoutManager layout = (GridLayoutManager) grid.getLayoutManager();
         int focused = focusedTilePosition();
         if (!reordering && appLibrary == null && layout != null && adapter.appCount() > 0
@@ -2575,10 +2571,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             });
             return;
         }
-        boolean aerial = screensaverMinutes > 0 && ScreensaverIdle.STYLE_AERIAL.equals(screensaverStyle);
-        ProductEvents.send(this, "screensaver_start", "trigger", "back", "style", aerial ? "aerial" : "wallpaper");
-        if (aerial) openScreensaver();
-        else openWallpaperMode();
+        startScreensaver("back", screensaverMinutes > 0 ? screensaverStyle : ScreensaverIdle.STYLE_WALLPAPER);
+    }
+
+    private void startScreensaver(String trigger, String style) {
+        ProductEvents.send(this, "screensaver_start", "trigger", trigger, "style", style);
+        // "Current wallpaper": Home itself steps back to the full-screen wallpaper until a key is pressed.
+        if (ScreensaverIdle.STYLE_WALLPAPER.equals(style)) openWallpaperMode();
+        else openScreensaver(ScreensaverIdle.STYLE_FLIP_CLOCK.equals(style));
     }
 
     private void openWallpaperMode() {
@@ -2717,7 +2717,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return super.dispatchGenericMotionEvent(event);
     }
 
-    private void openScreensaver() {
+    private void openScreensaver(boolean flipClock) {
         if (!headerResumed || !hasWindowFocus() || screensaverOpening || reordering
                 || appLibrary != null
                 || (openPopup != null && openPopup.isShowing())
@@ -2727,11 +2727,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         screensaverOpening = true;
         root.removeCallbacks(showIdleScreensaver);
         screensaverIdle.pause();
+        if (flipClock) {
+            // Fades in over Home itself, which stays drawn behind the translucent window: no snapshot needed.
+            startActivity(new Intent(this, FlipClockActivity.class));
+            ScreensaverActivity.enterTransition(this);
+            return;
+        }
         if (contentFrame) {
             // PixelCopy can return the previous submitted frame. Never retain extension pixels in the saver.
             AerialScreensaverActivity.setEntryFrame(null);
             startActivity(new Intent(this, AerialScreensaverActivity.class));
-            AerialScreensaverActivity.enterTransition(this);
+            ScreensaverActivity.enterTransition(this);
             return;
         }
         android.graphics.Bitmap frame = android.graphics.Bitmap.createBitmap(
@@ -2740,7 +2746,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             root.draw(new Canvas(frame));
             AerialScreensaverActivity.setEntryFrame(frame);
             startActivity(new Intent(this, AerialScreensaverActivity.class));
-            AerialScreensaverActivity.enterTransition(this);
+            ScreensaverActivity.enterTransition(this);
             return;
         }
         try {
@@ -2751,7 +2757,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 if (result == android.view.PixelCopy.SUCCESS) AerialScreensaverActivity.setEntryFrame(frame);
                 else { frame.recycle(); AerialScreensaverActivity.setEntryFrame(null); }
                 startActivity(new Intent(this, AerialScreensaverActivity.class));
-                AerialScreensaverActivity.enterTransition(this);
+                ScreensaverActivity.enterTransition(this);
             }, handler);
         } catch (IllegalArgumentException unavailable) {
             frame.recycle(); screensaverOpening = false; restartIdleScreensaver();
