@@ -81,8 +81,9 @@ final class ApkInstaller {
      * Asks for the permission to install apps when it is missing: true once the system page is open, and the caller
      * waits for the user to come back. False means go on and install, also when the TV has no such page: firmware
      * without it (Dangbei, for one) decides in its own install screen, by the TV-wide unknown sources switch.
+     * {@code source} names the asking page in the event that counts such TVs.
      */
-    static boolean askPermission(Activity activity) {
+    static boolean askPermission(Activity activity, String source) {
         if (!needsPermission(activity)) return false;
         try {
             activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
@@ -90,6 +91,7 @@ final class ApkInstaller {
             return true;
         } catch (RuntimeException unavailable) {
             Log.w(TAG, "No install permission page, installing without it: " + unavailable);
+            ProductEvents.send(activity, "install_page_missing", "source", source, "model", ProductEvents.model());
             return false;
         }
     }

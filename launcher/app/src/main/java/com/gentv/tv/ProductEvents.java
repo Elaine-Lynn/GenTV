@@ -1,6 +1,7 @@
 package com.gentv.tv;
 
 import android.content.Context;
+import android.os.Build;
 import android.util.Log;
 
 import java.util.LinkedHashMap;
@@ -43,6 +44,16 @@ final class ProductEvents {
             out.put((String) key, value);
         }
         return out;
+    }
+
+    /**
+     * The TV's brand and model, for events about what its firmware lacks: "dangbei.dbb3_pro". Not the manufacturer:
+     * boxes often name the chip platform there (Droidlogic).
+     */
+    static String model() { return model(Build.BRAND, Build.MODEL); }
+
+    static String model(String brand, String model) {
+        return CrashRecorder.token((brand == null ? "" : brand) + "." + (model == null ? "" : model));
     }
 
     /** Size in whole MiB, for byte counts. */

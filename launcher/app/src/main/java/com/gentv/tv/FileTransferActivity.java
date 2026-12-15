@@ -565,7 +565,7 @@ public final class FileTransferActivity extends Activity {
         String extension = extension(name);
         boolean apk = extension.equals("apk");
         ProductEvents.send(this, "file_transfer", "step", "open", "kind", fileKind(name));
-        if (apk && ApkInstaller.askPermission(this)) {
+        if (apk && ApkInstaller.askPermission(this, "file_transfer")) {
             Toast.makeText(this, R.string.file_transfer_install_permission, Toast.LENGTH_LONG).show();
             return;
         }

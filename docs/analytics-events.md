@@ -1,6 +1,6 @@
 # 电视端友盟统计事件
 
-电视版 `com.gentv.tv` 自 3.7.23 起上报到友盟 U-App 的页面和事件。所有取值都是固定的英文标识或非负整数；应用名称、包名、分享码、网址、文件名、输入的文字和原始报错一律不上报（由 `ProductEvents` 在发送前校验，不符合的事件直接丢弃）。
+电视版 `com.gentv.tv` 自 3.7.23 起上报到友盟 U-App 的页面和事件。所有取值都是固定的英文标识或非负整数；应用名称、包名、分享码、网址、文件名、输入的文字和原始报错一律不上报；唯一的例外是 `install_page_missing` 带有规范化后的品牌和机型（由 `ProductEvents` 在发送前校验，不符合的事件直接丢弃）。
 
 - 正式版渠道 `GenTV_TV`，调试包渠道 `GenTV_TV_debug`（在友盟后台按渠道筛掉测试数据）。
 - 发往 GenTV 自建服务端的统计不变，仍只有 `screen_view`、`action` 等原有词汇；下表事件只发友盟。
@@ -47,6 +47,7 @@
 | `home_content_show` | 首页图标获得焦点后显示扩展内容（不含刷新） | `template`: `media_row` / `media_grid` / `summary` / `feature` / `channel_preview` |
 | `home_content_open` | 点击首页内容卡片 | `template` |
 | `update` | 软件更新 | `step`: `check`（`result`: `current` / `available` / `fail`，`trigger`: `manual` / `auto`，`required` 0/1，`level`: `badge` / `standard` / `persistent` / `force`，`reason`）、`auto_check`（首页后台检查，同上，另有 `prompt` 0/1 表示是否弹窗）、`skip`（`result`: `ok`，用户选择此版本不再提示）、`download`（`result`: `start` / `ok` / `fail`，`route`: `primary` / `backup`，`reason`）、`install`（`result`: `start` / `needs_permission` / `fail`） |
+| `install_page_missing` | 需要“允许安装未知应用”权限，但电视没有这个授权页（例如部分当贝固件）；GenTV 随后直接打开系统安装界面。每次尝试上报一次，受影响的设备数看独立用户数 | `source`: `update` / `file_transfer` / `extension`；`model`: 品牌和机型，如 `dangbei.dbb3_pro` |
 | `memory_cleanup` | 内存清理结束 | `result`: `ok` / `fail`，`method`: `direct`（Android 13 及以下）/ `adb`，`freed_mb` 释放的 MB |
 | `file_transfer` | 传文件 | `step`: `start`（`result`: `unavailable`）、`receive`（`result`: `ok` / `interrupted`，`kind`，`size_mb`）、`open`（`kind`）、`install`（`result`: `ok` / `cancelled` / `fail`，`status`）；`kind`: `apk` / `image` / `video` / `audio` / `other` |
 | `wallpaper` | 壁纸 | `action`: `apply_online`（`result`: `ok` / `fail`，`mode`: `single` / `shuffle`，`source`: `cache` / `download`，`reason`）、`apply_default`、`use_local`、`import_local` / `import_lan`（`result`: `ok` / `fail`） |

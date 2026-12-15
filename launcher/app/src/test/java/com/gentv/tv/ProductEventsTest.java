@@ -34,6 +34,16 @@ public class ProductEventsTest {
         assertEquals("other", ProductEvents.reason(null));
     }
 
+    @Test public void modelIsAlwaysAnAcceptedValue() {
+        assertEquals("dangbei.dbb3_pro", ProductEvents.model("Dangbei", "DBB3 Pro"));
+        assertEquals("sony.bravia_4k_vh2", ProductEvents.model("Sony", "BRAVIA 4K VH2"));
+        String longModel = "A very long marketing name for a television (2026 edition), 65 inch";
+        for (String model : new String[]{ProductEvents.model("长虹", "智能电视"), ProductEvents.model(null, null),
+                ProductEvents.model("", "p291"), ProductEvents.model("Brand", longModel)}) {
+            assertEquals(model, ProductEvents.attributes("install_page_missing", "source", "update", "model", model).get("model"));
+        }
+    }
+
     @Test public void crashSiteIsTheFirstGenTvFrame() {
         Throwable error = new IllegalStateException("secret text");
         error.setStackTrace(new StackTraceElement[]{
