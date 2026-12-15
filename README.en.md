@@ -186,6 +186,7 @@ GenTV's TV home screen and device lists come from the computer-script approach (
 | Share codes | Four-character codes that bring an open-source app's GitHub link to any GenTV |
 | Control centre | Send files to the TV, startup app, kids' quiz lock and memory cleanup |
 | Clock screensaver | A clock and date over a slow ambient glow; no network or images, light enough for a 1 GB TV |
+| Flip clock screensaver | Four split-flap designs (Graphite, Glacier, Porcelain, Morning home) that turn over each minute; four brightness levels, no network; pick it under Wallpaper & screensaver |
 | Dates and themes | Optional lunar (Chinese / Vietnamese / Korean) and Solar Hijri date lines, and seasonal festival themes; off by default |
 | Phone remote | D-pad, touchpad, keyboard input and file transfer |
 | Storage and app cleanup | Storage overview, cache cleanup, and reviewing, disabling or removing preinstalled apps, with protected-package checks, backups and operation records |

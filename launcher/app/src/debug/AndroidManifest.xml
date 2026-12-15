@@ -8,5 +8,12 @@
             android:name=".FocusClipAudit"
             android:authorities="${applicationId}.focusclipaudit"
             android:exported="false" />
+        <!-- Debug only: the flip clocks at the design's fixed times, for pixel comparison. -->
+        <activity
+            android:name=".FlipClockFixtureActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:configChanges="orientation|screenSize|keyboard|keyboardHidden|uiMode"
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
     </application>
 </manifest>

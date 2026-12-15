@@ -73,6 +73,36 @@ final class WallpaperCardMarks {
         }
     }
 
+    /** The choice in use: a dark check on a white disc, with a soft dark rim that keeps it clear of pale pictures. */
+    static final class InUse extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path check = new Path();
+
+        InUse(Context context) {
+            super(context);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float r = Math.min(getWidth(), getHeight()) / 2f, cx = getWidth() / 2f, cy = getHeight() / 2f;
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(0x59070A10);
+            canvas.drawCircle(cx, cy, r, paint);
+            paint.setColor(0xFFFFFFFF);
+            canvas.drawCircle(cx, cy, r * .9f, paint);
+            check.reset();
+            check.moveTo(cx - r * .36f, cy + r * .02f);
+            check.lineTo(cx - r * .09f, cy + r * .28f);
+            check.lineTo(cx + r * .37f, cy - r * .25f);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(r * .2f);
+            paint.setColor(0xFF10182B);
+            canvas.drawPath(check, paint);
+        }
+    }
+
     /**
      * The download veil laid over a card: the cover dims, a thin ring fills with the real progress (or sweeps
      * while the size is unknown) around the percentage, and on success the ring closes into a white disc that
