@@ -412,7 +412,7 @@ final class FlipClockScene {
     }
 
     private void drawMorning(Canvas canvas) {
-        Bitmap photo = asset("home.png");
+        Bitmap photo = asset("home.webp");
         RectF stage = snapped(stageX, stageY, 100 * u, 56.25f * u);
         canvas.drawBitmap(photo, null, stage, fill(Color.BLACK));
         photo.recycle();
