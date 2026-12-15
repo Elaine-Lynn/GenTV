@@ -27,7 +27,14 @@ final class GlassInfoDialog {
 
     static Dialog create(Activity activity, int iconRes, int titleRes, CharSequence message,
                          int primaryRes, Runnable primaryAction, int secondaryRes, Runnable secondaryAction, View input) {
-        return create(activity, iconRes, titleRes, message, primaryRes, primaryAction, secondaryRes, secondaryAction, input, false);
+        return create(activity, iconRes, titleRes, message, primaryRes, primaryAction, secondaryRes, secondaryAction, input, false, false);
+    }
+
+    /** Destructive prompts start on Cancel, including when opened with a mouse or touch input. */
+    static Dialog createConfirmation(Activity activity, int iconRes, int titleRes, CharSequence message,
+                                     int confirmRes, Runnable confirmAction) {
+        return create(activity, iconRes, titleRes, message, confirmRes, confirmAction,
+                android.R.string.cancel, null, null, false, true);
     }
 
     static Dialog createWaiting(Activity activity, int iconRes, int titleRes, CharSequence message, int cancelRes) {
@@ -37,12 +44,12 @@ final class GlassInfoDialog {
         ProgressBar spinner = new ProgressBar(activity, null, android.R.attr.progressBarStyleSmall);
         spinner.getIndeterminateDrawable().mutate().setColorFilter(0xff9fcefa, android.graphics.PorterDuff.Mode.SRC_IN);
         busy.addView(spinner, new FrameLayout.LayoutParams(dp(density, 28), dp(density, 28), Gravity.CENTER));
-        return create(activity, iconRes, titleRes, message, cancelRes, null, 0, null, busy, true);
+        return create(activity, iconRes, titleRes, message, cancelRes, null, 0, null, busy, true, false);
     }
 
     private static Dialog create(Activity activity, int iconRes, int titleRes, CharSequence message,
                                  int primaryRes, Runnable primaryAction, int secondaryRes, Runnable secondaryAction,
-                                 View input, boolean waitBeforeCancel) {
+                                 View input, boolean waitBeforeCancel, boolean focusSecondary) {
         float density = activity.getResources().getDisplayMetrics().density;
         Config config = Config.load(activity);
         boolean motion = config.animations && !config.reducedMotion;
@@ -113,8 +120,9 @@ final class GlassInfoDialog {
         dialog.setContentView(container);
         int available = activity.getResources().getDisplayMetrics().widthPixels - dp(density, 48);
         DialogMotion.configure(dialog, Math.min(available, dp(density, 380)), ViewGroup.LayoutParams.WRAP_CONTENT, .42f);
+        TextView initialFocus = focusSecondary && secondary != null ? secondary : primary;
         dialog.setOnShowListener(d -> {
-            primary.requestFocusFromTouch();
+            initialFocus.requestFocusFromTouch();
             if (waitBeforeCancel) deferCancel(dialog, container, primary, primaryRes);
         });
         return dialog;

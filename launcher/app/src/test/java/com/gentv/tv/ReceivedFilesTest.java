@@ -62,4 +62,70 @@ public class ReceivedFilesTest {
         assertEquals(recent, reopened.get(0));
         assertEquals(old, reopened.get(1));
     }
+
+    @Test public void deletingAReceivedFileRemovesItFromStorageAndTheReopenedList() throws Exception {
+        ReceivedFiles files = new ReceivedFiles(temporary.getRoot());
+        File removed = files.complete(files.begin(), "remove.txt");
+        File kept = files.complete(files.begin(), "keep.txt");
+        assertTrue(files.delete(removed));
+        assertFalse(removed.exists());
+        assertEquals(java.util.Collections.singletonList(kept), new ReceivedFiles(temporary.getRoot()).recent());
+        assertTrue(files.delete(kept));
+        assertTrue(files.recent().isEmpty());
+    }
+
+    @Test public void deletingAnAlreadyRemovedFileIsHarmless() throws Exception {
+        ReceivedFiles files = new ReceivedFiles(temporary.getRoot());
+        File file = files.complete(files.begin(), "removed.txt");
+        assertTrue(files.delete(file));
+        assertFalse(files.delete(file));
+    }
+
+    @Test public void deletionCannotReachOtherDirectoriesOrIncompleteTransfers() throws Exception {
+        ReceivedFiles files = new ReceivedFiles(temporary.newFolder("received"));
+        File outside = temporary.newFile("outside.txt");
+        File partial = files.begin();
+        File folder = new File(files.directory(), "folder");
+        assertTrue(folder.mkdir());
+        File child = new File(folder, "child.txt");
+        assertTrue(child.createNewFile());
+        for (File file : new File[]{outside, partial, folder, child,
+                new File(files.directory(), "../outside.txt")}) {
+            try { files.delete(file); fail("Unsafe delete accepted: " + file); }
+            catch (IOException expected) { assertTrue(file.exists()); }
+        }
+    }
+
+    @Test public void deletionDoesNotFollowSymbolicLinks() throws Exception {
+        ReceivedFiles files = new ReceivedFiles(temporary.newFolder("received"));
+        File outside = temporary.newFile("outside.txt");
+        File alias = new File(files.directory(), "alias.txt");
+        try { Files.createSymbolicLink(alias.toPath(), outside.toPath()); }
+        catch (IOException | UnsupportedOperationException unavailable) {
+            org.junit.Assume.assumeNoException(unavailable);
+        }
+        try { files.delete(alias); fail("Symbolic link accepted"); }
+        catch (IOException expected) {
+            assertTrue(outside.exists());
+            assertTrue(Files.isSymbolicLink(alias.toPath()));
+        }
+    }
+
+    @Test public void clearRemovesFilesBeyondTheDisplayLimitButPreservesPartialTransfers() throws Exception {
+        ReceivedFiles files = new ReceivedFiles(temporary.newFolder("received"));
+        File partial = files.begin();
+        for (int i = 0; i < 105; i++) files.complete(files.begin(), "upload-" + i + ".txt");
+        assertEquals(100, files.recent().size());
+        File folder = new File(files.directory(), "folder");
+        assertTrue(folder.mkdir());
+        File nested = new File(folder, "keep.txt");
+        assertTrue(nested.createNewFile());
+        files.clear();
+        assertTrue(files.recent().isEmpty());
+        assertTrue(partial.exists());
+        assertTrue(nested.exists());
+        assertEquals(2, files.directory().list().length);
+        files.clear();
+        assertTrue(files.recent().isEmpty());
+    }
 }

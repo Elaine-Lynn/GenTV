@@ -19,4 +19,15 @@
     <string name="file_transfer_install_permission">Allow GenTV to install apps, then select the APK again.</string>
     <string name="file_transfer_progress">%1$s / %2$s</string>
     <string name="file_transfer_row_hint">Select to open</string>
+    <string name="file_transfer_delete">Delete</string>
+    <string name="file_transfer_open">Open</string>
+    <string name="file_transfer_open_description">Open %1$s</string>
+    <string name="file_transfer_clear">Clear</string>
+    <string name="file_transfer_clear_confirm">Delete all received files from TV storage? This cannot be undone.</string>
+    <string name="file_transfer_cleared">Received files cleared</string>
+    <string name="file_transfer_delete_description">Delete %1$s</string>
+    <string name="file_transfer_delete_confirm">Delete “%1$s” from TV storage? This cannot be undone.</string>
+    <string name="file_transfer_deleted">File deleted</string>
+    <string name="file_transfer_delete_failed">Could not delete this file. Please try again.</string>
+    <string name="file_transfer_delete_installing">Wait for this APK installation to finish before deleting the file.</string>
 </resources>

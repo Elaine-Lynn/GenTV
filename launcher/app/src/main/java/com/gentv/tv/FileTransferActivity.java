@@ -2,6 +2,7 @@ package com.gentv.tv;
 
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.Context;
@@ -44,6 +45,7 @@ import android.widget.Toast;
 import androidx.core.content.FileProvider;
 import androidx.leanback.widget.BaseGridView;
 import androidx.leanback.widget.VerticalGridView;
+import androidx.leanback.widget.ViewHolderTask;
 import androidx.recyclerview.widget.DiffUtil;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -53,6 +55,8 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.concurrent.Executors;
 
 /** Receive files from a phone or computer while this page is visible; opening files stays a user action. */
@@ -75,10 +79,13 @@ public final class FileTransferActivity extends Activity {
     private FrameLayout stage;
     private View dot, emptyState;
     private ValueAnimator dotPulse;
-    private TextView address, status, detail, location, count;
+    private TextView address, status, detail, location, count, clear;
     private FrameLayout progress;
     private ClipDrawable progressFill;
     private VerticalGridView fileList;
+    private final Set<File> deletingFiles = new HashSet<>();
+    private Dialog deletePrompt;
+    private boolean clearingFiles;
 
     /** The APK a session is installing, offered to the install screen if the session fails. */
     private File sessionApk;
@@ -154,16 +161,63 @@ public final class FileTransferActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (event.getAction() == KeyEvent.ACTION_DOWN
-                && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP
-                && fileList != null && fileList.hasFocus()) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN && fileList != null && fileList.hasFocus()) {
             View focused = getCurrentFocus();
-            RecyclerView.ViewHolder holder = focused == null ? null : fileList.findContainingViewHolder(focused);
-            if (holder != null && holder.getBindingAdapterPosition() == 0) {
-                return findViewById(R.id.file_transfer_back).requestFocus();
+            RecyclerView.ViewHolder viewHolder = focused == null ? null : fileList.findContainingViewHolder(focused);
+            if (viewHolder instanceof FileHolder) {
+                FileHolder holder = (FileHolder) viewHolder;
+                int position = holder.getBindingAdapterPosition();
+                switch (event.getKeyCode()) {
+                    case KeyEvent.KEYCODE_DPAD_LEFT:
+                        holder.open.requestFocus();
+                        return true;
+                    case KeyEvent.KEYCODE_DPAD_RIGHT:
+                        if (holder.delete.isEnabled()) holder.delete.requestFocus();
+                        return true;
+                    case KeyEvent.KEYCODE_DPAD_UP:
+                        if (position <= 0) {
+                            (clear.getVisibility() == View.VISIBLE && clear.isEnabled()
+                                    ? clear : findViewById(R.id.file_transfer_back)).requestFocus();
+                        } else focusFile(position - 1, focused == holder.delete);
+                        return true;
+                    case KeyEvent.KEYCODE_DPAD_DOWN:
+                        if (position >= 0 && position + 1 < adapter.entries.size())
+                            focusFile(position + 1, focused == holder.delete);
+                        return true;
+                    default:
+                        break;
+                }
             }
         }
         return super.dispatchKeyEvent(event);
+    }
+
+    private void focusFile(int position, boolean deleteAction) {
+        if (adapter.entries.isEmpty()) {
+            findViewById(R.id.file_transfer_back).requestFocus();
+            return;
+        }
+        int target = Math.max(0, Math.min(position, adapter.entries.size() - 1));
+        fileList.setSelectedPosition(target, new ViewHolderTask() {
+            @Override public void run(RecyclerView.ViewHolder viewHolder) {
+                if (!active || !(viewHolder instanceof FileHolder)) return;
+                FileHolder holder = (FileHolder) viewHolder;
+                (deleteAction && holder.delete.isEnabled() ? holder.delete : holder.open).requestFocus();
+            }
+        });
+    }
+
+    private boolean headerKey(int key, KeyEvent event, boolean clearButton) {
+        if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+        if (key == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (!clearButton && clear.getVisibility() == View.VISIBLE && clear.isEnabled()) clear.requestFocus();
+            else if (!adapter.entries.isEmpty()) focusFile(0, false);
+            return true;
+        }
+        if (clearButton && key == KeyEvent.KEYCODE_DPAD_UP)
+            return findViewById(R.id.file_transfer_back).requestFocus();
+        if (clearButton && (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT)) return true;
+        return false;
     }
 
     private void build() {
@@ -187,9 +241,11 @@ public final class FileTransferActivity extends Activity {
         heading.addView(titles, new LinearLayout.LayoutParams(0, -2, 1));
         TextView reconnect = button(R.string.file_transfer_retry, v -> restart());
         reconnect.setId(R.id.file_transfer_retry);
+        reconnect.setOnKeyListener((view, key, event) -> headerKey(key, event, false));
         heading.addView(reconnect, new LinearLayout.LayoutParams(-2, dp(44)));
         TextView back = button(R.string.file_transfer_back, v -> finish());
         back.setId(R.id.file_transfer_back);
+        back.setOnKeyListener((view, key, event) -> headerKey(key, event, false));
         LinearLayout.LayoutParams backParams = new LinearLayout.LayoutParams(-2, dp(44));
         backParams.leftMargin = dp(12);
         heading.addView(back, backParams);
@@ -316,6 +372,13 @@ public final class FileTransferActivity extends Activity {
         LinearLayout.LayoutParams countParams = new LinearLayout.LayoutParams(-2, -2);
         countParams.leftMargin = dp(12);
         header.addView(count, countParams);
+        header.addView(new View(this), new LinearLayout.LayoutParams(0, 0, 1));
+        clear = button(R.string.file_transfer_clear, v -> confirmClear());
+        clear.setOnKeyListener((view, key, event) -> headerKey(key, event, true));
+        clear.setMinWidth(dp(72));
+        clear.setPadding(dp(16), 0, dp(16), 0);
+        clear.setVisibility(View.GONE);
+        header.addView(clear, new LinearLayout.LayoutParams(-2, dp(34)));
         panel.addView(header);
 
         FrameLayout files = new FrameLayout(this) {
@@ -534,17 +597,130 @@ public final class FileTransferActivity extends Activity {
     }
 
     private void reloadFiles() {
+        reloadFiles(null);
+    }
+
+    private void reloadFiles(File removed) {
+        reloadFiles(removed, false);
+    }
+
+    private void reloadFiles(File removed, boolean cleared) {
         ReceivedFiles saved = storage;
         if (saved == null) return;
+        int request = generation;
         disk.execute(() -> {
             List<File> entries = saved.recent();
-            main.post(() -> { if (!isDestroyed()) adapter.replace(entries); });
+            main.post(() -> {
+                if (!current(request) || storage != saved) return;
+                int previous = adapter.entries.indexOf(removed);
+                boolean restoreFocus = previous >= 0 && fileList.hasFocus()
+                        && fileList.getSelectedPosition() == previous;
+                adapter.replace(entries);
+                if (cleared && entries.isEmpty()) findViewById(R.id.file_transfer_back).requestFocus();
+                else if (restoreFocus) {
+                    if (entries.isEmpty()) findViewById(R.id.file_transfer_back).requestFocus();
+                    else {
+                        focusFile(previous, false);
+                    }
+                }
+            });
+        });
+    }
+
+    private void confirmDelete(File file) {
+        if (storage == null || clearingFiles || deletingFiles.contains(file) || deletePrompt != null) return;
+        if (file.equals(sessionApk)) {
+            Toast.makeText(this, R.string.file_transfer_delete_installing, Toast.LENGTH_LONG).show();
+            return;
+        }
+        Dialog dialog = GlassInfoDialog.createConfirmation(this, R.drawable.ic_qs_file_upload,
+                R.string.file_transfer_delete, getString(R.string.file_transfer_delete_confirm, file.getName()),
+                R.string.file_transfer_delete, () -> delete(file));
+        showDeletePrompt(dialog);
+    }
+
+    private void showDeletePrompt(Dialog dialog) {
+        deletePrompt = dialog;
+        dialog.setOnDismissListener(ignored -> deletePrompt = null);
+        dialog.show();
+    }
+
+    private void delete(File file) {
+        ReceivedFiles saved = storage;
+        if (saved == null || deletingFiles.contains(file)) return;
+        if (file.equals(sessionApk)) {
+            Toast.makeText(this, R.string.file_transfer_delete_installing, Toast.LENGTH_LONG).show();
+            return;
+        }
+        deletingFiles.add(file);
+        int position = adapter.entries.indexOf(file);
+        if (position >= 0) adapter.notifyItemChanged(position);
+        disk.execute(() -> {
+            int message;
+            try {
+                saved.delete(file);
+                message = R.string.file_transfer_deleted;
+            } catch (java.io.IOException | SecurityException failure) {
+                Log.w(TAG, "Cannot delete received file", failure);
+                message = R.string.file_transfer_delete_failed;
+            }
+            int result = message;
+            main.post(() -> {
+                deletingFiles.remove(file);
+                if (!active || isDestroyed()) return;
+                int index = adapter.entries.indexOf(file);
+                if (index >= 0) adapter.notifyItemChanged(index);
+                reloadFiles(file);
+                Toast.makeText(this, result, Toast.LENGTH_SHORT).show();
+            });
+        });
+    }
+
+    private void confirmClear() {
+        if (storage == null || clearingFiles || !deletingFiles.isEmpty() || deletePrompt != null) return;
+        if (sessionApk != null) {
+            Toast.makeText(this, R.string.file_transfer_delete_installing, Toast.LENGTH_LONG).show();
+            return;
+        }
+        Dialog dialog = GlassInfoDialog.createConfirmation(this, R.drawable.ic_qs_file_upload,
+                R.string.file_transfer_clear, getString(R.string.file_transfer_clear_confirm),
+                R.string.file_transfer_clear, this::clearFiles);
+        showDeletePrompt(dialog);
+    }
+
+    private void clearFiles() {
+        ReceivedFiles saved = storage;
+        if (saved == null || clearingFiles || !deletingFiles.isEmpty()) return;
+        if (sessionApk != null) {
+            Toast.makeText(this, R.string.file_transfer_delete_installing, Toast.LENGTH_LONG).show();
+            return;
+        }
+        clearingFiles = true;
+        clear.setEnabled(false);
+        disk.execute(() -> {
+            int message;
+            try {
+                saved.clear();
+                message = R.string.file_transfer_cleared;
+            } catch (java.io.IOException | SecurityException failure) {
+                Log.w(TAG, "Cannot clear received files", failure);
+                message = R.string.file_transfer_delete_failed;
+            }
+            int result = message;
+            main.post(() -> {
+                clearingFiles = false;
+                if (!active || isDestroyed()) return;
+                clear.setEnabled(true);
+                reloadFiles(null, true);
+                Toast.makeText(this, result, Toast.LENGTH_SHORT).show();
+            });
         });
     }
 
     @Override protected void onStop() {
         active = false;
         generation++;
+        if (deletePrompt != null) deletePrompt.dismiss();
         if (receiver != null) receiver.close();
         receiver = null;
         listening(false);
@@ -560,6 +736,7 @@ public final class FileTransferActivity extends Activity {
     }
 
     private void open(File file) {
+        if (clearingFiles || deletingFiles.contains(file)) return;
         if (!file.isFile()) { reloadFiles(); return; }
         String name = file.getName();
         String extension = extension(name);
@@ -633,6 +810,8 @@ public final class FileTransferActivity extends Activity {
 
         void replace(List<File> next) {
             List<File> old = entries;
+            boolean fileHadFocus = fileList.hasFocus();
+            boolean clearHadFocus = clear.hasFocus();
             DiffUtil.DiffResult changes = DiffUtil.calculateDiff(new DiffUtil.Callback() {
                 @Override public int getOldListSize() { return old.size(); }
                 @Override public int getNewListSize() { return next.size(); }
@@ -644,6 +823,10 @@ public final class FileTransferActivity extends Activity {
             emptyState.setVisibility(entries.isEmpty() ? View.VISIBLE : View.GONE);
             count.setText(String.valueOf(entries.size()));
             count.setVisibility(entries.isEmpty() ? View.GONE : View.VISIBLE);
+            clear.setVisibility(entries.isEmpty() ? View.GONE : View.VISIBLE);
+            clear.setEnabled(!clearingFiles);
+            if (entries.isEmpty() && (fileHadFocus || clearHadFocus))
+                findViewById(R.id.file_transfer_back).requestFocus();
             // New uploads should be visible without moving a focus the user is already navigating.
             if (!fileList.hasFocus() && !entries.isEmpty()) fileList.setSelectedPosition(0);
         }
@@ -652,8 +835,9 @@ public final class FileTransferActivity extends Activity {
             LinearLayout row = new LinearLayout(FileTransferActivity.this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setPadding(dp(12), dp(10), dp(20), dp(10));
-            row.setFocusable(true);
-            row.setClickable(true);
+            row.setFocusable(false);
+            row.setClickable(false);
+            row.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
             CompatApi.disableDefaultFocusHighlight(row);
             row.setBackground(pill(16, 0x09FFFFFF, 0x0FFFFFFF));
             // Leanback requires its own GridLayoutManager.LayoutParams subclass, including on inserts.
@@ -674,19 +858,28 @@ public final class FileTransferActivity extends Activity {
             LinearLayout.LayoutParams wordsParams = new LinearLayout.LayoutParams(0, -2, 1);
             wordsParams.leftMargin = dp(14);
             row.addView(words, wordsParams);
-            TextView hint = text(getString(R.string.file_transfer_row_hint), 11.5f, 0x9915191F, false);
-            hint.setAlpha(0f);
-            LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-2, -2);
-            hintParams.leftMargin = dp(16);
-            row.addView(hint, hintParams);
-            FileHolder holder = new FileHolder(row, badge, name, meta);
-            row.setOnFocusChangeListener((v, focused) -> {
-                name.setTextColor(focused ? DARK : SOFT);
-                meta.setTextColor(focused ? 0x9915191F : FAINT);
-                holder.paint(focused);
-                hint.animate().alpha(focused ? 1f : 0f).setDuration(160).start();
-                v.animate().scaleX(focused ? 1.02f : 1).scaleY(focused ? 1.02f : 1).setDuration(160).start();
-            });
+            TextView open = button(R.string.file_transfer_open, null);
+            open.setMinWidth(dp(64));
+            open.setPadding(dp(12), 0, dp(12), 0);
+            LinearLayout.LayoutParams openParams = new LinearLayout.LayoutParams(-2, dp(36));
+            openParams.leftMargin = dp(16);
+            row.addView(open, openParams);
+            TextView delete = button(R.string.file_transfer_delete, null);
+            delete.setMinWidth(dp(64));
+            delete.setPadding(dp(12), 0, dp(12), 0);
+            delete.setTextColor(new ColorStateList(new int[][]{new int[]{android.R.attr.state_focused}, new int[]{}},
+                    new int[]{DARK, 0xFFFFABAB}));
+            LinearLayout.LayoutParams deleteParams = new LinearLayout.LayoutParams(-2, dp(36));
+            deleteParams.leftMargin = dp(12);
+            row.addView(delete, deleteParams);
+            FileHolder holder = new FileHolder(row, badge, name, meta, open, delete);
+            for (TextView action : new TextView[]{open, delete}) {
+                View.OnFocusChangeListener animate = action.getOnFocusChangeListener();
+                action.setOnFocusChangeListener((view, focused) -> {
+                    if (animate != null) animate.onFocusChange(view, focused);
+                    holder.paint(open.hasFocus() || delete.hasFocus());
+                });
+            }
             return holder;
         }
 
@@ -700,22 +893,33 @@ public final class FileTransferActivity extends Activity {
             holder.meta.setText(Formatter.formatShortFileSize(FileTransferActivity.this, file.length()) + "  ·  "
                     + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT,
                     CompatApi.locale(getResources().getConfiguration())).format(new Date(file.lastModified())));
-            holder.itemView.setOnClickListener(v -> open(file));
+            holder.open.setContentDescription(getString(R.string.file_transfer_open_description, file.getName()));
+            holder.open.setOnClickListener(v -> open(file));
+            holder.delete.setEnabled(!deletingFiles.contains(file));
+            holder.delete.setAlpha(deletingFiles.contains(file) ? .4f : 1f);
+            holder.delete.setContentDescription(getString(R.string.file_transfer_delete_description, file.getName()));
+            holder.delete.setOnClickListener(v -> confirmDelete(file));
         }
         @Override public int getItemCount() { return entries.size(); }
     }
 
     private final class FileHolder extends RecyclerView.ViewHolder {
-        final TextView badge, name, meta;
+        final TextView badge, name, meta, open, delete;
         int color = 0xFFC9D0DB;
-        FileHolder(View item, TextView badge, TextView name, TextView meta) {
+        FileHolder(View item, TextView badge, TextView name, TextView meta, TextView open, TextView delete) {
             super(item);
             this.badge = badge;
             this.name = name;
             this.meta = meta;
+            this.open = open;
+            this.delete = delete;
         }
         /** A tinted chip at rest; a solid one on the white focused row. */
         void paint(boolean focused) {
+            itemView.setBackground(round(focused ? 0x14FFFFFF : 0x09FFFFFF,
+                    focused ? 0x33FFFFFF : 0x0FFFFFFF, 16));
+            name.setTextColor(focused ? INK : SOFT);
+            meta.setTextColor(focused ? MUTED : FAINT);
             badge.setBackground(round(focused ? color : (color & 0x00FFFFFF) | 0x1F000000, 0, 13));
             badge.setTextColor(focused ? DARK : (color & 0x00FFFFFF) | 0xB3000000);
         }

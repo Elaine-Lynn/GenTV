@@ -57,6 +57,33 @@ final class ReceivedFiles {
         }
     }
 
+    /** Delete only a completed file directly in this receiver's storage, never an alias or directory. */
+    boolean delete(File file) throws IOException {
+        synchronized (COMMIT) {
+            checkedName(file.getName());
+            File target = file.getAbsoluteFile();
+            if (!directory.equals(target.getParentFile()) || !target.equals(target.getCanonicalFile()))
+                throw new IOException("storage");
+            if (!target.exists()) return false;
+            if (!target.isFile() || !target.delete()) throw new IOException("storage");
+            return true;
+        }
+    }
+
+    /** Clear every completed upload, including files beyond the 100-row display limit. */
+    void clear() throws IOException {
+        synchronized (COMMIT) {
+            File[] files = directory.listFiles(file -> file.isFile() && !file.getName().startsWith("."));
+            if (files == null) throw new IOException("storage");
+            IOException failure = null;
+            for (File file : files) {
+                try { delete(file); }
+                catch (IOException | SecurityException unavailable) { failure = new IOException("storage", unavailable); }
+            }
+            if (failure != null) throw failure;
+        }
+    }
+
     List<File> recent() {
         File[] files = directory.listFiles(file -> file.isFile() && !file.getName().startsWith("."));
         if (files == null) return new ArrayList<>();

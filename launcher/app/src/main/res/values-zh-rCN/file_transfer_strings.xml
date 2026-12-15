@@ -19,4 +19,15 @@
     <string name="file_transfer_install_permission">请允许 GenTV 安装应用，然后再次选择该 APK。</string>
     <string name="file_transfer_progress">%1$s / %2$s</string>
     <string name="file_transfer_row_hint">按确认键打开</string>
+    <string name="file_transfer_delete">删除</string>
+    <string name="file_transfer_open">打开</string>
+    <string name="file_transfer_open_description">打开 %1$s</string>
+    <string name="file_transfer_clear">清空</string>
+    <string name="file_transfer_clear_confirm">删除所有已接收的文件？此操作无法撤销。</string>
+    <string name="file_transfer_cleared">已清空接收的文件</string>
+    <string name="file_transfer_delete_description">删除 %1$s</string>
+    <string name="file_transfer_delete_confirm">从电视存储中删除“%1$s”？此操作无法撤销。</string>
+    <string name="file_transfer_deleted">文件已删除</string>
+    <string name="file_transfer_delete_failed">删除文件失败，请重试。</string>
+    <string name="file_transfer_delete_installing">此 APK 正在安装，请等待安装结束后再删除文件。</string>
 </resources>
