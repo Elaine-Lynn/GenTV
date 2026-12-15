@@ -67,7 +67,7 @@ final class WallpaperThumbnail {
             try {
                 Source source = Source.current(app);
                 if (!source.video) return;
-                Bitmap thumbnail = fit(frame);
+                Bitmap thumbnail = fit(frame, WIDTH, HEIGHT);
                 if (thumbnail == null) return;
                 String key = source.key();
                 File directory = new File(app.getFilesDir(), DIRECTORY);
@@ -97,6 +97,23 @@ final class WallpaperThumbnail {
                 callback.ready(current);
             });
         });
+    }
+
+    /**
+     * Worker thread: the current wallpaper at a larger size, for a full preview; kept nowhere. Where the source cannot
+     * be read at that size (a video without a usable still), the small thumbnail stands in.
+     */
+    static Bitmap picture(Context context, int width, int height) {
+        Bitmap picture = null;
+        try {
+            Source source = Source.current(context);
+            // Fallback is the small preview; the wallpaper itself is bundled too.
+            if (source.isFallback()) source = new Source(null, R.raw.wallpaper_default);
+            picture = render(context, source, width, height);
+        } catch (RuntimeException failure) {
+            Log.w(TAG, "Wallpaper source unavailable", failure);
+        }
+        return picture != null ? picture : ensure(context);
     }
 
     private static synchronized Bitmap remembered() {
@@ -144,7 +161,7 @@ final class WallpaperThumbnail {
             }
             new AtomicFile(file).delete();
         }
-        Bitmap rendered = render(context, source);
+        Bitmap rendered = render(context, source, WIDTH, HEIGHT);
         if (rendered == null) return null;
         save(directory, file, rendered);
         remember(key, rendered);
@@ -180,8 +197,8 @@ final class WallpaperThumbnail {
         for (int i = KEEP; i < saved.length; i++) if (!saved[i].equals(file)) new AtomicFile(saved[i]).delete();
     }
 
-    /** Decodes the source at a small sample size and centre-crops it to the thumbnail's 16:9 frame. */
-    private static Bitmap render(Context context, Source source) {
+    /** Decodes the source at a small sample size and centre-crops it to the given 16:9 frame. */
+    private static Bitmap render(Context context, Source source, int width, int height) {
         Bitmap decoded = null;
         try {
             BitmapFactory.Options options = new BitmapFactory.Options();
@@ -189,12 +206,12 @@ final class WallpaperThumbnail {
             source.decode(context, options);
             if (options.outWidth <= 0 || options.outHeight <= 0) return null;
             options.inJustDecodeBounds = false;
-            options.inSampleSize = sampleSize(options.outWidth, options.outHeight, WIDTH, HEIGHT);
+            options.inSampleSize = sampleSize(options.outWidth, options.outHeight, width, height);
             // A software bitmap: hardware ones cannot be drawn into a software canvas or compressed.
             options.inPreferredConfig = Bitmap.Config.ARGB_8888;
             decoded = source.decode(context, options);
             if (decoded == null) return null;
-            Bitmap thumbnail = fit(decoded);
+            Bitmap thumbnail = fit(decoded, width, height);
             if (thumbnail == null) Log.w(TAG, "Wallpaper source is a blank frame: " + source.key());
             return thumbnail;
         } catch (IOException | RuntimeException | OutOfMemoryError failure) {
@@ -206,12 +223,12 @@ final class WallpaperThumbnail {
     }
 
     /** Centre-crops a software bitmap into a new thumbnail, or null when the picture is one flat colour. */
-    private static Bitmap fit(Bitmap picture) {
-        int[] crop = coverCrop(picture.getWidth(), picture.getHeight(), WIDTH, HEIGHT);
-        Bitmap thumbnail = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+    private static Bitmap fit(Bitmap picture, int width, int height) {
+        int[] crop = coverCrop(picture.getWidth(), picture.getHeight(), width, height);
+        Bitmap thumbnail = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         new Canvas(thumbnail).drawBitmap(picture,
                 new Rect(crop[0], crop[1], crop[0] + crop[2], crop[1] + crop[3]),
-                new Rect(0, 0, WIDTH, HEIGHT),
+                new Rect(0, 0, width, height),
                 new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG));
         if (!flat(thumbnail)) return thumbnail;
         thumbnail.recycle();

@@ -53,14 +53,17 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Dark cinema-style Wallpaper & Screensaver gallery aligned with GenTV's settings aesthetic.
- * Displays 3 full 16:9 poster cards + a natural 4th-card right-edge peek with soft dark fade vignette,
- * live shelf position indicators, scoped shuffle choices, and inline screensaver controls at the bottom.
+ * Wallpaper and Screensaver, as two tabs over one backdrop that takes its light from the picture in focus.
+ * The wallpaper tab shows shelves of 3 full 16:9 poster cards + a natural 4th-card right-edge peek with soft dark
+ * fade vignette, live shelf position indicators and scoped shuffle choices; the other tab is {@link ScreensaverPage}.
  */
 public final class WallpaperGalleryActivity extends Activity {
     private static final String KEY_ACTIVE_CATALOG_ID = "wallpaper_active_catalog_id";
-    private static final String KEY_LAST_SCREENSAVER_MINUTES = "screensaver_last_minutes";
-    private static final int[] SCREENSAVER_OPTIONS = {2, 10, 60};
+    private static final int TAB_WALLPAPER = 0, TAB_SCREENSAVER = 1;
+    /** The room the tabs take above the first shelf, and their own top edge, in layout units. */
+    private static final int HEADER = 88, TABS_TOP = 37;
+    /** How long focus rests on a poster before the page takes its colours. */
+    private static final long LIGHT_DELAY_MS = 170;
     private static final int PICK_WALLPAPER = 41;
     /** The first slot of the custom row: compact LAN transfer and add-from-storage buttons. */
     private static final String KIND_ACTIONS = "custom_actions";
@@ -81,7 +84,6 @@ public final class WallpaperGalleryActivity extends Activity {
     private final PageConnections previewRequests = new PageConnections(TvCloud::open);
     private final Map<String, List<JSONObject>> playableByCategory = new HashMap<>();
     private final List<JSONObject> allPlayable = new ArrayList<>();
-    private final List<TextView> timeChips = new ArrayList<>();
 
     private boolean animateFocus;
     private Typeface fontRegular;
@@ -92,24 +94,29 @@ public final class WallpaperGalleryActivity extends Activity {
     private int cardGap;
     private int cardW;
     private int cardH;
+    /** One layout unit, shared with the screensaver page so the tabs line up with both pages. */
+    private float unit;
 
     private VerticalGridView shelvesGrid;
-    private View galleryHeader;
+    private AmbientBackdropView backdrop;
+    private FrameLayout header;
+    private GalleryTabs tabs;
+    private ScreensaverPage screensaverPage;
+    private FrameLayout pages;
+    private int tab = TAB_WALLPAPER;
+    /** A key was pressed: from then on a catalogue refresh must not take the focus. */
+    private boolean touched;
+    private Bitmap wallpaperLight;
+    private ImageView lightSource;
+    private final Runnable lightPage = this::lightFromPoster;
     private final List<GalleryShelf> shelfModels = new ArrayList<>();
     private final ShelfAdapter shelfAdapter = new ShelfAdapter();
     private TextView statusPill;
-    /** The screensaver choice: aerial videos, the flip clock, the current wallpaper, or off. */
-    private final List<TextView> styleChips = new ArrayList<>();
-    /** The flip clock's design and brightness, shown only while it is the screensaver. */
-    private final List<TextView> clockStyleChips = new ArrayList<>(), clockBrightnessChips = new ArrayList<>();
-    private View clockRows;
-    private LinearLayout timeRow;
     private boolean applying;
     private String activeCatalogId = "";
     /** The catalogue last rendered, so the custom wallpaper row can be rebuilt after a LAN upload. */
     private JSONArray lastGroups = new JSONArray();
     private LanTransferDialog lanSheet;
-    private View screensaverSection;
     /** Whether each online wallpaper is on the TV, worked out once per render instead of on every card bind. */
     private final Map<String, Boolean> downloadedState = new HashMap<>();
     /** Rows first shown before this time rise in gently; later rebinds (scrolling, refreshes) appear as they are. */
@@ -132,6 +139,7 @@ public final class WallpaperGalleryActivity extends Activity {
 
         screenW = Math.max(dp(640), getResources().getDisplayMetrics().widthPixels);
         padH = Math.round(screenW * 0.052f);
+        unit = ScreensaverPage.unit(this);
         cardGap = Math.round(screenW * 0.017f);
         // 3 full 16:9 cards inside safe viewport + ~28% of 4th card peeking naturally at the right edge.
         cardW = Math.round(screenW * 0.273f);
@@ -139,21 +147,15 @@ public final class WallpaperGalleryActivity extends Activity {
 
         activeCatalogId = resolveActiveCatalogId();
 
-        LinearLayout root = new LinearLayout(this);
-        root.setBackground(new SettingsBackdrop());
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setClipChildren(false);
-        root.setClipToPadding(false);
-        root.setPadding(0, dp(26), 0, 0);
-        galleryHeader = buildHeader();
-
-        // Title, shelves and screensaver controls share the same scrolling viewport.
-        FrameLayout viewport = new FrameLayout(this);
-        viewport.setClipChildren(true);
-        root.addView(viewport, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        FrameLayout root = new FrameLayout(this);
+        backdrop = new AmbientBackdropView(this, animateFocus);
+        root.addView(backdrop, new FrameLayout.LayoutParams(-1, -1));
+        pages = new FrameLayout(this);
+        pages.setClipChildren(false);
+        root.addView(pages, new FrameLayout.LayoutParams(-1, -1));
         shelvesGrid = new VerticalGridView(this);
         shelvesGrid.setNumColumns(1);
-        shelvesGrid.setPadding(0, dp(8), 0, dp(30));
+        shelvesGrid.setPadding(0, u(HEADER), 0, dp(30));
         shelvesGrid.setVerticalSpacing(dp(18));
         shelvesGrid.setClipChildren(false);
         shelvesGrid.setClipToPadding(false);
@@ -165,31 +167,48 @@ public final class WallpaperGalleryActivity extends Activity {
         shelvesGrid.setSaveChildrenPolicy(BaseGridView.SAVE_ALL_CHILD);
         shelvesGrid.setItemAnimator(null);
         shelvesGrid.setItemViewCacheSize(2);
+        CompatApi.disableDefaultFocusHighlight(shelvesGrid);
         shelvesGrid.setAdapter(shelfAdapter);
-        viewport.addView(shelvesGrid, new FrameLayout.LayoutParams(-1, -1));
+        // Up from the first shelf goes to the tabs; Leanback keeps it otherwise.
+        shelvesGrid.setOnKeyInterceptListener(event -> {
+            if (event.getKeyCode() != android.view.KeyEvent.KEYCODE_DPAD_UP || shelvesGrid.getSelectedPosition() > 0
+                    || secondActionFocused()) return false;
+            if (event.getAction() == android.view.KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) tabs.focusSelected();
+            return true;
+        });
+        shelvesGrid.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(RecyclerView view, int dx, int dy) { placeHeader(); }
+        });
+        shelvesGrid.addOnLayoutChangeListener((v, l, t, right, b, ol, ot, or, ob) -> placeHeader());
+        pages.addView(shelvesGrid, new FrameLayout.LayoutParams(-1, -1));
+        header = buildHeader();
+        root.addView(header, new FrameLayout.LayoutParams(-1, u(HEADER), Gravity.TOP));
 
         setContentView(root);
+        // The first shelf takes the focus when it arrives; without one the tabs do.
+        tabs.setReady(false);
+        pageUi.postDelayed(this::readyTabs, 700);
         if (animateFocus) entranceUntil = android.os.SystemClock.uptimeMillis() + 1200;
         load();
     }
 
-    private View buildHeader() {
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
+    private FrameLayout buildHeader() {
+        FrameLayout bar = new FrameLayout(this);
         bar.setClipChildren(false);
-        bar.setClipToPadding(false);
-        bar.setPadding(padH, 0, padH, dp(10));
-
-        TextView heading = new TextView(this);
-        heading.setText(getString(R.string.quick_wallpaper));
-        heading.setTextColor(INK_LIGHT);
-        heading.setTextSize(28f);
-        heading.setTypeface(fontMedium);
-        heading.setSingleLine(true);
-        heading.setIncludeFontPadding(false);
-        bar.addView(heading, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        tabs = new GalleryTabs(this, new String[]{copy("壁纸", "Wallpaper"), copy("屏保", "Screensaver")},
+                new int[]{R.drawable.ic_tab_wallpaper, R.drawable.ic_tab_screensaver}, fontMedium, unit, animateFocus,
+                new GalleryTabs.Listener() {
+            @Override public void onTab(int index) { openTab(index); }
+            @Override public boolean onEnter(int index, boolean below) {
+                if (index == TAB_SCREENSAVER) return screensaverPage.enter(below);
+                return shelvesGrid.getChildCount() > 0 && shelvesGrid.requestFocus();
+            }
+        });
+        FrameLayout.LayoutParams tabsLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
+        tabsLp.topMargin = u(TABS_TOP);
+        tabsLp.setMarginStart(padH);
+        bar.addView(tabs, tabsLp);
 
         statusPill = new TextView(this);
         statusPill.setText(copy("正在加载在线壁纸…", "Loading wallpapers…"));
@@ -197,14 +216,111 @@ public final class WallpaperGalleryActivity extends Activity {
         statusPill.setTextSize(13f);
         statusPill.setTypeface(fontRegular);
         statusPill.setSingleLine(true);
+        statusPill.setEllipsize(TextUtils.TruncateAt.END);
+        statusPill.setMaxWidth(screenW / 2 - padH);
         statusPill.setPadding(dp(12), dp(5), dp(12), dp(5));
         statusPill.setBackground(roundRect(0x16FFFFFF, 0x22FFFFFF, 14));
-        LinearLayout.LayoutParams statusLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        statusLp.setMarginStart(dp(16));
-        bar.addView(statusPill, statusLp);
-
+        // Level with the tabs, whatever its own height.
+        FrameLayout beside = new FrameLayout(this);
+        beside.addView(statusPill, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.END));
+        FrameLayout.LayoutParams statusLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
+                u(GalleryTabs.HEIGHT), Gravity.TOP | Gravity.END);
+        statusLp.topMargin = u(TABS_TOP);
+        statusLp.setMarginEnd(padH);
+        bar.addView(beside, statusLp);
         return bar;
+    }
+
+    // ---- Tabs -------------------------------------------------------------------------------------------------
+
+    private void readyTabs() {
+        tabs.setReady(true);
+        // An empty list can hold the focus itself, with nothing on screen to show for it.
+        View focus = getCurrentFocus();
+        if (focus == null || focus == shelvesGrid) tabs.focusSelected();
+    }
+
+    private void openTab(int index) {
+        if (index == tab) return;
+        tab = index;
+        boolean saver = index == TAB_SCREENSAVER;
+        if (saver && screensaverPage == null) {
+            screensaverPage = new ScreensaverPage(this, new ScreensaverPage.Host() {
+                @Override public void focusTabs() { tabs.focusSelected(); }
+                @Override public void light(Bitmap glow) { if (tab == TAB_SCREENSAVER) backdrop.show(glow); }
+                @Override public void post(Runnable action) { postPage(action); }
+            }, this::runOnWorker, fontRegular, fontMedium, animateFocus);
+            pages.addView(screensaverPage, new FrameLayout.LayoutParams(-1, -1));
+        }
+        statusPill.setAlpha(saver ? 0f : 1f);
+        swap(saver ? shelvesGrid : screensaverPage, saver ? screensaverPage : shelvesGrid, saver ? 1 : -1);
+        screensaverPage.setActive(saver);
+        if (!saver) backdrop.show(wallpaperLight);
+        placeHeader();
+    }
+
+    /** The new page slides in a little from its tab's side while the old one goes the other way. */
+    private void swap(View out, View in, int side) {
+        out.animate().cancel();
+        in.animate().cancel();
+        in.setVisibility(View.VISIBLE);
+        if (!animateFocus) {
+            out.setVisibility(View.INVISIBLE);
+            in.setAlpha(1f);
+            in.setTranslationX(0f);
+            return;
+        }
+        out.animate().alpha(0f).translationX(-side * dpF(28)).setDuration(170)
+                .setInterpolator(new android.view.animation.AccelerateInterpolator())
+                .withEndAction(() -> out.setVisibility(View.INVISIBLE)).start();
+        in.setAlpha(0f);
+        in.setTranslationX(side * dpF(40));
+        in.animate().alpha(1f).translationX(0f).setDuration(380).setStartDelay(60)
+                .setInterpolator(CompatApi.easeOut()).start();
+    }
+
+    /** The tabs leave with the first shelf as the wallpapers scroll, and stay put over the screensaver page. */
+    private void placeHeader() {
+        float offset = 0f;
+        if (tab == TAB_WALLPAPER && shelfAdapter.getItemCount() > 0) {
+            RecyclerView.ViewHolder first = shelvesGrid.findViewHolderForAdapterPosition(0);
+            offset = first == null ? (shelvesGrid.getChildCount() == 0 ? 0f : -u(HEADER))
+                    : Math.min(0, Math.max(-u(HEADER), first.itemView.getTop() - shelvesGrid.getPaddingTop()));
+        }
+        header.setTranslationY(offset);
+    }
+
+    private void runOnWorker(Runnable job) {
+        if (!pageClosed) try { worker.execute(job); } catch (java.util.concurrent.RejectedExecutionException closing) { }
+    }
+
+    /** The focused poster lights the page once focus rests on it. */
+    private void lightFrom(ImageView poster) {
+        lightSource = poster;
+        pageUi.removeCallbacks(lightPage);
+        pageUi.postDelayed(lightPage, LIGHT_DELAY_MS);
+    }
+
+    private void lightFromPoster() {
+        ImageView poster = lightSource;
+        if (poster == null || !(poster.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)) return;
+        Bitmap glow = AmbientBackdropView.glowOf(
+                ((android.graphics.drawable.BitmapDrawable) poster.getDrawable()).getBitmap());
+        if (glow == null) return;
+        wallpaperLight = glow;
+        if (tab == TAB_WALLPAPER) backdrop.show(glow);
+    }
+
+    /** The lower of the two action tiles has focus: Up belongs to the one above it. */
+    private boolean secondActionFocused() {
+        View focus = getCurrentFocus();
+        return focus != null && focus.getTag(R.id.hint) == Boolean.TRUE;
+    }
+
+    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        touched = true;
+        return super.dispatchKeyEvent(event);
     }
 
     private void load() {
@@ -288,15 +404,13 @@ public final class WallpaperGalleryActivity extends Activity {
         for (GalleryShelf shelf : shelfModels) previous.put(shelf.id, shelf);
         boolean restoreFocus = !previous.isEmpty() && shelvesGrid.hasFocus();
         int priorPosition = shelvesGrid.getSelectedPosition();
-        boolean priorFooter = !shelfModels.isEmpty() && priorPosition == shelfModels.size() + 1;
-        String priorShelfId = priorPosition > 0 && priorPosition <= shelfModels.size()
-                ? shelfModels.get(priorPosition - 1).id : null;
+        String priorShelfId = priorPosition >= 0 && priorPosition < shelfModels.size()
+                ? shelfModels.get(priorPosition).id : null;
         if (rawGroups.length() > 1) {
             statusPill.setVisibility(View.GONE);
         }
         lastGroups = rawGroups;
         downloadedState.clear();
-        screensaverSection = null;
         if (animateFocus && shelfModels.isEmpty())
             entranceUntil = Math.max(entranceUntil, android.os.SystemClock.uptimeMillis() + 900);
         shelfModels.clear();
@@ -361,19 +475,20 @@ public final class WallpaperGalleryActivity extends Activity {
             }
             shelfModels.add(model);
         }
-        int nextPosition = !restoreFocus ? (shelfModels.isEmpty() ? 0 : 1) : 0;
-        if (restoreFocus && priorFooter) nextPosition = shelfModels.size() + 1;
-        else if (restoreFocus && priorShelfId != null) {
-            nextPosition = Math.min(Math.max(1, priorPosition), shelfModels.size());
+        int nextPosition = 0;
+        if (priorShelfId != null) {
+            nextPosition = Math.min(priorPosition, Math.max(0, shelfModels.size() - 1));
             for (int i = 0; i < shelfModels.size(); i++)
-                if (priorShelfId.equals(shelfModels.get(i).id)) { nextPosition = i + 1; break; }
+                if (priorShelfId.equals(shelfModels.get(i).id)) { nextPosition = i; break; }
         }
         final int focusPosition = nextPosition;
         shelfAdapter.notifyDataSetChanged();
         shelvesGrid.post(() -> {
             if (isDestroyed()) return;
             shelvesGrid.setSelectedPosition(focusPosition);
-            shelvesGrid.requestFocus();
+            // Not while the user is on the tabs or the screensaver page.
+            if (tab == TAB_WALLPAPER && (restoreFocus || !touched)) shelvesGrid.requestFocus();
+            readyTabs();
         });
     }
 
@@ -468,10 +583,7 @@ public final class WallpaperGalleryActivity extends Activity {
     }
 
     private final class ShelfAdapter extends RecyclerView.Adapter<RowHolder> {
-        @Override public int getItemViewType(int position) {
-            return position == 0 ? 0 : position == shelfModels.size() + 1 ? 2 : 1;
-        }
-        @Override public int getItemCount() { return shelfModels.size() + 2; }
+        @Override public int getItemCount() { return shelfModels.size(); }
         @Override public void onDetachedFromRecyclerView(RecyclerView recycler) {
             for (GalleryShelf shelf : shelfModels) {
                 if (shelf.view != null) PageImages.release(shelf.view);
@@ -489,23 +601,13 @@ public final class WallpaperGalleryActivity extends Activity {
             releaseShelf(holder);
             FrameLayout frame = (FrameLayout) holder.itemView;
             frame.removeAllViews();
-            View content;
-            if (position == 0) {
-                content = galleryHeader;
-                if (content.getParent() instanceof ViewGroup) ((ViewGroup) content.getParent()).removeView(content);
-            } else if (position == shelfModels.size() + 1) {
-                if (screensaverSection == null) screensaverSection = buildScreensaverSection();
-                content = screensaverSection;
-            } else {
-                GalleryShelf shelf = shelfModels.get(position - 1);
-                holder.boundShelf = shelf;
-                if (shelf.view == null) shelf.view = buildShelf(shelf);
-                content = shelf.view;
-            }
+            GalleryShelf shelf = shelfModels.get(position);
+            holder.boundShelf = shelf;
+            if (shelf.view == null) shelf.view = buildShelf(shelf);
+            View content = shelf.view;
             if (content.getParent() instanceof ViewGroup) ((ViewGroup) content.getParent()).removeView(content);
             frame.addView(content, new FrameLayout.LayoutParams(-1, -2));
-            enter(frame, position, position == 0 ? "header" : position == shelfModels.size() + 1 ? "footer"
-                    : "shelf:" + shelfModels.get(position - 1).id);
+            enter(frame, position + 1, shelf.id);
         }
 
         private void releaseShelf(RowHolder holder) {
@@ -896,6 +998,7 @@ public final class WallpaperGalleryActivity extends Activity {
             CompatApi.elevation(posterWrap, focused ? dpF(14) : 0f);
             springScale(card, focused ? 1.045f : 1f);
             if (focused) {
+                lightFrom(image);
                 countPill.setText((index + 1) + " / " + total);
                 countPill.setTextColor(0xF0FFFFFF);
                 countPill.setSelected(true);
@@ -1022,6 +1125,7 @@ public final class WallpaperGalleryActivity extends Activity {
             if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) add.requestFocus();
             return true;
         });
+        add.setTag(R.id.hint, Boolean.TRUE);
         add.setOnKeyListener((v, code, event) -> {
             if (code != android.view.KeyEvent.KEYCODE_DPAD_UP) return false;
             if (event.getAction() == android.view.KeyEvent.ACTION_DOWN) lan.requestFocus();
@@ -1493,300 +1597,8 @@ public final class WallpaperGalleryActivity extends Activity {
         });
     }
 
-    /** Bottom screensaver switch and start-time selector, aligned with GenTV's frosted settings glass. */
-    private View buildScreensaverSection() {
-        LinearLayout section = new LinearLayout(this);
-        section.setOrientation(LinearLayout.VERTICAL);
-        section.setClipChildren(false);
-        section.setClipToPadding(false);
-        section.setPadding(padH, dp(26), padH, 0);
-
-        TextView heading = new TextView(this);
-        heading.setText(copy("屏保设置", "Screensaver"));
-        heading.setTextColor(INK_LIGHT);
-        heading.setTextSize(19f);
-        heading.setTypeface(fontMedium);
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        hlp.bottomMargin = dp(12);
-        section.addView(heading, hlp);
-
-        LinearLayout plate = new LinearLayout(this);
-        plate.setOrientation(LinearLayout.VERTICAL);
-        plate.setClipChildren(false);
-        plate.setClipToPadding(false);
-        plate.setPadding(dp(22), dp(16), dp(22), dp(16));
-        plate.setBackground(roundRect(0x12FFFFFF, 0x1EFFFFFF, 20));
-
-        // Row 1: what the screensaver shows, or off. Aerial videos by default.
-        LinearLayout switchRow = new LinearLayout(this);
-        switchRow.setOrientation(LinearLayout.HORIZONTAL);
-        switchRow.setGravity(Gravity.CENTER_VERTICAL);
-        switchRow.setClipChildren(false);
-        switchRow.setClipToPadding(false);
-
-        LinearLayout switchMeta = new LinearLayout(this);
-        switchMeta.setOrientation(LinearLayout.VERTICAL);
-        TextView switchTitle = new TextView(this);
-        switchTitle.setText(copy("屏保", "Screensaver"));
-        switchTitle.setTextColor(INK_LIGHT);
-        switchTitle.setTextSize(15.5f);
-        switchTitle.setTypeface(fontMedium);
-        switchMeta.addView(switchTitle);
-
-        TextView switchDesc = new TextView(this);
-        switchDesc.setText(copy("桌面空闲达到启动时间后进入", "Starts after Home is idle"));
-        switchDesc.setTextColor(INK_MUTED);
-        switchDesc.setTextSize(12.5f);
-        switchDesc.setTypeface(fontRegular);
-        LinearLayout.LayoutParams dLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        dLp.topMargin = dp(2);
-        switchMeta.addView(switchDesc, dLp);
-        switchRow.addView(switchMeta, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        LinearLayout styles = new LinearLayout(this);
-        styles.setOrientation(LinearLayout.HORIZONTAL);
-        styles.setGravity(Gravity.CENTER_VERTICAL);
-        styles.setClipChildren(false);
-        styles.setClipToPadding(false);
-        styleChips.clear();
-        String[][] choices = {
-                {ScreensaverIdle.STYLE_AERIAL, copy("航拍视频", "Aerial")},
-                {ScreensaverIdle.STYLE_FLIP_CLOCK, copy("翻页时钟", "Flip clock")},
-                {ScreensaverIdle.STYLE_WALLPAPER, copy("当前壁纸", "Wallpaper")},
-                {"", copy("关闭屏保", "Off")}};
-        for (int i = 0; i < choices.length; i++) {
-            String style = choices[i][0];
-            TextView chip = screensaverChip(choices[i][1], style, () -> setScreensaverStyle(style));
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
-            if (i > 0) clp.setMarginStart(dp(10));
-            styles.addView(chip, clp);
-            styleChips.add(chip);
-        }
-        switchRow.addView(styles, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        plate.addView(switchRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        clockRows = buildClockRows();
-        plate.addView(clockRows, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        addDivider(plate);
-
-        // Row 2: Screensaver start delay time chips (2 min / 10 min / 60 min)
-        timeRow = new LinearLayout(this);
-        timeRow.setOrientation(LinearLayout.HORIZONTAL);
-        timeRow.setGravity(Gravity.CENTER_VERTICAL);
-        timeRow.setClipChildren(false);
-        timeRow.setClipToPadding(false);
-
-        TextView timeTitle = new TextView(this);
-        timeTitle.setText(copy("启动时间", "Start after"));
-        timeTitle.setTextColor(INK_LIGHT);
-        timeTitle.setTextSize(15.5f);
-        timeTitle.setTypeface(fontMedium);
-        timeRow.addView(timeTitle, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        LinearLayout chips = new LinearLayout(this);
-        chips.setOrientation(LinearLayout.HORIZONTAL);
-        chips.setGravity(Gravity.CENTER_VERTICAL);
-        chips.setClipChildren(false);
-        chips.setClipToPadding(false);
-
-        timeChips.clear();
-        for (int i = 0; i < SCREENSAVER_OPTIONS.length; i++) {
-            final int mins = SCREENSAVER_OPTIONS[i];
-            TextView chip = screensaverChip(copy(mins + " 分钟", mins + " min"), mins,
-                    () -> setScreensaverMinutes(mins));
-
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
-            if (i > 0) clp.setMarginStart(dp(10));
-            chips.addView(chip, clp);
-            timeChips.add(chip);
-        }
-        timeRow.addView(chips, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        plate.addView(timeRow, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        section.addView(plate, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        updateScreensaverUi();
-        return section;
-    }
-
-    private void addDivider(LinearLayout plate) {
-        View divider = new View(this);
-        divider.setBackgroundColor(0x16FFFFFF);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
-        params.topMargin = dp(14);
-        params.bottomMargin = dp(14);
-        plate.addView(divider, params);
-    }
-
-    private View buildClockRows() {
-        LinearLayout rows = new LinearLayout(this);
-        rows.setOrientation(LinearLayout.VERTICAL);
-        rows.setClipChildren(false);
-        rows.setClipToPadding(false);
-
-        String[] names = {copy("石墨", "Graphite"), copy("冰川", "Glacier"),
-                copy("白瓷", "Porcelain"), copy("晨光家居", "Morning home")};
-        clockStyleChips.clear();
-        for (FlipClockStyle style : FlipClockStyle.values()) {
-            clockStyleChips.add(screensaverChip(names[style.ordinal()], style.key, () -> {
-                ProductEvents.send(this, "screensaver_setting", "clock_style", style.key);
-                saveClockSetting(edit -> edit.putString(FlipClockStyle.STYLE_KEY, style.key));
-            }));
-        }
-        addDivider(rows);
-        addClockRow(rows, copy("时钟样式", "Clock design"), clockStyleChips);
-
-        String[] levels = {copy("最亮", "Brightest"), copy("较亮", "Bright"), copy("较暗", "Dim"), copy("最暗", "Dimmest")};
-        clockBrightnessChips.clear();
-        for (int i = 0; i < FlipClockStyle.BRIGHTNESS_STEPS; i++) {
-            final int step = i;
-            clockBrightnessChips.add(screensaverChip(levels[i], step, () -> {
-                ProductEvents.send(this, "screensaver_setting", "clock_brightness", step);
-                saveClockSetting(edit -> edit.putInt(FlipClockStyle.BRIGHTNESS_KEY, step));
-            }));
-        }
-        addDivider(rows);
-        addClockRow(rows, copy("时钟亮度", "Clock brightness"), clockBrightnessChips);
-        return rows;
-    }
-
-    private void addClockRow(LinearLayout rows, String label, List<TextView> chips) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setClipChildren(false);
-        row.setClipToPadding(false);
-        TextView title = new TextView(this);
-        title.setText(label);
-        title.setTextColor(INK_LIGHT);
-        title.setTextSize(15.5f);
-        title.setTypeface(fontMedium);
-        row.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        for (TextView chip : chips) {
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
-            if (chip != chips.get(0)) params.setMarginStart(dp(10));
-            row.addView(chip, params);
-        }
-        rows.addView(row, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-    }
-
-    private interface SettingEdit { void apply(SharedPreferences.Editor edit); }
-
-    private void saveClockSetting(SettingEdit change) {
-        SharedPreferences prefs = settingsPrefs();
-        SharedPreferences.Editor edit = prefs.edit();
-        change.apply(edit);
-        edit.putLong(Config.SETTINGS_REVISION_KEY, prefs.getLong(Config.SETTINGS_REVISION_KEY, 0) + 1).apply();
-        updateScreensaverUi();
-    }
-
     private SharedPreferences settingsPrefs() {
         return getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
-    }
-
-    private int currentScreensaverMinutes() {
-        return ScreensaverIdle.minutes(settingsPrefs().getInt(
-                ScreensaverIdle.MINUTES_KEY, ScreensaverIdle.DEFAULT_MINUTES));
-    }
-
-    /** A chip of the screensaver plate: focused white, selected brighter glass, otherwise quiet. */
-    private TextView screensaverChip(String label, Object tag, Runnable action) {
-        TextView chip = new TextView(this);
-        chip.setTag(tag);
-        chip.setText(label);
-        chip.setTextSize(13.5f);
-        chip.setTypeface(fontMedium);
-        chip.setGravity(Gravity.CENTER);
-        chip.setSingleLine(true);
-        chip.setPadding(dp(18), 0, dp(18), 0);
-        chip.setFocusable(true);
-        chip.setClickable(true);
-        CompatApi.disableDefaultFocusHighlight(chip);
-        chip.setOnFocusChangeListener((v, focused) -> {
-            updateScreensaverUi();
-            CompatApi.elevation(chip, focused ? dpF(8) : 0f);
-            springScale(chip, focused ? 1.05f : 1f);
-        });
-        chip.setOnClickListener(v -> action.run());
-        return chip;
-    }
-
-    private String currentScreensaverStyle() {
-        return ScreensaverIdle.style(settingsPrefs().getString(ScreensaverIdle.STYLE_KEY, ScreensaverIdle.STYLE_AERIAL));
-    }
-
-    /** A style turns the screensaver on (with its last start time); "" turns it off. */
-    private void setScreensaverStyle(String style) {
-        ProductEvents.send(this, "screensaver_setting", "style", style.isEmpty() ? "off" : style);
-        SharedPreferences prefs = settingsPrefs();
-        SharedPreferences.Editor edit = prefs.edit();
-        int current = currentScreensaverMinutes();
-        if (style.isEmpty()) {
-            if (current > 0) edit.putInt(KEY_LAST_SCREENSAVER_MINUTES, current);
-            edit.putInt(ScreensaverIdle.MINUTES_KEY, 0);
-        } else {
-            edit.putString(ScreensaverIdle.STYLE_KEY, style);
-            if (current == 0) {
-                int restore = ScreensaverIdle.minutes(prefs.getInt(
-                        KEY_LAST_SCREENSAVER_MINUTES, ScreensaverIdle.DEFAULT_MINUTES));
-                edit.putInt(ScreensaverIdle.MINUTES_KEY, restore == 0 ? ScreensaverIdle.DEFAULT_MINUTES : restore);
-            }
-        }
-        edit.putLong(Config.SETTINGS_REVISION_KEY, prefs.getLong(Config.SETTINGS_REVISION_KEY, 0) + 1).apply();
-        updateScreensaverUi();
-    }
-
-    private void setScreensaverMinutes(int minutes) {
-        ProductEvents.send(this, "screensaver_setting", "minutes", Math.max(0, minutes));
-        SharedPreferences prefs = settingsPrefs();
-        prefs.edit()
-                .putInt(ScreensaverIdle.MINUTES_KEY, minutes)
-                .putInt(KEY_LAST_SCREENSAVER_MINUTES, minutes)
-                .putLong(Config.SETTINGS_REVISION_KEY, prefs.getLong(Config.SETTINGS_REVISION_KEY, 0) + 1)
-                .apply();
-        updateScreensaverUi();
-    }
-
-    private void updateScreensaverUi() {
-        int current = currentScreensaverMinutes();
-        boolean enabled = current > 0;
-        String style = enabled ? currentScreensaverStyle() : "";
-        for (TextView chip : styleChips) styleScreensaverChip(chip, style.equals(chip.getTag()));
-        if (clockRows != null) clockRows.setVisibility(ScreensaverIdle.STYLE_FLIP_CLOCK.equals(style) ? View.VISIBLE : View.GONE);
-        String clock = FlipClockStyle.of(settingsPrefs().getString(FlipClockStyle.STYLE_KEY, "")).key;
-        int brightness = FlipClockStyle.brightness(settingsPrefs().getInt(FlipClockStyle.BRIGHTNESS_KEY, 0));
-        for (TextView chip : clockStyleChips) styleScreensaverChip(chip, clock.equals(chip.getTag()));
-        for (TextView chip : clockBrightnessChips) styleScreensaverChip(chip, (Integer) chip.getTag() == brightness);
-        if (timeRow != null) {
-            timeRow.setAlpha(enabled ? 1f : 0.55f);
-        }
-        for (TextView chip : timeChips) styleScreensaverChip(chip, enabled && (Integer) chip.getTag() == current);
-    }
-
-    private void styleScreensaverChip(TextView chip, boolean selected) {
-        if (chip.isFocused()) {
-            chip.setBackground(roundRect(FOCUS_WHITE, 0, 18));
-            chip.setTextColor(INK_DARK);
-        } else if (selected) {
-            chip.setBackground(roundRect(0x2EFFFFFF, 0x5CFFFFFF, 18));
-            chip.setTextColor(INK_LIGHT);
-        } else {
-            chip.setBackground(roundRect(0x12FFFFFF, 0x20FFFFFF, 18));
-            chip.setTextColor(INK_MUTED);
-        }
     }
 
     private String resolveActiveCatalogId() {
@@ -1891,6 +1703,8 @@ public final class WallpaperGalleryActivity extends Activity {
         return "zh".equals(CompatApi.locale(getResources().getConfiguration()).getLanguage()) ? zh : en;
     }
 
+    private int u(float value) { return Math.round(value * unit); }
+
     private int dp(int value) {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
@@ -1953,6 +1767,8 @@ public final class WallpaperGalleryActivity extends Activity {
 
     @Override protected void onDestroy() {
         closePage();
+        if (screensaverPage != null) screensaverPage.close();
+        backdrop.release();
         PageImages.release(findViewById(android.R.id.content));
         shelvesGrid.setAdapter(null);
         shelvesGrid.getRecycledViewPool().clear();

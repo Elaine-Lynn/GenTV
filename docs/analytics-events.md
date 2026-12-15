@@ -52,7 +52,7 @@
 | `file_transfer` | 传文件 | `step`: `start`（`result`: `unavailable`）、`receive`（`result`: `ok` / `interrupted`，`kind`，`size_mb`）、`open`（`kind`）、`install`（`result`: `ok` / `cancelled` / `fail`，`status`）；`kind`: `apk` / `image` / `video` / `audio` / `other` |
 | `wallpaper` | 壁纸 | `action`: `apply_online`（`result`: `ok` / `fail`，`mode`: `single` / `shuffle`，`source`: `cache` / `download`，`reason`）、`apply_default`、`use_local`、`import_local` / `import_lan`（`result`: `ok` / `fail`） |
 | `screensaver_setting` | 修改屏保设置 | `style`: `aerial` / `flip_clock` / `wallpaper` / `off`；或 `minutes` 等待分钟数；或 `clock_style` 翻页时钟样式（`graphite` / `glacier` / `porcelain` / `morning`）；或 `clock_brightness` 翻页时钟亮度（0 最亮至 3 最暗） |
-| `screensaver_start` | 进入屏保 | `trigger`: `idle` / `back`，`style`: `aerial` / `flip_clock` / `wallpaper` |
+| `screensaver_start` | 进入屏保 | `trigger`: `idle` / `back` / `preview`（在「壁纸与屏保」里全屏预览），`style`: `aerial` / `flip_clock` / `wallpaper` |
 | `child_mode` | 儿童模式 | `action`: `enable`（`service`: `connected` / `missing`）/ `disable` / `challenge_start` / `question_passed` / `question_failed`（`wrong` 连续答错次数）/ `parent_unlock` |
 | `setting_change` | 修改 GenTV 设置 | `key`: `shape` / `corner` / `columns` / `spacing` / `dock_opacity` / `animations` / `advanced_effects` / `system_folder`，`value` 新的取值（选项序号、数值或 0/1） |
 | `default_home` | 设为默认桌面 | `result`: `already` / `ok` / `not_verified` / `unavailable` |
