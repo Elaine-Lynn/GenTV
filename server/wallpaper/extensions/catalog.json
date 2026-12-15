@@ -656,6 +656,144 @@
       ],
       "repository": "earthpanda/localsend-custom",
       "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
+    },
+    {
+      "id": "jellyfin",
+      "package": "org.jellyfin.androidtv",
+      "source": "community",
+      "name": "Jellyfin",
+      "nameEn": "Jellyfin",
+      "summary": "连接个人 Jellyfin 媒体服务器，在桌面直接续播最近影片。",
+      "summaryEn": "Connect to your Jellyfin server and resume recent movies and shows from Home.",
+      "description": "开源自由软件媒体系统的官方 Android TV 客户端适配版。支持连接自建 Jellyfin 服务端、浏览电影/剧集媒体库与直播电视；加入 GenTV 首页第一行后，聚焦应用图标即可在桌面展示最近观看与续播海报，遥控器点击直达对应影片。",
+      "descriptionEn": "Community TV build of the open-source Jellyfin media client. Stream movies, series and live TV from your own Jellyfin server. When placed on GenTV's first Home row, focusing the icon reveals your continue-watching artwork and opens playback in one click.",
+      "author": "Jellyfin Contributors",
+      "authorEn": "Jellyfin Contributors",
+      "tags": ["媒体库", "开源", "自建影音"],
+      "tagsEn": ["Media server", "Open source", "Self-hosted"],
+      "homeShows": ["继续观看", "媒体库海报", "一键续播"],
+      "homeShowsEn": ["Continue watching", "Artwork cards", "Quick resume"],
+      "screenshots": [
+        {
+          "file": "jellyfin-gentv-home.jpg",
+          "caption": "桌面内容：聚焦显示最近观看海报与续播入口",
+          "captionEn": "On Home: continue watching posters when focused"
+        },
+        {
+          "file": "jellyfin-app-home.jpg",
+          "caption": "应用内：媒体库首页推荐与最新片单",
+          "captionEn": "In the app: home rows and latest media"
+        },
+        {
+          "file": "jellyfin-app-library.jpg",
+          "caption": "应用内：影片分类与海报墙浏览",
+          "captionEn": "In the app: library poster grid"
+        },
+        {
+          "file": "jellyfin-app-detail.jpg",
+          "caption": "应用内：影片详情、演职员与播放操作",
+          "captionEn": "In the app: item details and playback"
+        },
+        {
+          "file": "jellyfin-app-settings.jpg",
+          "caption": "设置：服务器账号与播放偏好配置",
+          "captionEn": "Settings: server account and playback options"
+        }
+      ],
+      "repository": "backrt/jellyfin-androidtv",
+      "signingCertificateSha256": "abf1d92a7adcc4e89475322b9f41d6c9dde14dc6b698bee3da8a8054d506cde8"
+    },
+    {
+      "id": "nova",
+      "package": "org.courville.nova",
+      "source": "community",
+      "name": "NOVA Video Player",
+      "nameEn": "NOVA Video Player",
+      "summary": "本地与 SMB/UPnP 局域网影音播放器，桌面直达媒体分类。",
+      "summaryEn": "Local and SMB/UPnP network video player with Home shortcuts to your library.",
+      "description": "开源全能本地/局域网视频播放器（原 Archos Video）。支持 SMB、FTP、SFTP、UPnP 与外置存储自动刮削海报墙，内置字幕下载与硬件解码；接入 GHCP 1 后可在 GenTV 桌面直接展示内部存储、网络共享、电影、剧集与搜索等快捷入口。",
+      "descriptionEn": "Open-source universal video player for local storage, USB drives and SMB/UPnP network shares with automatic metadata scraping. With GHCP 1 support, GenTV Home displays direct shortcuts to internal storage, network shares, movies, TV shows and search.",
+      "author": "Courville Software",
+      "authorEn": "Courville Software",
+      "tags": ["本地播放", "SMB/NAS", "开源播放器"],
+      "tagsEn": ["Local player", "SMB/NAS", "Open source"],
+      "homeShows": ["最近播放", "局域网共享", "媒体分类入口"],
+      "homeShowsEn": ["Recent playback", "Network shares", "Library shortcuts"],
+      "screenshots": [
+        {
+          "file": "nova-gentv-home.jpg",
+          "caption": "桌面内容：存储位置与影音分类快捷卡片",
+          "captionEn": "On Home: storage and media category shortcuts"
+        },
+        {
+          "file": "nova-app-home.jpg",
+          "caption": "应用内：电视端主界面与分类导航",
+          "captionEn": "In the app: TV main menu and categories"
+        },
+        {
+          "file": "nova-app-movies.jpg",
+          "caption": "应用内：自动刮削的电影海报墙",
+          "captionEn": "In the app: scraped movie poster library"
+        },
+        {
+          "file": "nova-app-network.jpg",
+          "caption": "应用内：SMB / UPnP 局域网共享浏览",
+          "captionEn": "In the app: SMB and UPnP network browser"
+        },
+        {
+          "file": "nova-app-settings.jpg",
+          "caption": "设置：解码器、字幕与媒体库偏好",
+          "captionEn": "Settings: decoder, subtitles and library options"
+        }
+      ],
+      "repository": "backrt/aos-AVP",
+      "signingCertificateSha256": "cdcc890ef1fbec64f6201cb8db4c0ec3f7183620ea0f9707a3975a2999f9989a"
+    },
+    {
+      "id": "streamyfin",
+      "package": "com.fredrikburmester.streamyfin",
+      "source": "community",
+      "name": "Streamyfin",
+      "nameEn": "Streamyfin",
+      "summary": "现代跨平台 Jellyfin 客户端，桌面展示正在观看进度与海报。",
+      "summaryEn": "Modern Jellyfin client showing your in-progress movies and episodes on Home.",
+      "description": "基于 React Native / Expo 打造的现代化 Jellyfin 客户端，支持多服务器切换、精细化筛选、片库浏览与 Seerr 求片集成。加入 GenTV 首页第一行后，可在桌面以网格海报展示正在观看与近期内容及播放进度，点击直达详情或播放。",
+      "descriptionEn": "A modern cross-platform Jellyfin client built with Expo, featuring smooth library browsing, filtering and Seerr integration. When pinned to GenTV's first row, its Home grid highlights your in-progress titles with cover art and progress bars.",
+      "author": "Fredrik Burmester",
+      "authorEn": "Fredrik Burmester",
+      "tags": ["Jellyfin", "现代化 UI", "开源"],
+      "tagsEn": ["Jellyfin", "Modern UI", "Open source"],
+      "homeShows": ["播放进度", "封面网格", "最近片单"],
+      "homeShowsEn": ["Watch progress", "Poster grid", "Recent titles"],
+      "screenshots": [
+        {
+          "file": "streamyfin-gentv-home.jpg",
+          "caption": "桌面内容：正在观看海报与播放进度条",
+          "captionEn": "On Home: in-progress posters and progress bar"
+        },
+        {
+          "file": "streamyfin-app-home.jpg",
+          "caption": "应用内：片库首页与继续观看",
+          "captionEn": "In the app: library home and continue watching"
+        },
+        {
+          "file": "streamyfin-app-library.jpg",
+          "caption": "应用内：媒体库筛选与海报浏览",
+          "captionEn": "In the app: library filters and poster view"
+        },
+        {
+          "file": "streamyfin-app-search.jpg",
+          "caption": "应用内：全局片源搜索",
+          "captionEn": "In the app: global media search"
+        },
+        {
+          "file": "streamyfin-app-settings.jpg",
+          "caption": "设置：服务器连接与播放器选项",
+          "captionEn": "Settings: server connection and player preferences"
+        }
+      ],
+      "repository": "backrt/streamyfin",
+      "signingCertificateSha256": "4dc5300bcf12b123f85cfc52811643e1b54ab6cfd9e188153dfa56c6db3428dc"
     }
   ]
 }
