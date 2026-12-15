@@ -117,6 +117,17 @@ public class ExtensionCatalogTest {
         assertEquals("v0.2", entry.versionName);
     }
 
+    @Test public void acceptsMirroredApksUpToTheServerLimit() throws Exception {
+        String json = apk(BASE + "releases/gentv-ext-" + SHA + ".apk");
+        long limit = 256L * 1024 * 1024;
+        ExtensionCatalog.Entry atLimit = ExtensionCatalog.parse(withDownload(REPO,
+                json.replace("\"size\":9,", "\"size\":" + limit + ",")), BASE, true).get(0);
+        assertEquals(limit, atLimit.apk.size);
+        ExtensionCatalog.Entry tooLarge = ExtensionCatalog.parse(withDownload(REPO,
+                json.replace("\"size\":9,", "\"size\":" + (limit + 1) + ",")), BASE, true).get(0);
+        assertNull(tooLarge.apk);
+    }
+
     @Test public void readsCommunityRepositoriesAndTheirReleases() throws Exception {
         String url = "https://github.com/Owner/Demo/releases/download/v0.2/Demo-v0.2.apk";
         ExtensionCatalog.Entry entry = ExtensionCatalog.parse(withDownload(REPO, apk(url)), BASE, true).get(0);

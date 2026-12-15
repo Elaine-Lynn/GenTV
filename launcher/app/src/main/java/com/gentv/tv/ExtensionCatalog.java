@@ -29,6 +29,7 @@ import java.util.Set;
 final class ExtensionCatalog {
     static final int MAX_CATALOG = 256 * 1024;
     static final int MAX_IMAGE = 2 * 1024 * 1024;
+    private static final long MAX_EXTENSION_APK_BYTES = 256L * 1024 * 1024;
     private static final long MAX_IMAGE_CACHE = 16L * 1024 * 1024;
     private static final Charset UTF8 = Charset.forName("UTF-8");
 
@@ -230,7 +231,7 @@ final class ExtensionCatalog {
         String certificate = raw.optString("signingCertificateSha256", "");
         long size = raw.optLong("size", 0);
         if (!SHA256.matcher(sha).matches() || !SHA256.matcher(certificate).matches()
-                || size <= 0 || size > UpdatePackage.MAX_APK_BYTES) return null;
+                || size <= 0 || size > MAX_EXTENSION_APK_BYTES) return null;
         if (!allowedApk(url, base, repository)) return null;
         String fileName = clip(raw.optString("fileName", ""), 120);
         if (fileName.isEmpty()) fileName = url.substring(url.lastIndexOf('/') + 1);
