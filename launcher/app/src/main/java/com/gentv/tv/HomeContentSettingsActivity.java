@@ -1981,22 +1981,12 @@ public final class HomeContentSettingsActivity extends Activity {
         }
         // Android 8+ asks once per installing app. Ask before downloading, not after a large download is blocked;
         // a verified file stays cached, so the next press installs at once.
-        // Some firmware (Dangbei, for one) removes that settings page: then download anyway, so the verified file
-        // is ready the moment the permission is granted some other way.
-        if (ApkInstaller.needsPermission(this)) {
-            Intent allow = new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                    android.net.Uri.parse("package:" + getPackageName()));
-            if (allow.resolveActivity(getPackageManager()) != null) {
-                Toast.makeText(this, R.string.ext_install_permission, Toast.LENGTH_LONG).show();
-                ProductEvents.send(this, "extension", "step", "download", "result", "needs_permission");
-                try {
-                    startActivity(allow);
-                    installAfterPermission = entry;   // continues in onResume once allowed
-                    return;
-                } catch (ActivityNotFoundException | SecurityException unavailable) {
-                    // Fall through to the download.
-                }
-            }
+        // Some firmware (Dangbei, for one) removes that settings page: then go on to its own install screen.
+        if (ApkInstaller.askPermission(this, "extension")) {
+            Toast.makeText(this, R.string.ext_install_permission, Toast.LENGTH_LONG).show();
+            ProductEvents.send(this, "extension", "step", "download", "result", "needs_permission");
+            installAfterPermission = entry;   // continues in onResume once allowed
+            return;
         }
         ExtensionCatalog.Apk listed = entry.apk;
         ShareCodeApkRepository.Apk apk;
