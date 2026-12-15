@@ -42,7 +42,8 @@ import java.util.function.Consumer;
  * <ol>
  * <li>A PackageInstaller session (Android 5.0+). It skips the vendor's file-based install screen, some of which crash
  *     in their own recommendation feeds. Its result arrives as a broadcast: {@link #retryOnScreen(int)} says when a
- *     failed session should go on to the screen.</li>
+ *     failed session should go on to the screen. Without the permission to install apps the session is skipped: its
+ *     confirmation only says that GenTV is blocked.</li>
  * <li>A verified system installer, using {@code ACTION_VIEW} first for vendor compatibility, then
  *     {@code ACTION_INSTALL_PACKAGE}. An arbitrary system APK viewer is not an installer.</li>
  * <li>For the screen, the APK's address: a FileProvider {@code content://} URI on 7.0+, {@code file://} below 7.0,
@@ -76,13 +77,19 @@ final class ApkInstaller {
         }
     }
 
-    /** Opens the page that lets GenTV install apps; false when the TV has none. */
-    static boolean openPermissionSettings(Activity activity) {
+    /**
+     * Asks for the permission to install apps when it is missing: true once the system page is open, and the caller
+     * waits for the user to come back. False means go on and install, also when the TV has no such page: firmware
+     * without it (Dangbei, for one) decides in its own install screen, by the TV-wide unknown sources switch.
+     */
+    static boolean askPermission(Activity activity) {
+        if (!needsPermission(activity)) return false;
         try {
             activity.startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
                     Uri.parse("package:" + activity.getPackageName())));
             return true;
         } catch (RuntimeException unavailable) {
+            Log.w(TAG, "No install permission page, installing without it: " + unavailable);
             return false;
         }
     }
@@ -101,7 +108,7 @@ final class ApkInstaller {
         SessionAttempt attempt = new SessionAttempt(activity, worker, screenFallback, screenClosed);
         Context app = activity.getApplicationContext();
         worker.execute(() -> {
-            if (sessionsSupported()) {
+            if (sessionsSupported() && !needsPermission(app)) {
                 try {
                     commitSession(app, apk, resultAction, id -> MAIN.post(() -> attempt.committed(id)));
                     return;

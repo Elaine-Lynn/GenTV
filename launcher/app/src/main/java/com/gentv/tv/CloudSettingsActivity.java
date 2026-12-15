@@ -380,11 +380,10 @@ public final class CloudSettingsActivity extends Activity {
     private void install() {
         try {
             verified=UpdatePackage.verified(this);
-            if(ApkInstaller.needsPermission(this)) {
+            if(ApkInstaller.askPermission(this)) {
                 settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_permission_title), getString(R.string.cloud_install_permission));
                 offer(R.string.update_install_now, this::install);
                 ProductEvents.send(this, "update", "step", "install", "result", "needs_permission");
-                ApkInstaller.openPermissionSettings(this);
                 return;
             }
             ApkInstaller.openScreen(this, verified, -1, WORK, () -> {
