@@ -13,6 +13,8 @@ import java.util.Set;
 /** Bounded GHCP 1 JSON. No Android views, intents or app-defined Parcelables cross this boundary. */
 final class HomeContentModel {
     static final String CHANNEL_PREVIEW = "channel_preview";
+    /** Optional (capability {@code castPreview}): device header, up to three action rows and a phone frame with a live mirror. */
+    static final String CAST_PREVIEW = "cast_preview";
     static final String MUSIC_PLAYER = "music_player";
     /** Optional (capability {@code mediaGrid}): a lead card, two stacked cards and up to two titled lists of three. */
     static final String MEDIA_GRID = "media_grid";
@@ -24,6 +26,36 @@ final class HomeContentModel {
     final int ttlSeconds;
     final List<Item> items;
     final HomeMusicPanel.Labels musicLabels;
+    /** Only for {@link #CAST_PREVIEW}: header badges, state line and the phone frame's content. */
+    final CastPreview cast;
+    static final class CastPreview {
+        final boolean live;
+        final String status, idleTitle, idleHint, hint, overline;
+        final String idleHeader, idleFooter, idleCastTitle, idleCastDesc, idleAirplayTitle, idleAirplayDesc;
+        final String sourceType, sourceLabel;
+        final List<String> badges;
+        /** Size of the mirrored screen; 0 when unknown (the host then assumes a portrait phone). */
+        final int screenWidth, screenHeight;
+        CastPreview(JSONObject root, boolean live, List<String> badges, int screenWidth, int screenHeight)
+                throws JSONException {
+            this.live=live;
+            status=text(root,"status",40,true);
+            idleTitle=text(root,"idleTitle",40,false);
+            idleHint=text(root,"idleHint",80,false);
+            hint=text(root,"hint",80,false);
+            overline=text(root,"overline",24,false);
+            idleHeader=text(root,"idleHeader",40,false);
+            idleFooter=text(root,"idleFooter",60,false);
+            idleCastTitle=text(root,"idleCastTitle",24,false);
+            idleCastDesc=text(root,"idleCastDesc",48,false);
+            idleAirplayTitle=text(root,"idleAirplayTitle",24,false);
+            idleAirplayDesc=text(root,"idleAirplayDesc",48,false);
+            sourceType=castSourceType(root);
+            sourceLabel=text(root,"sourceLabel",24,false);
+            this.badges=Collections.unmodifiableList(badges);
+            this.screenWidth=screenWidth; this.screenHeight=screenHeight;
+        }
+    }
     static final class Item {
         /** {@code icon}: optional monochrome glyph (capability {@code itemIcon}); empty when absent. */
         final String id, title, subtitle, image, icon, activity, actionId, video;
@@ -39,11 +71,13 @@ final class HomeContentModel {
         }
     }
     private HomeContentModel(String id, String template, String title, String subtitle, String privacy,
-                             String background, int ttl, List<Item> items, HomeMusicPanel.Labels musicLabels) {
+                             String background, int ttl, List<Item> items, HomeMusicPanel.Labels musicLabels,
+                             CastPreview cast) {
         this.id=id; this.template=template; this.title=title; this.subtitle=subtitle;
         this.privacy=privacy; this.background=background; this.ttlSeconds=ttl;
         this.items=Collections.unmodifiableList(items);
         this.musicLabels = musicLabels;
+        this.cast=cast;
     }
     static HomeContentModel parse(String json) throws JSONException {
         if (json == null || json.length()>MAX_BYTES || json.getBytes(java.nio.charset.Charset.forName("UTF-8")).length>MAX_BYTES)
@@ -55,7 +89,7 @@ final class HomeContentModel {
         JSONObject root=(JSONObject)value;
         if (integer(root,"protocolMajor",1,1)!=1) throw new JSONException("major");
         String id=text(root,"snapshotId",80,true), template=text(root,"template",20,true);
-        if (!template.equals("media_row")&&!template.equals("summary")&&!template.equals("feature")&&!template.equals(CHANNEL_PREVIEW)&&!template.equals(MEDIA_GRID)&&!template.equals(MUSIC_PLAYER)) throw new JSONException("template");
+        if (!template.equals("media_row")&&!template.equals("summary")&&!template.equals("feature")&&!template.equals(CHANNEL_PREVIEW)&&!template.equals(CAST_PREVIEW)&&!template.equals(MEDIA_GRID)&&!template.equals(MUSIC_PLAYER)) throw new JSONException("template");
         String privacy=text(root,"privacy",12,true);
         if (!privacy.equals("public")&&!privacy.equals("personal")) throw new JSONException("privacy");
         int ttl=integer(root,"ttlSeconds",1,MAX_TTL_SECONDS);
@@ -65,7 +99,7 @@ final class HomeContentModel {
         if (!(raw instanceof JSONArray)) throw new JSONException("items");
         JSONArray array=(JSONArray)raw;
         boolean channels=template.equals(CHANNEL_PREVIEW);
-        int max=template.equals(MEDIA_GRID)?MAX_GRID_ITEMS:template.equals("media_row")?6:template.equals("summary")||channels?3:1;
+        int max=template.equals(MEDIA_GRID)?MAX_GRID_ITEMS:template.equals("media_row")?6:template.equals("summary")||channels||template.equals(CAST_PREVIEW)?3:1;
         if (channels && (!privacy.equals("public") || !background.isEmpty())) throw new JSONException("channel preview scope");
         if (array.length()>max) throw new JSONException("item count");
         List<Item> items=new ArrayList<>(); Set<String> ids=new HashSet<>();
@@ -97,7 +131,31 @@ final class HomeContentModel {
         }
         HomeMusicPanel.Labels musicLabels = MUSIC_PLAYER.equals(template)
                 ? new HomeMusicPanel.Labels(root.getJSONObject("musicLabels")) : null;
-        return new HomeContentModel(id,template,title,subtitle,privacy,background,ttl,items,musicLabels);
+        CastPreview cast=null;
+        if (CAST_PREVIEW.equals(template)) {
+            Object liveRaw=root.opt("live");
+            if (!(liveRaw instanceof Boolean)) throw new JSONException("live");
+            List<String> badges=new ArrayList<>();
+            Object badgeRaw=root.opt("badges");
+            if (badgeRaw!=null) {
+                if (!(badgeRaw instanceof JSONArray)||((JSONArray)badgeRaw).length()>3) throw new JSONException("badges");
+                JSONArray list=(JSONArray)badgeRaw;
+                for (int i=0;i<list.length();i++) {
+                    Object badge=list.get(i);
+                    if (!(badge instanceof String)) throw new JSONException("badges");
+                    JSONObject holder=new JSONObject(); holder.put("b",badge);
+                    String badgeText=text(holder,"b",24,true);
+                    badges.add(badgeText);
+                }
+            }
+            int screenWidth=0, screenHeight=0;
+            if (root.has("screenWidth")||root.has("screenHeight")) {
+                screenWidth=integer(root,"screenWidth",1,8192);
+                screenHeight=integer(root,"screenHeight",1,8192);
+            }
+            cast=new CastPreview(root,(Boolean)liveRaw,badges,screenWidth,screenHeight);
+        }
+        return new HomeContentModel(id,template,title,subtitle,privacy,background,ttl,items,musicLabels,cast);
     }
     static void checkStructure(String json) throws JSONException {
         // Reject deep trees before Android's recursive parser touches them, and reject duplicate keys.
@@ -140,6 +198,11 @@ final class HomeContentModel {
                     ||c>='\u2066'&&c<='\u2069')throw new JSONException(key);
         }
         return s;
+    }
+    static String castSourceType(JSONObject object) throws JSONException {
+        String type=text(object,"sourceType",16,false);
+        if(!type.isEmpty()&&!"omnicast".equals(type)&&!"airplay".equals(type))throw new JSONException("sourceType");
+        return type;
     }
     static String image(JSONObject object,String key) throws JSONException {
         if (!object.has(key)||object.isNull(key)) return "";
