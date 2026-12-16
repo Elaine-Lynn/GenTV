@@ -22,6 +22,8 @@ RESULTS = {
     'feedback_submit': {'success','failed','unconfigured'},
 }
 APPS = {'gentv_tv': 'GenTV Launcher', 'gentv_mobile': 'GenTV 手机伴侣', 'gentv_agent': 'GenTV Agent'}
+# Lowest Android API level each app can run on (launcher/ and phone/ minSdk).
+MIN_SDK = {'gentv_tv': 17, 'gentv_mobile': 26}
 TRAFFIC_LABELS = {'production':'已验证正式流量', 'test':'测试 / 模拟器', 'unverified':'未验证来源 / 历史流量'}
 AGENT_SCREENS = {'chat','devices','restore','settings'}
 AGENT_ACTIONS = {'new_chat','connect_device','execute_plan','disconnect_device'} | {
@@ -48,7 +50,7 @@ CREATE TABLE IF NOT EXISTS device_aliases(app TEXT,traffic TEXT,install TEXT,dev
 CREATE TABLE IF NOT EXISTS installs(app TEXT, traffic TEXT, install TEXT, first_day TEXT, last_day TEXT,
  PRIMARY KEY(app,traffic,install));
 CREATE TABLE IF NOT EXISTS activity(day TEXT,app TEXT,traffic TEXT,install TEXT,version TEXT,seconds INTEGER DEFAULT 0,
- sessions INTEGER DEFAULT 0,events INTEGER DEFAULT 0, PRIMARY KEY(day,app,traffic,install,version));
+ sessions INTEGER DEFAULT 0,events INTEGER DEFAULT 0,android_sdk INTEGER, PRIMARY KEY(day,app,traffic,install,version));
 CREATE TABLE IF NOT EXISTS sessions(app TEXT,traffic TEXT,install TEXT,session TEXT,started INTEGER,last_seen INTEGER,version TEXT,
  PRIMARY KEY(app,traffic,install,session));
 CREATE TABLE IF NOT EXISTS events(app TEXT,id TEXT,traffic TEXT,install TEXT,session TEXT,occurred INTEGER,received INTEGER,
@@ -81,6 +83,12 @@ def migrate_traffic(db):
             db.execute(statement)
     for table in ('device_aliases', 'installs', 'activity', 'sessions'):
         db.execute(f"UPDATE {table} SET traffic='unverified' WHERE traffic='production'")
+
+
+def migrate_android_sdk(db):
+    # Older databases predate the column; their rows keep NULL (unknown).
+    if not any(name=='android_sdk' for _,name,*_ in db.execute('PRAGMA table_info(activity)')):
+        db.execute('ALTER TABLE activity ADD COLUMN android_sdk INTEGER')
 
 
 def resolve_traffic(app, claimed, raw, signature):
@@ -138,12 +146,12 @@ def ingest(environ, state):
     traffic=resolve_traffic(app,traffic,raw,environ.get('HTTP_X_GENTV_ANALYTICS_SIGNATURE',''))
     if app=='gentv_agent':
         if type(schema) is not int or schema!=4 or set(batch)!=fields:raise ValueError('schema')
-        vocabulary=AGENT_RESULTS
+        vocabulary=AGENT_RESULTS;sdk=None
     else:
         fields.add('android_sdk')
         if type(schema) is not int or schema not in (2,3) or set(batch)!=(fields if schema==2 else fields|{'mac_address'}):raise ValueError('schema')
         sdk=batch['android_sdk']
-        if type(sdk) is not int or not 26<=sdk<=100:raise ValueError('sdk')
+        if type(sdk) is not int or not MIN_SDK[app]<=sdk<=100:raise ValueError('sdk')
         vocabulary=RESULTS
     mac=normalize_mac(batch['mac_address']) if schema==3 else ''
     if not isinstance(version,str) or not re.fullmatch(r'[0-9]+(?:\.[0-9]+){0,2}(?:-[a-zA-Z0-9.]+)?',version) or len(version)>40:raise ValueError('version')
@@ -168,6 +176,7 @@ def ingest(environ, state):
         db.executescript(SCHEMA)
         db.execute('BEGIN IMMEDIATE')
         migrate_traffic(db)
+        migrate_android_sdk(db)
         # The random server secret is persisted once; ingestion and alias updates
         # share a transaction. Raw MACs and installation UUIDs never enter SQLite.
         if mac:
@@ -187,13 +196,13 @@ def ingest(environ, state):
                 db.execute('UPDATE activity SET sessions=MAX(0,sessions-1) WHERE day=? AND app=? AND traffic=? AND install=? AND version=?',(day(old[0]),app,traffic,install,old[1]))
                 fresh=1
             db.execute('UPDATE sessions SET version=CASE WHEN started>? THEN ? ELSE version END,started=MIN(started,?),last_seen=MAX(last_seen,?) WHERE app=? AND traffic=? AND install=? AND session=?',(at,version,at,at,app,traffic,install,session))
-            db.execute('INSERT INTO activity VALUES(?,?,?,?,?,0,?,1) ON CONFLICT(day,app,traffic,install,version) DO UPDATE SET sessions=sessions+excluded.sessions,events=events+1',(d,app,traffic,install,version,1 if fresh else 0))
+            db.execute('INSERT INTO activity(day,app,traffic,install,version,seconds,sessions,events,android_sdk) VALUES(?,?,?,?,?,0,?,1,?) ON CONFLICT(day,app,traffic,install,version) DO UPDATE SET sessions=sessions+excluded.sessions,events=events+1,android_sdk=excluded.android_sdk',(d,app,traffic,install,version,1 if fresh else 0,sdk))
             # Split foreground intervals at UTC midnight. Delta events are <=120 s.
             cursor=at-seconds*1000
             while cursor<at:
                 next_midnight=int((datetime.fromtimestamp(cursor/1000,timezone.utc).replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(days=1)).timestamp()*1000)
                 stop=min(at,next_midnight);amount=(stop-cursor)/1000
-                db.execute('INSERT INTO activity VALUES(?,?,?,?,?,?,0,0) ON CONFLICT(day,app,traffic,install,version) DO UPDATE SET seconds=seconds+excluded.seconds',(day(cursor),app,traffic,install,version,amount))
+                db.execute('INSERT INTO activity(day,app,traffic,install,version,seconds,sessions,events,android_sdk) VALUES(?,?,?,?,?,?,0,0,?) ON CONFLICT(day,app,traffic,install,version) DO UPDATE SET seconds=seconds+excluded.seconds,android_sdk=COALESCE(activity.android_sdk,excluded.android_sdk)',(day(cursor),app,traffic,install,version,amount,sdk))
                 # First observed duration may start on the prior day.
                 db.execute('UPDATE installs SET first_day=MIN(first_day,?) WHERE app=? AND traffic=? AND install=?',(day(cursor),app,traffic,install))
                 cursor=stop

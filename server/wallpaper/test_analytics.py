@@ -204,7 +204,7 @@ class AnalyticsTest(unittest.TestCase):
     def test_migrates_legacy_production_and_preserves_test_and_new_verified_rows(self):
         path=self.state/'analytics.sqlite3'
         with sqlite3.connect(path) as db:
-            db.executescript(analytics.SCHEMA.replace('PRIMARY KEY(app,traffic,id)','PRIMARY KEY(app,id)'))
+            db.executescript(analytics.SCHEMA.replace('PRIMARY KEY(app,traffic,id)','PRIMARY KEY(app,id)').replace(',android_sdk INTEGER',''))
             install='old-install'
             for index,traffic in enumerate(('production','test')):
                 db.execute('INSERT INTO installs VALUES(?,?,?,?,?)',('gentv_tv',traffic,install,'2026-11-03','2026-11-03'))
@@ -218,3 +218,37 @@ class AnalyticsTest(unittest.TestCase):
         with sqlite3.connect(path) as db:
             self.assertTrue(analytics.has_verified_traffic(db))
             self.assertEqual(db.execute('SELECT traffic FROM events WHERE id=?',('0',)).fetchone(),('unverified',))
+            self.assertEqual(db.execute("SELECT android_sdk FROM activity WHERE traffic='unverified'").fetchone(),(None,))
+            self.assertEqual(db.execute("SELECT android_sdk FROM activity WHERE traffic='production'").fetchone(),(34,))
+
+    def sdk_rows(self):
+        with sqlite3.connect(self.state/'analytics.sqlite3') as db:
+            return db.execute('SELECT day,app,version,android_sdk FROM activity ORDER BY day,app').fetchall()
+
+    def test_tv_android_4_2_batch_is_stored_with_its_sdk(self):
+        b=self.batch();b['android_sdk']=16
+        self.assertEqual(self.post(b),'400 Bad Request')
+        self.assertFalse((self.state/'analytics.sqlite3').exists())
+        b=self.batch();b.update(schema_version=3,mac_address='',android_sdk=17)
+        self.assertEqual(self.post(b),'204 No Content')
+        self.assertEqual(self.data()['totals']['active'],1)
+        self.assertEqual(self.sdk_rows(),[('2026-11-03','gentv_tv','3.7.3',17)])
+
+    def test_mobile_sdk_floor_stays_at_android_8(self):
+        for sdk,status in ((17,'400 Bad Request'),(25,'400 Bad Request'),(26,'204 No Content')):
+            b=self.batch();b.update(app='gentv_mobile',android_sdk=sdk)
+            self.assertEqual(self.post(b),status)
+        self.assertEqual(self.sdk_rows(),[('2026-11-03','gentv_mobile','3.7.3',26)])
+
+    def test_sdk_follows_system_upgrade_and_midnight_split(self):
+        at=int(datetime(2026,11,2,0,0,30,tzinfo=timezone.utc).timestamp()*1000)
+        b=self.batch([self.event(name='heartbeat',seconds=60,at=at)]);b['android_sdk']=19
+        self.post(b)
+        self.assertEqual(self.sdk_rows(),[('2026-11-01','gentv_tv','3.7.3',19),('2026-11-02','gentv_tv','3.7.3',19)])
+        b=self.batch([self.event(1,at=at+1000)]);b['android_sdk']=22
+        self.post(b)
+        self.assertEqual(self.sdk_rows()[1],('2026-11-02','gentv_tv','3.7.3',22))
+        agent=self.batch([self.event(2)],traffic='test');agent.update(app='gentv_agent',schema_version=4,app_version='0.1.0')
+        del agent['android_sdk']
+        self.assertEqual(self.post(agent),'204 No Content')
+        self.assertIn(('2026-11-03','gentv_agent','0.1.0',None),self.sdk_rows())
