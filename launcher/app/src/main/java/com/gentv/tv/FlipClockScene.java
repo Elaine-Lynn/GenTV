@@ -340,7 +340,7 @@ final class FlipClockScene {
 
     private void drawGlacier(Canvas canvas) {
         // The picture is 4K; a 1080p screen needs half of that, and a quarter of the memory.
-        Bitmap wall = asset("wall.jpg", width <= 1920 ? 2 : 1);
+        Bitmap wall = asset("wall.webp", width <= 1920 ? 2 : 1);
         float scale = Math.max(width / (float) wall.getWidth(), height / (float) wall.getHeight());
         float w = wall.getWidth() * scale, h = wall.getHeight() * scale;
         canvas.drawBitmap(wall, null, new RectF((width - w) / 2, (height - h) / 2, (width + w) / 2, (height + h) / 2), fill(Color.BLACK));
