@@ -1184,9 +1184,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         remoteWallpaper=new RemoteWallpaper(this,root,cfg,wallpaperEndpoint,wallpaperInterval,wallpaperTest,wallpaperPlayer::hasImage);
         wallpaperPlayer.setOnImageChanged(() -> {
             remoteWallpaper.localWallpaperReady();
+            wallpaperFrameChanged();
             // After the rotation has recorded the shown picture, so the thumbnail matches it.
             root.post(() -> WallpaperThumbnail.prepare(this));
         });
+        remoteWallpaper.setOnImageChanged(this::wallpaperFrameChanged);
         WallpaperThumbnail.prepare(this);
         if (blurredWallpaper == null) {
             blurredWallpaper = new ImageView(this);
@@ -1775,44 +1777,61 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }).start();
             return;
         }
-        String backdropSource = WallpaperBackdrop.sourceKey(this);
-        Bitmap frame = videoWallpaper.frameForBlur();
+        Bitmap frame = wallpaperFrameForBlur();
         if (videoWallpaper.usesSmallHeap()) videoWallpaper.stop();
         else videoWallpaper.pause();
         blurredWallpaper.setAlpha(0f);
         blurredWallpaper.setVisibility(View.VISIBLE);
+        renderWallpaperBlur(frame, generation);
+    }
+
+    private void wallpaperFrameChanged() {
+        WallpaperBackdrop.wallpaperChanged();
+        if (wallpaperBlurred && !Config.settingsChanged(wallpaperRevision, settingsRevision())) {
+            renderWallpaperBlur(wallpaperFrameForBlur(), ++wallpaperBlurGeneration);
+        }
+    }
+
+    private Bitmap wallpaperFrameForBlur() {
+        try {
+            Bitmap frame = videoWallpaper.frameForBlur();
+            if (frame == null) frame = remoteWallpaper.stillFrame();
+            return frame == null ? wallpaperPlayer.stillFrame() : frame;
+        } catch (RuntimeException | OutOfMemoryError failure) {
+            android.util.Log.w("GenTV.Wallpaper", "Cannot capture the displayed wallpaper", failure);
+            return null;
+        }
+    }
+
+    private void renderWallpaperBlur(Bitmap frame, int generation) {
+        String backdropSource = WallpaperBackdrop.sourceKey(this);
         wallpaperBlurWorker.execute(() -> {
-            Bitmap result;
+            Bitmap result = null;
             try {
-                result = frame == null ? null : WallpaperBlur.fromFrame(frame);
-                if (result == null) result = WallpaperBackdrop.current(this);
-                if (result == null) result = remoteWallpaper.blurredFrame();
-                if (result == null) result = wallpaperPlayer.blurredFrame();
-            } catch (OutOfMemoryError exhausted) {
+                if (frame != null) result = WallpaperBlur.fromFrame(frame);
+            } catch (RuntimeException | OutOfMemoryError failure) {
                 // Blur is optional. Keep Home usable when an older TV runs short of bitmap heap.
+                android.util.Log.w("GenTV.Wallpaper", "Cannot blur the displayed wallpaper", failure);
                 if (frame != null && !frame.isRecycled()) frame.recycle();
-                root.post(() -> {
-                    if (!isDestroyed() && generation == wallpaperBlurGeneration) {
-                        wallpaperBlurReady = true;
-                        reopenToolboxIfPending();
-                    }
-                });
-                return;
             }
             Bitmap ready = result;
             root.post(() -> {
                 if (isDestroyed() || !wallpaperBlurred || generation != wallpaperBlurGeneration
-                        || !backdropSource.equals(WallpaperBackdrop.sourceKey(this))) {
+                        || Config.settingsChanged(wallpaperRevision, settingsRevision())) {
+                    if (BuildConfig.DEBUG) android.util.Log.d("GenTV.Wallpaper", "Dropped a stale wallpaper blur");
                     if (ready != null) ready.recycle();
                     return;
                 }
                 wallpaperBlurReady = true;
                 if (ready == null) {
                     blurredWallpaper.setVisibility(View.GONE);
+                    blurredWallpaper.setImageDrawable(null);
                     root.post(this::reopenToolboxIfPending);
                     return;
                 }
+                blurredWallpaper.setVisibility(View.VISIBLE);
                 blurredWallpaper.setImageBitmap(ready);
+                if (BuildConfig.DEBUG) android.util.Log.d("GenTV.Wallpaper", "Rendered wallpaper blur");
                 WallpaperBackdrop.fromHome(this, ready, backdropSource);
                 if (getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX)) {
                     blurredWallpaper.setAlpha(1f);
