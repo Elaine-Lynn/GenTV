@@ -26,6 +26,10 @@ done
 sudo -n "$release/venv/bin/pip" install -r "$release/requirements.txt"
 sudo -n chmod -R a+rX "$release"
 previous=$(readlink -f "$base/current")
+analytics=/var/lib/gentv-tv/analytics.sqlite3
+# Set only when this deployment may convert the database, so a rollback never restores an older copy.
+analytics_restorable=
+if ! sudo -n test -e "$analytics.before-compact"; then analytics_restorable=1; fi
 files='/etc/gentv-wallpaper.env /etc/systemd/system/gentv-wallpaper.service /etc/systemd/system/gentv-retention.service /etc/systemd/system/gentv-retention.timer /etc/systemd/system/gentv-backup.service /etc/systemd/system/gentv-backup.timer /etc/systemd/system/gentv-health.service /etc/systemd/system/gentv-health.timer /etc/systemd/system/gentv-app-icons.service /etc/systemd/system/gentv-app-icons.timer /etc/systemd/system/gentv-extension-mirror.service /etc/systemd/system/gentv-extension-mirror.timer /etc/nginx/snippets/gentv-tv-api.locations.conf /etc/nginx/snippets/gentv-trusted-proxies.conf /etc/nginx/conf.d/gentv-limits.conf /etc/nginx/sites-available/api.gentv.app'
 for timer in gentv-retention.timer gentv-backup.timer gentv-health.timer gentv-app-icons.timer gentv-extension-mirror.timer; do
   if sudo -n systemctl is-enabled --quiet "$timer"; then printf '%s\n' "$timer" | sudo -n tee -a "$backup/enabled" >/dev/null; fi
@@ -44,6 +48,8 @@ rollback() {
     done
     sudo -n ln -sfn "$previous" "$base/current.rollback"
     sudo -n mv -Tf "$base/current.rollback" "$base/current"
+    # The previous release cannot write the compact layout.
+    if [ -n "$analytics_restorable" ] && sudo -n test -e "$analytics.before-compact"; then sudo -n mv -f "$analytics.before-compact" "$analytics"; fi
     sudo -n systemctl daemon-reload
     if sudo -n test -f "$backup/enabled"; then sudo -n cat "$backup/enabled" | while IFS= read -r timer; do sudo -n systemctl enable "$timer"; done; fi
     if sudo -n test -f "$backup/active"; then sudo -n cat "$backup/active" | while IFS= read -r timer; do sudo -n systemctl start "$timer"; done; fi
@@ -85,6 +91,9 @@ sudo -n systemctl restart gentv-wallpaper
 curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:18765/tv/wallpaper >/dev/null
 sudo -n systemctl reload nginx
 curl -fsS --retry 3 https://api.gentv.app/tv/wallpaper >/dev/null
+# Converts a database from an earlier release; analytics uploads get 503 and retry until it finishes.
+# Runs before the backup, which needs twice the database size in free space.
+sudo -n -u www-data env PYTHONDONTWRITEBYTECODE=1 python3 "$release/analytics.py" compact "$analytics"
 sudo -n systemctl start gentv-backup.service
 sudo -n systemctl enable --now gentv-retention.timer gentv-backup.timer gentv-health.timer gentv-app-icons.timer gentv-extension-mirror.timer
 # First mirror of app tile artwork; an unreachable upstream must not undo the deployment.

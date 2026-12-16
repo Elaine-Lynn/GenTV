@@ -1,6 +1,7 @@
 """Exercise real rollback shell logic against isolated filesystem and fake services."""
-import hashlib,os,shutil,subprocess,sys,tarfile,tempfile,unittest
+import hashlib,os,shutil,sqlite3,subprocess,sys,tarfile,tempfile,unittest
 from pathlib import Path
+from test_analytics import WIDE_SCHEMA
 @unittest.skipUnless(sys.platform.startswith('linux'),'Deployment uses GNU cp/mv on its Linux host')
 class DeploymentRollbackTest(unittest.TestCase):
     def scenario(self,failure):
@@ -20,16 +21,20 @@ class DeploymentRollbackTest(unittest.TestCase):
             mirror = state/'var/lib/gentv-tv/extension-mirror'
             mirror.mkdir(parents=True)
             (mirror/'index.json').write_text('{}')
+            analytics=state/'var/lib/gentv-tv/analytics.sqlite3'
+            with sqlite3.connect(analytics) as db:db.executescript(WIDE_SCHEMA)
+            original=analytics.read_bytes()
             payload=root/'payload';(payload/'deploy').mkdir(parents=True)
             (payload/'requirements.txt').write_text('')
+            shutil.copyfile(Path(__file__).with_name('analytics.py'),payload/'analytics.py')
             for unit in script.parent.iterdir():
                 if unit.is_file():shutil.copyfile(unit,payload/'deploy'/unit.name)
             archive=root/'source.tar.gz'
             with tarfile.open(archive,'w:gz') as tar:
                 for item in payload.iterdir():tar.add(item,arcname=item.name)
             helpers={
-                'sudo':'#!/bin/sh\n[ "$1" != -n ] || shift\nexec "$@"\n',
-                'systemctl':'#!/bin/sh\nexit 0\n',
+                'sudo':'#!/bin/sh\n[ "$1" != -n ] || shift\n[ "$1" != -u ] || shift 2\nexec "$@"\n',
+                'systemctl':'#!/bin/sh\nif [ "$FAIL_STAGE" = backup ] && [ "$*" = "start gentv-backup.service" ]; then cp "$ANALYTICS" "$FAIL_MARKER"; exit 1; fi\nexit 0\n',
                 'apksigner':'#!/bin/sh\nexit 0\n',
                 'aapt':'#!/bin/sh\nexit 0\n',
                 'nginx':'#!/bin/sh\nif [ "$FAIL_STAGE" = nginx ] && [ ! -f "$FAIL_MARKER" ]; then touch "$FAIL_MARKER"; exit 1; fi\nexit 0\n',
@@ -47,11 +52,17 @@ exec '''+shutil.which('python3')+''' "$@"
             for name,body in helpers.items():
                 file=bin/name;file.write_text(body);file.chmod(0o755)
             runner=root/'run.sh';runner.write_text(source)
-            process=subprocess.run(['sh',str(runner),str(archive),hashlib.sha256(archive.read_bytes()).hexdigest()],env=dict(os.environ,PATH=str(bin)+':'+os.environ['PATH'],FAIL_STAGE=failure,FAIL_MARKER=str(root/'failed')),capture_output=True,text=True)
+            process=subprocess.run(['sh',str(runner),str(archive),hashlib.sha256(archive.read_bytes()).hexdigest()],env=dict(os.environ,PATH=str(bin)+':'+os.environ['PATH'],FAIL_STAGE=failure,FAIL_MARKER=str(root/'failed'),ANALYTICS=str(analytics)),capture_output=True,text=True)
             self.assertTrue((root/'failed').exists(),process.stdout+process.stderr)
             self.assertNotEqual(process.returncode,0,process.stdout+process.stderr)
             self.assertEqual(current.resolve(),old)
+            self.assertEqual(analytics.read_bytes(),original)
+            self.assertFalse((analytics.parent/'analytics.sqlite3.before-compact').exists())
+            if failure=='backup':
+                with sqlite3.connect(root/'failed') as db:
+                    self.assertTrue(db.execute("SELECT 1 FROM sqlite_master WHERE name='event_details'").fetchone())
             for path in paths:self.assertEqual((state/path.lstrip('/')).read_text(),'original '+path)
             self.assertFalse((state/'var/tmp/gentv-wallpaper-deploy.lock').exists())
     def test_nginx_failure_restores_all_configuration(self):self.scenario('nginx')
+    def test_failure_after_compaction_restores_the_analytics_database(self):self.scenario('backup')
     def test_post_switch_health_failure_restores_release_and_configuration(self):self.scenario('health')

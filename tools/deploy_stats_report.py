@@ -52,7 +52,7 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         archive=Path(tmp)/'report.tar.gz'
         with tarfile.open(archive,'w:gz') as tar:
-            for name in ['report.py','analytics_report.py','report.html','requirements.txt','deploy/gentv-report.service','deploy/nginx-report.locations.conf']:
+            for name in ['report.py','analytics_report.py','analytics.py','report.html','requirements.txt','deploy/gentv-report.service','deploy/nginx-report.locations.conf']:
                 tar.add(ROOT/'server/wallpaper'/name,arcname=name)
         subprocess.run(['scp',*options,str(archive),a.host+':/var/tmp/gentv-report-source.tar.gz'],check=True)
         script=REMOTE.replace('ARCHIVE_SHA',hashlib.sha256(archive.read_bytes()).hexdigest()).replace('ENV_B64',base64.b64encode(env).decode()).replace('USERS_B64',base64.b64encode(json.dumps(additional).encode()).decode())

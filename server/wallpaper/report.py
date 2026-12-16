@@ -2,7 +2,7 @@
 from contextlib import closing
 import base64
 import analytics_report
-from analytics import APPS, TRAFFIC_LABELS, QUESTION_RESULTS, QUESTION_TOPICS
+from analytics import event_days, APPS, TRAFFIC_LABELS, QUESTION_RESULTS, QUESTION_TOPICS
 import csv
 import hashlib
 import hmac
@@ -143,6 +143,7 @@ def render(data, start, end, growth=None, app_name="gentv_tv", traffic="producti
         return ('操作 · ' if kind=='action' else '')+names.get(label,label)
     g = growth if growth and growth['observed'] else None
     gt = g['totals'] if g else {}
+    path_days = event_days(app_name, 'screen_view')
     growthcards = ''.join(f'<article class="metric"><span>{label}</span><strong>{value}</strong><small>{note}</small></article>' for label,value,note in [
         ('新增去重实例', f'{gt["new"]:,}' if g else '—', '匿名安装 ID · 首次观测' if app_name=='gentv_agent' else 'MAC 优先，安装 ID 回退 · 首次观测'),
         ('区间活跃实例', f'{gt["active"]:,}' if g else '—', ('按匿名安装 ID 去重' if app_name=='gentv_agent' else f'MAC 去重 {gt.get("mac_active",0)} · ID 回退 {gt.get("fallback_active",0)}') if g else '等待有效上报'),
@@ -151,7 +152,7 @@ def render(data, start, end, growth=None, app_name="gentv_tv", traffic="producti
         ('累计前台时长', duration(gt['seconds']) if g else '—', '仅前台增量 · 不含后台或屏保'),
         ('平均每日活跃时长', duration(gt['average']) if g else '—', '总前台秒数 ÷ 每日活跃之和'),
         ('区间会话数', f'{gt["sessions"]:,}' if g else '—', '连续使用 · 离开 30 分钟后新会话'),
-        ('路径观察窗口', '最近 30 天', '固定页面和操作 · 无输入内容')])
+        ('路径观察窗口', f'最近 {path_days} 天', '固定页面和操作 · 无输入内容')])
     growthdaily=table(['日期 · UTC','新增','DAU','会话','前台时长','每活跃安装时长'],[(r['day'],r['new'],r['active'],r['sessions'],duration(r['seconds']),duration(r['average'])) for r in reversed(g['daily'])] if g else [])
     cohorts=table(['新增日期','样本数','D1 留存','D7 留存','D30 留存'],[(r[0],r[1])+tuple('未到观察日' if item is None else f'{item[0]/max(1,item[1]):.1%} ({item[0]}/{item[1]})' for item in r[2:]) for r in g['cohorts']] if g else [])
     paths=table(['来源页面 / 操作','下一步','转移次数'],[(node(a),node(b),count) for a,b,count in g['paths']] if g else [])
@@ -166,7 +167,7 @@ def render(data, start, end, growth=None, app_name="gentv_tv", traffic="producti
         before,legacy=template.split('<!-- legacy-start -->',1)
         _,after=legacy.split('<!-- legacy-end -->',1)
         template=before+after
-    replacements = dict(QUESTIONS=questions,AGENTSELECTED='selected' if app_name=='gentv_agent' else '',GROWTHCARDS=growthcards, GROWTHDAILY=growthdaily, COHORTS=cohorts, PATHS=paths, GROWTHVERSIONS=growthversions, GROWTHCHART=growthchart,
+    replacements = dict(PATHDAYS=str(path_days),QUESTIONS=questions,AGENTSELECTED='selected' if app_name=='gentv_agent' else '',GROWTHCARDS=growthcards, GROWTHDAILY=growthdaily, COHORTS=cohorts, PATHS=paths, GROWTHVERSIONS=growthversions, GROWTHCHART=growthchart,
         TVSELECTED='selected' if app_name=='gentv_tv' else '', MOBILESELECTED='selected' if app_name=='gentv_mobile' else '',
         PRODSELECTED='selected' if traffic=='production' else '', TESTSELECTED='selected' if traffic=='test' else '',
         UNVERIFIEDSELECTED='selected' if traffic=='unverified' else '',

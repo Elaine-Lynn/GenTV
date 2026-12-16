@@ -127,7 +127,8 @@ final class DesktopGuard {
                 if (DesktopGuardPolicy.firmwareSetup(resolved.priority, resolved.activityInfo.packageName,
                         resolved.activityInfo.name + "/" + resolved.activityInfo.targetActivity)) continue;
                 boolean system = (resolved.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
-                if (system || defaultPackage.equals(resolved.activityInfo.packageName)) {
+                if (DesktopGuardPolicy.homeTarget(system, defaultPackage, resolved.activityInfo.packageName,
+                        context.getPackageName())) {
                     targets.add(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.name));
                     if (resolved.activityInfo.targetActivity != null)
                         targets.add(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.targetActivity));
@@ -182,6 +183,26 @@ final class DesktopGuard {
         previousReturn = now;
         android.util.Log.i("GenTV.Guard", "Returning from the system Home");
         return true;
+    }
+
+    /** Give the default Home one chance to open after unlock when another launcher was started first. */
+    static synchronized boolean homeAfterBoot(Context context) {
+        if (SystemClock.elapsedRealtime() >= HomeKeyService.BOOT_WINDOW_MS || !unlocked(context)
+                || MainActivity.alive() || !interactive(context) || !HomeSettingsActivity.isDefaultHome(context)) return false;
+        SharedPreferences state = prefs(context);
+        String id = boot(context);
+        if ("unknown".equals(id) || id.equals(state.getString("boot_home", ""))) return false;
+        state.edit().putString("boot_home", id).apply();
+        try {
+            context.startActivity(new Intent(context, MainActivity.class).setAction(Intent.ACTION_MAIN)
+                    .addCategory(Intent.CATEGORY_HOME)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            android.util.Log.i("GenTV.Guard", "Opened Home after boot");
+            return true;
+        } catch (RuntimeException refused) {
+            android.util.Log.w("GenTV.Guard", "Home after boot was refused");
+            return false;
+        }
     }
 
     static void homeVisible(Context context, boolean visible) {

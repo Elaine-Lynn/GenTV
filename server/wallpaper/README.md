@@ -21,9 +21,9 @@
 - 电视端保存最后一次成功的目录供离线显示，没有内置的示例列表；目录不可用时只显示“暂时无法连接”。
 - 可选 `minHostVersion` 指定插件所需的最低 GenTV 版本（严格的三段数字版本，例如 `3.7.30`）。服务按既有 `User-Agent: GenTV/<版本>` 做数值比较：低于门槛、未提供版本、格式不明的请求均不返回该插件；未配置门槛的原有插件保持可见。新版电视端读取在线或离线目录时也会再次筛选。
 - 目录响应使用 `Cache-Control: private, max-age=600` 和 `Vary: User-Agent`；ETag 根据筛选后的响应内容生成，不能跨 GenTV 版本复用新旧列表。
-- `gentv-extension-mirror.timer` 每 5 分钟检查待同步任务。每个仓库的资料每 24 小时刷新，自动镜像的 Release 正常每 30 分钟检查。每轮最多发出 4 个 GitHub API 请求，滚动 60 分钟最多 48 个，待查条目按到期时间顺延。同步状态和请求额度持久化在 `/var/lib/gentv-tv/extension-mirror/`，服务重启和手动触发共用同一额度。
+- `gentv-extension-mirror.timer` 每 5 分钟检查待同步任务。每个仓库的资料每 24 小时刷新，自动镜像的 Release 正常每 2 小时检查，失败后 30 分钟重试。每轮最多发出 4 个 GitHub API 请求，滚动 60 分钟最多 48 个，待查条目按到期时间顺延。同步状态和请求额度持久化在 `/var/lib/gentv-tv/extension-mirror/`，服务重启和手动触发共用同一额度。
 - 同步发送上次的 ETag，`304` 继续使用已保存的数据。遇到 GitHub 限流，按 `Retry-After` 或 `X-RateLimit-Reset` 暂停，有连续失败时延长等待。目录接口只读本地索引，Nginx 从同一个 `/tv/releases/` 前缀提供镜像 APK。固定托管 APK 只同步仓库资料。
-- 镜像只接受最新正式 Release 的唯一 APK。服务器通过 `aapt` 和 `apksigner` 检查包名、版本号、签名，并核对 GitHub 提供的大小和 SHA-256。校验失败保留上次成功的下载；没有成功同步过的条目仍显示，但没有安装包。
+- 镜像只接受最新正式 Release 的唯一 APK。服务器通过 `aapt` 和 `apksigner` 检查包名、版本号、签名，并核对 GitHub 提供的大小和 SHA-256。校验失败保留上次成功的下载；同一个 APK（按 SHA-256）首次失败后最多再重试 3 次，之后不再下载，条目名列在同步结果的 `rejected` 中，直到上游换了文件或目录中审核的仓库、包名、证书有改动。网络中断不计入次数。没有成功同步过的条目仍显示，但没有安装包。
 - 镜像按 SHA-256 命名，重复同步不重复下载，旧 APK 从被替换或下架起保留七天。镜像目录预算为 2560 MiB，并保留至少 2 GiB 磁盘空间。部署前安装 `aapt`、`apksigner` 及 Java 运行时，首次上线前运行 `sudo systemctl start gentv-extension-mirror.service` 预热。已发布的 3.7.31 支持相同的下载路径，但仍有自身的 128 MiB 上限。
 - 汽水音乐 TV 使用 `music_player` 首页内容模板。当前正式版 3.7.29 不支持该模板，因此目录门槛设为 **3.7.30（含）**；新版 GenTV 发布前，对现有正式版保持隐藏。插件本身需要 Android 8.0+。v1.0.2（code 4）的 GitHub Release APK 已核对文件摘要和签名，原样托管在 GenTV 下载服务，以免服务器访问 GitHub API 被限流时无法安装；目录保留项目链接，后续更新需同步托管文件及固定元数据。
 
@@ -102,7 +102,7 @@ sh install-on-server.sh /var/tmp/wallpaper-source.tar.gz <sha256>
 
 `tools/deploy_tv_api.py` 使用版本化源码包部署。首次切换前保存环境、全部 service/timer、Nginx snippet 与 vhost；失败恢复配置、current 和定时器启用/运行状态。部署锁避免并发切换。隔离 Linux 故障注入测试：`python3 -m unittest discover -s server/wallpaper -v`，包含 nginx 失败及切换后健康失败回滚；macOS 跳过 GNU 工具专属测试。
 
-`gentv-backup.timer` 每日执行 `backup.py`：通过 SQLite backup API 捕获在线数据库，复制到临时库执行 integrity_check 后才将快照提交，`/var/backups/gentv-tv` 权限 700，保留最近 14 次快照。快照含反馈私密内容，禁止公开。`gentv-health.timer` 每五分钟检查 API、SQLite quick_check 与 48 小时内有效备份；异常反映在 systemd/journal 和私有 `/var/lib/gentv-tv/health.json`。没有配置邮件或即时消息通知，应在有运维通知目的地后另接外部告警。
+`gentv-backup.timer` 每日执行 `backup.py`：通过 SQLite backup API 捕获在线数据库，复制到临时库执行 integrity_check 后才将快照提交，`/var/backups/gentv-tv` 权限 700，保留最近 5 次快照（备份期间需要约两倍数据库大小的空闲磁盘）。快照含反馈私密内容，禁止公开。`gentv-health.timer` 每五分钟检查 API、SQLite quick_check 与 48 小时内有效备份；异常反映在 systemd/journal 和私有 `/var/lib/gentv-tv/health.json`。没有配置邮件或即时消息通知，应在有运维通知目的地后另接外部告警。
 
 写入端点有 Nginx 入口限流与每来源内存配额；Cloudflare 可信代理网段仅从官方 API 获取并验证 CIDR，Nginx 覆盖客户端传入的来源头。来源仅以随机密钥哈希短暂存在内存，不存入统计表。共享网络仍共享配额。
 
@@ -130,11 +130,15 @@ python3 tools/deploy_stats_report.py --host admin@YOUR_SERVER \
 
 `POST /tv/analytics` 使用严格的 schema 2 字段：`schema_version=2`、`app`（gentv_tv/gentv_mobile）、`app_version`、`android_sdk`、`install_id`（应用私有随机 UUID）、`session_id`、`traffic`（production/test）和最多 50 条 `events`。每条事件包含 event_id、occurred_at（毫秒）、sequence、name、value、foreground_seconds。`android_sdk` 按应用最低系统校验：gentv_tv 为 17–100（Android 4.2 起），gentv_mobile 为 26–100（Android 8 起）；旧 `/tv/events` 仅收手机端，仍为 26–100。服务端把该值记入 `activity.android_sdk`（每天 × 安装 × 版本一行，记最近一次上报值），用于按系统版本统计；该列加入前的历史行与 gentv_agent 行为空。请求最大 64 KiB，事件限过去 48 小时至未来 5 分钟，固定页面/操作白名单，禁止自由文本或硬件标识。累计事件 ID 与会话顺序去重；前台增量仅允许 heartbeat/session_duration 的 0–120 秒，并按 UTC 零点拆分。无后台采集服务。
 
-新数据存入独立 `analytics.sqlite3`，旧 `stats.sqlite3` 与 `mobile.sqlite3` 保持原口径，不混合安装指标。install_id 在服务端以 app 命名空间 SHA-256 存储；电视和手机不关联身份。测试/模拟器与正式流量分别聚合，报表默认 production。明细路径与会话保留 30 天，按安装实例每日活动保留 400 天，安装首末观测信息在连续 400 天不活跃后删除。每日 retention 定时器清理；数据库自动纳入已有私有备份与健康检查。
+新数据存入独立 `analytics.sqlite3`，旧 `stats.sqlite3` 与 `mobile.sqlite3` 保持原口径，不混合安装指标。install_id 在服务端以 app 命名空间 SHA-256 存储；电视和手机不关联身份。测试/模拟器与正式流量分别聚合，报表默认 production。手机端明细路径与会话保留 30 天。电视端的页面、操作明细只保留 3 天：友盟已有更细的同类数据，自建统计保留每日活动用于当天查看与核对。停留时长与心跳到达时即计入每日活动，其原始行同样只留 3 天，供重传去重（超过 48 小时的事件本就拒收）。按安装实例每日活动保留 400 天，安装首末观测信息在连续 400 天不活跃后删除。每日 retention 定时器清理；数据库自动纳入已有私有备份与健康检查。
+
+存储布局：`events` 以会话编号引用 `sessions`，不再在每行和每个索引里重复应用、安装与会话标识；`event_details` 是带原有各列的只读视图，供报表查询。生产环境的备份策略会核对统计库的表名，增删或改名须同步更新该策略。早期版本的宽表由 `analytics.py compact <数据库路径>` 转换：写入独立文件，核对行数与累计值后原子替换，原库留作 `analytics.sqlite3.before-compact`，7 天后由 retention 删除。32 MiB 以内的旧库在首次上报时自动转换，更大的由部署脚本在切换后转换，期间上报返回 503，客户端保留队列重试。部署失败会连同旧库一起恢复，转换后的少量上报会丢失。转换期间新旧两份文件并存，需为新文件留出空闲磁盘（模拟线上规模时约为旧库的 8%）。
+
+**升级顺序**：独立部署的报表须先用 `tools/deploy_stats_report.py` 更新到支持新布局的版本，再部署 API；旧版报表无法读取新布局。
 
 口径：新增为首次观测，非实际安装日；DAU/WAU/MAU 为结束日 / 滚动 7 / 滚动 30 天去重安装实例；区间活跃在整个所选区间去重。平均每日活跃时长为区间总秒数除以每天 DAU 之和。会话在首次进入前台或离开超过 30 分钟后开始；后台、电视屏保不计时。每分钟心跳用于持续前台时长和跨日活跃；离开时补计余量。事件失败在进程内短暂重试，队列最多 100 条、24 小时失效，进程终止可能丢失。
 
-D1/D7/D30 为新增队列在准确第 N 天再次活跃的比例，只对已结束的观察日给出结果；未来/进行中日期显示“未到观察日”。路径为同一应用、流量、安装、会话内按 sequence 排序的相邻固定页面/操作，跨上传批次连接，仅展示最近 30 天与所选范围交集内的 Top 30 转移。新协议没有数据时显示等待，不从旧数据推算。更换版本不改变安装 ID；关闭统计、清除数据或重装会产生新的实例。首次观测与跨流量切换均受采样覆盖影响。
+D1/D7/D30 为新增队列在准确第 N 天再次活跃的比例，只对已结束的观察日给出结果；未来/进行中日期显示“未到观察日”。路径为同一应用、流量、安装、会话内按 sequence 排序的相邻固定页面/操作，跨上传批次连接，仅展示保留期内（手机 30 天、电视 3 天）与所选范围交集内的 Top 30 转移。新协议没有数据时显示等待，不从旧数据推算。更换版本不改变安装 ID；关闭统计、清除数据或重装会产生新的实例。首次观测与跨流量切换均受采样覆盖影响。
 
 新客户端需重新明确授权，不能继承旧版 `statistics`/`enabled` 授权：电视控制中心提供独立“隐私与使用统计”，不恢复软件更新页已移除的统计区域；手机设置更新说明及测试标记开关。模拟器自动分类，手机 Debug 保持不发送。正式实体测试机需在新统计开启前标记测试。电视 3.7.3/code25 与手机 3.7.2/code18 已发布；用户升级并重新开启统计后才会收到这些新指标，旧版历史不能补算。
 

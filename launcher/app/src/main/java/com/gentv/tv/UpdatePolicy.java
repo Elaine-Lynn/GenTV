@@ -17,6 +17,18 @@ final class UpdatePolicy {
         return latest <= current || minimumSdk <= deviceSdk;
     }
 
+    /** Minutes to wait after the 1st, 2nd, ... automatic check in a row that failed; the last one repeats. */
+    private static final int[] RETRY_MINUTES = {5, 15, 60, 6 * 60, 24 * 60};
+
+    /**
+     * Whether Home's automatic check still waits after {@code failures} failed ones in a row. The pause holds
+     * within one boot: an attempt older than the uptime, or a clock set back, may check straight away.
+     */
+    static boolean retryPaused(long sinceAttempt, int failures, long uptime) {
+        int step = Math.min(Math.max(failures, 1), RETRY_MINUTES.length) - 1;
+        return sinceAttempt >= 0 && sinceAttempt < RETRY_MINUTES[step] * 60_000L && sinceAttempt < uptime;
+    }
+
     /** Mandatory policy applies only to a newer, consistent release. */
     static boolean required(long current, long latest, long minimum, boolean force) {
         if (latest <= 0 || minimum < 0 || minimum > latest) throw new IllegalArgumentException("Invalid release policy");

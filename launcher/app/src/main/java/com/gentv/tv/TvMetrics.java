@@ -27,6 +27,7 @@ public final class TvMetrics extends Application implements Application.Activity
     private int sequence;
     private long lastPause;
     private boolean sending;
+    private boolean aerialCleanupStarted;
     private final Runnable heartbeat = new Runnable() {
         @Override public void run() {
             if (visible == null) return;
@@ -47,7 +48,14 @@ public final class TvMetrics extends Application implements Application.Activity
         LegacyTrust.install(this);
         UmengMetrics.prepare(this);
         registerActivityLifecycleCallbacks(this);
-        // Reclaim old multi-GB aerial caches after upgrading, even when the saver is now off.
+        startAerialCleanup();
+    }
+
+    /** Reclaim old aerial caches once credential-encrypted storage is readable. */
+    private void startAerialCleanup() {
+        if (aerialCleanupStarted
+                || !CompatApi.userUnlocked(CompatApi.service(this, android.os.UserManager.class))) return;
+        aerialCleanupStarted = true;
         Thread cacheCleanup = new Thread(() -> {
             try { new AerialCache(new java.io.File(getFilesDir(), "aerial-cache")).trim(); }
             catch (java.io.IOException | RuntimeException failure) {
@@ -128,6 +136,9 @@ public final class TvMetrics extends Application implements Application.Activity
     }
     @Override public void onActivityResumed(Activity a) {
         if (a instanceof ScreensaverActivity) return; // passive playback is not active usage
+        // Home waiting for the user's unlock at boot: no usage yet, and the user's storage is not readable.
+        if (a instanceof MainActivity && ((MainActivity) a).waitingForUnlock()) return;
+        startAerialCleanup();
         visible = a;
         UmengMetrics.onActivityResumed(a);
         if (enabled(this)) {
