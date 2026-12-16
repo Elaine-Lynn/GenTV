@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Android 10 and later: see values/bools.xml. -->
+    <bool name="home_direct_boot">true</bool>
+</resources>

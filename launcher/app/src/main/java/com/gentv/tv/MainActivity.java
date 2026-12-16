@@ -209,6 +209,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private long wallpaperRevision;
     private boolean toolboxRestoreOpening;
     private boolean restoringWallpaperLayout;
+    /** Home activities alive in this process (DesktopGuard.bootHome: none at boot means another Home took over). */
+    private static volatile int instances;
+    /**
+     * Started before the user is unlocked (Android 10 and later only, R.bool.home_direct_boot): Home shows a plain
+     * screen and reads none of the user's storage until the unlock (waitForUnlock).
+     */
+    private boolean waitingForUnlock;
+    private BroadcastReceiver unlockReceiver;
+
+    static boolean alive() {
+        return instances > 0;
+    }
     /**
      * Home just started or was rebuilt: the tiles and the focus glass stay hidden until they are laid out and the
      * first focus has scrolled them into place, so the dock does not show mid-screen and then drop to its row.
@@ -459,6 +471,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override public void onConfigurationChanged(android.content.res.Configuration configuration) {
         super.onConfigurationChanged(configuration);
+        if (waitingForUnlock) return;
         TvScreen.adapt(this);
         // Existing views cache dp values, so rebuild them when the output scale changes.
         if (density > 0 && Math.abs(density - getResources().getDisplayMetrics().density) > 0.001f)
@@ -468,6 +481,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        instances++;
+        if (waitForUnlock()) return;
         restoringWallpaperLayout = getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX);
         takeExtensionPlacement(getIntent());
         // Keep Home awake while it is visible; the system may otherwise enter
@@ -1128,6 +1143,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
+        if (waitingForUnlock) return;
         if (childLock.showIfLocked()) return;
         if (intent != null && intent.hasExtra(EXTRA_REOPEN_TOOLBOX)) {
             toolboxRestoreOpening = false;
@@ -1193,6 +1209,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onStart() {
         super.onStart();
+        if (waitingForUnlock) return;
         stopped = false;
         started = true;
         ToolboxBackdrop.observe(toolboxBackdropChanged);
@@ -1209,6 +1226,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onResume() {
         super.onResume();
+        if (waitingForUnlock) return;
         DesktopGuard.homeVisible(this, true);
         GuardKeep.ensureHomeKey(this);
         if (inWallpaperMode) finishWallpaperMode();
@@ -1342,6 +1360,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (waitingForUnlock) return;
         if (requestCode == LAUNCHER_SETTINGS_REQUEST && resultCode == RESULT_OK
                 && data != null && data.getBooleanExtra(LauncherSettingsActivity.EXTRA_REORDER, false)) {
             getIntent().putExtra(LauncherSettingsActivity.EXTRA_REORDER, true);
@@ -1539,6 +1558,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onUserInteraction() {
         super.onUserInteraction();
+        if (waitingForUnlock) return;
         restartIdleScreensaver();
     }
 
@@ -1556,6 +1576,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onPause() {
+        if (waitingForUnlock) { super.onPause(); return; }
         hisensePicture.leave();
         DesktopGuard.homeVisible(this, false);
         if (inWallpaperMode) finishWallpaperMode();
@@ -1617,6 +1638,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onStop() {
+        if (waitingForUnlock) { super.onStop(); return; }
         ToolboxBackdrop.stopObserving(toolboxBackdropChanged);
         DesktopStore.listen(null);
         super.onStop();
@@ -1648,6 +1670,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onTrimMemory(int level) {
         super.onTrimMemory(level);
+        if (waitingForUnlock) return;
         if (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
                 || level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
                 || level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND) {
@@ -1677,6 +1700,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        if (waitingForUnlock) return;
         if (hasFocus && headerResumed) hisensePicture.enter(this);
         else hisensePicture.leave();
         if (!hasFocus && toolboxRestoreOpening) {
@@ -1703,6 +1727,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onDestroy() {
         appLoads.close();
         appWorker.close();
+        instances--;
+        if (waitingForUnlock) {
+            if (unlockReceiver != null) {
+                try { unregisterReceiver(unlockReceiver); } catch (IllegalArgumentException alreadyGone) { }
+                unlockReceiver = null;
+            }
+            wallpaperBlurWorker.close();
+            super.onDestroy();
+            return;
+        }
         if (homeContent != null) homeContent.close();
         super.onDestroy();
         unregisterReceiver(packageReceiver);
@@ -1842,6 +1876,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        if (waitingForUnlock) return super.dispatchKeyEvent(event);
         if (inWallpaperMode) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) closeWallpaperMode();
             return true;
@@ -2553,6 +2588,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     public void onBackPressed() {
+        if (waitingForUnlock) return;   // Home has nowhere to go back to
         if (inWallpaperMode) { closeWallpaperMode(); return; }
         if (homeContent != null && homeContent.back()) return;
         // Back from later rows returns to the first row; Back on the first screen starts the chosen screensaver
@@ -2705,6 +2741,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (waitingForUnlock) return super.dispatchTouchEvent(event);
         if (inWallpaperMode) {
             if (event.getActionMasked() == MotionEvent.ACTION_UP) closeWallpaperMode();
             return true;
@@ -2713,6 +2750,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     @Override public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (waitingForUnlock) return super.dispatchGenericMotionEvent(event);
         if (inWallpaperMode) { closeWallpaperMode(); return true; }
         return super.dispatchGenericMotionEvent(event);
     }
@@ -3726,6 +3764,51 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /**
+     * True while the user is still locked (the first seconds of a boot). Where Home is direct-boot aware (Android 10
+     * and later, R.bool.home_direct_boot), Android starts it this early, so another launcher that is direct-boot aware
+     * does not take the screen first; but settings, layout and wallpapers live in the user's storage, readable only
+     * after the unlock. A plain screen stands in until then (unlocked).
+     */
+    private boolean waitForUnlock() {
+        android.os.UserManager users = CompatApi.service(this, android.os.UserManager.class);
+        if (CompatApi.userUnlocked(users)) return false;
+        waitingForUnlock = true;
+        View blank = new View(this);
+        blank.setBackgroundColor(Color.BLACK);
+        setContentView(blank);
+        unlockReceiver = new BroadcastReceiver() {
+            @Override public void onReceive(Context context, Intent intent) {
+                unlocked();
+            }
+        };
+        IntentFilter filter = new IntentFilter(Intent.ACTION_USER_UNLOCKED);
+        if (Build.VERSION.SDK_INT >= 33) registerReceiver(unlockReceiver, filter, Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(unlockReceiver, filter);
+        // Unlocked between the check and the registration: the broadcast is gone already.
+        if (CompatApi.userUnlocked(users)) blank.post(this::unlocked);
+        return true;
+    }
+
+    /**
+     * The user is unlocked. Before it Android could only start a direct-boot-aware Home, so it may have started this
+     * one although another app is the default Home (GenTV only previewed): then Home goes and Android starts the
+     * default one, as its own FallbackHome does. As the default Home, it builds itself now.
+     */
+    private void unlocked() {
+        if (unlockReceiver == null || isFinishing() || isDestroyed()
+                || !CompatApi.userUnlocked(CompatApi.service(this, android.os.UserManager.class))) return;
+        unregisterReceiver(unlockReceiver);
+        unlockReceiver = null;
+        if (HomeSettingsActivity.isDefaultHome(this)) recreate();
+        else finish();
+    }
+
+    /** Home is only a stand-in until the user is unlocked (waitForUnlock); TvMetrics leaves it out of usage. */
+    boolean waitingForUnlock() {
+        return waitingForUnlock;
+    }
+
+    /**
      * Shows the tiles once Home has settled: the first focus is placed, nothing is laid out or scrolling for two
      * frames in a row (or time ran out). A cold start plays the entrance then; a rebuild just fades them in.
      */
@@ -4027,13 +4110,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         String festiveGreeting = festive ? festival.greetingText(getResources()) : "";
         // An explicitly configured name takes precedence over compact header branding.
-        if (getResources().getBoolean(R.bool.compact_header_icons) && greetingName.isEmpty()) {
+        headerLogoShown = getResources().getBoolean(R.bool.compact_header_icons) && greetingName.isEmpty();
+        if (headerLogoShown) {
             greeting.setAllCaps(false);
-            CompatApi.letterSpacing(greeting, -0.035f);
-            greeting.setTypeface(android.graphics.Typeface.create("sans-serif",android.graphics.Typeface.BOLD));
-            greeting.setTextSize(26.4f);
-            greeting.setTextColor(0x99FFFFFF);
-            greeting.setText("GenTV");
+            // The logo image (mark and wordmark, white at about 64% opacity) sits quietly over any wallpaper.
+            greeting.setText(headerLogoText());
             greeting.setContentDescription("GenTV");
         } else if (!festiveGreeting.isEmpty()) {
             greeting.setText(festiveGreeting);
@@ -4258,12 +4339,41 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** The open library came from the VPN pill (vpn_pill, no VPN app): closing it returns there while the pill still shows. */
     private boolean libraryFromVpnPill;
 
+    /** Height of the header logo image: 0.8 of the size whose letters matched the former 26.4sp bold wordmark. */
+    private static final float HEADER_LOGO_HEIGHT_DP = 20f;
+    /** The logo's letters end this far above the image's bottom (the mark hangs below them): 14 of 107 px. */
+    private static final float HEADER_LOGO_BASELINE_FROM_BOTTOM = 14f / 107f;
+    private CharSequence headerLogo;
+    /** The greeting currently shows the header logo rather than text. */
+    private boolean headerLogoShown;
+
+    /** "GenTV" drawn as the logo image; the span sets the line's height, so the image fills the line. */
+    private CharSequence headerLogoText() {
+        if (headerLogo != null) return headerLogo;
+        Drawable logo = CompatApi.drawable(this, R.drawable.gentv_header_logo);
+        int h = Math.round(HEADER_LOGO_HEIGHT_DP * density);
+        int w = Math.round((float) h * logo.getIntrinsicWidth() / logo.getIntrinsicHeight());
+        logo.setBounds(0, 0, w, h);
+        SpannableString text = new SpannableString("GenTV");
+        text.setSpan(new android.text.style.ImageSpan(logo, android.text.style.ImageSpan.ALIGN_BOTTOM),
+                0, text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        headerLogo = text;
+        return text;
+    }
+
     private void alignCompactHeaderIcons() {
         View row=findViewById(R.id.topButtons);
         if(row.getHeight()==0) return;
-        android.graphics.Rect ink=new android.graphics.Rect();
-        greeting.getPaint().getTextBounds("GenTV",0,5,ink);
-        float inkBottom=greeting.getBaseline()+ink.bottom;
+        float inkBottom;
+        if (headerLogoShown && greeting.getLayout() != null) {
+            // ALIGN_BOTTOM puts the image's bottom on the line's bottom.
+            float imageBottom = greeting.getTotalPaddingTop() + greeting.getLayout().getLineBottom(0);
+            inkBottom = imageBottom - HEADER_LOGO_BASELINE_FROM_BOTTOM * Math.round(HEADER_LOGO_HEIGHT_DP * density);
+        } else {
+            android.graphics.Rect ink=new android.graphics.Rect();
+            greeting.getPaint().getTextBounds("GenTV",0,5,ink);
+            inkBottom=greeting.getBaseline()+ink.bottom;
+        }
         float glyphBottomFromCenter=(24.5f/28f-0.5f)*Math.round(18.2f*density);
         // Move the fixed-size row, never its children's padding: negative padding feeds back
         // into TextView measurement and makes the focused background oscillate.
