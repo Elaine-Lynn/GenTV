@@ -33,6 +33,7 @@ import android.text.TextUtils;
 import android.text.format.Formatter;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -132,6 +133,7 @@ public final class HomeContentSettingsActivity extends Activity {
     private boolean childBlocked;
     private Typeface fontMedium;
     private Typeface fontRegular;
+    private ExtensionGalleryScrollView galleryScroll;
     private LinearLayout content;
     private LinearLayout tabBar;
     private LinearLayout galleryHost;
@@ -190,6 +192,10 @@ public final class HomeContentSettingsActivity extends Activity {
     private boolean dockRow;
     private static final String PAGE_PREFS = "gen_extensions_page", COMPACT_HERO = "compact_hero";
     private View firstCard;
+    private View activeTabChip;
+    private final List<List<View>> galleryRows = new ArrayList<>();
+    private View galleryFocusTarget;
+    private float galleryFocusLane = Float.NaN;
     /** setupSignature() when the gallery was last drawn. */
     private String renderedSetup = "";
 
@@ -247,7 +253,9 @@ public final class HomeContentSettingsActivity extends Activity {
         java.util.Locale locale = CompatApi.locale(getResources().getConfiguration());
         catalogSource = new ExtensionCatalog(this, locale != null && "zh".equalsIgnoreCase(locale.getLanguage()));
 
-        findViewById(R.id.extRoot).setBackground(new AmbientBackdropDrawable());
+        galleryScroll = findViewById(R.id.extRoot);
+        galleryScroll.setBackground(new AmbientBackdropDrawable());
+        galleryScroll.setAnimateFocusScroll(animateFocus);
         content = findViewById(R.id.extContent);
 
         buildPageStructure();
@@ -532,6 +540,7 @@ public final class HomeContentSettingsActivity extends Activity {
         View focused = getCurrentFocus();
         Tab focusedTab = focused != null && focused.getTag() instanceof Tab ? (Tab) focused.getTag() : null;
         tabBar.removeAllViews();
+        activeTabChip = null;
         tabBar.setVisibility(flatLayout() ? View.GONE : View.VISIBLE);
         if (flatLayout()) return;
 
@@ -563,12 +572,16 @@ public final class HomeContentSettingsActivity extends Activity {
                 activeTab = tab;
                 rebuildTabBar();
                 renderGallery(false);
+                galleryScroll.scrollTo(0, 0);
             });
+            chip.setOnKeyListener((v, key, event) -> event.getAction() == KeyEvent.ACTION_DOWN
+                    && key == KeyEvent.KEYCODE_DPAD_DOWN && firstCard != null && firstCard.requestFocus());
 
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
             if (i > 0) lp.setMarginStart(dp(6));
             tabBar.addView(chip, lp);
+            if (tab == activeTab) activeTabChip = chip;
             if (tab == focusedTab) restore = chip;
         }
         if (restore != null) restore.requestFocus();
@@ -640,6 +653,8 @@ public final class HomeContentSettingsActivity extends Activity {
                 || current == null || current.getId() == R.id.extRoot;
         // The card that had focus gets it back after the redraw, not the first one.
         Object focusedCard = !focusFirstCard && current != null && galleryHost.hasFocus() ? current.getTag() : null;
+        galleryRows.clear();
+        galleryFocusTarget = null;
         galleryHost.removeAllViews();
         View firstFocusable = null;
 
@@ -943,6 +958,7 @@ public final class HomeContentSettingsActivity extends Activity {
         View first = null;
         int cols = 4;
         for (int i = 0; i < items.size(); i += cols) {
+            List<View> cards = new ArrayList<>(cols);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setClipChildren(false);
@@ -960,13 +976,58 @@ public final class HomeContentSettingsActivity extends Activity {
                     View card = buildAppleTvCard(items.get(idx));
                     if (first == null) first = card;
                     row.addView(card, cellLp);
+                    cards.add(card);
                 } else {
                     row.addView(new View(this), cellLp);
                 }
             }
             galleryHost.addView(row, rowLp);
+            galleryRows.add(cards);
         }
         return first;
+    }
+
+    private boolean moveGalleryFocus(View card, int key) {
+        ToolboxFocusNavigation.Direction direction;
+        switch (key) {
+            case KeyEvent.KEYCODE_DPAD_LEFT: direction = ToolboxFocusNavigation.Direction.LEFT; break;
+            case KeyEvent.KEYCODE_DPAD_RIGHT: direction = ToolboxFocusNavigation.Direction.RIGHT; break;
+            case KeyEvent.KEYCODE_DPAD_UP: direction = ToolboxFocusNavigation.Direction.UP; break;
+            case KeyEvent.KEYCODE_DPAD_DOWN: direction = ToolboxFocusNavigation.Direction.DOWN; break;
+            default: return false;
+        }
+
+        int rowIndex = -1;
+        int columnIndex = -1;
+        float[][] centers = new float[galleryRows.size()][];
+        for (int r = 0; r < centers.length; r++) {
+            List<View> row = galleryRows.get(r);
+            centers[r] = new float[row.size()];
+            for (int c = 0; c < row.size(); c++) {
+                View item = row.get(c);
+                centers[r][c] = item.getLeft() + item.getWidth() / 2f;
+                if (item == card) {
+                    rowIndex = r;
+                    columnIndex = c;
+                }
+            }
+        }
+        if (rowIndex < 0) return false;
+        if (rowIndex == 0 && direction == ToolboxFocusNavigation.Direction.UP) {
+            galleryFocusTarget = null;
+            (activeTabChip == null ? heroSwitch : activeTabChip).requestFocus();
+            return true;
+        }
+
+        float lane = galleryFocusTarget == card ? galleryFocusLane : Float.NaN;
+        ToolboxFocusNavigation.Result move = ToolboxFocusNavigation.move(
+                centers, rowIndex, columnIndex, lane, direction);
+        View next = galleryRows.get(move.row).get(move.column);
+        if (next != card && next.requestFocus()) {
+            galleryFocusTarget = next;
+            galleryFocusLane = move.anchor;
+        }
+        return true;
     }
 
     private String catalogCountText() {
@@ -1051,6 +1112,8 @@ public final class HomeContentSettingsActivity extends Activity {
             caption.animate().translationY(focused ? dpF(6f) : 0f).setDuration(animateFocus ? 160 : 0).start();
         });
         cell.setOnClickListener(v -> showDetailDialog(entry));
+        cell.setOnKeyListener((v, key, event) -> event.getAction() == KeyEvent.ACTION_DOWN
+                && moveGalleryFocus(v, key));
         cell.setTag(cardTag(entry));
         return cell;
     }
