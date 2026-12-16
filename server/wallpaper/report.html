@@ -83,10 +83,10 @@ th,td{padding:12px 16px}.explanation{grid-template-columns:1fr;padding:18px;gap:
 <section class="panel"><div class="panel-head"><h2>新增与活跃趋势</h2><div class="legend"><span>新增去重实例</span><span>日活跃实例</span></div></div><div class="chart"><p class="chart-hint">窄屏可横向滑动查看完整趋势，下方提供每日明细</p>{{GROWTHCHART}}</div></section>
 <section class="panel"><div class="panel-head"><h2>每日新增与活跃</h2><span class="subtitle">UTC 自然日 · 同一安装在同一天只算一次活跃</span></div>{{GROWTHDAILY}}</section>
 <section class="panel"><div class="panel-head"><h2>新增队列留存</h2><span class="subtitle">D1 / D7 / D30：新增后的第 N 天再次活跃 · 观察日结束后计算</span></div>{{COHORTS}}</section>
-<div class="columns"><section class="panel"><div class="panel-head"><h2>新版应用版本分布</h2><span class="subtitle">跨版本使用的安装会在各版本分别计入</span></div>{{GROWTHVERSIONS}}</section><section class="panel"><div class="panel-head"><h2>常见操作路径</h2><span class="subtitle">最近 30 天与所选日期交集 · 会话内相邻步骤 Top 30</span></div>{{PATHS}}</section></div>
-<section class="panel"><div class="panel-head"><h2>新版功能事件</h2><span class="subtitle">最近 30 天与所选日期交集 · Top 50</span></div>{{FEATURES}}</section>
+<div class="columns"><section class="panel"><div class="panel-head"><h2>新版应用版本分布</h2><span class="subtitle">跨版本使用的安装会在各版本分别计入</span></div>{{GROWTHVERSIONS}}</section><section class="panel"><div class="panel-head"><h2>常见操作路径</h2><span class="subtitle">最近 {{PATHDAYS}} 天与所选日期交集 · 会话内相邻步骤 Top 30</span></div>{{PATHS}}</section></div>
+<section class="panel"><div class="panel-head"><h2>新版功能事件</h2><span class="subtitle">最近 {{PATHDAYS}} 天与所选日期交集 · Top 50</span></div>{{FEATURES}}</section>
 {{QUESTIONS}}
-<section class="panel"><div class="explanation"><div><h3>留存与时长口径</h3><p>新增按所选流量中首次观测日期分组；D1/D7/D30 为准确第 N 天活跃比例，并非期间任意回访。前台每分钟累计一次时长，离开页面补计剩余时间。强制结束或断网可能少计；这是桌面或手机应用的前台时间，不是电视总观看时长。</p></div><div><h3>采集覆盖与保存期限</h3><p>本版 MAC 辅助统计默认关闭，需阅读新说明并重新开启。服务器不保存或展示原始 MAC；系统可能限制读取，网络接口变化也可能影响去重。模拟器自动标记测试，实体测试机可手动标记；默认报表排除测试。匿名路径和问题明细保留 30 天，按安装分组的日活明细保留 400 天。旧版无 ID 的数据无法补填留存；没有数据时不显示伪造的 0 安装。</p></div></div></section>
+<section class="panel"><div class="explanation"><div><h3>留存与时长口径</h3><p>新增按所选流量中首次观测日期分组；D1/D7/D30 为准确第 N 天活跃比例，并非期间任意回访。前台每分钟累计一次时长，离开页面补计剩余时间。强制结束或断网可能少计；这是桌面或手机应用的前台时间，不是电视总观看时长。</p></div><div><h3>采集覆盖与保存期限</h3><p>本版 MAC 辅助统计默认关闭，需阅读新说明并重新开启。服务器不保存或展示原始 MAC；系统可能限制读取，网络接口变化也可能影响去重。模拟器自动标记测试，实体测试机可手动标记；默认报表排除测试。手机匿名路径和问题明细保留 30 天，电视页面与操作明细保留 3 天（更早的在友盟查看），按安装分组的日活明细保留 400 天。旧版无 ID 的数据无法补填留存；没有数据时不显示伪造的 0 安装。</p></div></div></section>
 <!-- legacy-start -->
 <div class="intro section-heading"><div><h2>旧版匿名汇总</h2><p>旧客户端的原始统计口径 · 无法去重或区分测试，与上方新版数据不相加</p></div><a class="download" href="/tv/report/export.csv?kind=legacy&amp;start={{START}}&amp;end={{END}}">导出旧版 CSV ↓</a></div>
 <section class="metrics" aria-label="区间汇总">{{CARDS}}</section>

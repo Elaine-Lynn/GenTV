@@ -1,7 +1,7 @@
 """Read-only schema 2 report queries. All filters are bound SQL parameters."""
 from contextlib import closing
 import sqlite3
-from analytics import has_verified_traffic
+from analytics import event_days, has_verified_traffic
 from datetime import date, timedelta, datetime, timezone
 
 
@@ -67,7 +67,7 @@ def collect(state,start,end,app='gentv_tv',traffic='production'):
                 result.append((retained,size))
             cohorts.append(result)
         # Bounded rolling raw-event window. Sequence preserves order across upload batches.
-        cutoff=max(lo,(today-timedelta(days=29)).isoformat())
+        cutoff=max(lo,(today-timedelta(days=event_days(app,'screen_view')-1)).isoformat())
         window=args+(int(datetime.fromisoformat(cutoff).replace(tzinfo=timezone.utc).timestamp()*1000),int(datetime.combine(end+timedelta(days=1),datetime.min.time(),tzinfo=timezone.utc).timestamp()*1000))
         paths=execute('''WITH ordered AS (
           SELECT name||':'||value AS node,
