@@ -1815,7 +1815,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 if (frame != null && !frame.isRecycled()) frame.recycle();
             }
             Bitmap ready = result;
-            root.post(() -> {
+            // Not root.post: before Android 7 a view that is not in a window yet silently drops what another thread
+            // posts, and a rebuilt Home then waited for this blur forever, without its control centre and video.
+            handler.post(() -> {
                 if (isDestroyed() || !wallpaperBlurred || generation != wallpaperBlurGeneration
                         || Config.settingsChanged(wallpaperRevision, settingsRevision())) {
                     if (BuildConfig.DEBUG) android.util.Log.d("GenTV.Wallpaper", "Dropped a stale wallpaper blur");
