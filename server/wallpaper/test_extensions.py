@@ -114,6 +114,7 @@ class ExtensionsTest(unittest.TestCase):
         xingxuan = next(e for e in items if e['id'] == 'xingxuan-tv')
         self.assertEqual(xingxuan['apk']['url'], 'https://x/tv/releases/' + pinned['file'])
         self.assertEqual(xingxuan['apk']['sha256'], pinned['sha256'])
+        self.assertNotIn('repository', xingxuan, 'its GitHub repository is gone')
         self.assertEqual(xingxuan['apk']['signingCertificateSha256'], row['signingCertificateSha256'])
         self.assertFalse(any(e['id'] == 'streamyfin' for e in items))
 
