@@ -14,3 +14,6 @@ if path.exists():
     import analytics
     with sqlite3.connect(path,timeout=30) as db:
         analytics.prune(db,int(time.time()*1000))
+    # compact() keeps the database it replaced for a rollback; it holds raw events, so not for long.
+    previous=analytics.previous_copy(path)
+    if previous.exists() and previous.stat().st_mtime<time.time()-7*86400:previous.unlink()
