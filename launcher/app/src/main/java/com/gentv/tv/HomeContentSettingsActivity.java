@@ -153,7 +153,10 @@ public final class HomeContentSettingsActivity extends Activity {
 
     private static final String TAG = "GenTV/Extensions";
     private static final String ACTION_INSTALL_RESULT = "com.gentv.tv.action.EXTENSION_INSTALL_RESULT";
-    /** Downloads run one at a time and away from the screenshot loader. */
+    /**
+     * Downloads run one at a time and away from the screenshot loader. So do look-ups of installed extensions: on a
+     * bad network the loader can be stuck for long, and an installed app must still show up.
+     */
     private final PageWorker installWorker = new PageWorker(Executors.newSingleThreadExecutor());
     private Future<?> installTask;
     private Dialog installDialog;
@@ -207,6 +210,18 @@ public final class HomeContentSettingsActivity extends Activity {
         }
     };
 
+    /**
+     * Android 5 closes its confirmation before it installs, so this page has then already stopped waiting for the
+     * session. The app itself being replaced or added completes the update or "Add to Home".
+     */
+    private final BroadcastReceiver packageInstalled = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            String pkg = intent.getData() == null ? null : intent.getData().getSchemeSpecificPart();
+            if (pkg == null || installingPackage != null || installDialog != null) return;
+            if (pkg.equals(updatingPackage) || pkg.equals(addingPackage)) discoverInstalledExtensions();
+        }
+    };
+
     @Override
     protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(LauncherLocale.wrap(base));
@@ -246,6 +261,10 @@ public final class HomeContentSettingsActivity extends Activity {
         IntentFilter filter = new IntentFilter(ACTION_INSTALL_RESULT);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(installResult, filter, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(installResult, filter);
+        // Sent for a new app and, after its removal broadcast, for an updated one. Only the system can send it.
+        IntentFilter packages = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
+        packages.addDataScheme("package");
+        registerReceiver(packageInstalled, packages);
         installReceiverRegistered = true;
     }
 
@@ -259,6 +278,7 @@ public final class HomeContentSettingsActivity extends Activity {
         installWorker.close();
         if (installReceiverRegistered) {
             unregisterReceiver(installResult);
+            unregisterReceiver(packageInstalled);
             installReceiverRegistered = false;
         }
         if (installDialog != null) installDialog.dismiss();
@@ -421,7 +441,7 @@ public final class HomeContentSettingsActivity extends Activity {
     private void discoverInstalledExtensions() {
         android.content.Context app = getApplicationContext();
         PageCallbacks<HomeContentSettingsActivity> ui = callbacks;
-        imageLoader.execute(() -> {
+        installWorker.execute(() -> {
             List<HomeContentRegistry.Extension> found = HomeContentRegistry.all(app);
             Map<String, ExtensionUpdates.Build> builds = new HashMap<>();
             for (HomeContentRegistry.Extension ext : found) {
