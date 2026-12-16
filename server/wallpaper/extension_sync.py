@@ -23,14 +23,19 @@ DISK_RESERVE = 2048 * MIB
 RETAIN_SECONDS = 7 * 86400
 MAX_METADATA = 512 * 1024
 REPOSITORY_INTERVAL = 24 * 3600
-RELEASE_INTERVAL = 30 * 60
+RELEASE_INTERVAL = 2 * 3600
 RETRY_INTERVAL = 30 * 60
+MAX_APK_RETRIES = 3
 POLL_INTERVAL = 5 * 60
 MAX_REQUESTS_PER_RUN = 4
 MAX_REQUESTS_PER_HOUR = 48
 HOUR = 3600
 USER_AGENT = 'GenTV-Extensions/1.0'
 APK_HOSTS = {'github.com', 'release-assets.githubusercontent.com', 'objects.githubusercontent.com'}
+
+
+class RejectedApk(ValueError):
+    """The downloaded file itself failed a check, so fetching the same file again is unlikely to help."""
 
 
 class NoApiRedirect(urllib.request.HTTPRedirectHandler):
@@ -120,7 +125,7 @@ def download_asset(asset, output):
             digest.update(block)
             output.write(block)
         if response.read(1) or digest.hexdigest() != asset['sha256']:
-            raise ValueError('APK size or SHA-256 mismatch')
+            raise RejectedApk('APK size or SHA-256 mismatch')
 
 
 def verify_apk(path, identity):
@@ -145,6 +150,16 @@ def apk_files(directory):
             if extensions.MIRROR_NAME.fullmatch(file.name) and not file.is_symlink() and file.is_file())
 
 
+def check_apk(path, identity, old, verify):
+    try:
+        version = verify(path, identity)
+    except (ValueError, subprocess.SubprocessError) as failure:
+        raise RejectedApk(str(failure)) from failure
+    if version < old.get('versionCode', 0):
+        raise RejectedApk('upstream versionCode went backwards')
+    return version
+
+
 def publish_asset(directory, asset, identity, old, download, verify):
     name = f"gentv-ext-{asset['sha256']}.apk"
     apk = {key: asset[key] for key in ('size', 'sha256', 'versionName', 'publishedAt')}
@@ -166,13 +181,11 @@ def publish_asset(directory, asset, identity, old, download, verify):
                     sha256.update(block)
             if target.stat().st_size != asset['size'] or sha256.hexdigest() != asset['sha256']:
                 raise ValueError('existing immutable APK differs')
-            version = verify(target, identity)
+            version = check_apk(target, identity, old, verify)
         else:
             download(asset, temp)
             temp.flush()
-            version = verify(Path(temp.name), identity)
-        if version < old.get('versionCode', 0):
-            raise ValueError('upstream versionCode went backwards')
+            version = check_apk(Path(temp.name), identity, old, verify)
         if not target.exists():
             os.fchmod(temp.fileno(), 0o644)
             os.fsync(temp.fileno())
@@ -296,6 +309,25 @@ def rate_pause(error, now, consecutive):
     return until
 
 
+def given_up(item):
+    return item.get('rejected', {}).get('failures', 0) > MAX_APK_RETRIES
+
+
+def publish_release(item, asset, apks, download, verify):
+    """Publish a release APK. One that keeps failing its checks is left alone until upstream replaces the file."""
+    if item.get('rejected', {}).get('sha256') != asset['sha256']:
+        item.pop('rejected', None)
+    elif given_up(item):
+        return
+    try:
+        item['apk'] = publish_asset(apks, asset, item['identity'], item.get('apk', {}), download, verify)
+    except RejectedApk:
+        failures = item.get('rejected', {}).get('failures', 0) + 1
+        item['rejected'] = {'sha256': asset['sha256'], 'failures': failures}
+        raise
+    item.pop('rejected', None)
+
+
 def refresh_task(item, kind, apks, fetch, download, verify):
     identity = item['identity']
     upstream = identity['upstream']
@@ -312,8 +344,7 @@ def refresh_task(item, kind, apks, fetch, download, verify):
             etag = ''
         data, etag = fetch(upstream + '/releases/latest', etag)
         if data is not None:
-            asset = release_asset(upstream, data)
-            item['apk'] = publish_asset(apks, asset, identity, old, download, verify)
+            publish_release(item, release_asset(upstream, data), apks, download, verify)
     task['etag'] = etag
 
 
@@ -364,7 +395,8 @@ def sync_locked(root, directory, apks, fetch, download, verify, clock):
     save_entries(directory, entries, previous_files, apks)
     return {'requests': count, 'requestsLastHour': len(budget['recent']), 'pauseUntil': budget['pauseUntil'],
             'repositories': sum('repository' in item for item in entries.values()),
-            'mirrored': sorted(name for name, item in entries.items() if 'apk' in item), 'failures': failures}
+            'mirrored': sorted(name for name, item in entries.items() if 'apk' in item),
+            'rejected': sorted(name for name, item in entries.items() if given_up(item)), 'failures': failures}
 
 
 def save_entries(directory, entries, previous_files, apks):
