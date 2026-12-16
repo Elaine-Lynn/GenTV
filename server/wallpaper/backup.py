@@ -6,6 +6,7 @@ from pathlib import Path
 import shutil
 import sqlite3
 os.umask(0o077)
+KEEP=5
 state=Path(os.environ.get('GENTV_STATE_DIR','/var/lib/gentv-tv'))
 root=Path(os.environ.get('GENTV_BACKUP_DIR','/var/backups/gentv-tv'))
 root.mkdir(parents=True,exist_ok=True)
@@ -27,7 +28,7 @@ try:
     for source in state.glob('update*.json'):
         json.loads(source.read_text());shutil.copyfile(source,stage/source.name)
     stage.rename(root/stamp)
-    for old in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith('.'))[:-14]:shutil.rmtree(old)
+    for old in sorted(p for p in root.iterdir() if p.is_dir() and not p.name.startswith('.'))[:-KEEP]:shutil.rmtree(old)
     print(f'Backup and restore verification passed: {count} databases')
 except BaseException:
     shutil.rmtree(stage,ignore_errors=True);raise

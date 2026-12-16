@@ -27,7 +27,8 @@ final class GalleryTabs extends FrameLayout {
 
     private static final int INK_ON_WHITE = 0xFF121418;
     private static final float TAB_HEIGHT = 30, INSET = 3, TEXT = 14.5f, ICON = 16, ICON_GAP = 7, SIDE = 14;
-    /** The whole capsule, in layout units. */
+    /** Top edge and total height in gallery layout units. */
+    static final int TOP = 37;
     static final float HEIGHT = TAB_HEIGHT + INSET * 2;
     private final Listener listener;
     private final boolean animate;
@@ -38,7 +39,14 @@ final class GalleryTabs extends FrameLayout {
 
     /** @param unit one layout unit in pixels: a 540th of the screen's height */
     GalleryTabs(Context context, String[] labels, int[] icons, Typeface face, float unit, boolean animate, Listener listener) {
+        this(context, labels, icons, face, unit, animate, 0, Integer.MAX_VALUE, listener);
+    }
+
+    /** Larger catalogues also reserve space for a trailing action. Keep the tab text uniform. */
+    GalleryTabs(Context context, String[] labels, int[] icons, Typeface face, float unit, boolean animate,
+                int initial, int maxWidth, Listener listener) {
         super(context);
+        selected = initial;
         this.listener = listener;
         this.animate = animate;
         this.unit = unit;
@@ -52,7 +60,11 @@ final class GalleryTabs extends FrameLayout {
         ruler.setTextSize(TEXT * unit);
         float widest = 0;
         for (String label : labels) widest = Math.max(widest, ruler.measureText(label));
-        int width = Math.round(widest) + u(ICON + ICON_GAP + SIDE * 2);
+        int width = Math.min(Math.round(widest) + u(ICON + ICON_GAP + SIDE * 2),
+                (maxWidth - inset * 2) / labels.length);
+        // Give up side padding before reducing type for longer translations.
+        float room = width - u(ICON) - u(ICON_GAP) - u(12);
+        float textSize = TEXT * unit * Math.min(1f, room / Math.max(1f, widest));
 
         thumb = new View(context);
         thumb.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -61,12 +73,12 @@ final class GalleryTabs extends FrameLayout {
         row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
         addView(row, new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, height));
-        for (int i = 0; i < labels.length; i++) row.addView(tab(i, labels[i], icons[i], face),
+        for (int i = 0; i < labels.length; i++) row.addView(tab(i, labels[i], icons[i], face, textSize),
                 new LinearLayout.LayoutParams(width, height));
         refresh();
     }
 
-    private View tab(int index, String label, int icon, Typeface face) {
+    private View tab(int index, String label, int icon, Typeface face, float textSize) {
         LinearLayout tab = new LinearLayout(getContext());
         tab.setOrientation(LinearLayout.HORIZONTAL);
         tab.setGravity(Gravity.CENTER);
@@ -81,7 +93,7 @@ final class GalleryTabs extends FrameLayout {
         tab.addView(mark, markLp);
         TextView text = new TextView(getContext());
         text.setText(label);
-        text.setTextSize(TypedValue.COMPLEX_UNIT_PX, TEXT * unit);
+        text.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize);
         text.setTypeface(face);
         text.setSingleLine(true);
         text.setIncludeFontPadding(false);
@@ -115,7 +127,7 @@ final class GalleryTabs extends FrameLayout {
         for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).setFocusable(ready);
     }
 
-    private void select(int index) {
+    void select(int index) {
         if (index == selected) return;
         selected = index;
         slide(true);

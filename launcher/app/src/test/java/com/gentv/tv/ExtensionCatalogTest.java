@@ -114,6 +114,10 @@ public class ExtensionCatalogTest {
         assertEquals(9, entry.apk.size);
         assertEquals(SHA, entry.apk.sha256);
         assertEquals(CERT, entry.apk.certificate);
+        // A catalogue saved before updates existed has no version code, and then offers none.
+        assertEquals(0, entry.apk.versionCode);
+        String coded = apk(BASE + "releases/gen-weather-v1.0.0-code1.apk").replace("\"size\"", "\"versionCode\":7,\"size\"");
+        assertEquals(7, ExtensionCatalog.parse(withDownload(null, coded), BASE, true).get(0).apk.versionCode);
         assertEquals("v0.2", entry.versionName);
     }
 

@@ -60,8 +60,8 @@ import java.util.concurrent.Executors;
 public final class WallpaperGalleryActivity extends Activity {
     private static final String KEY_ACTIVE_CATALOG_ID = "wallpaper_active_catalog_id";
     private static final int TAB_WALLPAPER = 0, TAB_SCREENSAVER = 1;
-    /** The room the tabs take above the first shelf, and their own top edge, in layout units. */
-    private static final int HEADER = 88, TABS_TOP = 37;
+    /** The room the tabs take above the first shelf, in layout units. */
+    private static final int HEADER = 88;
     /** How long focus rests on a poster before the page takes its colours. */
     private static final long LIGHT_DELAY_MS = 170;
     private static final int PICK_WALLPAPER = 41;
@@ -206,7 +206,7 @@ public final class WallpaperGalleryActivity extends Activity {
         });
         FrameLayout.LayoutParams tabsLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.START);
-        tabsLp.topMargin = u(TABS_TOP);
+        tabsLp.topMargin = u(GalleryTabs.TOP);
         tabsLp.setMarginStart(padH);
         bar.addView(tabs, tabsLp);
 
@@ -226,7 +226,7 @@ public final class WallpaperGalleryActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER_VERTICAL | Gravity.END));
         FrameLayout.LayoutParams statusLp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT,
                 u(GalleryTabs.HEIGHT), Gravity.TOP | Gravity.END);
-        statusLp.topMargin = u(TABS_TOP);
+        statusLp.topMargin = u(GalleryTabs.TOP);
         statusLp.setMarginEnd(padH);
         bar.addView(beside, statusLp);
         return bar;
