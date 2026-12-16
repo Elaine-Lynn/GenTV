@@ -1,7 +1,7 @@
 """Read-only schema 2 report queries. All filters are bound SQL parameters."""
 from contextlib import closing
 import sqlite3
-from analytics import event_days, has_verified_traffic
+from analytics import event_days, has_verified_traffic, needs_compaction
 from datetime import date, timedelta, datetime, timezone
 
 
@@ -14,6 +14,7 @@ def collect(state,start,end,app='gentv_tv',traffic='production'):
         # Resolve identities at read time: later MAC observations also deduplicate
         # retained history for that installation, without rewriting raw events.
         has_aliases=bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='device_aliases'").fetchone())
+        raw_events='main.events' if needs_compaction(db) else 'main.event_details'
         identity_cte="""installs AS (
           SELECT i.app,i.traffic,coalesce(d.device,i.install) AS install,
                  min(i.first_day) AS first_day,max(i.last_day) AS last_day
@@ -28,11 +29,12 @@ def collect(state,start,end,app='gentv_tv',traffic='production'):
         events AS (
           SELECT e.app,e.id,e.traffic,coalesce(d.device,e.install) AS install,
                  e.session,e.occurred,e.received,e.sequence,e.version,e.name,e.value,e.seconds
-          FROM main.events e LEFT JOIN main.device_aliases d
+          FROM """+raw_events+""" e LEFT JOIN main.device_aliases d
           ON d.app=e.app AND d.traffic=e.traffic AND d.install=e.install)"""
         def execute(sql, parameters=()):
-            if has_aliases:
-                sql='WITH '+identity_cte+(', '+sql[5:] if sql.startswith('WITH ') else ' '+sql)
+            cte=identity_cte if has_aliases else 'events AS (SELECT * FROM '+raw_events+')'
+            if has_aliases or ' events ' in sql:
+                sql='WITH '+cte+(', '+sql[5:] if sql.startswith('WITH ') else ' '+sql)
             return db.execute(sql,parameters)
 
         if not has_verified_traffic(db):

@@ -60,7 +60,7 @@ exec '''+shutil.which('python3')+''' "$@"
             self.assertFalse((analytics.parent/'analytics.sqlite3.before-compact').exists())
             if failure=='backup':
                 with sqlite3.connect(root/'failed') as db:
-                    self.assertEqual(db.execute("SELECT type FROM sqlite_master WHERE name='events'").fetchone(),('view',))
+                    self.assertTrue(db.execute("SELECT 1 FROM sqlite_master WHERE name='event_details'").fetchone())
             for path in paths:self.assertEqual((state/path.lstrip('/')).read_text(),'original '+path)
             self.assertFalse((state/'var/tmp/gentv-wallpaper-deploy.lock').exists())
     def test_nginx_failure_restores_all_configuration(self):self.scenario('nginx')

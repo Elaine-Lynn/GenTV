@@ -214,7 +214,7 @@ class AnalyticsTest(unittest.TestCase):
         self.assertEqual(self.post(agent),'204 No Content')
         self.assertEqual(self.post(launcher),'204 No Content')
         with sqlite3.connect(self.state/'analytics.sqlite3') as db:
-            rows=db.execute('SELECT app,traffic,id FROM events ORDER BY app,traffic').fetchall()
+            rows=db.execute('SELECT app,traffic,id FROM event_details ORDER BY app,traffic').fetchall()
             self.assertEqual(rows,[('gentv_agent',traffic,event['event_id']) for traffic in ('production','test','unverified')]+[('gentv_tv','production',event['event_id'])])
 
     def test_migrates_legacy_production_and_preserves_test_and_new_verified_rows(self):
@@ -233,7 +233,7 @@ class AnalyticsTest(unittest.TestCase):
             self.assertEqual(self.data(traffic)['totals']['active'],1)
         with sqlite3.connect(path) as db:
             self.assertTrue(analytics.has_verified_traffic(db))
-            self.assertEqual(db.execute('SELECT traffic FROM events WHERE id=?',('0',)).fetchone(),('unverified',))
+            self.assertEqual(db.execute('SELECT traffic FROM event_details WHERE id=?',('0',)).fetchone(),('unverified',))
             self.assertEqual(db.execute("SELECT android_sdk FROM activity WHERE traffic='unverified'").fetchone(),(None,))
             self.assertEqual(db.execute("SELECT android_sdk FROM activity WHERE traffic='production'").fetchone(),(34,))
 
@@ -276,7 +276,7 @@ class AnalyticsTest(unittest.TestCase):
             db.executescript(WIDE_SCHEMA);db.execute('ATTACH ? AS new',(str(path),))
             for table in ('device_secret','device_aliases','installs','activity','sessions','events'):
                 columns=','.join(row[1] for row in db.execute(f'PRAGMA main.table_info({table})'))
-                db.execute(f'INSERT INTO main.{table}({columns}) SELECT {columns} FROM new.{table}')
+                db.execute(f'INSERT INTO main.{table}({columns}) SELECT {columns} FROM new.{"event_details" if table=="events" else table}')
         os.replace(old,path)
         return path
 
@@ -298,7 +298,7 @@ class AnalyticsTest(unittest.TestCase):
         self.assertEqual(self.post(first),'204 No Content')
         self.assertEqual(self.report(),before)
         with sqlite3.connect(path) as db:
-            self.assertEqual(db.execute('SELECT id FROM events WHERE sequence=2').fetchone(),(first['events'][2]['event_id'],))
+            self.assertEqual(db.execute('SELECT id FROM event_details WHERE sequence=2').fetchone(),(first['events'][2]['event_id'],))
         self.assertEqual(sorted(p.name for p in self.state.glob('analytics.sqlite3*')),['analytics.sqlite3','analytics.sqlite3.before-compact'])
 
     def test_compaction_skips_old_durations_and_restores_missing_sessions(self):
@@ -308,7 +308,7 @@ class AnalyticsTest(unittest.TestCase):
             db.execute('UPDATE events SET received=received-?',(4*86400000,));db.execute('DELETE FROM sessions')
         self.assertTrue(analytics.compact(path))
         with sqlite3.connect(path) as db:
-            self.assertEqual(db.execute('SELECT name,session FROM events').fetchall(),[('app_open',self.session)])
+            self.assertEqual(db.execute('SELECT name,session FROM event_details').fetchall(),[('app_open',self.session)])
             self.assertEqual(db.execute('SELECT seconds,events FROM activity').fetchall(),[(60,2)])
 
     def test_failed_compaction_leaves_the_database_untouched(self):
@@ -336,7 +336,7 @@ class AnalyticsTest(unittest.TestCase):
             self.assertEqual(db.execute('SELECT count(*) FROM events').fetchone(),(3,))
             analytics.prune(db,self.now+3*86400000+1)
             self.assertEqual(db.execute('SELECT count(*) FROM events').fetchone(),(0,))
-            self.assertIn('event_log_expires',str(db.execute('EXPLAIN QUERY PLAN DELETE FROM event_log WHERE expires < ?',(0,)).fetchall()))
+            self.assertIn('events_expires',str(db.execute('EXPLAIN QUERY PLAN DELETE FROM events WHERE expires < ?',(0,)).fetchall()))
         # Their IDs are gone by now, so a resend has to be refused by age instead.
         analytics.time.time.return_value=self.now/1000+3*86400+1
         self.assertEqual(self.post(batch),'400 Bad Request')
@@ -367,3 +367,19 @@ class AnalyticsTest(unittest.TestCase):
             self.assertEqual(db.execute('SELECT count(*) FROM events').fetchone(),(1,))
             analytics.prune(db,self.now+31*86400000)
             self.assertEqual(db.execute('SELECT count(*) FROM sessions').fetchone(),(0,))
+
+    def test_tables_match_the_production_backup_policy(self):
+        # The server's backup refuses a database whose tables it does not know.
+        self.post(self.batch());path=self.state/'analytics.sqlite3'
+        tables=lambda:{name for name, in sqlite3.connect(path).execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        expected={'activity','device_aliases','device_secret','events','installs','sessions'}
+        self.assertEqual(tables(),expected)
+        analytics.compact(self.widen());self.assertEqual(tables(),expected)
+
+    def test_report_reads_paths_without_device_aliases(self):
+        self.post(self.batch([self.event(0,'screen_view','home'),self.event(1,'screen_view','inputs')]))
+        before=self.report();self.assertEqual(before['paths'],[('screen_view:home','screen_view:inputs',1)])
+        for path in (self.state/'analytics.sqlite3',self.widen()):
+            with sqlite3.connect(path) as db:db.execute('DROP TABLE device_aliases')
+            self.assertEqual(self.report(),before)
+            with sqlite3.connect(path) as db:db.execute('CREATE TABLE device_aliases(app TEXT,traffic TEXT,install TEXT,device TEXT,PRIMARY KEY(app,traffic,install))')
