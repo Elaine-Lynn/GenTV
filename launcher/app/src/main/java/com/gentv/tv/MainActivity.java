@@ -940,12 +940,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             brandPosition.rightMargin=Math.round(-4*density);
             header.addView(greeting,brandPosition);
             greeting.setVisibility(View.VISIBLE);
-            if (greetingName.isEmpty()) {
-                Drawable mark = CompatApi.drawable(this, R.drawable.ic_home_brand_mark).mutate();
-                mark.setAlpha(0x99);
-                greeting.setCompoundDrawablesRelativeWithIntrinsicBounds(mark, null, null, null);
-                greeting.setCompoundDrawablePadding(Math.round(6 * density));
-            }
             RelativeLayout.LayoutParams controlsPosition=(RelativeLayout.LayoutParams)findViewById(R.id.topButtons).getLayoutParams();
             controlsPosition.removeRule(RelativeLayout.ALIGN_BOTTOM);
             controlsPosition.removeRule(RelativeLayout.ALIGN_TOP);
