@@ -8,6 +8,21 @@ public class UpdatePolicyTest {
     @Test public void oldReleaseWithHigherSdkIsStillCurrent() { assertTrue(UpdatePolicy.compatible(35,34,26,19)); }
     @Test public void newerReleaseMustSupportDeviceSdk() { assertFalse(UpdatePolicy.compatible(35,36,26,19)); assertTrue(UpdatePolicy.compatible(35,36,17,19)); }
 
+    @Test public void failedChecksWaitLongerEachTimeUpToADay() {
+        long minute = 60_000L, uptime = 30L * 24 * 60 * minute;
+        int[] minutes = {5, 5, 15, 60, 360, 1440, 1440};
+        for (int failures = 0; failures < minutes.length; failures++) {
+            assertTrue(UpdatePolicy.retryPaused(0, failures, uptime));
+            assertTrue(UpdatePolicy.retryPaused(minutes[failures] * minute - 1, failures, uptime));
+            assertFalse(UpdatePolicy.retryPaused(minutes[failures] * minute, failures, uptime));
+        }
+        assertFalse(UpdatePolicy.retryPaused(1440 * minute, Integer.MAX_VALUE, uptime));
+    }
+    @Test public void retryPauseEndsWithTheBootOrAClockSetBack() {
+        assertFalse(UpdatePolicy.retryPaused(120_000, 5, 60_000));
+        assertFalse(UpdatePolicy.retryPaused(-1, 5, 900_000));
+    }
+
     @Test public void missingOrUnknownLevelIsStandard() {
         assertEquals(UpdatePolicy.STANDARD, UpdatePolicy.level(""));
         assertEquals(UpdatePolicy.STANDARD, UpdatePolicy.level("loud"));
