@@ -9,7 +9,8 @@ import java.io.File;
 
 /**
  * Whether the catalogue offers another build of an installed extension. Adapted apps are sometimes released again
- * under the same version code, so for an equal code the installed APK itself is compared with the catalogue's.
+ * under the same version code and only another release name, so then the installed APK itself is compared with the
+ * catalogue's.
  */
 final class ExtensionUpdates {
     private static final String PREFS = "extension-builds";
@@ -50,7 +51,10 @@ final class ExtensionUpdates {
     static State state(ExtensionCatalog.Apk listed, String signer, Build installed, String installedSha256) {
         if (listed == null || installed == null || listed.versionCode <= 0
                 || !listed.certificate.equals(signer) || listed.versionCode < installed.versionCode) return State.CURRENT;
-        if (listed.versionCode > installed.versionCode || listed.size != installed.size) return State.UPDATE;
+        if (listed.versionCode > installed.versionCode) return State.UPDATE;
+        // The same version by both names: another build of it, such as a developer's, may well be the newer one.
+        if (label(listed.versionName).equals(label(installed.versionName))) return State.CURRENT;
+        if (listed.size != installed.size) return State.UPDATE;
         if (installedSha256 == null) return State.UNKNOWN;
         return listed.sha256.equals(installedSha256) ? State.CURRENT : State.UPDATE;
     }

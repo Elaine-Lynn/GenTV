@@ -36,6 +36,14 @@ public class ExtensionUpdatesTest {
         assertEquals(State.UPDATE, ExtensionUpdates.state(listed(2, 9), SIGNER, installed(2, 9), "other"));
     }
 
+    /** A developer's build on a TV differs from the published one, and may be newer. */
+    @Test public void leavesAnotherBuildOfTheSameVersionAlone() {
+        ExtensionUpdates.Build same = new ExtensionUpdates.Build("com.example", "2", 2, "/a.apk", 8, 1);
+        assertEquals(State.CURRENT, ExtensionUpdates.state(listed(2, 9), SIGNER, same, null));
+        assertEquals(State.CURRENT, ExtensionUpdates.state(listed(2, 8), SIGNER, same, "other"));
+        assertEquals(State.UPDATE, ExtensionUpdates.state(listed(3, 9), SIGNER, same, null));
+    }
+
     @Test public void offersNothingItCouldNotInstall() {
         assertEquals(State.CURRENT, ExtensionUpdates.state(listed(3, 9), "someone else", installed(2, 9), null));
         assertEquals(State.CURRENT, ExtensionUpdates.state(listed(0, 9), SIGNER, installed(2, 8), null));

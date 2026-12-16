@@ -297,8 +297,9 @@ final class ExtensionGallery extends ExtensionScreen {
         ring.setBackground(shape(0, 30, FOCUS, 4));
         ring.setVisibility(INVISIBLE);
         card.addView(ring, at(-10, -10, 278, 174));
+        // Only marks that Android 5's own fonts have.
         String badge = e.installed == null ? "" : !page.displayOn() || page.blocked() ? "Ⅱ  "
-                : page.updatable(e) ? "↑  " : page.active(e) ? "✓  " : "◷  ";
+                : page.updatable(e) ? "↑  " : page.active(e) ? "✓  " : "○  ";
         TextView label = text(badge + e.name, 27, MUTED, 1);
         if (!badge.isEmpty()) {
             android.text.SpannableString line = new android.text.SpannableString(label.getText());
