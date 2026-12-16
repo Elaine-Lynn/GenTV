@@ -210,9 +210,9 @@ final class DesktopGuard {
         SharedPreferences.Editor change = prefs(context).edit().putBoolean("home_visible", visible)
                 .putString("visible_boot", boot(context)).putLong("visible_at", SystemClock.elapsedRealtime());
         // A fulfilled request must not reopen Home after the user has subsequently entered another app.
-        if (visible) change.remove("home_request_at").remove("home_request_boot");
-        change.commit();
-        if (visible) homePressed(context);
+        if (visible) change.remove("home_request_at").remove("home_request_boot").remove("visit_package");
+        // Runs in onResume and onPause: waiting for a slow disk here froze Home until Android reported an ANR.
+        change.apply();
     }
 
     static boolean homeVisibleThisBoot(Context context) {
