@@ -1,10 +1,15 @@
 package com.gentv.tv;
 
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Rect;
+import android.os.Build;
 
-import java.io.File;
+import java.io.IOException;
 
 /** Small software copy of the selected wallpaper, blurred before it is stretched behind the app grid. */
 final class WallpaperBlur {
@@ -14,26 +19,61 @@ final class WallpaperBlur {
 
     private WallpaperBlur() { }
 
-    static Bitmap fromFile(File file) {
-        if (file == null || !file.isFile()) return null;
+    static Bitmap fromSource(Context context, WallpaperThumbnail.Source source) throws IOException {
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(file.getPath(), options);
+        source.decode(context, options);
         if (options.outWidth <= 0 || options.outHeight <= 0) return null;
         options.inJustDecodeBounds = false;
         options.inSampleSize = sampleSize(options.outWidth, options.outHeight);
-        return blurDecoded(BitmapFactory.decodeFile(file.getPath(), options));
+        options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        Bitmap decoded = source.decode(context, options);
+        if (decoded == null) return null;
+        try {
+            if (source.video && WallpaperThumbnail.flat(decoded)) return null;
+            return fromFrame(croppedFrame(decoded));
+        } finally {
+            decoded.recycle();
+        }
     }
 
-    static Bitmap fromBytes(byte[] bytes) {
-        if (bytes == null || bytes.length == 0) return null;
-        BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
-        if (options.outWidth <= 0 || options.outHeight <= 0) return null;
-        options.inJustDecodeBounds = false;
-        options.inSampleSize = sampleSize(options.outWidth, options.outHeight);
-        return blurDecoded(BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options));
+    /** Keep a small software frame before uploading the visible still to the GPU. */
+    static final class Still {
+        final Bitmap bitmap;
+        private final Bitmap frame;
+
+        Still(Bitmap decoded, boolean useHardware) {
+            Bitmap preview = null;
+            try { preview = croppedFrame(decoded); }
+            catch (OutOfMemoryError ignored) { }
+            frame = preview;
+
+            Bitmap hardware = null;
+            if (useHardware && Build.VERSION.SDK_INT >= 26) {
+                try { hardware = decoded.copy(Bitmap.Config.HARDWARE, false); }
+                catch (OutOfMemoryError ignored) { }
+            }
+            bitmap = hardware == null ? decoded : hardware;
+            if (bitmap != decoded) decoded.recycle();
+        }
+
+        Bitmap frameForBlur() {
+            return frame == null ? null : frame.copy(Bitmap.Config.ARGB_8888, true);
+        }
+
+        void recycle() {
+            bitmap.recycle();
+            if (frame != null) frame.recycle();
+        }
+    }
+
+    private static Bitmap croppedFrame(Bitmap source) {
+        int[] crop = WallpaperThumbnail.coverCrop(source.getWidth(), source.getHeight(), WIDTH, HEIGHT);
+        Bitmap frame = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
+        new Canvas(frame).drawBitmap(source,
+                new Rect(crop[0], crop[1], crop[0] + crop[2], crop[1] + crop[3]),
+                new Rect(0, 0, WIDTH, HEIGHT), new Paint(Paint.FILTER_BITMAP_FLAG));
+        return frame;
     }
 
     static Bitmap fromFrame(Bitmap frame) {

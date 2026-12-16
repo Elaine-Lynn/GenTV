@@ -46,7 +46,7 @@ final class WallpaperPlayer {
     /** wallpaper_dim as an ARGB black, painted into each picture once instead of a full-screen shade view. */
     private final int dimColor;
     /** The picture on screen, released once the next one has been drawn. */
-    private Bitmap current;
+    private WallpaperBlur.Still current;
     private Runnable onImageChanged;
     private boolean active;
     private boolean closed;
@@ -111,7 +111,7 @@ final class WallpaperPlayer {
         File first = WallpaperRotation.find(playable, previous);
         if (first == null) first = WallpaperRotation.pick(playable, previous, order, random);
         while (first != null) {
-            Bitmap bitmap = decode(first);
+            WallpaperBlur.Still bitmap = decode(first);
             if (bitmap != null) {
                 show(bitmap);
                 // The picture covers the whole screen: the root's plain colour under it is overdraw.
@@ -133,11 +133,7 @@ final class WallpaperPlayer {
     boolean hasImage() { return current != null; }
     /** A picture is being decoded for the screen (Home just started or the rotation moved on). */
     boolean decoding() { return active && loading; }
-    Bitmap blurredFrame() {
-        if (displayed.isEmpty() || files.isEmpty()) return null;
-        try { return WallpaperBlur.fromFile(new File(files.get(0).getParentFile(), displayed)); }
-        catch (Exception | OutOfMemoryError ignored) { return null; }
-    }
+    Bitmap stillFrame() { return current == null ? null : current.frameForBlur(); }
     void setOnImageChanged(Runnable listener) { onImageChanged=listener; }
 
     void start() {
@@ -192,7 +188,7 @@ final class WallpaperPlayer {
         File next = selected;
         loading = true;
         decoder.execute(() -> {
-            Bitmap bitmap = decode(next);
+            WallpaperBlur.Still bitmap = decode(next);
             root.post(() -> {
                 loading = false;
                 if (closed || !active) {
@@ -273,17 +269,17 @@ final class WallpaperPlayer {
     }
 
     /** Puts a picture on screen and releases the previous one after a frame has drawn the new one. */
-    private void show(Bitmap bitmap) {
-        Bitmap old = current;
-        current = bitmap;
+    private void show(WallpaperBlur.Still picture) {
+        WallpaperBlur.Still old = current;
+        current = picture;
         // The wallpaper covers the whole root; avoid drawing the fallback colour under it.
         root.setBackground(null);
-        image.setImageBitmap(bitmap);
+        image.setImageBitmap(picture.bitmap);
         if(onImageChanged!=null) onImageChanged.run();
-        if (old != null && old != bitmap) image.postDelayed(old::recycle, 500);
+        if (old != null) image.postDelayed(old::recycle, 500);
     }
 
-    private Bitmap decode(File file) {
+    private WallpaperBlur.Still decode(File file) {
         try {
             BitmapFactory.Options options = new BitmapFactory.Options();
             options.inJustDecodeBounds = true;
@@ -307,11 +303,7 @@ final class WallpaperPlayer {
             if (dimColor != 0) new Canvas(decoded).drawColor(dimColor);
             // One copy in GPU memory instead of a software bitmap plus its texture; the decode stays off the UI
             // thread for rotations, and Home's return no longer uploads 4-8 MB to the GPU.
-            if (android.os.Build.VERSION.SDK_INT < 26) return decoded;
-            Bitmap gpu = decoded.copy(Bitmap.Config.HARDWARE, false);
-            if (gpu == null) return decoded;
-            decoded.recycle();
-            return gpu;
+            return new WallpaperBlur.Still(decoded, true);
         } catch (Exception | OutOfMemoryError failure) {
             return null;
         }
