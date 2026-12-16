@@ -185,6 +185,13 @@
     <string name="ext_install_failed">Não foi possível baixar o aplicativo. Verifique a rede e tente novamente.</string>
     <string name="ext_install_invalid">O download não correspondeu ao catálogo e foi excluído.</string>
     <string name="ext_install_done">%1$s instalado</string>
+    <string name="ext_tab_updates">Atualizar (%1$d)</string>
+    <string name="ext_updates_title">Atualizações</string>
+    <string name="ext_updates_note">Os dados dos aplicativos e seus lugares na tela inicial são mantidos.</string>
+    <string name="ext_update_available">Atualização disponível</string>
+    <string name="ext_action_update">Atualizar</string>
+    <string name="ext_update_notice">%1$s · %2$s. Os dados e o lugar na tela inicial são mantidos.</string>
+    <string name="ext_update_done">%1$s atualizado</string>
     <string name="ext_install_error">O aplicativo não foi instalado.</string>
     <string name="ext_install_permission">Permita que o GenTV instale aplicativos. A instalação continua quando você voltar.</string>
     <string name="ext_meta_local_desc">Este aplicativo pode mostrar conteúdo na tela inicial. Coloque-o na primeira linha e foque o ícone para ver.</string>

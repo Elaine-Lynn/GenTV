@@ -69,7 +69,7 @@ final class ExtensionGallery extends ExtensionScreen {
 
     private boolean available(Group g) {
         if (g == Group.ALL || g == Group.MINE) return true;
-        for (StoreEntry e : all) if (e.art.group == g) return true;
+        for (StoreEntry e : all) if (g == Group.UPDATES ? page.updatable(e) : e.art.group == g) return true;
         return false;
     }
 
@@ -79,6 +79,8 @@ final class ExtensionGallery extends ExtensionScreen {
         for (StoreEntry e : all) {
             if (mine()) {
                 if (e.installed != null) (page.active(e) ? enabled : entries).add(e);
+            } else if (group == Group.UPDATES) {
+                if (page.updatable(e)) entries.add(e);
             } else if (group == Group.ALL || group == e.art.group) entries.add(e);
         }
         entries.addAll(enabled);
@@ -91,7 +93,9 @@ final class ExtensionGallery extends ExtensionScreen {
     }
 
     private boolean mine() { return group == Group.MINE; }
-    private int capacity() { return mine() ? 4 : 6; }
+    /** Installed apps are managed in rows; everything to discover is a shelf of covers. */
+    private boolean rows() { return mine() || group == Group.UPDATES; }
+    private int capacity() { return rows() ? 4 : 6; }
 
     private void rebuild() {
         rebuilding = true;
@@ -101,13 +105,13 @@ final class ExtensionGallery extends ExtensionScreen {
         removeViews(1, getChildCount() - 1);
         cards.clear();
         retry = null;
-        setBackground(mine() ? new android.graphics.drawable.ColorDrawable(0xdd06101e) : backdrop);
+        setBackground(rows() ? new android.graphics.drawable.ColorDrawable(0xdd06101e) : backdrop);
         keys = hints();
         keyMode = -1;
         if (entries.isEmpty()) {
             empty();
         } else {
-            if (mine()) management(); else discovery();
+            if (rows()) management(); else discovery();
             counter = put(text("", 26, WHITE, 1), 1490, 964, 60, 64);
             counter.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
             put(text(String.format(Locale.ROOT, "%02d", entries.size()), 26, MUTED, 1), 1770, 964, 65, 64);
@@ -122,13 +126,17 @@ final class ExtensionGallery extends ExtensionScreen {
     }
 
     private void header() {
-        int count = 0;
-        for (StoreEntry e : all) if (e.installed != null) count++;
+        int count = 0, updates = 0;
+        for (StoreEntry e : all) {
+            if (e.installed != null) count++;
+            if (page.updatable(e)) updates++;
+        }
         String[] labels = new String[groups.size()];
         int[] icons = new int[groups.size()];
         for (int i = 0; i < groups.size(); i++) {
             Group g = groups.get(i);
-            labels[i] = g == Group.MINE ? page.getString(g.label, count) : str(g.label);
+            labels[i] = g == Group.MINE ? page.getString(g.label, count)
+                    : g == Group.UPDATES ? page.getString(g.label, updates) : str(g.label);
             icons[i] = g.icon;
         }
         FrameLayout bar = put(new FrameLayout(page), 100, GalleryTabs.TOP * 2, 1720,
@@ -195,8 +203,8 @@ final class ExtensionGallery extends ExtensionScreen {
     }
 
     private void management() {
-        bold(put(text(str(R.string.ext_mine), titleSize, WHITE, 1), 100, 194, 1300, 94), true);
-        String note = page.blocked() ? str(R.string.home_content_child_disabled)
+        bold(put(text(str(mine() ? R.string.ext_mine : R.string.ext_updates_title), titleSize, WHITE, 1), 100, 194, 1300, 94), true);
+        String note = !mine() ? str(R.string.ext_updates_note) : page.blocked() ? str(R.string.home_content_child_disabled)
                 : !page.displayOn() ? str(R.string.ext_restore_note)
                 : page.getString(R.string.ext_mine_note, entries.size(), page.activeCount());
         put(text(note, 28, MUTED, 2), 100, 290, 1720, 83);
@@ -236,7 +244,7 @@ final class ExtensionGallery extends ExtensionScreen {
         for (int i = 0; i < cards.size(); i++) {
             LayoutParams lp = (LayoutParams) cards.get(i).getLayoutParams();
             int slot = step > 0 ? i : i + 1;
-            if (mine()) lp.topMargin = px(384 + 137 * slot + 63 - 540);
+            if (rows()) lp.topMargin = px(384 + 137 * slot + 63 - 540);
             else lp.leftMargin = px(100 + 290 * slot + 129 - 960);
             cards.get(i).setLayoutParams(lp);
         }
@@ -249,12 +257,13 @@ final class ExtensionGallery extends ExtensionScreen {
         card.setClipChildren(false);
         card.setFocusable(true);
         CompatApi.disableDefaultFocusHighlight(card);
-        card.setContentDescription(e.name + (e.installed == null ? "" : ", " + page.status(e)));
+        card.setContentDescription(e.name + (e.installed == null ? "" : ", " + page.status(e))
+                + (page.updatable(e) ? ", " + str(R.string.ext_update_available) : ""));
         card.setOnClickListener(v -> {
             if (!v.isFocused()) v.requestFocus();
             page.showDetail(e);
         });
-        if (mine()) row(card, e, index - first);
+        if (rows()) row(card, e, index - first);
         else tile(card, e, index - first);
         OnFocusChangeListener decorate = card.getOnFocusChangeListener();
         card.setOnFocusChangeListener((v, focused) -> {
@@ -289,12 +298,12 @@ final class ExtensionGallery extends ExtensionScreen {
         ring.setVisibility(INVISIBLE);
         card.addView(ring, at(-10, -10, 278, 174));
         String badge = e.installed == null ? "" : !page.displayOn() || page.blocked() ? "Ⅱ  "
-                : page.active(e) ? "✓  " : "◷  ";
+                : page.updatable(e) ? "↑  " : page.active(e) ? "✓  " : "◷  ";
         TextView label = text(badge + e.name, 27, MUTED, 1);
         if (!badge.isEmpty()) {
             android.text.SpannableString line = new android.text.SpannableString(label.getText());
             line.setSpan(new android.text.style.ForegroundColorSpan(!page.displayOn() || page.blocked()
-                    ? MUTED : page.active(e) ? 0xff7de8c2 : 0xffffce83), 0, 1, 0);
+                    ? MUTED : page.updatable(e) ? 0xff9ccbff : page.active(e) ? 0xff7de8c2 : 0xffffce83), 0, 1, 0);
             label.setText(line);
         }
         label.setGravity(Gravity.CENTER);
@@ -316,9 +325,10 @@ final class ExtensionGallery extends ExtensionScreen {
         TextView label = text(e.name, 29, LIGHT, 1);
         label.setTypeface(medium);
         card.addView(label, at(200, 0, 508, 126));
-        TextView status = text(page.status(e), 28, MUTED, 1);
+        TextView status = text(page.updatable(e) ? page.versions(e) : page.status(e), 28, MUTED, 1);
+        fit(status, 28, 390);
         card.addView(status, at(735, 0, 395, 126));
-        TextView next = text(str(page.action(e)) + "    ›", 28, WHITE, 1);
+        TextView next = text(str(page.updatable(e) ? R.string.ext_action_update : page.action(e)) + "    ›", 28, WHITE, 1);
         fit(next, 28, 518);
         next.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         card.addView(next, at(1140, 0, 532, 126));
@@ -338,9 +348,10 @@ final class ExtensionGallery extends ExtensionScreen {
         lp.width = px(188) * (selected + 1) / n;
         lp.leftMargin = px(1566 - 960) + lp.width / 2;
         meter.setLayoutParams(lp);
-        if (mine()) return;
+        if (rows()) return;
         StoreEntry e = entries.get(selected);
-        String state = page.blocked() ? str(R.string.ext_blocked) : e.installed != null ? page.status(e)
+        String state = page.blocked() ? str(R.string.ext_blocked)
+                : page.updatable(e) ? str(R.string.ext_update_available) : e.installed != null ? page.status(e)
                 : e.art.group == Group.ALL ? "" : str(e.art.group.label);
         boolean editorial = e.art.headline != 0;
         String identity = editorial ? e.name : source(e);
@@ -360,7 +371,7 @@ final class ExtensionGallery extends ExtensionScreen {
 
     private void updateKeys() {
         int mode = retry != null && retry.isFocused() ? 3 : inHeader() || entries.isEmpty() ? 0
-                : mine() && selected > 0 ? 2 : 1;
+                : rows() && selected > 0 ? 2 : 1;
         if (keyMode == mode) return;
         keyMode = mode;
         keys.removeAllViews();
@@ -374,8 +385,8 @@ final class ExtensionGallery extends ExtensionScreen {
             hint(keys, "↓", R.string.ext_browse);
         } else {
             hint(keys, "OK", mine() ? R.string.ext_manage : R.string.ext_details);
-            hint(keys, mine() ? "↑  ↓" : "←  →", R.string.ext_browse);
-            if (!mine() || selected == 0) hint(keys, "↑", retry == null ? R.string.ext_categories : R.string.ext_catalog_retry);
+            hint(keys, rows() ? "↑  ↓" : "←  →", R.string.ext_browse);
+            if (!rows() || selected == 0) hint(keys, "↑", retry == null ? R.string.ext_categories : R.string.ext_catalog_retry);
         }
     }
 
@@ -406,10 +417,10 @@ final class ExtensionGallery extends ExtensionScreen {
         } else if (settings.isFocused() || retry != null && retry.isFocused()) {
             if (down) focusContent();
             else if (settings.isFocused() ? key == KeyEvent.KEYCODE_DPAD_LEFT : up) tabs.focusSelected();
-        } else if (up && (!mine() || selected == 0)) {
+        } else if (up && (!rows() || selected == 0)) {
             if (retry != null) retry.requestFocus();
             else tabs.focusSelected();
-        } else if (mine() == (up || down)) move(step);
+        } else if (rows() == (up || down)) move(step);
         return true;
     }
 

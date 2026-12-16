@@ -28,6 +28,13 @@
     <string name="ext_install_failed">下载失败，请检查网络后重试。</string>
     <string name="ext_install_invalid">下载的安装包与目录信息不符，已删除。</string>
     <string name="ext_install_done">已安装 %1$s</string>
+    <string name="ext_tab_updates">可更新 (%1$d)</string>
+    <string name="ext_updates_title">可更新</string>
+    <string name="ext_updates_note">更新后，应用数据和首页位置都会保留。</string>
+    <string name="ext_update_available">可更新</string>
+    <string name="ext_action_update">更新</string>
+    <string name="ext_update_notice">%1$s · %2$s。应用数据和首页位置会保留。</string>
+    <string name="ext_update_done">已更新 %1$s</string>
     <string name="ext_install_error">应用未能安装。</string>
     <string name="ext_install_permission">请允许 GenTV 安装应用，返回后会自动继续安装。</string>
     <string name="ext_meta_local_desc">这个应用可以在首页显示内容。把它添加到首页第一行，选中图标就能看到。</string>

@@ -625,6 +625,16 @@ final class ShareCodeApkRepository {
         }
     }
 
+    /** The SHA-256 of a file of this size, or null when it cannot be read. */
+    static String sha256(File file, long size) {
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            return hashFile(file, size, digest, new byte[64 * 1024]) ? UpdatePackage.hex(digest.digest()) : null;
+        } catch (IOException | NoSuchAlgorithmException unreadable) {
+            return null;
+        }
+    }
+
     private static boolean hashFile(File file, long size, MessageDigest digest, byte[] buffer)
             throws IOException {
         try (InputStream input = new FileInputStream(file)) {

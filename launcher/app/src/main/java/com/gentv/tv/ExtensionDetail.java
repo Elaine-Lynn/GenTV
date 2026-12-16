@@ -48,7 +48,9 @@ final class ExtensionDetail extends ExtensionScreen {
         CompatApi.roundClip(mark, px(19));
         put(mark, 100, 235, 144, 84);
         String identity = source(entry);
-        if (entry.installed != null) identity += "   ·   " + page.status(entry);
+        boolean update = page.updatable(entry);
+        if (update) identity += "   ·   " + str(R.string.ext_update_available);
+        else if (entry.installed != null) identity += "   ·   " + page.status(entry);
         else if (entry.apk != null) identity += "   ·   " + Formatter.formatShortFileSize(page, entry.apk.size);
         put(text(identity, 27, MUTED, 1), 268, 244, 515, 66);
         TextView name = text(entry.name, titleSize, WHITE, 1);
@@ -65,9 +67,14 @@ final class ExtensionDetail extends ExtensionScreen {
         } else if (entry.installed == null && entry.apk == null) {
             add(R.string.ext_unavailable, () -> page.showFullText(entry.name, str(R.string.ext_missing)));
         } else {
-            add(page.action(entry), () -> page.confirmAdd(entry, dialog));
+            if (update) add(R.string.ext_action_update, () -> {
+                dialog.dismiss();
+                page.update(entry);
+            });
+            // Three actions fit. Beside an update, opening the app gives way to a step that is still missing.
+            if (!update || !page.active(entry)) add(page.action(entry), () -> page.confirmAdd(entry, dialog));
         }
-        if (entry.installed != null && !blocked) add(R.string.ext_action_open_app, () -> {
+        if (entry.installed != null && !blocked && actions.size() < 2) add(R.string.ext_action_open_app, () -> {
             dialog.dismiss();
             page.openApp(entry);
         });
@@ -82,6 +89,8 @@ final class ExtensionDetail extends ExtensionScreen {
         if (blocked) notices.add(str(R.string.home_content_child_disabled));
         else if (entry.installed == null && entry.apk == null) notices.add(str(R.string.ext_missing));
         else {
+            if (update) notices.add(page.getString(R.string.ext_update_notice, page.versions(entry),
+                    Formatter.formatShortFileSize(page, entry.apk.size)));
             if (entry.art == ExtensionArt.QISHUI_MUSIC_TV) notices.add(str(R.string.ext_music_needs));
             if (entry.installed == null) {
                 if (entry.art == ExtensionArt.LOCALSEND) notices.add(str(R.string.ext_lan_needs));
@@ -141,8 +150,9 @@ final class ExtensionDetail extends ExtensionScreen {
 
     private void add(int label, Runnable click) {
         int index = actions.size();
-        int width = index == 0 ? 320 : index == 1 ? 174 : 152;
-        int x = index == 0 ? 100 : index == 1 ? 438 : 630;
+        boolean update = page.updatable(entry);   // a short first word, and room for a longer second one
+        int width = index == 0 ? update ? 226 : 320 : index == 1 ? update ? 268 : 174 : 152;
+        int x = index == 0 ? 100 : index == 1 ? update ? 344 : 438 : 630;
         TextView button = button(str(label), 29, width, click);
         put(button, x, 638, width, 78);
         actions.add(button);

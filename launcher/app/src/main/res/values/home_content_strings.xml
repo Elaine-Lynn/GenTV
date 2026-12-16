@@ -28,6 +28,13 @@
     <string name="ext_install_failed">Couldn’t download the app. Check the network and try again.</string>
     <string name="ext_install_invalid">The download didn’t match the catalogue and was deleted.</string>
     <string name="ext_install_done">%1$s installed</string>
+    <string name="ext_tab_updates">Updates (%1$d)</string>
+    <string name="ext_updates_title">Updates</string>
+    <string name="ext_updates_note">Your apps keep their data and their place on Home.</string>
+    <string name="ext_update_available">Update available</string>
+    <string name="ext_action_update">Update</string>
+    <string name="ext_update_notice">%1$s · %2$s. Your data and the app’s place on Home are kept.</string>
+    <string name="ext_update_done">%1$s updated</string>
     <string name="ext_install_error">The app wasn’t installed.</string>
     <string name="ext_install_permission">Allow GenTV to install apps. Installing continues when you come back.</string>
     <string name="ext_meta_local_desc">This app can show content on Home. Put it in Home’s first row and focus its icon to see it.</string>

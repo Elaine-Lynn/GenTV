@@ -44,6 +44,7 @@ enum ExtensionArt {
         VIDEO(R.string.ext_video, R.drawable.ic_qs_startup),
         LIBRARY(R.string.ext_library, R.drawable.ic_qs_home),
         TOOLS(R.string.ext_tools, R.drawable.ic_qs_sliders),
+        UPDATES(R.string.ext_tab_updates, R.drawable.ic_qs_update),
         MINE(R.string.ext_tab_mine, R.drawable.ic_share_code_downloaded);
 
         final int label, icon;

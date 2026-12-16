@@ -80,11 +80,13 @@ final class ExtensionCatalog {
     static final class Apk {
         final String url, fileName, versionName, publishedAt, sha256, certificate;
         final long size;
+        /** 0 when the catalogue does not say, as in one saved by an earlier GenTV. */
+        final int versionCode;
 
-        Apk(String url, String fileName, String versionName, String publishedAt, long size, String sha256,
-            String certificate) {
+        Apk(String url, String fileName, String versionName, int versionCode, String publishedAt, long size,
+            String sha256, String certificate) {
             this.url = url; this.fileName = fileName; this.versionName = versionName; this.publishedAt = publishedAt;
-            this.size = size; this.sha256 = sha256; this.certificate = certificate;
+            this.size = size; this.sha256 = sha256; this.certificate = certificate; this.versionCode = versionCode;
         }
     }
 
@@ -260,6 +262,7 @@ final class ExtensionCatalog {
         String fileName = clip(raw.optString("fileName", ""), 120);
         if (fileName.isEmpty()) fileName = url.substring(url.lastIndexOf('/') + 1);
         return new Apk(url, fileName, clip(raw.optString("versionName", ""), 32),
+                Math.max(0, raw.optInt("versionCode", 0)),
                 clip(raw.optString("publishedAt", ""), 32), size, sha, certificate);
     }
 

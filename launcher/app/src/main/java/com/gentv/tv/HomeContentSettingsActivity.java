@@ -44,7 +44,11 @@ import java.net.URL;
 import java.security.MessageDigest;
 import java.text.NumberFormat;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
@@ -76,6 +80,10 @@ public final class HomeContentSettingsActivity extends Activity {
         final String packageName;
         final ExtensionCatalog.Repository repository;
         final ExtensionCatalog.Apk apk;
+        /** The installed version, when a listed app is installed. */
+        final ExtensionUpdates.Build build;
+        /** The catalogue's APK can replace the installed one. */
+        final boolean update;
 
         // Catalogue packages are unique, including across installation. Local-only apps can expose
         // several extension activities in one package, so keep their component identity.
@@ -88,14 +96,17 @@ public final class HomeContentSettingsActivity extends Activity {
                    List<ExtensionCatalog.Shot> screenshots, HomeContentRegistry.Extension installed) {
             this(ExtensionArt.OTHER, name, subtitle, description, author, tags, versionName, official, listed, screenshots,
                     java.util.Collections.<String>emptyList(), installed,
-                    installed == null ? "" : installed.activity.getPackageName(), null, null);
+                    installed == null ? "" : installed.activity.getPackageName(), null, null, null, false);
         }
 
         StoreEntry(ExtensionArt art, String name, String subtitle, String description, String author, String tags,
                    String versionName, boolean official, boolean listed,
                    List<ExtensionCatalog.Shot> screenshots, List<String> homeShows,
                    HomeContentRegistry.Extension installed,
-                   String packageName, ExtensionCatalog.Repository repository, ExtensionCatalog.Apk apk) {
+                   String packageName, ExtensionCatalog.Repository repository, ExtensionCatalog.Apk apk,
+                   ExtensionUpdates.Build build, boolean update) {
+            this.build = build;
+            this.update = update;
             this.art = art;
             this.homeShows = homeShows;
             this.packageName = packageName;
@@ -127,6 +138,10 @@ public final class HomeContentSettingsActivity extends Activity {
     private final List<ExtensionCatalog.Entry> catalogEntries = new ArrayList<>();
     private final List<StoreEntry> catalog = new ArrayList<>();
     private final List<HomeContentRegistry.Extension> installedExtensions = new ArrayList<>();
+    /** The installed extensions' versions, by package. */
+    private final Map<String, ExtensionUpdates.Build> installedBuilds = new HashMap<>();
+    /** Installed APKs already hashed, or being hashed, since the extensions were last looked up. */
+    private final Set<String> hashedBuilds = new HashSet<>();
     private final PageWorker imageLoader = new PageWorker(Executors.newFixedThreadPool(2));
     private static final class ScreenshotCache extends LruCache<String, Bitmap> {
         ScreenshotCache() { super(4 * 1024 * 1024); }
@@ -152,6 +167,8 @@ public final class HomeContentSettingsActivity extends Activity {
      * found as an extension, it is allowed and handed to Home for its first-row place without another question.
      */
     private String addingPackage, addingCertificate;
+    /** An update in progress. The system install screen reports nothing, so the new version itself says it is done. */
+    private String updatingPackage;
     /** An install waiting for the owner to allow GenTV to install apps; it continues on return. */
     private StoreEntry installAfterPermission;
     /** An extension to show on Home once this page is in front again (starting Home from behind may be refused). */
@@ -278,7 +295,8 @@ public final class HomeContentSettingsActivity extends Activity {
         } else if (waiting != null) {
             addingPackage = null;
             addingCertificate = null;
-        } else if (addingPackage != null && installDialog == null && installingPackage == null) {
+            updatingPackage = null;
+        } else if ((addingPackage != null || updatingPackage != null) && installDialog == null && installingPackage == null) {
             discoverInstalledExtensions();   // back from the install screen: completeAdd once the app is there
         }
         // Back from Home or Settings: the first row or a consent may have changed meanwhile.
@@ -368,12 +386,36 @@ public final class HomeContentSettingsActivity extends Activity {
 
     private void rebuildCatalog() {
         catalog.clear();
+        List<ExtensionUpdates.Build> unknown = new ArrayList<>();
         for (ExtensionCatalog.Entry entry : catalogEntries) {
+            HomeContentRegistry.Extension installed = findInstalledByPackage(entry.packageName);
+            ExtensionUpdates.Build build = installed == null ? null : installedBuilds.get(entry.packageName);
+            ExtensionUpdates.State state = installed == null ? ExtensionUpdates.State.CURRENT : ExtensionUpdates.state(
+                    entry.apk, installed.signer, build, ExtensionUpdates.savedHash(this, build));
+            if (state == ExtensionUpdates.State.UNKNOWN && hashedBuilds.add(entry.packageName)) unknown.add(build);
             catalog.add(new StoreEntry(ExtensionArt.forId(entry.id), entry.name, entry.summary, entry.description, entry.author,
                     TextUtils.join(" · ", entry.tags), entry.versionName, entry.official, true,
-                    entry.screenshots, entry.homeShows, findInstalledByPackage(entry.packageName), entry.packageName,
-                    entry.repository, entry.apk));
+                    entry.screenshots, entry.homeShows, installed, entry.packageName,
+                    entry.repository, entry.apk, build, state == ExtensionUpdates.State.UPDATE));
         }
+        if (!unknown.isEmpty()) hashInstalled(unknown);
+    }
+
+    /** Settles the apps whose version code is the catalogue's own; each installed APK is read only once. */
+    private void hashInstalled(List<ExtensionUpdates.Build> builds) {
+        Context app = getApplicationContext();
+        PageCallbacks<HomeContentSettingsActivity> ui = callbacks;
+        imageLoader.execute(() -> {
+            for (ExtensionUpdates.Build build : builds) ExtensionUpdates.hash(app, build);
+            ui.post(page -> {
+                page.rebuildCatalog();
+                for (StoreEntry entry : page.catalog) {
+                    if (!entry.update) continue;
+                    page.renderGallery();
+                    return;
+                }
+            });
+        });
     }
 
     private void discoverInstalledExtensions() {
@@ -381,12 +423,21 @@ public final class HomeContentSettingsActivity extends Activity {
         PageCallbacks<HomeContentSettingsActivity> ui = callbacks;
         imageLoader.execute(() -> {
             List<HomeContentRegistry.Extension> found = HomeContentRegistry.all(app);
+            Map<String, ExtensionUpdates.Build> builds = new HashMap<>();
+            for (HomeContentRegistry.Extension ext : found) {
+                String pkg = ext.activity.getPackageName();
+                builds.put(pkg, ExtensionUpdates.installed(app, pkg));
+            }
             ui.post(page -> {
                 page.installedExtensions.clear();
                 page.installedExtensions.addAll(found);
+                page.installedBuilds.clear();
+                page.installedBuilds.putAll(builds);
+                page.hashedBuilds.clear();
                 page.rebuildCatalog();
                 page.renderGallery();
                 page.completeAdd();
+                page.completeUpdate();
             });
         });
     }
@@ -466,6 +517,15 @@ public final class HomeContentSettingsActivity extends Activity {
         if (active(e)) return getString(R.string.ext_badge_enabled);
         return getString(onFirstRow(e) ? R.string.ext_pending_allow
                 : allowed(e) ? R.string.ext_pending_row : R.string.ext_pending_both);
+    }
+
+    boolean updatable(StoreEntry e) { return e.update && !blocked(); }
+
+    /** "1.2 → 1.3", or the one name both builds carry. */
+    String versions(StoreEntry e) {
+        String from = e.build == null ? "" : ExtensionUpdates.label(e.build.versionName);
+        String to = ExtensionUpdates.label(e.versionName);
+        return from.isEmpty() || from.equals(to) ? to : to.isEmpty() ? from : from + " → " + to;
     }
 
     int action(StoreEntry e) {
@@ -610,6 +670,17 @@ public final class HomeContentSettingsActivity extends Activity {
         startInstall(entry);
     }
 
+    void update(StoreEntry entry) {
+        if (childProtection()) {
+            Toast.makeText(this, R.string.home_content_child_disabled, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (installDialog != null || destroyed) return;
+        updatingPackage = entry.packageName;
+        ProductEvents.send(this, "extension", "step", "update");
+        startInstall(entry);
+    }
+
     void confirmStop(StoreEntry entry, Dialog dialog) {
         prompt(entry.name, R.string.ext_stop_note, R.string.ext_action_revoke, () -> {
             HomeContentRegistry.allow(this, entry.installed, false);
@@ -621,9 +692,10 @@ public final class HomeContentSettingsActivity extends Activity {
 
     private void downloadFailed(Dialog dialog, StoreEntry entry) {
         if (installDialog != dialog) return;
+        boolean updating = updatingPackage != null;
         closeInstallDialog(dialog, 0);
         prompt(entry.name, R.string.ext_install_failed, R.string.ext_retry_download,
-                () -> beginDownload(entry));
+                () -> { if (updating) update(entry); else beginDownload(entry); });
     }
 
     private void prompt(String title, int reason, int action, Runnable confirm) {
@@ -781,6 +853,17 @@ public final class HomeContentSettingsActivity extends Activity {
         enableOnHome(ext);
     }
 
+    /** Back from the system install screen: the update is done once the catalogue has nothing newer. */
+    private void completeUpdate() {
+        String pkg = updatingPackage;
+        if (pkg == null || installingPackage != null || installDialog != null) return;
+        for (StoreEntry entry : catalog) {
+            if (!pkg.equals(entry.packageName) || entry.update || entry.installed == null) continue;
+            updatingPackage = null;
+            Toast.makeText(this, getString(R.string.ext_update_done, appLabel(pkg)), Toast.LENGTH_SHORT).show();
+            return;
+        }
+    }
 
     /**
      * Downloads the catalogue's APK, checks its size, SHA-256, package and signing certificate against the entry,
@@ -850,6 +933,7 @@ public final class HomeContentSettingsActivity extends Activity {
             installingPackage = null;
             addingPackage = null;   // cancelled before the installer
             addingCertificate = null;
+            updatingPackage = null;
             if (installTask != null) installTask.cancel(true);
             installTask = null;
         });
@@ -944,6 +1028,7 @@ public final class HomeContentSettingsActivity extends Activity {
         if (installDialog != dialog) return;
         addingPackage = null;
         addingCertificate = null;
+        updatingPackage = null;
         installTask = null;
         installDialog = null;
         dialog.dismiss();
@@ -958,7 +1043,7 @@ public final class HomeContentSettingsActivity extends Activity {
         closeInstallSession();
         File file = installingFile;
         installingFile = null;   // the screen still reads it: keep the cached file
-        String pkg = addingPackage, certificate = addingCertificate;
+        String pkg = addingPackage, certificate = addingCertificate, updating = updatingPackage;
         finishInstall(-1);
         if (file == null || !file.isFile()) {
             Toast.makeText(this, R.string.ext_install_error, Toast.LENGTH_LONG).show();
@@ -966,10 +1051,12 @@ public final class HomeContentSettingsActivity extends Activity {
         }
         addingPackage = pkg;
         addingCertificate = certificate;
+        updatingPackage = updating;
         ProductEvents.send(this, "extension", "step", "install", "result", "screen");
         ApkInstaller.openScreenOnly(this, file, installWorker, installHandoff.dispatcher(), () -> {
             addingPackage = null;
             addingCertificate = null;
+            updatingPackage = null;
             Toast.makeText(this, R.string.ext_install_error, Toast.LENGTH_LONG).show();
         });
     }
@@ -992,17 +1079,20 @@ public final class HomeContentSettingsActivity extends Activity {
         }
         // "Add to Home" goes on to Home once the app is found (completeAdd); a plain install only says it is done.
         if (result == 0 && pkg != null && !pkg.equals(addingPackage)) {
-            Toast.makeText(this, getString(R.string.ext_install_done, appLabel(pkg)), Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, getString(pkg.equals(updatingPackage) ? R.string.ext_update_done
+                    : R.string.ext_install_done, appLabel(pkg)), Toast.LENGTH_SHORT).show();
         } else if (result > 0) {
             Toast.makeText(this, result, Toast.LENGTH_LONG).show();
         }
+        updatingPackage = null;
     }
 
     private void installerReturned() {
-        String pkg = addingPackage, certificate = addingCertificate;
+        String pkg = addingPackage, certificate = addingCertificate, updating = updatingPackage;
         finishInstall(-1);
         addingPackage = pkg;
         addingCertificate = certificate;
+        updatingPackage = updating;
         discoverInstalledExtensions();
     }
 
