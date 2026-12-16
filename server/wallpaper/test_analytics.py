@@ -302,8 +302,8 @@ class AnalyticsTest(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.state.glob('analytics.sqlite3*')),['analytics.sqlite3','analytics.sqlite3.before-compact'])
 
     def test_compaction_skips_old_durations_and_restores_missing_sessions(self):
-        self.post(self.batch([self.event(),self.event(1,'heartbeat',seconds=60)]))
-        path=self.widen()
+        batch=self.batch([self.event(),self.event(1,'heartbeat',seconds=60)]);batch['app']='gentv_mobile'
+        self.post(batch);path=self.widen()
         with sqlite3.connect(path) as db:
             db.execute('UPDATE events SET received=received-?',(4*86400000,));db.execute('DELETE FROM sessions')
         self.assertTrue(analytics.compact(path))
@@ -328,23 +328,40 @@ class AnalyticsTest(unittest.TestCase):
         self.assertEqual(self.post(batch),'204 No Content')
         self.assertEqual(self.data()['totals']['sessions'],2)
 
-    def test_raw_durations_expire_after_three_days_without_changing_totals(self):
+    def test_tv_events_expire_after_three_days_without_changing_totals(self):
         batch=self.batch([self.event(),self.event(1,'screen_view','home'),self.event(2,'session_duration',seconds=45)])
         self.post(batch)
         with sqlite3.connect(self.state/'analytics.sqlite3') as db:
-            analytics.prune(db,self.now+2*86400000)
+            analytics.prune(db,self.now+3*86400000)
             self.assertEqual(db.execute('SELECT count(*) FROM events').fetchone(),(3,))
             analytics.prune(db,self.now+3*86400000+1)
-            self.assertEqual(db.execute('SELECT name FROM events ORDER BY sequence').fetchall(),[('app_open',),('screen_view',)])
-            plan=str(db.execute(f'EXPLAIN QUERY PLAN DELETE FROM event_log WHERE {analytics.DURATIONS} AND received < ?',(0,)).fetchall())
-            self.assertIn('event_log_durations',plan)
+            self.assertEqual(db.execute('SELECT count(*) FROM events').fetchone(),(0,))
+            self.assertIn('event_log_expires',str(db.execute('EXPLAIN QUERY PLAN DELETE FROM event_log WHERE expires < ?',(0,)).fetchall()))
         # Their IDs are gone by now, so a resend has to be refused by age instead.
         analytics.time.time.return_value=self.now/1000+3*86400+1
         self.assertEqual(self.post(batch),'400 Bad Request')
-        self.assertEqual(self.data()['totals']['seconds'],45)
+        totals=self.data()['totals']
+        self.assertEqual((totals['active'],totals['sessions'],totals['seconds']),(1,1,45))
+
+    def test_phone_paths_stay_thirty_days_but_raw_durations_three(self):
+        batch=self.batch([self.event(),self.event(1,'screen_view','connect'),self.event(2,'heartbeat',seconds=60)])
+        batch['app']='gentv_mobile';self.post(batch)
+        with sqlite3.connect(self.state/'analytics.sqlite3') as db:
+            analytics.prune(db,self.now+3*86400000+1)
+            self.assertEqual(db.execute('SELECT name FROM events ORDER BY sequence').fetchall(),[('app_open',),('screen_view',)])
+            analytics.prune(db,self.now+30*86400000+1)
+            self.assertEqual(db.execute('SELECT count(*) FROM events').fetchone(),(0,))
+
+    def test_report_window_matches_what_each_app_keeps(self):
+        self.post(self.batch([self.event()]))
+        with patch.object(analytics_report,'datetime',wraps=datetime) as clock:
+            clock.now.return_value=datetime(2026,11,3,12,tzinfo=timezone.utc)
+            window=lambda app:analytics_report.collect(self.state,date(2026,9,1),date(2026,11,3),app)
+            self.assertEqual(window('gentv_tv')['path_start'],'2026-11-01')
+            self.assertEqual(window('gentv_mobile')['path_start'],'2026-10-05')
 
     def test_sessions_stay_until_their_late_events_expire(self):
-        self.post(self.batch([self.event(at=self.now-2*86400000)]))
+        batch=self.batch([self.event(at=self.now-2*86400000)]);batch['app']='gentv_mobile';self.post(batch)
         with sqlite3.connect(self.state/'analytics.sqlite3') as db:
             analytics.prune(db,self.now+29*86400000)
             self.assertEqual(db.execute('SELECT count(*) FROM events').fetchone(),(1,))

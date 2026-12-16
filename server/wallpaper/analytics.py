@@ -47,10 +47,12 @@ AGENT_RESULTS = {
 }
 DAY_MS = 86400000
 EVENT_DAYS = 30
-# Durations are added to the daily totals on arrival, so their raw rows only serve retries. Events
-# older than 48 hours are refused, which makes three days enough to recognise every resend.
-DURATION_DAYS = 3
-DURATIONS = "name IN ('heartbeat','session_duration')"
+# Durations are added to the daily totals on arrival, and Umeng has the TV app's screens and actions in
+# more detail, so these raw rows mostly serve retries. Events older than 48 hours are refused, which
+# makes three days enough to recognise every resend.
+SHORT_DAYS = 3
+SHORT_APPS = ('gentv_tv',)
+SHORT_EVENTS = ('heartbeat','session_duration')
 # A request converts an older database up to this size itself; larger ones need `analytics.py compact`.
 INLINE_COMPACT_BYTES = 32 * 1024 * 1024
 # An event points at its session by number instead of repeating the app, installation and session
@@ -66,10 +68,10 @@ CREATE TABLE IF NOT EXISTS activity(day TEXT,app TEXT,traffic TEXT,install TEXT,
 CREATE TABLE IF NOT EXISTS sessions(id INTEGER PRIMARY KEY,app TEXT,traffic TEXT,install TEXT,session TEXT,
  started INTEGER,last_seen INTEGER,version TEXT, UNIQUE(app,traffic,install,session));
 CREATE TABLE IF NOT EXISTS event_log(stream INTEGER NOT NULL,sequence INTEGER NOT NULL,id BLOB NOT NULL,occurred INTEGER,
- received INTEGER,version TEXT,name TEXT,value TEXT,seconds INTEGER, PRIMARY KEY(stream,sequence)) WITHOUT ROWID;
+ received INTEGER,expires INTEGER NOT NULL,version TEXT,name TEXT,value TEXT,seconds INTEGER,
+ PRIMARY KEY(stream,sequence)) WITHOUT ROWID;
 CREATE UNIQUE INDEX IF NOT EXISTS event_log_id ON event_log(stream,id);
-CREATE INDEX IF NOT EXISTS event_log_received ON event_log(received);
-CREATE INDEX IF NOT EXISTS event_log_durations ON event_log(received) WHERE name IN ('heartbeat','session_duration');
+CREATE INDEX IF NOT EXISTS event_log_expires ON event_log(expires);
 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(last_seen);
 CREATE INDEX IF NOT EXISTS activity_expiry ON activity(day);
 CREATE INDEX IF NOT EXISTS installs_expiry ON installs(last_day);
@@ -93,6 +95,14 @@ def has_verified_traffic(db):
     if not needs_compaction(db):
         return True
     return any(name=='traffic' and key_position for _,name,_,_,_,key_position in db.execute('PRAGMA table_info(events)'))
+
+
+def event_days(app, name):
+    return SHORT_DAYS if app in SHORT_APPS or name in SHORT_EVENTS else EVENT_DAYS
+
+
+def expiry(app, name, received):
+    return received+event_days(app,name)*DAY_MS
 
 
 def pack_id(value):
@@ -128,6 +138,7 @@ def compact(path):
         try:
             with closing(sqlite3.connect(target,uri=True,isolation_level=None)) as db:
                 db.create_function('pack_id',1,pack_id,deterministic=True)
+                db.create_function('expiry',3,expiry,deterministic=True)
                 db.execute('PRAGMA cache_size=-65536')
                 db.executescript(SCHEMA)
                 db.execute('ATTACH ? AS old',(path.absolute().as_uri()+'?mode=ro',))
@@ -139,15 +150,15 @@ def compact(path):
                     if columns:
                         values=','.join(traffic if name=='traffic' else name for name in columns)
                         db.execute(f"INSERT INTO main.{table}({','.join(columns)}) SELECT {values} FROM old.{table}")
-                kept=f'NOT ({DURATIONS} AND received<{now-DURATION_DAYS*DAY_MS})'
+                kept=f'expiry(app,name,received)>={now}'
                 source=f'(SELECT *,{traffic} AS source FROM old.events WHERE {kept})'
                 match='s.app=e.app AND s.traffic=e.source AND s.install=e.install AND s.session=e.session'
                 # Sessions used to expire up to two days before the last of their events.
                 db.execute(f'''INSERT INTO main.sessions(app,traffic,install,session,started,last_seen,version)
                   SELECT e.app,e.source,e.install,e.session,min(e.occurred),max(e.occurred),max(e.version) FROM {source} e
                   WHERE NOT EXISTS(SELECT 1 FROM main.sessions s WHERE {match}) GROUP BY 1,2,3,4''')
-                db.execute(f'''INSERT INTO main.event_log(stream,sequence,id,occurred,received,version,name,value,seconds)
-                  SELECT s.id,e.sequence,pack_id(e.id),e.occurred,e.received,e.version,e.name,e.value,e.seconds
+                db.execute(f'''INSERT INTO main.event_log(stream,sequence,id,occurred,received,expires,version,name,value,seconds)
+                  SELECT s.id,e.sequence,pack_id(e.id),e.occurred,e.received,expiry(e.app,e.name,e.received),e.version,e.name,e.value,e.seconds
                   FROM {source} e JOIN main.sessions s ON {match}''')
                 for new,old in (('event_log',f'events WHERE {kept}'),('installs','installs'),('activity','activity')):
                     if db.execute(f'SELECT count(*) FROM main.{new}').fetchone()!=db.execute(f'SELECT count(*) FROM old.{old}').fetchone():
@@ -269,7 +280,7 @@ def ingest(environ, state):
             old=db.execute('SELECT started,version,id FROM sessions WHERE app=? AND traffic=? AND install=? AND session=?',(app,traffic,install,session)).fetchone()
             fresh=0 if old else 1
             stream=old[2] if old else db.execute('INSERT INTO sessions(app,traffic,install,session,started,last_seen,version) VALUES(?,?,?,?,?,?,?)',(app,traffic,install,session,at,at,version)).lastrowid
-            if not db.execute('INSERT OR IGNORE INTO event_log(stream,sequence,id,occurred,received,version,name,value,seconds) VALUES(?,?,?,?,?,?,?,?,?)',(stream,seq,pack_id(eid),at,now,version,name,value,seconds)).rowcount:continue
+            if not db.execute('INSERT OR IGNORE INTO event_log(stream,sequence,id,occurred,received,expires,version,name,value,seconds) VALUES(?,?,?,?,?,?,?,?,?,?)',(stream,seq,pack_id(eid),at,now,expiry(app,name,now),version,name,value,seconds)).rowcount:continue
             d=day(at)
             db.execute('INSERT INTO installs VALUES(?,?,?,?,?) ON CONFLICT(app,traffic,install) DO UPDATE SET first_day=MIN(first_day,excluded.first_day),last_day=MAX(last_day,excluded.last_day)',(app,traffic,install,d,d))
             if old and at<old[0] and (day(old[0])!=d or old[1]!=version):
@@ -286,15 +297,14 @@ def ingest(environ, state):
                 # First observed duration may start on the prior day.
                 db.execute('UPDATE installs SET first_day=MIN(first_day,?) WHERE app=? AND traffic=? AND install=?',(day(cursor),app,traffic,install))
                 cursor=stop
-        # Paths remain available for 30 days, raw durations for 3 and daily identities for 400.
+        # Phone paths remain available for 30 days, TV events and raw durations for 3, daily identities for 400.
         prune(db,now)
     return '204 No Content',b''
 
 def prune(db, now):
     if needs_compaction(db):
         return
-    db.execute('DELETE FROM event_log WHERE received < ?',(now-EVENT_DAYS*DAY_MS,))
-    db.execute(f'DELETE FROM event_log WHERE {DURATIONS} AND received < ?',(now-DURATION_DAYS*DAY_MS,))
+    db.execute('DELETE FROM event_log WHERE expires < ?',(now,))
     # A late upload can outlive its session's last_seen; events need their session row.
     db.execute('DELETE FROM sessions WHERE last_seen < ? AND NOT EXISTS (SELECT 1 FROM event_log e WHERE e.stream=sessions.id)',(now-EVENT_DAYS*DAY_MS,))
     cutoff=day(now-400*DAY_MS)
