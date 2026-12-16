@@ -58,6 +58,8 @@ final class RemoteWallpaper {
     private int generation;
     private String displayed = "";
     private long shownAt;
+    private WallpaperBlur.Still current;
+    private Runnable onImageChanged;
 
     RemoteWallpaper(Context ctx,FrameLayout root,Config cfg,String endpoint,long interval,boolean localTest,java.util.function.BooleanSupplier localWallpaperPresent) {
         this.endpoint=endpoint;this.interval=interval;this.localTest=localTest;
@@ -89,7 +91,7 @@ final class RemoteWallpaper {
     private void showFallback() {
         showingFallback=true;
         finishTransition();
-        if(chosenResource==0 && localWallpaperPresent.getAsBoolean()) { image.setImageDrawable(null); return; }
+        if(chosenResource==0 && localWallpaperPresent.getAsBoolean()) { setStill(null); return; }
         if (UserWallpaper.isVideo(selectedWallpaper)) {
             try {
                 BitmapFactory.Options options = new BitmapFactory.Options();
@@ -101,19 +103,22 @@ final class RemoteWallpaper {
                     options.inSampleSize = WallpaperSize.sampleSize(options.outWidth, options.outHeight, width, height);
                     options.inPreferredConfig = bitmapConfig;
                     Bitmap still = BitmapFactory.decodeFile(userVideoPreview.getAbsolutePath(), options);
-                    if (still != null && !WallpaperThumbnail.flat(still)) { image.setImageBitmap(still); return; }
+                    if (still != null && !WallpaperThumbnail.flat(still)) {
+                        setStill(new WallpaperBlur.Still(still, false));
+                        return;
+                    }
                     if (still != null) still.recycle();
                 }
             } catch (RuntimeException | OutOfMemoryError ignored) { /* Fall through to an empty frame. */ }
             // A missing or blank still (some TV decoders save a flat green frame) would flash before the video's
             // first frame, as would another picture: show nothing until the video draws.
-            image.setImageDrawable(null);
+            setStill(null);
             return;
         }
         try {
             Bitmap bitmap=decode(TvCloud.read(resources.openRawResource(
                     chosenResource==0?R.raw.wallpaper_default:chosenResource),MAX_IMAGE));
-            if(bitmap!=null) image.setImageBitmap(bitmap);
+            if(bitmap!=null) setStill(new WallpaperBlur.Still(bitmap, bitmapConfig==Bitmap.Config.ARGB_8888));
         } catch(java.io.IOException failure) {
             android.util.Log.e("GenTV.Wallpaper","Bundled wallpaper unavailable",failure);
         } catch (OutOfMemoryError exhausted) {
@@ -122,22 +127,16 @@ final class RemoteWallpaper {
     }
     void localWallpaperReady() {
         if(chosenResource==0 && showingFallback && localWallpaperPresent.getAsBoolean()) {
-            finishTransition();image.setImageDrawable(null);
+            finishTransition();setStill(null);
         }
     }
-    Bitmap blurredFrame() {
-        try {
-            if (chosenResource==0 && showingFallback && localWallpaperPresent.getAsBoolean()) return null;
-            if (UserWallpaper.isVideo(selectedWallpaper))
-                return UserWallpaper.previewUsable(userVideoPreview) ? WallpaperBlur.fromFile(userVideoPreview) : null;
-            if (!showingFallback && !displayed.isEmpty())
-                return WallpaperBlur.fromBytes(cache.read(displayed));
-            try (InputStream fallback = resources.openRawResource(
-                    chosenResource==0?R.raw.wallpaper_default:chosenResource)) {
-                return WallpaperBlur.fromBytes(TvCloud.read(fallback, MAX_IMAGE));
-            }
-        } catch (Exception | OutOfMemoryError ignored) { return null; }
+    private void setStill(WallpaperBlur.Still still) {
+        current = still;
+        if (still == null) image.setImageDrawable(null);
+        else image.setImageBitmap(still.bitmap);
     }
+    Bitmap stillFrame() { return current == null ? null : current.frameForBlur(); }
+    void setOnImageChanged(Runnable listener) { onImageChanged = listener; }
     void start() {
         if(closed || active)return;
         if(image.getDrawable()==null) showFallback();
@@ -154,18 +153,18 @@ final class RemoteWallpaper {
     private void finishTransition() {
         image.animate().cancel(); image.setAlpha(1f); previousImage.setImageDrawable(null);
     }
-    private void show(Bitmap bitmap) {
+    private void show(WallpaperBlur.Still still) {
         showingFallback=false;
         finishTransition();
         if (!reducedMotion) previousImage.setImageDrawable(image.getDrawable());
-        image.setImageBitmap(bitmap);
+        setStill(still);
         if (reducedMotion) return;
         image.setAlpha(0f);
         image.animate().alpha(1f).setDuration(1600)
                 .setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator())
                 .withEndAction(()->previousImage.setImageDrawable(null)).start();
     }
-    void releaseForMemoryPressure() { finishTransition();image.setImageDrawable(null);displayed="";shownAt=0; }
+    void releaseForMemoryPressure() { finishTransition();setStill(null);displayed="";shownAt=0; }
     private void schedule() {
         main.removeCallbacks(tick);
         if(active && !closed)main.postDelayed(tick,Math.max(1,shownAt==0?interval:interval-(SystemClock.elapsedRealtime()-shownAt)));
@@ -175,7 +174,7 @@ final class RemoteWallpaper {
         loading=true;int request=generation;String previousDisplay=displayed;
         worker.execute(()->{
             String previous=previousDisplay;
-            Bitmap bitmap=null;String next=previous;boolean empty=false;boolean networkAllowed=true;
+            WallpaperBlur.Still bitmap=null;String next=previous;boolean empty=false;boolean networkAllowed=true;
             try {
                 if(policy==null)policy=new WallpaperPolicy(cache.policy());
                 boolean cold=!restored;
@@ -248,7 +247,7 @@ final class RemoteWallpaper {
                                     cache.remove(candidate);cache.savePolicy(policy);
                                     throw new IllegalArgumentException("Unreadable cached image");
                                 }
-                                bitmap=decoded;
+                                bitmap=new WallpaperBlur.Still(decoded, bitmapConfig==Bitmap.Config.ARGB_8888);
                             }
                             next=candidate;ready=true;break;
                         }catch(Exception badImage) {last=badImage;}
@@ -260,7 +259,7 @@ final class RemoteWallpaper {
                 next=previous;
                 android.util.Log.w("GenTV.Wallpaper","Wallpaper unavailable; preserving background: "+failure.getClass().getSimpleName());
             }
-            Bitmap result=bitmap;String selected=next;boolean clear=empty;
+            WallpaperBlur.Still result=bitmap;String selected=next;boolean clear=empty;
             main.post(()->{
                 loading=false;
                 if(!active || closed || request!=generation) {
@@ -268,8 +267,14 @@ final class RemoteWallpaper {
                     if(active && !closed)load(false);
                     return;
                 }
-                if(clear) {showFallback();displayed="";shownAt=0;}
-                else if(result!=null) {show(result);displayed=selected;WallpaperThumbnail.prepare(context);}
+                if(clear) {
+                    boolean changed = !showingFallback;
+                    showFallback();displayed="";shownAt=0;
+                    if(changed && onImageChanged!=null)onImageChanged.run();
+                } else if(result!=null) {
+                    show(result);displayed=selected;WallpaperThumbnail.prepare(context);
+                    if(onImageChanged!=null)onImageChanged.run();
+                }
                 shownAt=SystemClock.elapsedRealtime();schedule();
             });
         });
@@ -335,11 +340,6 @@ final class RemoteWallpaper {
         Bitmap resized=Bitmap.createScaledBitmap(original,Math.max(1,Math.round(original.getWidth()*scale)),Math.max(1,Math.round(original.getHeight()*scale)),true);
         if(resized!=original)original.recycle();
         if(dim>0)new Canvas(resized).drawColor(Color.argb(dim*255/100,0,0,0));
-        // Full colour avoids banding in skies; a hardware bitmap avoids retaining a second CPU copy.
-        if(android.os.Build.VERSION.SDK_INT >= 26 && bitmapConfig==Bitmap.Config.ARGB_8888) {
-            Bitmap hardware=resized.copy(Bitmap.Config.HARDWARE,false);
-            if(hardware!=null) {resized.recycle();return hardware;}
-        }
         return resized;
     }
 }

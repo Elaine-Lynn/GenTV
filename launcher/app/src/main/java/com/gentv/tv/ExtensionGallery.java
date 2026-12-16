@@ -10,6 +10,11 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.leanback.widget.BaseGridView;
+import androidx.leanback.widget.OnChildViewHolderSelectedListener;
+import androidx.leanback.widget.VerticalGridView;
+import androidx.recyclerview.widget.RecyclerView;
+
 import com.gentv.tv.ExtensionArt.Group;
 import com.gentv.tv.HomeContentSettingsActivity.StoreEntry;
 
@@ -20,10 +25,16 @@ import java.util.Locale;
 
 /** A fixed preview stage and one window of real focusable cards. Never inflate the whole online catalogue. */
 final class ExtensionGallery extends ExtensionScreen {
+    private static final int MANAGEMENT_TOP = 384;
+    private static final int ROW_HEIGHT = 126;
+    private static final int ROW_SPACING = 11;
+    private static final int COVER_WINDOW = 6;
+
     private final List<StoreEntry> all = new ArrayList<>(), entries = new ArrayList<>();
     private final List<View> cards = new ArrayList<>();
     private final List<Group> groups = new ArrayList<>();
     private GalleryTabs tabs;
+    private VerticalGridView managementRows;
     private TextView settings, retry;
     private Group group = Group.ALL;
     private int selected, first;
@@ -88,15 +99,13 @@ final class ExtensionGallery extends ExtensionScreen {
         for (int i = 0; i < entries.size(); i++) {
             if (entries.get(i).focusKey().equals(key)) { selected = i; break; }
         }
-        first = Math.max(0, Math.min(selected - capacity() + 1, entries.size() - capacity()));
+        first = Math.max(0, Math.min(selected - COVER_WINDOW + 1, entries.size() - COVER_WINDOW));
         rebuild();
     }
 
     private boolean mine() { return group == Group.MINE; }
     /** Installed apps are managed in rows; everything to discover is a shelf of covers. */
     private boolean rows() { return mine() || group == Group.UPDATES; }
-    private int capacity() { return rows() ? 4 : 6; }
-
     private void rebuild() {
         rebuilding = true;
         if (preview != null) preview.cancel();
@@ -104,6 +113,7 @@ final class ExtensionGallery extends ExtensionScreen {
         // Keep the capsule attached, focused and animating while the page below changes.
         removeViews(1, getChildCount() - 1);
         cards.clear();
+        managementRows = null;
         retry = null;
         setBackground(rows() ? new android.graphics.drawable.ColorDrawable(0xdd06101e) : backdrop);
         keys = hints();
@@ -118,7 +128,7 @@ final class ExtensionGallery extends ExtensionScreen {
             put(new View(page), 1566, 994, 188, 4).setBackgroundColor(0x38ffffff);
             meter = put(new View(page), 1566, 994, 188, 4);
             meter.setBackgroundColor(0xffdeedff);
-            renderWindow();
+            if (rows()) renderManagementRows(); else renderWindow();
             updateSelection();
         }
         rebuilding = false;
@@ -179,6 +189,7 @@ final class ExtensionGallery extends ExtensionScreen {
     }
 
     private boolean focusContent() {
+        if (managementRows != null) return managementRows.requestFocus();
         return !cards.isEmpty() && cards.get(selected - first).requestFocus();
     }
 
@@ -232,9 +243,58 @@ final class ExtensionGallery extends ExtensionScreen {
     }
 
     private void renderWindow() {
-        for (int i = first; i < Math.min(first + capacity(), entries.size()); i++) {
+        for (int i = first; i < Math.min(first + COVER_WINDOW, entries.size()); i++) {
             cards.add(createCard(i));
         }
+    }
+
+    private void renderManagementRows() {
+        VerticalGridView grid = new VerticalGridView(page);
+        managementRows = grid;
+        grid.setNumColumns(1);
+        grid.setVerticalSpacing(px(ROW_SPACING));
+        grid.setWindowAlignment(BaseGridView.WINDOW_ALIGN_BOTH_EDGE);
+        grid.setWindowAlignmentOffsetPercent(BaseGridView.WINDOW_ALIGN_OFFSET_PERCENT_DISABLED);
+        grid.setWindowAlignmentOffset(px(540 - MANAGEMENT_TOP));
+        grid.setItemAlignmentOffsetPercent(50f);
+        grid.setItemAnimator(null);
+        grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        grid.setVerticalScrollBarEnabled(false);
+        grid.setAdapter(new RecyclerView.Adapter<ManagementRow>() {
+            @Override public ManagementRow onCreateViewHolder(android.view.ViewGroup parent, int type) {
+                FrameLayout card = newCard();
+                RecyclerView.LayoutParams params = grid.getLayoutManager().generateDefaultLayoutParams();
+                params.width = LayoutParams.MATCH_PARENT;
+                params.height = px(ROW_HEIGHT);
+                card.setLayoutParams(params);
+                return new ManagementRow(card);
+            }
+
+            @Override public void onBindViewHolder(ManagementRow holder, int position) {
+                StoreEntry entry = entries.get(position);
+                FrameLayout card = (FrameLayout) holder.itemView;
+                card.removeAllViews();
+                bindCard(card, entry);
+                row(card, entry);
+            }
+
+            @Override public int getItemCount() { return entries.size(); }
+        });
+        grid.addOnChildViewHolderSelectedListener(new OnChildViewHolderSelectedListener() {
+            @Override public void onChildViewHolderSelected(RecyclerView parent, RecyclerView.ViewHolder holder,
+                                                            int position, int subposition) {
+                if (managementRows != grid || position < 0 || position >= entries.size() || position == selected) return;
+                selected = position;
+                updateSelection();
+                updateKeys();
+            }
+        });
+        grid.setSelectedPosition(selected);
+        put(grid, 100, MANAGEMENT_TOP, 1720, 4 * ROW_HEIGHT + 3 * ROW_SPACING);
+    }
+
+    private static final class ManagementRow extends RecyclerView.ViewHolder {
+        ManagementRow(FrameLayout card) { super(card); }
     }
 
     /** A remote repeat only needs one new cover. Keep the other views and their decoded art. */
@@ -244,8 +304,7 @@ final class ExtensionGallery extends ExtensionScreen {
         for (int i = 0; i < cards.size(); i++) {
             LayoutParams lp = (LayoutParams) cards.get(i).getLayoutParams();
             int slot = step > 0 ? i : i + 1;
-            if (rows()) lp.topMargin = px(384 + 137 * slot + 63 - 540);
-            else lp.leftMargin = px(100 + 290 * slot + 129 - 960);
+            lp.leftMargin = px(100 + 290 * slot + 129 - 960);
             cards.get(i).setLayoutParams(lp);
         }
         cards.add(entering - first, createCard(entering));
@@ -253,18 +312,9 @@ final class ExtensionGallery extends ExtensionScreen {
 
     private View createCard(int index) {
         StoreEntry e = entries.get(index);
-        FrameLayout card = new FrameLayout(page);
-        card.setClipChildren(false);
-        card.setFocusable(true);
-        CompatApi.disableDefaultFocusHighlight(card);
-        card.setContentDescription(e.name + (e.installed == null ? "" : ", " + page.status(e))
-                + (page.updatable(e) ? ", " + str(R.string.ext_update_available) : ""));
-        card.setOnClickListener(v -> {
-            if (!v.isFocused()) v.requestFocus();
-            page.showDetail(e);
-        });
-        if (rows()) row(card, e, index - first);
-        else tile(card, e, index - first);
+        FrameLayout card = newCard();
+        bindCard(card, e);
+        tile(card, e, index - first);
         OnFocusChangeListener decorate = card.getOnFocusChangeListener();
         card.setOnFocusChangeListener((v, focused) -> {
             decorate.onFocusChange(v, focused);
@@ -276,6 +326,23 @@ final class ExtensionGallery extends ExtensionScreen {
             }
         });
         return card;
+    }
+
+    private FrameLayout newCard() {
+        FrameLayout card = new FrameLayout(page);
+        card.setClipChildren(false);
+        card.setFocusable(true);
+        CompatApi.disableDefaultFocusHighlight(card);
+        return card;
+    }
+
+    private void bindCard(FrameLayout card, StoreEntry e) {
+        card.setContentDescription(e.name + (e.installed == null ? "" : ", " + page.status(e))
+                + (page.updatable(e) ? ", " + str(R.string.ext_update_available) : ""));
+        card.setOnClickListener(v -> {
+            if (!v.isFocused()) v.requestFocus();
+            page.showDetail(e);
+        });
     }
 
     private LayoutParams at(int x, int y, int w, int h) {
@@ -318,8 +385,7 @@ final class ExtensionGallery extends ExtensionScreen {
         });
     }
 
-    private void row(FrameLayout card, StoreEntry e, int k) {
-        put(card, 100, 384 + k * 137, 1720, 126);
+    private void row(FrameLayout card, StoreEntry e) {
         View image = cover(e);
         CompatApi.roundClip(image, px(14));
         card.addView(image, at(30, 22, 138, 82));
@@ -339,7 +405,7 @@ final class ExtensionGallery extends ExtensionScreen {
             next.setTextColor(focused ? DARK : WHITE);
             status.setTextColor(focused ? 0xff475665 : MUTED);
         });
-        card.getOnFocusChangeListener().onFocusChange(card, false);
+        card.getOnFocusChangeListener().onFocusChange(card, card.isFocused());
     }
 
     private void updateSelection() {
@@ -394,7 +460,7 @@ final class ExtensionGallery extends ExtensionScreen {
     private void move(int step) {
         int next = selected + step;
         if (next < 0 || next >= entries.size()) return;
-        if (next < first || next >= first + capacity()) {
+        if (next < first || next >= first + COVER_WINDOW) {
             slide(step, next);
         }
         cards.get(next - first).requestFocus();
@@ -421,7 +487,9 @@ final class ExtensionGallery extends ExtensionScreen {
         } else if (up && (!rows() || selected == 0)) {
             if (retry != null) retry.requestFocus();
             else tabs.focusSelected();
-        } else if (rows() == (up || down)) move(step);
+        } else if (managementRows != null && (up || down)) {
+            if (selected + step >= 0 && selected + step < entries.size()) return super.dispatchKeyEvent(event);
+        } else if (!rows() && !up && !down) move(step);
         return true;
     }
 

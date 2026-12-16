@@ -11,7 +11,6 @@ import android.view.View;
 import android.widget.ImageView;
 
 import java.io.File;
-import java.io.InputStream;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -20,8 +19,15 @@ final class WallpaperBackdrop {
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor();
     private static Bitmap cached;
     private static String cachedKey;
+    private static volatile long visibleRevision;
 
     private WallpaperBackdrop() { }
+
+    static synchronized void wallpaperChanged() {
+        visibleRevision++;
+        cached = null;
+        cachedKey = null;
+    }
 
     static void fromHome(Context context, Bitmap frame, String source) {
         if (frame == null || frame.isRecycled() || !source.equals(sourceKey(context))) return;
@@ -94,15 +100,6 @@ final class WallpaperBackdrop {
                 ? cached : null;
     }
 
-    private static Bitmap copy(String wanted) {
-        Bitmap source = shared(wanted);
-        if (source == null) return null;
-        try { return source.copy(Bitmap.Config.ARGB_8888, false); }
-        catch (OutOfMemoryError exhausted) { return null; }
-    }
-
-    static Bitmap current(Context context) { return copy(sourceKey(context)); }
-
     private static void show(Activity activity, View target, Bitmap bitmap, boolean image, boolean overlay) {
         if (image) {
             ((ImageView) target).setImageBitmap(bitmap);
@@ -130,30 +127,12 @@ final class WallpaperBackdrop {
         if (UserWallpaper.isImage(selected)) local = UserWallpaper.image(context, selected);
         if (UserWallpaper.isVideo(selected)) local = UserWallpaper.videoPreview(context, selected);
         if (local != null) file += ':' + local.lastModified() + ":" + local.length();
-        return selected + ':' + revision + ':' + file;
+        return selected + ':' + revision + ':' + visibleRevision + ':' + file;
     }
 
     private static Bitmap decode(Context context) {
-        int resource = BundledWallpapers.resource(context);
-        String selected = BundledWallpapers.selected(context);
         try {
-            if (UserWallpaper.isImage(selected))
-                return WallpaperBlur.fromFile(UserWallpaper.image(context, selected));
-            if (UserWallpaper.isVideo(selected)) {
-                File preview = UserWallpaper.videoPreview(context, selected);
-                if (UserWallpaper.previewUsable(preview)) return WallpaperBlur.fromFile(preview);
-                // Preview extraction and video playback can both be unsupported: keep a still background.
-
-            }
-            Config config = Config.load(context);
-            if (resource == 0 && config.wallpaper != null) {
-                Bitmap local = WallpaperBlur.fromFile(config.wallpaper);
-                if (local != null) return local;
-            }
-            try (InputStream source = context.getResources().openRawResource(
-                    resource == 0 ? R.raw.wallpaper_default : resource)) {
-                return WallpaperBlur.fromBytes(TvCloud.read(source, 8 * 1024 * 1024));
-            }
+            return WallpaperBlur.fromSource(context, WallpaperThumbnail.Source.current(context));
         } catch (Exception | OutOfMemoryError ignored) { return null; }
     }
 }
