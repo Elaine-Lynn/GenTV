@@ -188,6 +188,7 @@ final class TvCloud {
                 .putLong("requiredUntil",required?System.currentTimeMillis()+86400000L:0)
                 .putLong("availableVersion",newer?latest:0)
                 .putInt("promptLevel",level)
+                .putInt("updateFailures",0)
                 .putLong("updateSuccess",System.currentTimeMillis()).apply();
     }
     /** "Don't remind me about this version": automatic checks stop prompting for it; the red dot stays. */
@@ -238,7 +239,8 @@ final class TvCloud {
     }
     /**
      * Home's automatic check: at most once a day, and once more after each boot while a persistent release
-     * waits. {@code changed} runs on the UI thread when the result may have moved the red dot.
+     * waits. Failed checks retry at growing intervals (UpdatePolicy.retryPaused). {@code changed} runs on the
+     * UI thread when the result may have moved the red dot.
      */
     static void checkOnHome(android.app.Activity activity, Runnable changed) {
         if (!enabled()) return;
@@ -254,9 +256,8 @@ final class TvCloud {
         long now = System.currentTimeMillis();
         boolean atBoot = bootPromptDue(activity);
         long sinceAttempt = now - prefs(activity).getLong("updateAttempt", 0);
-        // The five-minute retry pause holds within one boot; a restart may check straight away.
-        boolean retryPause = sinceAttempt >= 0 && sinceAttempt < 300000L
-                && sinceAttempt < android.os.SystemClock.elapsedRealtime();
+        boolean retryPause = UpdatePolicy.retryPaused(sinceAttempt, prefs(activity).getInt("updateFailures", 0),
+                android.os.SystemClock.elapsedRealtime());
         if ((!atBoot && now - prefs(activity).getLong("updateSuccess", 0) < 86400000L) || retryPause) return;
         prefs(activity).edit().putLong("updateAttempt", now).apply();
         IO.execute(() -> {
@@ -278,6 +279,7 @@ final class TvCloud {
                 });
             } catch (Exception error) {
                 android.util.Log.w("GenTV.Update", "Both update checks failed", error);
+                prefs(activity).edit().putInt("updateFailures", prefs(activity).getInt("updateFailures", 0) + 1).apply();
                 ProductEvents.send(activity, "update", "step", "auto_check", "result", "fail", "reason", ProductEvents.reason(error));
             }
         });

@@ -114,6 +114,7 @@ class ExtensionsTest(unittest.TestCase):
         xingxuan = next(e for e in items if e['id'] == 'xingxuan-tv')
         self.assertEqual(xingxuan['apk']['url'], 'https://x/tv/releases/' + pinned['file'])
         self.assertEqual(xingxuan['apk']['sha256'], pinned['sha256'])
+        self.assertNotIn('repository', xingxuan, 'its GitHub repository is gone')
         self.assertEqual(xingxuan['apk']['signingCertificateSha256'], row['signingCertificateSha256'])
         self.assertFalse(any(e['id'] == 'streamyfin' for e in items))
 
@@ -342,6 +343,61 @@ class ExtensionsTest(unittest.TestCase):
         fetch.assert_called_with('Owner/Demo/releases/latest', '"r1"')
         download.assert_called_once()
         self.assertEqual(extensions.read_snapshot(mirror)['demo']['apk'], original)
+
+    def rejected_sync(self, download, verify, state):
+        """Runs every due release check for a day and a half; state['payload'] is what upstream offers."""
+        mirror = self.root / 'mirror'
+        self.write(entry(repository='Owner/Demo', signingCertificateSha256=state['certificate']))
+
+        def fetch(path, etag):
+            if not path.endswith('/releases/latest'):
+                return {'full_name': 'Owner/Demo'}, '"repo"'
+            sha = hashlib.sha256(state['payload']).hexdigest()
+            if etag == f'"{sha}"':
+                return None, etag
+            return {'assets': [{'name': 'demo.apk', 'size': len(state['payload']), 'digest': 'sha256:' + sha,
+                                'browser_download_url': 'https://github.com/Owner/Demo/releases/download/v1/demo.apk'}]}, f'"{sha}"'
+
+        with patch.object(extension_sync, 'DISK_RESERVE', 0):
+            for _ in range(432):
+                state['now'] += extension_sync.POLL_INTERVAL
+                result = extension_sync.sync(self.root, mirror, fetch, download, verify, clock=lambda: state['now'])
+        return result
+
+    def test_rejected_apk_is_retried_three_times_then_left_until_replaced(self):
+        state = {'payload': b'BAD', 'now': 10000, 'certificate': 'd' * 64}
+        download = MagicMock(side_effect=lambda asset, output: output.write(state['payload']))
+
+        def verify(path, identity):
+            if path.read_bytes() == b'BAD' and identity['certificate'] == 'd' * 64:
+                raise ValueError('signer changed')
+            return 1
+
+        result = self.rejected_sync(download, verify, state)
+        self.assertEqual(download.call_count, 1 + extension_sync.MAX_APK_RETRIES)
+        self.assertEqual((result['rejected'], result['mirrored']), (['demo'], []))
+        state['payload'] = b'GOOD'
+        result = self.rejected_sync(download, verify, state)
+        self.assertEqual(download.call_count, 2 + extension_sync.MAX_APK_RETRIES)
+        self.assertEqual((result['rejected'], result['mirrored']), ([], ['demo']))
+        state['payload'] = b'BAD'
+        self.assertEqual(self.rejected_sync(download, verify, state)['rejected'], ['demo'])
+        self.assertEqual(download.call_count, 3 + 2 * extension_sync.MAX_APK_RETRIES)
+        state['certificate'] = 'e' * 64
+        result = self.rejected_sync(download, verify, state)
+        self.assertEqual((result['rejected'], result['mirrored']), ([], ['demo']), 'a reviewed certificate starts over')
+
+    def test_transfer_errors_do_not_use_up_the_apk_retries(self):
+        state = {'payload': b'APK', 'now': 10000, 'certificate': 'd' * 64}
+        failures = [OSError('offline')] * 6
+
+        def download(asset, output):
+            if failures:
+                raise failures.pop()
+            output.write(state['payload'])
+
+        result = self.rejected_sync(download, lambda *_: 1, state)
+        self.assertEqual((result['rejected'], result['mirrored']), ([], ['demo']))
 
     def test_rate_limit_pauses_all_jobs_across_runs(self):
         mirror = self.root / 'mirror'
