@@ -35,7 +35,31 @@ final class ExtensionCatalog {
 
     static final class Shot {
         final String url, caption;
-        Shot(String url, String caption) { this.url = url; this.caption = caption; }
+        enum Surface { HOME, APP, UNKNOWN }
+        final Surface surface;
+
+        Shot(String url, String caption, Surface surface) {
+            this.url = url;
+            this.caption = caption;
+            this.surface = surface;
+        }
+
+        // Older published catalogues identify the surface in their bilingual captions only.
+        static Surface surface(JSONObject shot) {
+            String kind = shot.optString("surface");
+            if ("home".equals(kind)) return Surface.HOME;
+            if ("app".equals(kind)) return Surface.APP;
+            String zh = shot.optString("caption"), en = shot.optString("captionEn");
+            if (zh.startsWith("应用内") || en.startsWith("In the app")) return Surface.APP;
+            if (zh.startsWith("桌面内容") || zh.startsWith("GenTV 首页")
+                    || en.startsWith("On Home") || en.contains("GenTV Home")) return Surface.HOME;
+            return Surface.UNKNOWN;
+        }
+
+        static int preferred(List<Shot> shots) {
+            for (int i = 0; i < shots.size(); i++) if (shots.get(i).surface == Surface.HOME) return i;
+            return 0;
+        }
     }
 
     /** A community app's public GitHub repository; the counts are absent while the server could not read GitHub. */
@@ -56,11 +80,13 @@ final class ExtensionCatalog {
     static final class Apk {
         final String url, fileName, versionName, publishedAt, sha256, certificate;
         final long size;
+        /** 0 when the catalogue does not say, as in one saved by an earlier GenTV. */
+        final int versionCode;
 
-        Apk(String url, String fileName, String versionName, String publishedAt, long size, String sha256,
-            String certificate) {
+        Apk(String url, String fileName, String versionName, int versionCode, String publishedAt, long size,
+            String sha256, String certificate) {
             this.url = url; this.fileName = fileName; this.versionName = versionName; this.publishedAt = publishedAt;
-            this.size = size; this.sha256 = sha256; this.certificate = certificate;
+            this.size = size; this.sha256 = sha256; this.certificate = certificate; this.versionCode = versionCode;
         }
     }
 
@@ -152,7 +178,7 @@ final class ExtensionCatalog {
             for (int s = 0; rawShots != null && s < rawShots.length() && shots.size() < 6; s++) {
                 JSONObject shot = rawShots.optJSONObject(s);
                 if (shot == null || !allowedImage(shot.optString("url", ""), base)) continue;
-                shots.add(new Shot(shot.optString("url"), text(shot, "caption", chinese, 80)));
+                shots.add(new Shot(shot.optString("url"), text(shot, "caption", chinese, 80), Shot.surface(shot)));
             }
             String name = text(item, "name", chinese, 40);
             if (name.isEmpty() || shots.isEmpty()) continue;
@@ -236,6 +262,7 @@ final class ExtensionCatalog {
         String fileName = clip(raw.optString("fileName", ""), 120);
         if (fileName.isEmpty()) fileName = url.substring(url.lastIndexOf('/') + 1);
         return new Apk(url, fileName, clip(raw.optString("versionName", ""), 32),
+                Math.max(0, raw.optInt("versionCode", 0)),
                 clip(raw.optString("publishedAt", ""), 32), size, sha, certificate);
     }
 
