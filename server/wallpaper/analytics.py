@@ -56,7 +56,8 @@ SHORT_EVENTS = ('heartbeat','session_duration')
 # A request converts an older database up to this size itself; larger ones need `analytics.py compact`.
 INLINE_COMPACT_BYTES = 32 * 1024 * 1024
 # An event points at its session by number instead of repeating the app, installation and session
-# text in the row and in every index. The `events` view keeps the readable columns for reports.
+# text in the row and in every index. The `event_details` view has the readable columns for reports.
+# The production backup checks this exact set of tables, so adding or renaming one needs its policy updated.
 SCHEMA = '''
 CREATE TABLE IF NOT EXISTS device_secret(id INTEGER PRIMARY KEY CHECK(id=1), value BLOB NOT NULL);
 CREATE TABLE IF NOT EXISTS device_aliases(app TEXT,traffic TEXT,install TEXT,device TEXT,
@@ -67,28 +68,28 @@ CREATE TABLE IF NOT EXISTS activity(day TEXT,app TEXT,traffic TEXT,install TEXT,
  sessions INTEGER DEFAULT 0,events INTEGER DEFAULT 0,android_sdk INTEGER, PRIMARY KEY(day,app,traffic,install,version));
 CREATE TABLE IF NOT EXISTS sessions(id INTEGER PRIMARY KEY,app TEXT,traffic TEXT,install TEXT,session TEXT,
  started INTEGER,last_seen INTEGER,version TEXT, UNIQUE(app,traffic,install,session));
-CREATE TABLE IF NOT EXISTS event_log(stream INTEGER NOT NULL,sequence INTEGER NOT NULL,id BLOB NOT NULL,occurred INTEGER,
+CREATE TABLE IF NOT EXISTS events(stream INTEGER NOT NULL,sequence INTEGER NOT NULL,id BLOB NOT NULL,occurred INTEGER,
  received INTEGER,expires INTEGER NOT NULL,version TEXT,name TEXT,value TEXT,seconds INTEGER,
  PRIMARY KEY(stream,sequence)) WITHOUT ROWID;
-CREATE UNIQUE INDEX IF NOT EXISTS event_log_id ON event_log(stream,id);
-CREATE INDEX IF NOT EXISTS event_log_expires ON event_log(expires);
+CREATE UNIQUE INDEX IF NOT EXISTS events_id ON events(stream,id);
+CREATE INDEX IF NOT EXISTS events_expires ON events(expires);
 CREATE INDEX IF NOT EXISTS sessions_expiry ON sessions(last_seen);
 CREATE INDEX IF NOT EXISTS activity_expiry ON activity(day);
 CREATE INDEX IF NOT EXISTS installs_expiry ON installs(last_day);
 CREATE INDEX IF NOT EXISTS activity_range ON activity(app,traffic,day);
 CREATE INDEX IF NOT EXISTS installs_cohort ON installs(app,traffic,first_day);
-CREATE VIEW IF NOT EXISTS events AS SELECT s.app AS app,
+CREATE VIEW IF NOT EXISTS event_details AS SELECT s.app AS app,
  CASE typeof(e.id) WHEN 'blob' THEN lower(substr(hex(e.id),1,8)||'-'||substr(hex(e.id),9,4)||'-'||substr(hex(e.id),13,4)
   ||'-'||substr(hex(e.id),17,4)||'-'||substr(hex(e.id),21)) ELSE e.id END AS id,
  s.traffic AS traffic,s.install AS install,s.session AS session,e.occurred AS occurred,e.received AS received,
  e.sequence AS sequence,e.version AS version,e.name AS name,e.value AS value,e.seconds AS seconds
- FROM event_log e JOIN sessions s ON s.id=e.stream;
+ FROM events e JOIN sessions s ON s.id=e.stream;
 '''
 
 
 def needs_compaction(db):
-    """Earlier releases kept raw events in a wide `events` table; now that name is a view."""
-    return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='events'").fetchone())
+    """Earlier releases repeated the app, installation and session in every `events` row."""
+    return any(name=='app' for _,name,*_ in db.execute('PRAGMA table_info(events)'))
 
 
 def has_verified_traffic(db):
@@ -157,10 +158,10 @@ def compact(path):
                 db.execute(f'''INSERT INTO main.sessions(app,traffic,install,session,started,last_seen,version)
                   SELECT e.app,e.source,e.install,e.session,min(e.occurred),max(e.occurred),max(e.version) FROM {source} e
                   WHERE NOT EXISTS(SELECT 1 FROM main.sessions s WHERE {match}) GROUP BY 1,2,3,4''')
-                db.execute(f'''INSERT INTO main.event_log(stream,sequence,id,occurred,received,expires,version,name,value,seconds)
+                db.execute(f'''INSERT INTO main.events(stream,sequence,id,occurred,received,expires,version,name,value,seconds)
                   SELECT s.id,e.sequence,pack_id(e.id),e.occurred,e.received,expiry(e.app,e.name,e.received),e.version,e.name,e.value,e.seconds
                   FROM {source} e JOIN main.sessions s ON {match}''')
-                for new,old in (('event_log',f'events WHERE {kept}'),('installs','installs'),('activity','activity')):
+                for new,old in (('events',f'events WHERE {kept}'),('installs','installs'),('activity','activity')):
                     if db.execute(f'SELECT count(*) FROM main.{new}').fetchone()!=db.execute(f'SELECT count(*) FROM old.{old}').fetchone():
                         raise sqlite3.IntegrityError('compacted '+new+' does not match')
                 totals='SELECT total(seconds),total(sessions),total(events) FROM {}.activity'
@@ -280,7 +281,7 @@ def ingest(environ, state):
             old=db.execute('SELECT started,version,id FROM sessions WHERE app=? AND traffic=? AND install=? AND session=?',(app,traffic,install,session)).fetchone()
             fresh=0 if old else 1
             stream=old[2] if old else db.execute('INSERT INTO sessions(app,traffic,install,session,started,last_seen,version) VALUES(?,?,?,?,?,?,?)',(app,traffic,install,session,at,at,version)).lastrowid
-            if not db.execute('INSERT OR IGNORE INTO event_log(stream,sequence,id,occurred,received,expires,version,name,value,seconds) VALUES(?,?,?,?,?,?,?,?,?,?)',(stream,seq,pack_id(eid),at,now,expiry(app,name,now),version,name,value,seconds)).rowcount:continue
+            if not db.execute('INSERT OR IGNORE INTO events(stream,sequence,id,occurred,received,expires,version,name,value,seconds) VALUES(?,?,?,?,?,?,?,?,?,?)',(stream,seq,pack_id(eid),at,now,expiry(app,name,now),version,name,value,seconds)).rowcount:continue
             d=day(at)
             db.execute('INSERT INTO installs VALUES(?,?,?,?,?) ON CONFLICT(app,traffic,install) DO UPDATE SET first_day=MIN(first_day,excluded.first_day),last_day=MAX(last_day,excluded.last_day)',(app,traffic,install,d,d))
             if old and at<old[0] and (day(old[0])!=d or old[1]!=version):
@@ -304,9 +305,9 @@ def ingest(environ, state):
 def prune(db, now):
     if needs_compaction(db):
         return
-    db.execute('DELETE FROM event_log WHERE expires < ?',(now,))
+    db.execute('DELETE FROM events WHERE expires < ?',(now,))
     # A late upload can outlive its session's last_seen; events need their session row.
-    db.execute('DELETE FROM sessions WHERE last_seen < ? AND NOT EXISTS (SELECT 1 FROM event_log e WHERE e.stream=sessions.id)',(now-EVENT_DAYS*DAY_MS,))
+    db.execute('DELETE FROM sessions WHERE last_seen < ? AND NOT EXISTS (SELECT 1 FROM events e WHERE e.stream=sessions.id)',(now-EVENT_DAYS*DAY_MS,))
     cutoff=day(now-400*DAY_MS)
     db.execute('DELETE FROM activity WHERE day < ?',(cutoff,))
     # Retain cohort metadata only while there is retained activity for that installation.
