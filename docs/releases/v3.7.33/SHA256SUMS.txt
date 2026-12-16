@@ -1,0 +1,3 @@
+028f2643becd85f67ec994128e63415c6b403e3d9df8e40912b81638f1c71214  gentv-tv-v3.7.33-code55.apk
+960674d7affeae8acf222e5d59bc5567fb0c89e5f4766bd1b92071b65ce5fb2b  config.json
+af73b04dee94ce8283150ee99c6431a813c15af42dc72c4abd8feba59b8caf88  gentv-tv-v3.7.33-code55-licenses.zip
