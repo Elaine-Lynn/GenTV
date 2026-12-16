@@ -3746,14 +3746,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (isFinishing() || isDestroyed()) return;
         View decor = getWindow().getDecorView();
         if (Build.VERSION.SDK_INT < 26 || decor.getWidth() <= 0 || decor.getHeight() <= 0) {
-            recreate();
+            recreateAfterResume();
             return;
         }
         Bitmap frame;
         try {
             frame = Bitmap.createBitmap(decor.getWidth(), decor.getHeight(), Bitmap.Config.ARGB_8888);
         } catch (OutOfMemoryError tooBig) {
-            recreate();
+            recreateAfterResume();
             return;
         }
         try {
@@ -3772,8 +3772,19 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }, new android.os.Handler(android.os.Looper.getMainLooper()));
         } catch (RuntimeException noSurface) {   // the window has no surface (Home is not on screen)
             frame.recycle();
-            recreate();
+            recreateAfterResume();
         }
+    }
+
+    /**
+     * onResume asks for most rebuilds. On Android 4.4, recreate() called from inside it left the rebuilt Home
+     * paused although it was on screen: a newly chosen video wallpaper stayed still and the control centre did not
+     * come back until Home was left and opened again. So the rebuild waits until onResume has returned.
+     */
+    private void recreateAfterResume() {
+        handler.post(() -> {
+            if (!isFinishing() && !isDestroyed()) recreate();
+        });
     }
 
     /**
