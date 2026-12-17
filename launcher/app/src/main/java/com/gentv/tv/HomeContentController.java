@@ -13,8 +13,13 @@ import android.content.pm.ProviderInfo;
 import android.content.res.AssetFileDescriptor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.Rect;
+import android.graphics.RectF;
+import android.graphics.SurfaceTexture;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -31,6 +36,11 @@ import android.provider.Settings;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.PixelCopy;
+import android.view.Surface;
+import android.view.SurfaceHolder;
+import android.view.SurfaceView;
+import android.view.TextureView;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
@@ -38,7 +48,9 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
+import androidx.core.view.ViewCompat;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -63,7 +75,7 @@ final class HomeContentController {
     static final int REQUEST=1, SNAPSHOT=2, INVALIDATE=3;
     private static final int MUSIC_STATE=4, MUSIC_COMMAND=5, PREVIEW_SURFACE=6, CAST_STATE=7;
     private static final int IMAGE_BYTES=2*1024*1024;
-    private static final int CAST_PANEL_WIDTH_DP=540;
+    private static final float SUMMARY_FOCUS_SCALE = 1.025f;
     private static final String TIVPLAY_PACKAGE = "com.ai.playtv";
     private final Activity activity;
     private final Host host;
@@ -101,12 +113,9 @@ final class HomeContentController {
     private View firstAction;
     private boolean disposed, received, acceptingImages;
     private int availableHeight;
-    // Live references into the cast_preview panel so state changes update in place instead of rebuilding it.
-    private TextView castStatusPill, castMirrorSub;
-    private FrameLayout castPhone;
-    private View castIdle, castLiveBadge, castNotch;
-    private TextView castHint, castSourceBadge;
-    private boolean castHasLegend;
+    private CastPanel castPanel;
+    private HomeContentModel.CastState pendingCastState;
+    private boolean castRefreshInFlight;
     private HomeChannelPreview channelPreview;
     /** Media-grid cards with another card below them in their column. */
     private final java.util.Set<View> movesDown=new java.util.HashSet<>();
@@ -129,7 +138,13 @@ final class HomeContentController {
     private final Runnable refresh=this::refreshSnapshot;
     private void refreshSnapshot(){
         if (key == null || !host.allowedNow()) return;
-        if (musicSnapshot != null && provider != null) {
+        if (castPanel != null && provider != null) {
+            if (castRefreshInFlight) return;
+            castRefreshInFlight = true;
+            pendingCastState = null;
+            received = false;
+            sendSnapshotRequest(generation, extension, provider);
+        } else if (musicSnapshot != null && provider != null) {
             received = false;
             sendSnapshotRequest(generation, extension, provider);
         } else {
@@ -196,7 +211,10 @@ final class HomeContentController {
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)content.getLayoutParams();
         lp.width=Math.max(1,root.getWidth()-dp(112));lp.height=height;lp.leftMargin=dp(56);lp.topMargin=top;
         content.setLayoutParams(lp);availableHeight=height;
-        if(next.equals(key)&&snapshot!=null&&SystemClock.elapsedRealtime()<expiresAt)return;
+        if(next.equals(key)&&snapshot!=null&&SystemClock.elapsedRealtime()<expiresAt){
+            if(castPanel!=null)castPanel.resize();
+            return;
+        }
         if(next.equals(key)&&connection!=null)return;
         direction=visualDirection;end(true,false);key=next;
         int token=generation;
@@ -307,9 +325,23 @@ final class HomeContentController {
                 }
                 return true;
             }
-            if(message.what==CAST_STATE){applyCastState(message.getData());return true;}
+            if(message.what==CAST_STATE){
+                try {
+                    // UID, extension and generation have already been checked for this reply channel.
+                    pendingCastState = HomeContentModel.CastState.parse(message.getData().getString("state"));
+                    if (castPanel != null) castPanel.renderState(pendingCastState);
+                } catch (org.json.JSONException | RuntimeException ignored) { }
+                return true;
+            }
             if(message.what==INVALIDATE){
                 String source=key;long now=SystemClock.elapsedRealtime();boolean refetch=now-lastInvalidation>=1000;
+                if (castPanel != null) {
+                    if (refetch && received) {
+                        lastInvalidation = now;
+                        refreshSnapshot();
+                    }
+                    return true;
+                }
                 if (musicSnapshot != null && "public".equals(musicSnapshot.privacy)) {
                     if (refetch && received) {
                         lastInvalidation = now;
@@ -333,6 +365,7 @@ final class HomeContentController {
                         validate(model,expected);
                         main.post(()->{
                             if(current(token)&&extension==expected){
+                                castRefreshInFlight = false;
                                 if (isMusic(model) && !model.items.isEmpty()) {
                                     musicSnapshot = model;
                                     scheduleExpiry(model);
@@ -458,9 +491,11 @@ final class HomeContentController {
         if(model==defaultGrid){
             expiresAt=Long.MAX_VALUE;
         }else{
-            expiresAt=SystemClock.elapsedRealtime()+model.ttlSeconds*1000L;
-            main.postDelayed(expiry,model.ttlSeconds*1000L);
-            if(model.ttlSeconds>2)main.postDelayed(refresh,Math.max(1000,model.ttlSeconds*1000L-1000));
+            long ttlMillis=model.ttlSeconds*1000L;
+            expiresAt=SystemClock.elapsedRealtime()+ttlMillis;
+            main.postDelayed(expiry,ttlMillis);
+            if(model.cast!=null)main.postDelayed(refresh,ttlMillis-Math.min(1000,ttlMillis/2));
+            else if(model.ttlSeconds>2)main.postDelayed(refresh,Math.max(1000,ttlMillis-1000));
         }
     }
 
@@ -479,6 +514,13 @@ final class HomeContentController {
             updateBackground(model, token);
             return;
         }
+        if (model.cast != null && castPanel != null) {
+            castPanel.update(model, pendingCastState);
+            pendingCastState = null;
+            updateBackground(model, token);
+            return;
+        }
+        closeCastPanel();
         if(outgoing!=null){outgoing.animate().cancel();content.removeView(outgoing);outgoing=null;}
         View previousPane=pane;
         boolean refreshing=previousPane!=null;
@@ -511,7 +553,9 @@ final class HomeContentController {
         }else if(HomeContentModel.MEDIA_GRID.equals(model.template)){
             firstAction=gridPanel(panel,model,token,reusableGrid);
         }else if(HomeContentModel.CAST_PREVIEW.equals(model.template)){
-            firstAction=castPreviewPanel(panel,model,token);
+            castPanel = new CastPanel(panel, extension);
+            castPanel.update(model, pendingCastState);
+            pendingCastState = null;
         }else{
             boolean isSummary="summary".equals(model.template);
             boolean compactVideo = TIVPLAY_PACKAGE.equals(extension.activity.getPackageName());
@@ -541,12 +585,23 @@ final class HomeContentController {
                 if(isSummary){LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-2,-2);slp.topMargin=dp(3);panel.addView(sub,slp);}
                 else{sub.setPadding(lift,0,0,0);panel.addView(sub);}
             }
+            int visibleCount=Math.min(3,model.items.size());
+            int gap=compactVideo?videoLayout.gap:dp(isSummary?18:14);
+            int summaryWidth=root.getWidth()-dp(112)-gap*(visibleCount-1);
+            int summaryInsetX=0,summaryInsetY=0;
+            if(isSummary&&!compactVideo){
+                float overflow=(SUMMARY_FOCUS_SCALE-1f)/2f;
+                int maxCardWidth=Math.max(dp(120),summaryWidth/visibleCount);
+                summaryInsetX=Math.max(dp(8),(int)Math.ceil(maxCardWidth*overflow)+dp(2));
+                summaryInsetY=Math.max(dp(8),(int)Math.ceil(availableHeight*overflow)+dp(2));
+            }
             LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setClipChildren(false);row.setClipToPadding(false);
             if(isSummary||compactVideo)row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(lift,dp(isSummary||compactVideo?16:14),lift,dp(isSummary||compactVideo?4:10));
+            row.setPadding(lift+summaryInsetX,Math.max(dp(isSummary||compactVideo?16:14),summaryInsetY),
+                    lift+summaryInsetX,Math.max(dp(isSummary||compactVideo?4:10),summaryInsetY));
             // Media rows scroll a focused card in with 36dp to spare, so its lift and ring stay on screen. (A fading
             // edge would give the same margin, but it clips the row to its bounds and cuts the first card's ring.)
-            final int reveal=isSummary&&!compactVideo?0:dp(36);
+            final int reveal=isSummary&&!compactVideo?summaryInsetX:dp(36);
             HorizontalScrollView shelf=new HorizontalScrollView(activity){
                 @Override protected int computeScrollDeltaToGetChildRectOnScreen(Rect rect){
                     if(reveal==0)return super.computeScrollDeltaToGetChildRectOnScreen(rect);
@@ -562,12 +617,10 @@ final class HomeContentController {
             shelf.addView(row,new HorizontalScrollView.LayoutParams(-2,-1));
             panel.addView(shelf,new LinearLayout.LayoutParams(-1,0,1));
             firstAction=null;List<View> actions=new ArrayList<>();
-            int visibleCount=Math.min(3,model.items.size());
-            int gap=compactVideo?videoLayout.gap:dp(isSummary?18:14);
             // A fourth media card peeks in at the edge so the row reads as scrollable.
             int peek=!isSummary&&model.items.size()>3?dp(40):0;
             int cardWidth=compactVideo?videoLayout.cardWidth:isSummary
-                    ?Math.max(dp(120),(root.getWidth()-dp(112)-gap*(visibleCount-1))/visibleCount)
+                    ?Math.max(dp(120),(summaryWidth-2*summaryInsetX)/visibleCount)
                     :Math.max(dp(120),(root.getWidth()-dp(112)-2*lift-gap*visibleCount-peek)/visibleCount);
             int index=0;
             for(HomeContentModel.Item item:model.items){
@@ -638,7 +691,7 @@ final class HomeContentController {
                         ((FrameLayout)v).setForeground(f||compactVideo?ring(f):null);
                         if(mark!=null)mark.setAlpha(f?0.42f:0.28f);
                         if(caption!=null&&!text&&!compactVideo)caption.setTextColor(f?0xCCECF2FA:0x9EE2EAF6);
-                        float scale=f&&!reduced?(isSummary||compactVideo?1.025f:1.04f):1f;
+                        float scale=f&&!reduced?(isSummary||compactVideo?SUMMARY_FOCUS_SCALE:1.04f):1f;
                         v.animate().scaleX(scale).scaleY(scale).setDuration(duration(180)).start();
                     });
                     target.setFocusable(true);target.setFocusableInTouchMode(true);target.setClickable(true);target.setTag(item.id);target.setId(View.generateViewId());target.setContentDescription(item.title+" · "+activity.getString(R.string.home_content_open));
@@ -668,7 +721,12 @@ final class HomeContentController {
             }
         }
         pane=panel;content.addView(panel,new FrameLayout.LayoutParams(-1,-1));
-        if(!refreshing&&!HomeContentModel.MEDIA_GRID.equals(model.template)){
+        if(!refreshing&&model.cast!=null&&Build.VERSION.SDK_INT>=24&&!reduced){
+            panel.setTranslationX(dp(20)*direction);
+            panel.setTranslationY(direction==0?dp(20):0);
+            panel.animate().translationX(0).translationY(0).setDuration(duration(280))
+                    .setInterpolator(new DecelerateInterpolator(2)).start();
+        } else if(!refreshing&&model.cast==null&&!HomeContentModel.MEDIA_GRID.equals(model.template)){
             panel.setAlpha(0);panel.setTranslationX(reduced?0:dp(20)*direction);panel.setTranslationY(reduced||direction!=0?0:dp(20));
             panel.animate().alpha(1).translationX(0).translationY(0).setDuration(duration(280)).setInterpolator(new DecelerateInterpolator(2)).start();
         }
@@ -781,148 +839,640 @@ final class HomeContentController {
      * column (past its top to the top bar, past its bottom to the dock), Left/Right to the nearest item of the next
      * column. Entering from the dock lands on the lead card.
      */
-    /** cast_preview: device header, up to three action rows and a phone frame showing the live mirror (or an idle guide). */
-    private View castPreviewPanel(LinearLayout panel,HomeContentModel model,int token){
-        HomeContentModel.CastPreview cast=model.cast;
-        HomeContentRegistry.Extension source=extension;
-        castStatusPill=null;castMirrorSub=null;castPhone=null;castIdle=null;castLiveBadge=null;castNotch=null;castHint=null;castSourceBadge=null;
-        castHasLegend=!cast.idleHeader.isEmpty()||!cast.idleCastTitle.isEmpty()||!cast.idleAirplayTitle.isEmpty();
-        panel.setContentDescription(source.label);
-        int[] phone=castPhoneSize(cast);
-        LinearLayout split=new LinearLayout(activity);split.setOrientation(LinearLayout.HORIZONTAL);
-        split.setGravity(Gravity.CENTER_VERTICAL);split.setClipChildren(false);split.setClipToPadding(false);
-        panel.addView(split,new LinearLayout.LayoutParams(-1,0,1));
-        LinearLayout left=new LinearLayout(activity);left.setOrientation(LinearLayout.VERTICAL);
-        left.setGravity(Gravity.CENTER_VERTICAL);left.setClipChildren(false);left.setClipToPadding(false);
-        Drawable glass=QuickSettingsGlass.surface(dp(24),Math.max(1,Math.round(1.2f*density)),true);
-        glass.setAlpha(0x99);
-        left.setBackground(glass);
-        left.setPaddingRelative(dp(22),dp(24),dp(22),dp(20));
-        split.addView(left,new LinearLayout.LayoutParams(dp(CAST_PANEL_WIDTH_DP),-2));
-        if(!cast.overline.isEmpty()){
-            TextView overline=text(cast.overline.toUpperCase(java.util.Locale.ROOT),12,0x8CFFFFFF,UiFont.get(activity,R.string.font_medium));
-            overline.setMaxLines(1);
-            if(Build.VERSION.SDK_INT>=21)overline.setLetterSpacing(0.18f);
-            LinearLayout.LayoutParams overlineParams=new LinearLayout.LayoutParams(-2,-2);
-            overlineParams.setMarginStart(dp(6));
-            left.addView(overline,overlineParams);
-        }
-        TextView title=text(model.title,38,0xFCFFFFFF,UiFont.get(activity,R.string.font_light));
-        title.setMaxLines(1);
-        title.setIncludeFontPadding(false);
-        LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(-2,-2);
-        titleParams.topMargin=cast.overline.isEmpty()?0:dp(4);
-        titleParams.setMarginStart(dp(6));
-        left.addView(title,titleParams);
-        LinearLayout statusLine=new LinearLayout(activity);
-        statusLine.setOrientation(LinearLayout.HORIZONTAL);
-        statusLine.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams statusParams=new LinearLayout.LayoutParams(-2,-2);
-        statusParams.topMargin=dp(8);
-        statusParams.setMarginStart(dp(6));
-        left.addView(statusLine,statusParams);
-        castStatusPill=text(cast.status,15,castStatusColor(cast.live),UiFont.get(activity,R.string.font_regular));
-        castStatusPill.setMaxLines(1);castStatusPill.setIncludeFontPadding(false);
-        setPillDot(castStatusPill,cast.live?0xFF34C759:0xFFFFA726);castStatusPill.setCompoundDrawablePadding(dp(8));
-        statusLine.addView(castStatusPill,new LinearLayout.LayoutParams(-2,-2));
-        if(!cast.badges.isEmpty()){
-            String info="\u00B7  "+TextUtils.join("  \u00B7  ",cast.badges);
-            TextView infoLine=text(info,14,0xD4DCE9F8,UiFont.get(activity,R.string.font_regular));
-            infoLine.setMaxLines(1);
-            infoLine.setIncludeFontPadding(false);
-            LinearLayout.LayoutParams infoParams=new LinearLayout.LayoutParams(-2,-2);
-            infoParams.setMarginStart(dp(10));
-            statusLine.addView(infoLine,infoParams);
-        }
-        View divider=new View(activity);
-        divider.setBackgroundColor(0x1FFFFFFF);
-        LinearLayout.LayoutParams dividerParams=new LinearLayout.LayoutParams(-1,1);
-        dividerParams.topMargin=dp(16);
-        dividerParams.bottomMargin=dp(12);
-        dividerParams.setMarginStart(dp(6));
-        dividerParams.setMarginEnd(dp(6));
-        left.addView(divider,dividerParams);
-        // Actions use the desktop focus surface, ring and scale.
-        List<View> rows=new ArrayList<>();View first=null;
-        int index=0;
-        for(HomeContentModel.Item item:model.items){
-            FrameLayout cell=new FrameLayout(activity);
-            LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(16),dp(9),dp(14),dp(9));
-            cell.addView(row,new FrameLayout.LayoutParams(-1,-2));
-            ImageView icon=new ImageView(activity);icon.setImageResource(castRowIcon(item.id));icon.setColorFilter(0xE6FFFFFF);
-            LinearLayout.LayoutParams iconp=new LinearLayout.LayoutParams(dp(24),dp(24));iconp.setMarginEnd(dp(14));row.addView(icon,iconp);
-            LinearLayout texts=new LinearLayout(activity);texts.setOrientation(LinearLayout.VERTICAL);
-            TextView label=text(item.title,19,0xFCFFFFFF,UiFont.get(activity,R.string.font_regular));label.setMaxLines(1);label.setIncludeFontPadding(false);
-            texts.addView(label);
-            if(!item.subtitle.isEmpty()){
-                TextView sub=text(item.subtitle,12,0xC4DCE9F8,UiFont.get(activity,R.string.font_regular));sub.setMaxLines(1);
-                if("mirror".equals(item.id))castMirrorSub=sub;
-                LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-2,-2);slp.topMargin=dp(3);texts.addView(sub,slp);
-            }
-            row.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
-            TextView chevron=text("\u203A",26,0x99FFFFFF,null);chevron.setIncludeFontPadding(false);row.addView(chevron);
-            LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);
-            rp.topMargin=index==0?0:dp(8);
-            left.addView(cell,rp);
-            if(!item.activity.isEmpty()){
-                rows.add(cell);
-                cell.setFocusable(true);cell.setFocusableInTouchMode(true);cell.setClickable(true);cell.setTag(item.id);cell.setId(View.generateViewId());
-                cell.setContentDescription(item.title+" \u00B7 "+activity.getString(R.string.home_content_open));
-                cell.setOnFocusChangeListener((v,f)->{
-                    v.setBackground(f?summarySurface(true):null);
-                    ((FrameLayout)v).setForeground(f?ring(true):null);
-                    float scale=f&&!reduced?1.015f:1f;
-                    v.animate().scaleX(scale).scaleY(scale).setDuration(duration(180)).start();
-                });
-                cell.setOnClickListener(v->{
-                    HomeContentRegistry.Extension e=extension;
-                    if(!validAction(model,e))return;
-                    submit(()->{try{HomeContentRegistry.Extension now=HomeContentRegistry.find(activity,e.key());
-                        if(now==null||!now.identity().equals(e.identity()))return;
-                        Intent intent=action(item,now);main.post(()->{if(validAction(model,e))openContent(intent,item,e,model);});
-                    }catch(Exception ignored){main.post(()->{if(current(token))stop(true);});}});
-                });
-                if(first==null){first=cell;topEdge.add(cell);}
-            }
-            ++index;
-        }
-        // Idle hint: which devices can cast here (display only).
-        castHint=text(cast.hint,13,0x90DCE9F8,UiFont.get(activity,R.string.font_regular));castHint.setMaxLines(1);castHint.setIncludeFontPadding(false);
-        LinearLayout.LayoutParams hlp=new LinearLayout.LayoutParams(-2,-2);hlp.topMargin=dp(14);hlp.leftMargin=dp(26);left.addView(castHint,hlp);
-        castHint.setVisibility(!cast.live&&!cast.hint.isEmpty()?View.VISIBLE:View.GONE);
-        for(int i=0;i<rows.size();i++){
-            final int at=i;View row=rows.get(i);
-            if(i+1<rows.size())movesDown.add(row); // the host sends Down straight back to the tile unless the row can move down
-            row.setNextFocusLeftId(row.getId());row.setNextFocusRightId(row.getId());
-            row.setOnKeyListener((v,code,event)->{
-                if(code==KeyEvent.KEYCODE_DPAD_DOWN){
-                    if(event.getAction()==KeyEvent.ACTION_DOWN){if(at<rows.size()-1)rows.get(at+1).requestFocus();else host.returnToTile(key);}
-                    return true;
+    /** The preview surface stays attached while snapshots update the surrounding controls. */
+    private final class CastPanel {
+        private static final long FIRST_FRAME_TIMEOUT_MS = 2_000;
+        private static final long FRAME_RETRY_MS = 120;
+        private static final long IDLE_FRAME_RETRY_MS = 800;
+        private static final float FOCUS_SCALE = 1.015f;
+        private static final int BEZEL_DP = 6;
+        private final HomeContentRegistry.Extension source;
+        private final LinearLayout split, phoneColumn;
+        private final ScrollView actionsScroll;
+        private final FrameLayout actionsHost, previewArea;
+        private final boolean rtl;
+        private final Handler frameChecks = new Handler(Looper.getMainLooper());
+        private final Runnable checkFrame = this::checkSurfaceFrame;
+        private final Runnable frameTimeout = this::onFrameTimeout;
+        private LinearLayout actions, legend;
+        private TextView castStatusPill, castMirrorSub, castHint, castSourceBadge;
+        private String mirrorSubtitle = "";
+        private FrameLayout castPhone, idleOverlay;
+        private View idleDetails, idleIcon, castLiveBadge, castNotch, previewVideo;
+        private HomeContentModel displayed;
+        private HomeContentModel.CastState state;
+        private Surface surface;
+        private Messenger surfaceProvider;
+        private boolean closed, waitingForFrame, showingFrame, copyingFrame;
+        private boolean texturePreview;
+        private int frameEpoch, snapshotGeneration;
+
+        CastPanel(LinearLayout panel, HomeContentRegistry.Extension source) {
+            this.source = source;
+            rtl = root.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                    || activity.getResources().getBoolean(R.bool.rtl_app_grid);
+            panel.setContentDescription(source.label);
+            split = new LinearLayout(activity);
+            split.setOrientation(LinearLayout.HORIZONTAL);
+            split.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+            split.setClipChildren(false);
+            split.setClipToPadding(false);
+            panel.addView(split, new LinearLayout.LayoutParams(-1, 0, 1));
+            actionsScroll = new ScrollView(activity) {
+                @Override protected int computeScrollDeltaToGetChildRectOnScreen(Rect rect) {
+                    Rect spaced = new Rect(rect);
+                    spaced.inset(0, -dp(6));
+                    return super.computeScrollDeltaToGetChildRectOnScreen(spaced);
                 }
-                if(code==KeyEvent.KEYCODE_BACK||code==KeyEvent.KEYCODE_ESCAPE){if(event.getAction()==KeyEvent.ACTION_DOWN)host.returnToTile(key);return true;}
-                if(code==KeyEvent.KEYCODE_DPAD_UP){
-                    if(event.getAction()==KeyEvent.ACTION_DOWN){if(at>0)rows.get(at-1).requestFocus();else toTopBar(v);}
-                    return true;
-                }
-                return false;
+            };
+            actionsScroll.setClipChildren(false);
+            actionsScroll.setClipToPadding(false);
+            actionsScroll.setVerticalScrollBarEnabled(false);
+            actionsScroll.setFillViewport(true);
+            actionsScroll.setFocusable(false);
+            actionsHost = new FrameLayout(activity);
+            actionsHost.setClipChildren(false);
+            actionsHost.setClipToPadding(false);
+            actionsScroll.addView(actionsHost, new ScrollView.LayoutParams(-1,-2));
+            split.addView(actionsScroll, new LinearLayout.LayoutParams(1,-1));
+
+            phoneColumn = new LinearLayout(activity);
+            phoneColumn.setOrientation(LinearLayout.VERTICAL);
+            phoneColumn.setGravity(Gravity.CENTER_HORIZONTAL);
+            phoneColumn.setClipChildren(false);
+            phoneColumn.setClipToPadding(false);
+            split.addView(phoneColumn, new LinearLayout.LayoutParams(0,-1,1));
+            previewArea = new FrameLayout(activity);
+            previewArea.setClipChildren(false);
+            previewArea.setClipToPadding(false);
+            phoneColumn.addView(previewArea, new LinearLayout.LayoutParams(-1,0,1));
+            previewArea.addOnLayoutChangeListener((view,l,t,r,b,oldL,oldT,oldR,oldB)->resizePhone());
+            ViewCompat.setOnApplyWindowInsetsListener(split, (view,insets)->{
+                resize();
+                return insets;
             });
         }
-        LinearLayout phoneCol=new LinearLayout(activity);
-        phoneCol.setOrientation(LinearLayout.VERTICAL);
-        phoneCol.setGravity(Gravity.CENTER);
-        phoneCol.setClipChildren(false);
-        phoneCol.setClipToPadding(false);
-        phoneCol.setPaddingRelative(0,0,dp(28),0);
-        split.addView(phoneCol,new LinearLayout.LayoutParams(0,-1,1));
-        phoneCol.addView(buildCastPhone(source,cast),new LinearLayout.LayoutParams(phone[0],phone[1]));
-        if(castHasLegend){
-            LinearLayout.LayoutParams legendParams=new LinearLayout.LayoutParams(-2,-2);
-            legendParams.topMargin=dp(12);
-            phoneCol.addView(buildCastMethodLegend(cast),legendParams);
+
+        void update(HomeContentModel model, HomeContentModel.CastState pendingState) {
+            HomeContentModel previous = displayed;
+            displayed = model;
+            snapshotGeneration = generation;
+            if (castPhone == null) {
+                buildCastPhone();
+                previewArea.addView(castPhone, new FrameLayout.LayoutParams(1,1,Gravity.CENTER));
+            }
+            if (previous == null || !sameCastGuide(previous.cast,model.cast)) updateGuide(model.cast);
+            if (previous == null || !sameCastActions(previous,model)) {
+                View focused = activity.getCurrentFocus();
+                Object selected = CompatApi.isDescendantOf(actions,focused) ? focused.getTag() : null;
+                boolean restoreFocus = selected != null;
+                LinearLayout old = actions;
+                actions = new LinearLayout(activity);
+                actions.setOrientation(LinearLayout.VERTICAL);
+                actions.setGravity(Gravity.CENTER_VERTICAL);
+                actions.setClipChildren(false);
+                actions.setClipToPadding(false);
+                Drawable glass = QuickSettingsGlass.surface(dp(24),Math.max(1,Math.round(1.2f*density)),true);
+                glass.setAlpha(0x99);
+                actions.setBackground(glass);
+                actions.setPaddingRelative(dp(14),dp(16),dp(14),dp(14));
+                castMirrorSub = null;
+                mirrorSubtitle = "";
+                movesDown.clear();
+                topEdge.clear();
+                firstAction = buildActions(actions,model);
+                if (firstAction != null) topEdge.add(firstAction);
+                actionsHost.addView(actions, new FrameLayout.LayoutParams(-1,-2,Gravity.CENTER_VERTICAL));
+                if (restoreFocus) {
+                    View match = actions.findViewWithTag(selected);
+                    if (match == null || !match.requestFocus()) {
+                        if (firstAction != null) firstAction.requestFocus();
+                        else host.returnToTile(key);
+                    }
+                }
+                if (old != null) actionsHost.removeView(old);
+            }
+            if (pendingState != null) renderState(pendingState);
+            else if (previous == null || !sameCastSnapshotState(previous.cast,model.cast))
+                renderState(new HomeContentModel.CastState(model.cast));
+            else renderState(state);
+            resize();
+            connectSurface();
         }
-        return first;
+
+        private View buildActions(LinearLayout left, HomeContentModel model) {
+            HomeContentModel.CastPreview cast = model.cast;
+            if(!cast.overline.isEmpty()){
+                TextView overline=text(cast.overline.toUpperCase(java.util.Locale.ROOT),12,0x8CFFFFFF,UiFont.get(activity,R.string.font_medium));
+                overline.setMaxLines(1);
+                if(Build.VERSION.SDK_INT>=21)overline.setLetterSpacing(0.18f);
+                LinearLayout.LayoutParams overlineParams=new LinearLayout.LayoutParams(-2,-2);
+                overlineParams.setMarginStart(dp(6));
+                left.addView(overline,overlineParams);
+            }
+            TextView title=text(model.title,38,0xFCFFFFFF,UiFont.get(activity,R.string.font_light));
+            title.setMaxLines(1);
+            title.setIncludeFontPadding(false);
+            LinearLayout.LayoutParams titleParams=new LinearLayout.LayoutParams(-2,-2);
+            titleParams.topMargin=cast.overline.isEmpty()?0:dp(4);
+            titleParams.setMarginStart(dp(6));
+            left.addView(title,titleParams);
+            LinearLayout statusLine=new LinearLayout(activity);
+            statusLine.setOrientation(LinearLayout.HORIZONTAL);
+            statusLine.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams statusParams=new LinearLayout.LayoutParams(-2,-2);
+            statusParams.topMargin=dp(8);
+            statusParams.setMarginStart(dp(6));
+            left.addView(statusLine,statusParams);
+            castStatusPill=text(cast.status,15,castStatusColor(cast.live),UiFont.get(activity,R.string.font_regular));
+            castStatusPill.setMaxLines(1);castStatusPill.setIncludeFontPadding(false);
+            setPillDot(castStatusPill,cast.live?0xFF34C759:0xFFFFA726);castStatusPill.setCompoundDrawablePadding(dp(8));
+            statusLine.addView(castStatusPill,new LinearLayout.LayoutParams(-2,-2));
+            if(!cast.badges.isEmpty()){
+                String info="\u00B7  "+TextUtils.join("  \u00B7  ",cast.badges);
+                TextView infoLine=text(info,14,0xD4DCE9F8,UiFont.get(activity,R.string.font_regular));
+                infoLine.setMaxLines(1);
+                infoLine.setIncludeFontPadding(false);
+                LinearLayout.LayoutParams infoParams=new LinearLayout.LayoutParams(-2,-2);
+                infoParams.setMarginStart(dp(10));
+                statusLine.addView(infoLine,infoParams);
+            }
+            View divider=new View(activity);
+            divider.setBackgroundColor(0x1FFFFFFF);
+            LinearLayout.LayoutParams dividerParams=new LinearLayout.LayoutParams(-1,1);
+            dividerParams.topMargin=dp(16);
+            dividerParams.bottomMargin=dp(12);
+            dividerParams.setMarginStart(dp(6));
+            dividerParams.setMarginEnd(dp(6));
+            left.addView(divider,dividerParams);
+            // Actions use the desktop focus surface, ring and scale.
+            List<View> rows=new ArrayList<>();View first=null;
+            int index=0;
+            for(HomeContentModel.Item item:model.items){
+                FrameLayout cell=new FrameLayout(activity);
+                LinearLayout row=new LinearLayout(activity);row.setOrientation(LinearLayout.HORIZONTAL);row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPaddingRelative(dp(16),dp(9),dp(14),dp(9));
+                cell.addView(row,new FrameLayout.LayoutParams(-1,-2));
+                ImageView icon=new ImageView(activity);icon.setImageResource(castRowIcon(item.id));icon.setColorFilter(0xE6FFFFFF);
+                LinearLayout.LayoutParams iconp=new LinearLayout.LayoutParams(dp(24),dp(24));iconp.setMarginEnd(dp(14));row.addView(icon,iconp);
+                LinearLayout texts=new LinearLayout(activity);texts.setOrientation(LinearLayout.VERTICAL);
+                TextView label=text(item.title,19,0xFCFFFFFF,UiFont.get(activity,R.string.font_regular));label.setMaxLines(1);label.setIncludeFontPadding(false);
+                texts.addView(label);
+                if(!item.subtitle.isEmpty()||"mirror".equals(item.id)){
+                    TextView sub=text(item.subtitle,12,0xC4DCE9F8,UiFont.get(activity,R.string.font_regular));sub.setMaxLines(1);
+                    if("mirror".equals(item.id)){
+                        castMirrorSub=sub;
+                        mirrorSubtitle=item.subtitle;
+                        sub.setVisibility(item.subtitle.isEmpty()?View.GONE:View.VISIBLE);
+                    }
+                    LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-2,-2);slp.topMargin=dp(3);texts.addView(sub,slp);
+                }
+                row.addView(texts,new LinearLayout.LayoutParams(0,-2,1));
+                TextView chevron=text(rtl?"\u2039":"\u203A",26,0x99FFFFFF,null);chevron.setIncludeFontPadding(false);row.addView(chevron);
+                LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);
+                rp.topMargin=index==0?0:dp(8);
+                left.addView(cell,rp);
+                if(!item.activity.isEmpty()){
+                    rows.add(cell);
+                    cell.setFocusable(true);cell.setFocusableInTouchMode(true);cell.setClickable(true);cell.setTag(item.id);cell.setId(View.generateViewId());
+                    CompatApi.disableDefaultFocusHighlight(cell);
+                    cell.setContentDescription(item.title+" \u00B7 "+activity.getString(R.string.home_content_open));
+                    cell.setOnFocusChangeListener((v,f)->{
+                        v.setBackground(f?summarySurface(true):null);
+                        ((FrameLayout)v).setForeground(f?ring(true):null);
+                        float scale=f&&!reduced?1.015f:1f;
+                        v.animate().scaleX(scale).scaleY(scale).setDuration(duration(180)).start();
+                    });
+                    cell.setOnClickListener(v->openCastAction(item));
+                    if(first==null)first=cell;
+                }
+                ++index;
+            }
+            // Idle hint: which devices can cast here (display only).
+            castHint=text(cast.hint,13,0x90DCE9F8,UiFont.get(activity,R.string.font_regular));castHint.setMaxLines(1);castHint.setIncludeFontPadding(false);
+            LinearLayout.LayoutParams hlp=new LinearLayout.LayoutParams(-2,-2);hlp.topMargin=dp(14);hlp.setMarginStart(dp(26));left.addView(castHint,hlp);
+            for(int i=0;i<rows.size();i++){
+                final int at=i;View row=rows.get(i);
+                if(i+1<rows.size())movesDown.add(row); // the host sends Down straight back to the tile unless the row can move down
+                row.setNextFocusLeftId(row.getId());row.setNextFocusRightId(row.getId());
+                row.setOnKeyListener((v,code,event)->{
+                    if(code==KeyEvent.KEYCODE_DPAD_DOWN){
+                        if(event.getAction()==KeyEvent.ACTION_DOWN){if(at<rows.size()-1)rows.get(at+1).requestFocus();else host.returnToTile(key);}
+                        return true;
+                    }
+                    if(code==KeyEvent.KEYCODE_BACK||code==KeyEvent.KEYCODE_ESCAPE){if(event.getAction()==KeyEvent.ACTION_DOWN)host.returnToTile(key);return true;}
+                    if(code==KeyEvent.KEYCODE_DPAD_UP){
+                        if(event.getAction()==KeyEvent.ACTION_DOWN){if(at>0)rows.get(at-1).requestFocus();else toTopBar(v);}
+                        return true;
+                    }
+                    return false;
+                });
+            }
+            return first;
+        }
+
+        private void openCastAction(HomeContentModel.Item item) {
+            if (!canOpenCastAction(item)) return;
+            submit(()->{
+                try {
+                    HomeContentRegistry.Extension now = HomeContentRegistry.find(activity,source.key());
+                    if (now == null || !now.identity().equals(source.identity())) return;
+                    Intent intent = action(item,now);
+                    main.post(()->{if(canOpenCastAction(item))openContent(intent,item,source,displayed);});
+                } catch (Exception unavailable) {
+                    main.post(()->{if(canOpenCastAction(item))stop(true);});
+                }
+            });
+        }
+
+        private boolean canOpenCastAction(HomeContentModel.Item item) {
+            if (closed || !validAction(displayed,source)) return false;
+            for (HomeContentModel.Item latest : displayed.items) {
+                if (latest.id.equals(item.id) && latest.activity.equals(item.activity)
+                        && latest.actionId.equals(item.actionId)) return true;
+            }
+            return false;
+        }
+
+        private void updateGuide(HomeContentModel.CastPreview cast) {
+            if (legend != null) phoneColumn.removeView(legend);
+            legend = null;
+            if (!cast.idleHeader.isEmpty() || !cast.idleCastTitle.isEmpty() || !cast.idleAirplayTitle.isEmpty()) {
+                legend = buildCastMethodLegend(cast);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2,-2);
+                params.topMargin = dp(8);
+                phoneColumn.addView(legend, params);
+            }
+            idleOverlay.removeAllViews();
+            idleDetails = buildCastIdle(cast,dp(16));
+            idleOverlay.addView(idleDetails, new FrameLayout.LayoutParams(-1,-1));
+            ImageView icon = new ImageView(activity);
+            icon.setImageResource(R.drawable.ic_home_cast_disconnected);
+            icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+            idleIcon = icon;
+            idleOverlay.addView(icon, new FrameLayout.LayoutParams(dp(24),dp(24),Gravity.CENTER));
+        }
+
+        void resize() {
+            if (closed) return;
+            FrameLayout.LayoutParams contentParams = (FrameLayout.LayoutParams) content.getLayoutParams();
+            int width = contentParams.width;
+            if (width <= 0) return;
+            // Count only system insets that reach inside the already inset Home content rectangle.
+            androidx.core.graphics.Insets bars = androidx.core.graphics.Insets.NONE;
+            androidx.core.view.WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(root);
+            if (insets != null) bars = insets.getInsets(androidx.core.view.WindowInsetsCompat.Type.systemBars()
+                    | androidx.core.view.WindowInsetsCompat.Type.displayCutout());
+            int[] rootPosition = new int[2];
+            root.getLocationInWindow(rootPosition);
+            View decor = activity.getWindow().getDecorView();
+            int leftEdge = rootPosition[0] + contentParams.leftMargin;
+            int topEdge = rootPosition[1] + contentParams.topMargin;
+            int left = Math.max(0,bars.left-leftEdge);
+            int right = Math.max(0,bars.right-(decor.getWidth()-leftEdge-width));
+            int top = Math.max(0,bars.top-topEdge);
+            int bottom = Math.max(0,bars.bottom-(decor.getHeight()-topEdge-availableHeight));
+            int safe = Math.min(dp(8),width/8);
+            split.setPadding(left+safe,top+safe,right+safe,bottom+safe);
+            int innerWidth = Math.max(2,width-split.getPaddingLeft()-split.getPaddingRight());
+            int gap = Math.min(dp(16),innerWidth/12);
+            int leftWidth = Math.max(1,Math.min(dp(540),Math.round((innerWidth-gap)*0.55f)));
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) actionsScroll.getLayoutParams();
+            if (params.width != leftWidth || params.getMarginEnd() != gap) {
+                params.width = leftWidth;
+                params.setMarginEnd(gap);
+                actionsScroll.setLayoutParams(params);
+            }
+            if (legend != null) legend.setVisibility(innerWidth-gap-leftWidth >= dp(250)
+                    && availableHeight-split.getPaddingTop()-split.getPaddingBottom() >= dp(220)
+                    ? View.VISIBLE : View.GONE);
+            resizePhone();
+        }
+
+        private void resizePhone() {
+            if (state == null || castPhone == null || closed) return;
+            int width = previewArea.getWidth(), height = previewArea.getHeight();
+            if (width <= 0 || height <= 0) return;
+            int bezel = Math.min(dp(BEZEL_DP),Math.min(width,height)/4);
+            boolean known = state.live && state.screenWidth > 0 && state.screenHeight > 0;
+            float aspect = known ? (float)state.screenWidth/state.screenHeight : 9f/16.5f;
+            aspect = Math.max(0.3f,Math.min(3f,aspect));
+            int innerWidth = Math.min(Math.max(1,Math.min(width,dp(480))-2*bezel),
+                    Math.max(1,Math.round((height-2*bezel)*aspect)));
+            int innerHeight = Math.min(height-2*bezel,Math.max(1,Math.round(innerWidth/aspect)));
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams)castPhone.getLayoutParams();
+            if (params.width != innerWidth+2*bezel || params.height != innerHeight+2*bezel) {
+                params.width = innerWidth+2*bezel;
+                params.height = innerHeight+2*bezel;
+                castPhone.setLayoutParams(params);
+            }
+            castPhone.setPadding(bezel,bezel,bezel,bezel);
+            boolean detailed = innerWidth >= dp(115) && innerHeight >= dp(185)
+                    && activity.getResources().getConfiguration().fontScale <= 1.15f;
+            idleDetails.setVisibility(detailed ? View.VISIBLE : View.GONE);
+            idleIcon.setVisibility(detailed ? View.GONE : View.VISIBLE);
+        }
+        private void buildCastPhone() {
+            float innerRadius = dp(16);
+            FrameLayout frame = new FrameLayout(activity);
+            GradientDrawable bg = new GradientDrawable();
+            bg.setCornerRadius(dp(22));
+            bg.setColor(0xFF22252D);
+            bg.setStroke(Math.max(1,Math.round(1.5f*density)),0x40FFFFFF);
+            frame.setBackground(bg);
+            frame.setPadding(dp(BEZEL_DP),dp(BEZEL_DP),dp(BEZEL_DP),dp(BEZEL_DP));
+            // On older hardware-accelerated TVs the texture stays in the view hierarchy and reports real frames.
+            texturePreview = Build.VERSION.SDK_INT <= 23 && root.isHardwareAccelerated();
+            previewVideo = texturePreview ? createCastTexture() : createCastSurface();
+            CompatApi.roundClip(previewVideo,innerRadius);
+            frame.addView(previewVideo,new FrameLayout.LayoutParams(-1,-1));
+            LinearLayout liveBadges=new LinearLayout(activity);
+            liveBadges.setOrientation(LinearLayout.HORIZONTAL);
+            liveBadges.setGravity(Gravity.CENTER_VERTICAL);
+            castSourceBadge=text("",10,Color.WHITE,UiFont.get(activity,R.string.font_regular));
+            castSourceBadge.setMaxLines(1);
+            castSourceBadge.setIncludeFontPadding(false);
+            castSourceBadge.setCompoundDrawablePadding(dp(4));
+            castSourceBadge.setPadding(dp(7),dp(3),dp(7),dp(3));
+            GradientDrawable sourceBg=new GradientDrawable();
+            sourceBg.setCornerRadius(dp(10));
+            sourceBg.setColor(0xB8141822);
+            sourceBg.setStroke(1,0x33FFFFFF);
+            castSourceBadge.setBackground(sourceBg);
+            LinearLayout.LayoutParams sourceParams=new LinearLayout.LayoutParams(-2,-2,1);
+            sourceParams.setMarginEnd(dp(4));
+            liveBadges.addView(castSourceBadge,sourceParams);
+            TextView live=text("LIVE",11,Color.WHITE,Typeface.create("sans-serif-medium",Typeface.NORMAL));live.setIncludeFontPadding(false);
+            GradientDrawable lb=new GradientDrawable();lb.setCornerRadius(dp(9));lb.setColor(0xFFE5324B);live.setBackground(lb);live.setPadding(dp(8),dp(3),dp(8),dp(3));
+            liveBadges.addView(live,new LinearLayout.LayoutParams(-2,-2));
+            FrameLayout.LayoutParams llp=new FrameLayout.LayoutParams(-2,-2);llp.gravity=Gravity.TOP|Gravity.END;llp.topMargin=dp(14);llp.setMarginEnd(dp(10));
+            liveBadges.setVisibility(View.GONE);
+            frame.addView(liveBadges,llp);
+            idleOverlay = new FrameLayout(activity);
+            idleOverlay.setBackgroundColor(0xFF0B0F18);
+            idleOverlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            frame.addView(idleOverlay,new FrameLayout.LayoutParams(-1,-1));
+            frame.addView(new CastCornerMask(activity,innerRadius),new FrameLayout.LayoutParams(-1,-1));
+            View notch=new View(activity);GradientDrawable nb=new GradientDrawable();nb.setCornerRadius(dp(3));nb.setColor(0x38FFFFFF);notch.setBackground(nb);
+            frame.addView(notch,notchParams(false));
+            castPhone=frame;castLiveBadge=liveBadges;castNotch=notch;
+        }
+        private void updateCastSourceBadge(boolean live,String sourceType,String sourceLabel){
+            boolean show=live&&!sourceLabel.isEmpty();
+            castSourceBadge.setVisibility(show?View.VISIBLE:View.GONE);
+            if(!show)return;
+            int iconId="airplay".equals(sourceType)?R.drawable.ic_home_cast_airplay:R.drawable.ic_home_cast_screen;
+            Drawable icon=CompatApi.drawable(activity,iconId);
+            icon.setBounds(0,0,dp(12),dp(12));
+            castSourceBadge.setCompoundDrawablesRelative(icon,null,null,null);
+            castSourceBadge.setText(sourceLabel);
+        }
+        private TextureView createCastTexture() {
+            TextureView texture = new TextureView(activity);
+            texture.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+                private Surface textureSurface;
+
+                @Override public void onSurfaceTextureAvailable(SurfaceTexture target,int width,int height) {
+                    textureSurface = new Surface(target);
+                    setSurface(textureSurface);
+                }
+
+                @Override public void onSurfaceTextureSizeChanged(SurfaceTexture target,int width,int height) {}
+
+                @Override public boolean onSurfaceTextureDestroyed(SurfaceTexture target) {
+                    setSurface(null);
+                    if (textureSurface != null) {
+                        textureSurface.release();
+                        textureSurface = null;
+                    }
+                    return true;
+                }
+
+                @Override public void onSurfaceTextureUpdated(SurfaceTexture target) {
+                    if (surfaceProvider != null) showFrame();
+                }
+            });
+            return texture;
+        }
+
+        private SurfaceView createCastSurface() {
+            SurfaceView video = new SurfaceView(activity);
+            video.getHolder().addCallback(new SurfaceHolder.Callback() {
+                @Override public void surfaceCreated(SurfaceHolder holder) { setSurface(holder.getSurface()); }
+                @Override public void surfaceChanged(SurfaceHolder holder,int format,int width,int height) {
+                    connectSurface();
+                }
+                @Override public void surfaceDestroyed(SurfaceHolder holder) { setSurface(null); }
+            });
+            return video;
+        }
+
+        private void setSurface(Surface target) {
+            if (closed || surface == target) return;
+            disconnectSurface();
+            surface = target;
+            connectSurface();
+        }
+
+        private void connectSurface() {
+            if (closed || snapshotGeneration != generation || provider == null || extension != source || surfaceProvider == provider
+                    || surface == null || !surface.isValid() || !ViewCompat.isAttachedToWindow(castPhone)) return;
+            if (sendPreviewSurface(provider,source,surface,previewVideo.getWidth(),previewVideo.getHeight())) {
+                surfaceProvider = provider;
+                waitForFrame();
+            }
+        }
+
+        void disconnectSurface() {
+            Messenger attached = surfaceProvider;
+            surfaceProvider = null;
+            if (attached != null) sendPreviewSurface(attached,source,null,0,0);
+            resetFrame();
+        }
+
+        void renderState(HomeContentModel.CastState next) {
+            if (closed) return;
+            boolean confirmed = next != state && next.frameReady;
+            boolean wasLandscape = state != null && state.live && state.screenWidth > state.screenHeight;
+            if (!next.live && (state == null || state.live)) resetFrame();
+            state = next;
+            castStatusPill.setText(next.status);
+            castStatusPill.setTextColor(castStatusColor(next.live));
+            setPillDot(castStatusPill,next.live?0xFF34C759:0xFFFFA726);
+            castHint.setText(next.hint);
+            castHint.setVisibility(!next.live&&!next.hint.isEmpty()?View.VISIBLE:View.GONE);
+            if (castMirrorSub != null) {
+                String subtitle = next.rowSub.isEmpty() ? mirrorSubtitle : next.rowSub;
+                castMirrorSub.setText(subtitle);
+                castMirrorSub.setVisibility(subtitle.isEmpty()?View.GONE:View.VISIBLE);
+            }
+            updateCastSourceBadge(next.live,next.sourceType,next.sourceLabel);
+            boolean landscape = next.live && next.screenWidth > next.screenHeight;
+            if (landscape != wasLandscape) castNotch.setLayoutParams(notchParams(landscape));
+            if (confirmed) showFrame();
+            else waitForFrame();
+            resizePhone();
+        }
+
+        private void waitForFrame() {
+            if (closed || showingFrame || waitingForFrame || state == null || !state.live || surfaceProvider == null) return;
+            waitingForFrame = true;
+            frameChecks.postDelayed(frameTimeout,FIRST_FRAME_TIMEOUT_MS);
+            if (!texturePreview && Build.VERSION.SDK_INT >= 24 && !copyingFrame) {
+                frameChecks.removeCallbacks(checkFrame);
+                frameChecks.post(checkFrame);
+            }
+        }
+
+        private void onFrameTimeout() {
+            waitingForFrame = false;
+            // Keep the idle guide visible and recover automatically if the first buffer arrives late.
+            if (!texturePreview && Build.VERSION.SDK_INT >= 24) retryFrameCheck();
+        }
+
+        private void checkSurfaceFrame() {
+            if (Build.VERSION.SDK_INT < 24 || closed || showingFrame || copyingFrame || state == null || !state.live
+                    || surfaceProvider == null || surface == null || !surface.isValid()) return;
+            Bitmap probe = Bitmap.createBitmap(2,2,Bitmap.Config.ARGB_8888);
+            int epoch = frameEpoch;
+            copyingFrame = true;
+            try {
+                CastFrameCopy.request(surface,probe,frameChecks,copied->{
+                    probe.recycle();
+                    copyingFrame = false;
+                    if (closed) return;
+                    if (epoch != frameEpoch) {
+                        if (state != null && state.live && surfaceProvider != null) retryFrameCheck();
+                        return;
+                    }
+                    if (copied) showFrame();
+                    else retryFrameCheck();
+                });
+            } catch (RuntimeException invalidSurface) {
+                probe.recycle();
+                copyingFrame = false;
+                retryFrameCheck();
+            }
+        }
+
+        private void retryFrameCheck() {
+            if (showingFrame) return;
+            frameChecks.removeCallbacks(checkFrame);
+            frameChecks.postDelayed(checkFrame,waitingForFrame?FRAME_RETRY_MS:IDLE_FRAME_RETRY_MS);
+        }
+
+        private void showFrame() {
+            if (closed || surfaceProvider == null || state == null || !state.live || showingFrame) return;
+            showingFrame = true;
+            waitingForFrame = false;
+            frameChecks.removeCallbacks(checkFrame);
+            frameChecks.removeCallbacks(frameTimeout);
+            idleOverlay.setVisibility(View.GONE);
+            castLiveBadge.setVisibility(View.VISIBLE);
+        }
+
+        private void resetFrame() {
+            ++frameEpoch;
+            showingFrame = false;
+            waitingForFrame = false;
+            frameChecks.removeCallbacks(checkFrame);
+            frameChecks.removeCallbacks(frameTimeout);
+            idleOverlay.setVisibility(View.VISIBLE);
+            castLiveBadge.setVisibility(View.GONE);
+        }
+
+        void close() {
+            closed = true;
+            disconnectSurface();
+            surface = null;
+        }
     }
+
+    @android.annotation.TargetApi(24)
+    private static final class CastFrameCopy {
+        static void request(Surface surface, Bitmap target, Handler handler,
+                            java.util.function.Consumer<Boolean> result) {
+            PixelCopy.request(surface,target,status->result.accept(status==PixelCopy.SUCCESS),handler);
+        }
+    }
+
+    private static boolean sameCastActions(HomeContentModel previous, HomeContentModel next) {
+        if (!previous.title.equals(next.title) || !previous.cast.overline.equals(next.cast.overline)
+                || !previous.cast.badges.equals(next.cast.badges) || previous.items.size() != next.items.size()) return false;
+        for (int i=0;i<next.items.size();i++) {
+            HomeContentModel.Item a = previous.items.get(i), b = next.items.get(i);
+            if (!a.id.equals(b.id) || !a.title.equals(b.title) || !a.subtitle.equals(b.subtitle)
+                    || !a.activity.equals(b.activity) || !a.actionId.equals(b.actionId)) return false;
+        }
+        return true;
+    }
+
+    private static boolean sameCastGuide(HomeContentModel.CastPreview a, HomeContentModel.CastPreview b) {
+        return a.idleTitle.equals(b.idleTitle) && a.idleHint.equals(b.idleHint) && a.idleHeader.equals(b.idleHeader)
+                && a.idleFooter.equals(b.idleFooter) && a.idleCastTitle.equals(b.idleCastTitle)
+                && a.idleCastDesc.equals(b.idleCastDesc) && a.idleAirplayTitle.equals(b.idleAirplayTitle)
+                && a.idleAirplayDesc.equals(b.idleAirplayDesc);
+    }
+
+    private static boolean sameCastSnapshotState(HomeContentModel.CastPreview a, HomeContentModel.CastPreview b) {
+        return a.live == b.live && a.status.equals(b.status) && a.hint.equals(b.hint)
+                && a.sourceType.equals(b.sourceType) && a.sourceLabel.equals(b.sourceLabel)
+                && a.screenWidth == b.screenWidth && a.screenHeight == b.screenHeight;
+    }
+
+    /** An opaque matte covers the four corners even if a device draws the video in a separate surface layer. */
+    private static final class CastCornerMask extends View {
+        private final float radius;
+        private final Path corners = new Path();
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        CastCornerMask(Context context,float radius) {
+            super(context);
+            this.radius = radius;
+            paint.setColor(Color.BLACK);
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        }
+
+        @Override protected void onSizeChanged(int width,int height,int oldWidth,int oldHeight) {
+            RectF bounds = new RectF(0,0,width,height);
+            float round = Math.min(radius,Math.min(width,height)/2f);
+            corners.reset();
+            corners.setFillType(Path.FillType.EVEN_ODD);
+            corners.addRect(bounds,Path.Direction.CW);
+            corners.addRoundRect(bounds,round,round,Path.Direction.CW);
+        }
+
+        @Override protected void onDraw(Canvas canvas) { canvas.drawPath(corners,paint); }
+    }
+
+    private boolean sendPreviewSurface(Messenger remote, HomeContentRegistry.Extension source, Surface surface,
+                                       int width, int height) {
+        Message msg = Message.obtain(null,PREVIEW_SURFACE);
+        Bundle data = new Bundle();
+        data.putInt("protocolMajor",1);
+        data.putString("component",source.activity.flattenToShortString());
+        if (surface != null) {
+            data.putParcelable("surface",surface);
+            data.putInt("widthPx",width);
+            data.putInt("heightPx",height);
+            android.app.ActivityManager memory = CompatApi.service(activity,android.app.ActivityManager.class);
+            data.putBoolean("lowRam",CompatApi.constrainedHeap(memory));
+        }
+        msg.setData(data);
+        try {
+            remote.send(msg);
+            return true;
+        } catch (android.os.RemoteException | RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    private void closeCastPanel() {
+        if (castPanel == null) return;
+        castPanel.close();
+        castPanel = null;
+    }
+
     private LinearLayout buildCastMethodLegend(HomeContentModel.CastPreview cast){
         LinearLayout methodLegend=new LinearLayout(activity);
         methodLegend.setOrientation(LinearLayout.VERTICAL);
@@ -987,99 +1537,6 @@ final class HomeContentController {
         if("protocols".equals(id))return R.drawable.ic_home_cast_link;
         if("settings".equals(id))return R.drawable.ic_home_cast_tune;
         return R.drawable.ic_home_cast_screen;
-    }
-    /** Frame size (including bezel) that keeps the mirrored screen's own aspect ratio: tall for a portrait phone, wide for landscape. */
-    private int[] castPhoneSize(HomeContentModel.CastPreview cast){return castPhoneSize(cast.live,cast.screenWidth,cast.screenHeight);}
-    private int[] castPhoneSize(boolean live,int screenWidth,int screenHeight){
-        int pad=dp(4);
-        int maxH=castHasLegend?Math.max(dp(150),availableHeight-dp(8)-dp(44))
-                :Math.max(dp(160),availableHeight-dp(8));
-        int maxW=dp(480);
-        if(root.getWidth()>0){
-            maxW=Math.min(maxW,Math.max(dp(220),root.getWidth()-dp(112)-dp(CAST_PANEL_WIDTH_DP)-dp(40)));
-        }
-        boolean known=live&&screenWidth>0&&screenHeight>0;
-        float aspect=known?(float)screenWidth/screenHeight:9f/16.5f;
-        aspect=Math.max(0.3f,Math.min(3f,aspect));
-        // Fit any portrait aspect at a common height, even when the right column is narrow.
-        if(castHasLegend&&aspect<=1f)maxH=Math.min(maxH,maxW);
-        int innerH=maxH-2*pad;
-        int innerW=Math.round(innerH*aspect);
-        if(innerW>maxW-2*pad){innerW=maxW-2*pad;innerH=Math.round(innerW/aspect);}
-        return new int[]{innerW+2*pad,innerH+2*pad};
-    }
-    private TextView castPill(String value,int dot){
-        TextView t=text(value,13,0xF2FFFFFF,UiFont.get(activity,R.string.font_regular));t.setMaxLines(1);t.setIncludeFontPadding(false);
-        GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(14));bg.setColor(0x33FFFFFF);t.setBackground(bg);
-        t.setPadding(dp(dot==0?12:26),dp(5),dp(12),dp(5));
-        if(dot!=0){
-            GradientDrawable d=new GradientDrawable();d.setShape(GradientDrawable.OVAL);d.setColor(dot);d.setSize(dp(8),dp(8));
-            t.setCompoundDrawablesWithIntrinsicBounds(d,null,null,null);t.setCompoundDrawablePadding(dp(6));t.setPadding(dp(12),dp(5),dp(12),dp(5));
-        }
-        return t;
-    }
-    private LinearLayout.LayoutParams castPillParams(){LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-2,-2);p.setMarginEnd(dp(8));return p;}
-    private FrameLayout buildCastPhone(HomeContentRegistry.Extension source,HomeContentModel.CastPreview cast){
-        int bezelPad=dp(6);final float innerRadius=dp(16);
-        FrameLayout frame=new FrameLayout(activity);
-        GradientDrawable bg=new GradientDrawable();bg.setShape(GradientDrawable.RECTANGLE);bg.setCornerRadius(dp(22));
-        bg.setColor(0xFF22252D);bg.setStroke(Math.max(1,Math.round(1.5f*density)),0x40FFFFFF);
-        frame.setBackground(bg);frame.setPadding(bezelPad,bezelPad,bezelPad,bezelPad);
-        // The SurfaceView always exists: going live/idle only toggles the overlays above it, so the Surface
-        // (and the provider's decoder bound to it) survives state changes and size changes.
-        android.view.SurfaceView sv=new android.view.SurfaceView(activity);
-        if(Build.VERSION.SDK_INT>=21){
-            sv.setClipToOutline(true);
-            sv.setOutlineProvider(new android.view.ViewOutlineProvider(){
-                @Override public void getOutline(View view,android.graphics.Outline outline){outline.setRoundRect(0,0,view.getWidth(),view.getHeight(),innerRadius);}
-            });
-        }
-        sv.getHolder().addCallback(new android.view.SurfaceHolder.Callback(){
-            @Override public void surfaceCreated(android.view.SurfaceHolder holder){sendPreviewSurface(source,holder.getSurface());}
-            @Override public void surfaceChanged(android.view.SurfaceHolder holder,int format,int width,int height){}
-            @Override public void surfaceDestroyed(android.view.SurfaceHolder holder){sendPreviewSurface(source,null);}
-        });
-        frame.addView(sv,new FrameLayout.LayoutParams(-1,-1));
-        LinearLayout liveBadges=new LinearLayout(activity);
-        liveBadges.setOrientation(LinearLayout.HORIZONTAL);
-        liveBadges.setGravity(Gravity.CENTER_VERTICAL);
-        castSourceBadge=text("",10,Color.WHITE,UiFont.get(activity,R.string.font_regular));
-        castSourceBadge.setMaxLines(1);
-        castSourceBadge.setIncludeFontPadding(false);
-        castSourceBadge.setCompoundDrawablePadding(dp(4));
-        castSourceBadge.setPadding(dp(7),dp(3),dp(7),dp(3));
-        GradientDrawable sourceBg=new GradientDrawable();
-        sourceBg.setCornerRadius(dp(10));
-        sourceBg.setColor(0xB8141822);
-        sourceBg.setStroke(1,0x33FFFFFF);
-        castSourceBadge.setBackground(sourceBg);
-        LinearLayout.LayoutParams sourceParams=new LinearLayout.LayoutParams(-2,-2,1);
-        sourceParams.setMarginEnd(dp(4));
-        liveBadges.addView(castSourceBadge,sourceParams);
-        updateCastSourceBadge(cast.live,cast.sourceType,cast.sourceLabel);
-        TextView live=text("LIVE",11,Color.WHITE,Typeface.create("sans-serif-medium",Typeface.NORMAL));live.setIncludeFontPadding(false);
-        GradientDrawable lb=new GradientDrawable();lb.setCornerRadius(dp(9));lb.setColor(0xFFE5324B);live.setBackground(lb);live.setPadding(dp(8),dp(3),dp(8),dp(3));
-        liveBadges.addView(live,new LinearLayout.LayoutParams(-2,-2));
-        FrameLayout.LayoutParams llp=new FrameLayout.LayoutParams(-2,-2);llp.gravity=Gravity.TOP|Gravity.END;llp.topMargin=dp(14);llp.setMarginEnd(dp(10));
-        liveBadges.setVisibility(cast.live?View.VISIBLE:View.GONE);
-        frame.addView(liveBadges,llp);
-        FrameLayout idle=buildCastIdle(cast,innerRadius);
-        idle.setVisibility(cast.live?View.GONE:View.VISIBLE);
-        frame.addView(idle,new FrameLayout.LayoutParams(-1,-1));
-        View notch=new View(activity);GradientDrawable nb=new GradientDrawable();nb.setCornerRadius(dp(3));nb.setColor(0x38FFFFFF);notch.setBackground(nb);
-        frame.addView(notch,notchParams(cast.live&&cast.screenWidth>cast.screenHeight));
-        castPhone=frame;castIdle=idle;castLiveBadge=liveBadges;castNotch=notch;
-        return frame;
-    }
-    private void updateCastSourceBadge(boolean live,String sourceType,String sourceLabel){
-        boolean show=live&&!sourceLabel.isEmpty();
-        castSourceBadge.setVisibility(show?View.VISIBLE:View.GONE);
-        if(!show)return;
-        int iconId="airplay".equals(sourceType)?R.drawable.ic_home_cast_airplay:R.drawable.ic_home_cast_screen;
-        Drawable icon=activity.getDrawable(iconId);
-        icon.setBounds(0,0,dp(12),dp(12));
-        castSourceBadge.setCompoundDrawablesRelative(icon,null,null,null);
-        castSourceBadge.setText(sourceLabel);
     }
     private FrameLayout buildCastIdle(HomeContentModel.CastPreview cast,float innerRadius){
         FrameLayout idle=new FrameLayout(activity);
@@ -1159,51 +1616,6 @@ final class HomeContentController {
     private void setPillDot(TextView pill,int dot){
         GradientDrawable d=new GradientDrawable();d.setShape(GradientDrawable.OVAL);d.setColor(dot);d.setSize(dp(8),dp(8));
         pill.setCompoundDrawablesWithIntrinsicBounds(d,null,null,null);
-    }
-    /** Provider-pushed state for the visible cast_preview panel: update labels, overlays and frame size in place. */
-    private void applyCastState(Bundle data){
-        if(snapshot==null||snapshot.cast==null||castPhone==null||!castPhone.isAttachedToWindow()||castStatusPill==null)return;
-        try{
-            String json=data.getString("state");
-            if(json==null||json.length()>2048)return;
-            org.json.JSONObject o=new org.json.JSONObject(json);
-            if(!(o.opt("live") instanceof Boolean))return;
-            boolean live=o.getBoolean("live");
-            String status=o.optString("status","");
-            if(status.isEmpty()||status.length()>40)return;
-            String rowSub=o.optString("rowSub","");
-            if(rowSub.length()>80)rowSub="";
-            String sourceType=HomeContentModel.castSourceType(o);
-            String sourceLabel=HomeContentModel.text(o,"sourceLabel",24,false);
-            int w=0,h=0;
-            if(o.has("screenWidth")&&o.has("screenHeight")){
-                w=o.getInt("screenWidth");h=o.getInt("screenHeight");
-                if(w<1||w>8192||h<1||h>8192){w=0;h=0;}
-            }
-            castStatusPill.setText(status);castStatusPill.setTextColor(castStatusColor(live));setPillDot(castStatusPill,live?0xFF34C759:0xFFFFA726);
-            String hint=o.optString("hint","");
-            if(hint.length()>80)hint="";
-            if(castHint!=null){castHint.setText(hint);castHint.setVisibility(!live&&!hint.isEmpty()?View.VISIBLE:View.GONE);}
-            if(castMirrorSub!=null&&!rowSub.isEmpty())castMirrorSub.setText(rowSub);
-            castIdle.setVisibility(live?View.GONE:View.VISIBLE);
-            castLiveBadge.setVisibility(live?View.VISIBLE:View.GONE);
-            updateCastSourceBadge(live,sourceType,sourceLabel);
-            int[] size=castPhoneSize(live,w,h);
-            ViewGroup.LayoutParams lp=castPhone.getLayoutParams();
-            if(lp!=null&&(lp.width!=size[0]||lp.height!=size[1])){lp.width=size[0];lp.height=size[1];castPhone.setLayoutParams(lp);}
-            castNotch.setLayoutParams(notchParams(live&&w>h));
-        }catch(Exception ignored){}
-    }
-    private void sendPreviewSurface(HomeContentRegistry.Extension source,android.view.Surface surface){
-        Messenger remote=provider;
-        if(remote==null||extension==null||!extension.identity().equals(source.identity()))return;
-        Message msg=Message.obtain(null,PREVIEW_SURFACE);
-        Bundle data=new Bundle();
-        data.putInt("protocolMajor",1);
-        data.putString("component",source.activity.flattenToShortString());
-        if(surface!=null&&surface.isValid())data.putParcelable("surface",surface);
-        msg.setData(data);
-        try{remote.send(msg);}catch(Exception ignored){}
     }
     private View gridPanel(LinearLayout panel,HomeContentModel model,int token,View reusableGrid){
         int lift=dp(10),columnGap=dp(32),gap=dp(20);
@@ -1627,7 +2039,13 @@ final class HomeContentController {
     }
     private void removeImage(ImageView image){image.animate().cancel();image.setImageDrawable(null);backgrounds.removeView(image);main.post(this::pruneImages);}
     private void fadeBackground(){backgroundKey=null;for(int i=0;i<backgrounds.getChildCount();i++){ImageView v=(ImageView)backgrounds.getChildAt(i);v.animate().cancel();v.animate().alpha(0).setDuration(duration(700)).withEndAction(()->removeImage(v)).start();}}
-    private void disconnect(){if(provider!=null&&extension!=null)sendPreviewSurface(extension,null);if(connection!=null){try{activity.unbindService(connection);}catch(RuntimeException ignored){}connection=null;}reply=null;provider=null;}
+    private void disconnect(){
+        if(castPanel!=null)castPanel.disconnectSurface();
+        pendingCastState=null;
+        castRefreshInFlight=false;
+        if(connection!=null){try{activity.unbindService(connection);}catch(RuntimeException ignored){}connection=null;}
+        reply=null;provider=null;
+    }
     private void cancelSignal(android.os.CancellationSignal signal){
         // Cancellation may call a remote provider; never perform it on the UI thread.
         try{cancellations.execute(()->{try{signal.cancel();}catch(RuntimeException ignored){}});}catch(java.util.concurrent.RejectedExecutionException ignored){}
@@ -1639,7 +2057,10 @@ final class HomeContentController {
     }
     private void clearPresentation(boolean immediate){
         if(channelPreview!=null){channelPreview.release();channelPreview=null;}
-        castHasLegend=false;
+        if(castPanel!=null){
+            closeCastPanel();
+            immediate=true;
+        }
         firstAction=null;snapshot=null;acceptingImages=false;movesDown.clear();topEdge.clear();topReturn=null;
         musicPanel = null;
         // Only a pane that was shown may hand the shelf back. Every focus move stops the previous session, and a

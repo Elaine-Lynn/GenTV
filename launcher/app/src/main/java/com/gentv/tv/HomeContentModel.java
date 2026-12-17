@@ -56,6 +56,52 @@ final class HomeContentModel {
             this.screenWidth=screenWidth; this.screenHeight=screenHeight;
         }
     }
+    /** State pushes can arrive before the snapshot is ready. Keep the validated values until it is shown. */
+    static final class CastState {
+        final boolean live, frameReady;
+        final String status, hint, rowSub, sourceType, sourceLabel;
+        final int screenWidth, screenHeight;
+
+        CastState(CastPreview cast) {
+            this(cast.live, false, cast.status, cast.hint, "", cast.sourceType, cast.sourceLabel,
+                    cast.screenWidth, cast.screenHeight);
+        }
+
+        private CastState(boolean live, boolean frameReady, String status, String hint, String rowSub,
+                          String sourceType, String sourceLabel, int width, int height) {
+            this.live = live;
+            this.frameReady = frameReady;
+            this.status = status;
+            this.hint = hint;
+            this.rowSub = rowSub;
+            this.sourceType = sourceType;
+            this.sourceLabel = sourceLabel;
+            screenWidth = width;
+            screenHeight = height;
+        }
+
+        static CastState parse(String json) throws JSONException {
+            if (json == null || json.length() > 2048) throw new JSONException("cast state size");
+            checkStructure(json);
+            JSONTokener tokens = new JSONTokener(json);
+            Object value = tokens.nextValue();
+            if (!(value instanceof JSONObject) || tokens.nextClean() != 0) throw new JSONException("cast state");
+            JSONObject root = (JSONObject) value;
+            Object live = root.opt("live");
+            if (!(live instanceof Boolean)) throw new JSONException("live");
+            Object frameReady = root.opt("frameReady");
+            if (frameReady != null && !(frameReady instanceof Boolean)) throw new JSONException("frameReady");
+            int width = 0, height = 0;
+            if (root.has("screenWidth") && root.has("screenHeight")) {
+                width = root.optInt("screenWidth", 0);
+                height = root.optInt("screenHeight", 0);
+                if (width < 1 || width > 8192 || height < 1 || height > 8192) width = height = 0;
+            }
+            return new CastState((Boolean) live, Boolean.TRUE.equals(frameReady), text(root,"status",40,true),
+                    text(root,"hint",80,false), text(root,"rowSub",80,false), castSourceType(root),
+                    text(root,"sourceLabel",24,false), width, height);
+        }
+    }
     static final class Item {
         /** {@code icon}: optional monochrome glyph (capability {@code itemIcon}); empty when absent. */
         final String id, title, subtitle, image, icon, activity, actionId, video;
@@ -101,7 +147,7 @@ final class HomeContentModel {
         boolean channels=template.equals(CHANNEL_PREVIEW);
         int max=template.equals(MEDIA_GRID)?MAX_GRID_ITEMS:template.equals("media_row")?6:template.equals("summary")||channels||template.equals(CAST_PREVIEW)?3:1;
         if (channels && (!privacy.equals("public") || !background.isEmpty())) throw new JSONException("channel preview scope");
-        if (array.length()>max) throw new JSONException("item count");
+        if (array.length()>max || (CAST_PREVIEW.equals(template) && array.length()==0)) throw new JSONException("item count");
         List<Item> items=new ArrayList<>(); Set<String> ids=new HashSet<>();
         for (int i=0;i<array.length();i++) {
             JSONObject item=array.getJSONObject(i);

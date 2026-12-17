@@ -43,6 +43,24 @@ public class HomeContentModelTest {
     }
     @Test public void noNetworkOrFilesystemImages() throws Exception {rejects(valid().put("background","https://example.com/image.jpg").toString());rejects(valid().put("background","file:///secret").toString());}
     @Test public void explicitEmptyResponseAccepted() throws Exception {assertTrue(HomeContentModel.parse(valid().put("items",new JSONArray()).toString()).items.isEmpty());}
+    @Test public void castPreviewRequiresAtLeastOneItem() throws Exception {
+        JSONObject cast = valid().put("template",HomeContentModel.CAST_PREVIEW)
+                .put("live",false).put("status","Ready");
+        assertEquals(1,HomeContentModel.parse(cast.toString()).items.size());
+        rejects(cast.put("items",new JSONArray()).toString());
+    }
+    @Test public void castStateCanBeValidatedBeforeItsSnapshot() throws Exception {
+        HomeContentModel.CastState state = HomeContentModel.CastState.parse(
+                "{\"live\":true,\"status\":\"Mirroring\",\"screenWidth\":1920,\"screenHeight\":1080}");
+        assertTrue(state.live);
+        assertFalse(state.frameReady);
+        assertEquals(1920,state.screenWidth);
+        assertEquals(1080,state.screenHeight);
+        try {
+            HomeContentModel.CastState.parse("{\"live\":true,\"status\":\"Mirroring\",\"frameReady\":1}");
+            fail("accepted a non-boolean frame confirmation");
+        } catch (JSONException expected) { }
+    }
     @Test public void unknownOptionalFieldsDoNotBreakCompatibility() throws Exception {assertNotNull(HomeContentModel.parse(valid().put("future",true).toString()));}
     @Test public void badProgressRejected() throws Exception {JSONObject j=valid();j.getJSONArray("items").getJSONObject(0).put("progress",1.1);rejects(j.toString());}
     @Test public void actionRequiresComponent() throws Exception {JSONObject j=valid();j.getJSONArray("items").getJSONObject(0).put("actionId","unlock");rejects(j.toString());}
