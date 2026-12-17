@@ -42,12 +42,14 @@ class ExtensionsTest(unittest.TestCase):
         (self.root / 'catalog.json').write_text(json.dumps({'extensions': list(entries)}), encoding='utf-8')
 
     def test_shipped_catalog_lists_only_the_released_extensions(self):
-        result = extensions.manifest('https://api.gentv.app/tv', SHIPPED, self.root, self.root / 'mirror')['extensions']
+        result = extensions.manifest('https://api.gentv.app/tv', SHIPPED, self.root, self.root / 'mirror',
+                                     user_agent='GenTV/3.7.33')['extensions']
         self.assertEqual([e['package'] for e in result],
                          ['com.gentv.weather', 'com.example.lanterntv',
                           'com.earthpanda.hongguotv', 'com.ai.playtv', 'com.xingxuan.tv',
                           'com.dangbei.yungallery', 'org.smarttube.stable.backrt',
                           'com.lagradost.cloudstream3.backrt', 'com.xx.blbl.backrt', 'me.zhanghai.android.files.backrt',
+                          'com.earthpanda.qishuimusictv', 'com.backrt.screencast.tv',
                           'org.schabi.newpipe', 'com.github.tvbox.osc.jun', 'org.localsend.localsend_app',
                           'org.jellyfin.androidtv.backrt', 'org.courville.nova.backrt', 'com.fredrikburmester.streamyfin.backrt'])
         self.assertEqual([e['source'] for e in result], ['official'] + ['community'] * (len(result) - 1))
@@ -118,11 +120,49 @@ class ExtensionsTest(unittest.TestCase):
         self.assertNotIn('repository', xingxuan, 'its GitHub repository is gone')
         self.assertEqual(xingxuan['apk']['signingCertificateSha256'], row['signingCertificateSha256'])
 
+    def test_omnicast_serves_the_pinned_tv_apk_on_supported_hosts(self):
+        base = 'https://api.gentv.app/tv'
+        filename = 'omnicast-tv-v0.1.4-code5.apk'
+        # The public catalogue checks the hosted file's size. Use a sparse fixture instead of shipping the APK.
+        with (self.root / filename).open('wb') as output:
+            output.truncate(20_011_311)
+
+        for agent, visible in (('', False), ('GenTV/3.7.32', False),
+                               ('GenTV/3.7.33', True), ('GenTV/3.8.0', True)):
+            with self.subTest(agent=agent):
+                items = extensions.manifest(base, SHIPPED, self.root, self.root / 'mirror',
+                                            user_agent=agent)['extensions']
+                omnicast = next((item for item in items if item['id'] == 'omnicast'), None)
+                if not visible:
+                    self.assertIsNone(omnicast)
+                    continue
+
+                self.assertIsNotNone(omnicast)
+                self.assertEqual(omnicast['package'], 'com.backrt.screencast.tv')
+                self.assertEqual(omnicast['minHostVersion'], '3.7.33')
+                self.assertEqual(omnicast['repository']['url'], 'https://github.com/backrt/OmniCast-releases')
+                self.assertEqual(omnicast['apk'], {
+                    'url': f'{base}/releases/{filename}',
+                    'fileName': filename,
+                    'versionName': '0.1.4',
+                    'versionCode': 5,
+                    'size': 20_011_311,
+                    'sha256': '4fcfcf605ac0e418cddc3065c4e9cb73a309bd6a6af20de2b695add46f070570',
+                    'signingCertificateSha256': '3227871d850a71f91f21c58c4c79cebb1a8b2a461c45ecdf769005ef6787847a',
+                })
+                shots = [shot['url'].split('?')[0].rsplit('/', 1)[-1] for shot in omnicast['screenshots']]
+                self.assertEqual(shots, [
+                    'omnicast-gentv-home.jpg',
+                    'omnicast-app-home.png',
+                    'omnicast-app-mirror.png',
+                    'omnicast-app-settings.png',
+                ])
+
     def test_qishui_listing_requires_the_first_music_capable_release(self):
         legacy = extensions.manifest('https://x/tv', SHIPPED, self.root,
                                       self.root / 'mirror')['extensions']
         self.assertNotIn('qishui-music-tv', [e['id'] for e in legacy])
-        for version, visible in (('3.7.29', False), ('3.7.30', True), ('3.8.0', True)):
+        for version, visible in (('3.7.29', False), ('3.7.30', True), ('3.7.32', True)):
             with self.subTest(version=version):
                 items = extensions.manifest('https://x/tv', SHIPPED, self.root,
                                              self.root / 'mirror', user_agent='GenTV/' + version)['extensions']
@@ -192,7 +232,9 @@ class ExtensionsTest(unittest.TestCase):
         self.assertNotIn('homeShowsEn', items['same'])
 
     def test_shipped_catalog_says_what_each_extension_shows(self):
-        for item in extensions.manifest('https://x/tv', SHIPPED, self.root, self.root / 'mirror')['extensions']:
+        items = extensions.manifest('https://x/tv', SHIPPED, self.root, self.root / 'mirror',
+                                    user_agent='GenTV/3.7.33')['extensions']
+        for item in items:
             self.assertTrue(2 <= len(item['homeShows']) <= 3, item['id'])
 
     def test_invalid_entries_are_skipped_without_hiding_the_rest(self):

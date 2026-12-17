@@ -658,6 +658,72 @@
       }
     },
     {
+      "id": "omnicast",
+      "package": "com.backrt.screencast.tv",
+      "source": "community",
+      "name": "OmniCast",
+      "nameEn": "OmniCast",
+      "summary": "在电视上接收手机镜像、AirPlay 和 DLNA 投屏。",
+      "summaryEn": "Receive phone mirroring, AirPlay and DLNA casts on your TV.",
+      "description": "让电视在同一局域网内接收 OmniCast 手机镜像、AirPlay 和 DLNA 投屏。打开对应入口查看连接指引，可在投屏设置中调整 DLNA 画面比例。需要 Android 7.0 及以上。使用支持投屏预览的 GenTV 版本时，将 OmniCast 加入首页第一行并允许桌面内容，即可聚焦图标查看投屏状态和实时镜像。",
+      "descriptionEn": "Receive OmniCast phone mirroring, AirPlay and DLNA on the same local network. Open the matching option for connection instructions or adjust the DLNA aspect ratio in casting settings. Requires Android 7.0+. On GenTV versions that support casting previews, add OmniCast to the first Home row and allow Home content, then focus its icon to see casting status and a live mirroring preview.",
+      "author": "backrt",
+      "authorEn": "backrt",
+      "tags": [
+        "局域网投屏",
+        "手机镜像",
+        "AirPlay",
+        "DLNA"
+      ],
+      "tagsEn": [
+        "Local casting",
+        "Phone mirroring",
+        "AirPlay",
+        "DLNA"
+      ],
+      "homeShows": [
+        "投屏连接状态",
+        "实时镜像预览"
+      ],
+      "homeShowsEn": [
+        "Casting status",
+        "Live mirroring preview"
+      ],
+      "versionName": "0.1.4",
+      "minHostVersion": "3.7.33",
+      "screenshots": [
+        {
+          "file": "omnicast-gentv-home.jpg",
+          "caption": "GenTV 首页：OmniCast 扩展",
+          "captionEn": "GenTV Home: OmniCast extension"
+        },
+        {
+          "file": "omnicast-app-home.png",
+          "caption": "应用首页：选择投屏方式",
+          "captionEn": "App home: choose a casting method"
+        },
+        {
+          "file": "omnicast-app-mirror.png",
+          "caption": "OmniCast 镜像：等待手机连接",
+          "captionEn": "OmniCast mirroring: waiting for the phone to connect"
+        },
+        {
+          "file": "omnicast-app-settings.png",
+          "caption": "投屏设置：调整投屏偏好",
+          "captionEn": "Casting settings: adjust your preferences"
+        }
+      ],
+      "repository": "backrt/OmniCast-releases",
+      "signingCertificateSha256": "3227871d850a71f91f21c58c4c79cebb1a8b2a461c45ecdf769005ef6787847a",
+      "apk": {
+        "file": "omnicast-tv-v0.1.4-code5.apk",
+        "versionName": "0.1.4",
+        "versionCode": 5,
+        "size": 20011311,
+        "sha256": "4fcfcf605ac0e418cddc3065c4e9cb73a309bd6a6af20de2b695add46f070570"
+      }
+    },
+    {
       "id": "newpipe",
       "package": "org.schabi.newpipe",
       "source": "community",
