@@ -2,9 +2,9 @@ name: Publish signed TV APK
 
 on:
   push:
-    tags: ['v3.7.34']
+    tags: ['v3.7.35']
     branches: [main]
-    paths: ['docs/release-notes-v3.7.34.md']
+    paths: ['docs/release-notes-v3.7.35.md']
 
 permissions:
   contents: write
@@ -19,8 +19,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Sync published release notes
         run: |
-          if gh release view v3.7.34 >/dev/null 2>&1; then
-            gh release edit v3.7.34 --notes-file docs/release-notes-v3.7.34.md
+          if gh release view v3.7.35 >/dev/null 2>&1; then
+            gh release edit v3.7.35 --notes-file docs/release-notes-v3.7.35.md
           else
             echo 'Release not created yet; the tag job will publish these notes.'
           fi
@@ -30,7 +30,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
-      RELEASE_TAG: v3.7.34
+      RELEASE_TAG: v3.7.35
     steps:
       - uses: actions/checkout@v4
       - name: Verify release metadata and download signed artifacts
@@ -45,16 +45,16 @@ jobs:
           primary = json.loads((folder / 'config.json').read_text())
           backup = json.loads((folder / 'github-config.json').read_text())
           assert primary['versionName'] == backup['versionName'] == version
-          assert primary['versionCode'] == backup['versionCode'] == 56
+          assert primary['versionCode'] == backup['versionCode'] == 57
           assert primary['packageName'] == backup['packageName'] == 'com.gentv.tv'
           assert primary['sha256'] == backup['sha256']
           assert primary['sizeBytes'] == backup['sizeBytes']
           assert primary['signingCertificateSha256'] == backup['signingCertificateSha256'] == '8d5b5378f9056880f3036d44bc2f4a48322141fbb8d8bc91951d61a4652d997f'
           assert primary['url'] == f'https://api.gentv.app/tv/releases/gentv-tv-{version}.apk'
-          assert backup['url'] == f'https://github.com/Elaine-Lynn/GenTV/releases/download/v{version}/gentv-tv-v{version}-code56.apk'
+          assert backup['url'] == f'https://github.com/Elaine-Lynn/GenTV/releases/download/v{version}/gentv-tv-v{version}-code57.apk'
           PY
-          apk_name="gentv-tv-v${version}-code56.apk"
-          zip_name="gentv-tv-v${version}-code56-licenses.zip"
+          apk_name="gentv-tv-v${version}-code57.apk"
+          zip_name="gentv-tv-v${version}-code57-licenses.zip"
           base_url="https://api.gentv.app/tv/releases"
           mkdir -p release
           cp "$source_dir/github-config.json" release/config.json
