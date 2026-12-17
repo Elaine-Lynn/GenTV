@@ -690,7 +690,6 @@
         "Live mirroring preview"
       ],
       "versionName": "0.1.4",
-      "minHostVersion": "3.7.33",
       "screenshots": [
         {
           "file": "omnicast-gentv-home.jpg",

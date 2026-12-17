@@ -120,26 +120,21 @@ class ExtensionsTest(unittest.TestCase):
         self.assertNotIn('repository', xingxuan, 'its GitHub repository is gone')
         self.assertEqual(xingxuan['apk']['signingCertificateSha256'], row['signingCertificateSha256'])
 
-    def test_omnicast_serves_the_pinned_tv_apk_on_supported_hosts(self):
+    def test_omnicast_serves_the_pinned_tv_apk_without_a_host_version_gate(self):
         base = 'https://api.gentv.app/tv'
         filename = 'omnicast-tv-v0.1.4-code5.apk'
         # The public catalogue checks the hosted file's size. Use a sparse fixture instead of shipping the APK.
         with (self.root / filename).open('wb') as output:
             output.truncate(20_011_311)
 
-        for agent, visible in (('', False), ('GenTV/3.7.32', False),
-                               ('GenTV/3.7.33', True), ('GenTV/3.8.0', True)):
+        for agent in ('', 'curl/8', 'GenTV/3.7.22', 'GenTV/3.7.32', 'GenTV/3.7.33', 'GenTV/3.8.0'):
             with self.subTest(agent=agent):
                 items = extensions.manifest(base, SHIPPED, self.root, self.root / 'mirror',
                                             user_agent=agent)['extensions']
                 omnicast = next((item for item in items if item['id'] == 'omnicast'), None)
-                if not visible:
-                    self.assertIsNone(omnicast)
-                    continue
-
                 self.assertIsNotNone(omnicast)
                 self.assertEqual(omnicast['package'], 'com.backrt.screencast.tv')
-                self.assertEqual(omnicast['minHostVersion'], '3.7.33')
+                self.assertNotIn('minHostVersion', omnicast)
                 self.assertEqual(omnicast['repository']['url'], 'https://github.com/backrt/OmniCast-releases')
                 self.assertEqual(omnicast['apk'], {
                     'url': f'{base}/releases/{filename}',
