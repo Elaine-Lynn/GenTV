@@ -46,10 +46,10 @@ class ExtensionsTest(unittest.TestCase):
         self.assertEqual([e['package'] for e in result],
                          ['com.gentv.weather', 'com.example.lanterntv',
                           'com.earthpanda.hongguotv', 'com.ai.playtv', 'com.xingxuan.tv',
-                          'com.dangbei.yungallery', 'org.smarttube.stable',
-                          'com.lagradost.cloudstream3', 'com.xx.blbl', 'me.zhanghai.android.files',
+                          'com.dangbei.yungallery', 'org.smarttube.stable.backrt',
+                          'com.lagradost.cloudstream3.backrt', 'com.xx.blbl.backrt', 'me.zhanghai.android.files.backrt',
                           'org.schabi.newpipe', 'com.github.tvbox.osc.jun', 'org.localsend.localsend_app',
-                          'org.jellyfin.androidtv', 'org.courville.nova'])
+                          'org.jellyfin.androidtv.backrt', 'org.courville.nova.backrt', 'com.fredrikburmester.streamyfin.backrt'])
         self.assertEqual([e['source'] for e in result], ['official'] + ['community'] * (len(result) - 1))
         self.assertEqual(len(next(e for e in result if e['id'] == 'lantern-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'hongguo-tv')['screenshots']), 4)
@@ -59,6 +59,7 @@ class ExtensionsTest(unittest.TestCase):
         self.assertEqual(len(next(e for e in result if e['id'] == 'materialfiles')['screenshots']), 5)
         self.assertEqual(len(next(e for e in result if e['id'] == 'jellyfin')['screenshots']), 5)
         self.assertEqual(len(next(e for e in result if e['id'] == 'nova')['screenshots']), 5)
+        self.assertEqual(len(next(e for e in result if e['id'] == 'streamyfin')['screenshots']), 5)
         self.assertEqual(len(next(e for e in result if e['id'] == 'yun-gallery')['screenshots']), 3)
         for extension_id in ('newpipe', 'tvbox', 'localsend'):
             item = next(e for e in result if e['id'] == extension_id)
@@ -116,7 +117,6 @@ class ExtensionsTest(unittest.TestCase):
         self.assertEqual(xingxuan['apk']['sha256'], pinned['sha256'])
         self.assertNotIn('repository', xingxuan, 'its GitHub repository is gone')
         self.assertEqual(xingxuan['apk']['signingCertificateSha256'], row['signingCertificateSha256'])
-        self.assertFalse(any(e['id'] == 'streamyfin' for e in items))
 
     def test_qishui_listing_requires_the_first_music_capable_release(self):
         legacy = extensions.manifest('https://x/tv', SHIPPED, self.root,
