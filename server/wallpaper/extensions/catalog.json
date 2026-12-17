@@ -68,10 +68,26 @@
       "descriptionEn": "An unofficial Android TV video browsing and playback prototype. It offers recommendation, live and search entry points; Gen Home content can open pages in the app when it is placed on the first row. The project is still in development, and upstream availability may change.",
       "author": "Lantern TV 开发者",
       "authorEn": "Lantern TV developers",
-      "tags": ["视频", "电视遥控", "开源"],
-      "tagsEn": ["Video", "TV remote", "Open source"],
-      "homeShows": ["推荐视频", "直播入口", "最近观看"],
-      "homeShowsEn": ["Recommended videos", "Live TV", "Recently watched"],
+      "tags": [
+        "视频",
+        "电视遥控",
+        "开源"
+      ],
+      "tagsEn": [
+        "Video",
+        "TV remote",
+        "Open source"
+      ],
+      "homeShows": [
+        "推荐视频",
+        "直播入口",
+        "最近观看"
+      ],
+      "homeShowsEn": [
+        "Recommended videos",
+        "Live TV",
+        "Recently watched"
+      ],
       "screenshots": [
         {
           "file": "lantern-tv-recommend.webp",
@@ -109,15 +125,49 @@
       "descriptionEn": "An unofficial short-drama app for Android TV, with recommendations, live-action series, comics, AI series, rankings and search. Continue watching and favorites are saved locally. Gen Home content can open app shortcuts when it is placed on the first row. Content and playback depend on upstream availability.",
       "author": "HongGuoTV 开发者",
       "authorEn": "HongGuoTV developers",
-      "tags": ["短剧", "接着看", "收藏", "开源"],
-      "tagsEn": ["Short dramas", "Continue watching", "Favorites", "Open source"],
-      "homeShows": ["精选短剧", "接着看", "收藏剧集"],
-      "homeShowsEn": ["Featured dramas", "Continue watching", "Favorites"],
+      "tags": [
+        "短剧",
+        "接着看",
+        "收藏",
+        "开源"
+      ],
+      "tagsEn": [
+        "Short dramas",
+        "Continue watching",
+        "Favorites",
+        "Open source"
+      ],
+      "homeShows": [
+        "精选短剧",
+        "接着看",
+        "收藏剧集"
+      ],
+      "homeShowsEn": [
+        "Featured dramas",
+        "Continue watching",
+        "Favorites"
+      ],
       "screenshots": [
-        {"file": "hongguo-tv-comics.webp", "caption": "应用内：漫剧列表", "captionEn": "In the app: comics"},
-        {"file": "hongguo-tv-detail.webp", "caption": "应用内：剧集详情与选集", "captionEn": "In the app: details and episodes"},
-        {"file": "hongguo-tv-episodes.webp", "caption": "应用内：播放时选集", "captionEn": "In the app: episode selection during playback"},
-        {"file": "hongguo-tv-search.webp", "caption": "应用内：搜索", "captionEn": "In the app: search"}
+        {
+          "file": "hongguo-tv-comics.webp",
+          "caption": "应用内：漫剧列表",
+          "captionEn": "In the app: comics"
+        },
+        {
+          "file": "hongguo-tv-detail.webp",
+          "caption": "应用内：剧集详情与选集",
+          "captionEn": "In the app: details and episodes"
+        },
+        {
+          "file": "hongguo-tv-episodes.webp",
+          "caption": "应用内：播放时选集",
+          "captionEn": "In the app: episode selection during playback"
+        },
+        {
+          "file": "hongguo-tv-search.webp",
+          "caption": "应用内：搜索",
+          "captionEn": "In the app: search"
+        }
       ],
       "repository": "earthpanda/HongGuoTV",
       "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
@@ -239,10 +289,28 @@
       "descriptionEn": "A shared family album for TV: family members scan a code to send photos from their phones, and the photos are grouped by day, family member and holiday into memories that play as slideshows with photo frames, slow pans and music. On the first Home row, focusing its icon plays the newest memory over your wallpaper; with fewer than three memories it adds a scan-to-upload card, and OK opens the upload page. Requires a Dangbei account.",
       "author": "当贝",
       "authorEn": "Dangbei",
-      "tags": ["家庭相册", "回忆", "扫码上传", "需登录"],
-      "tagsEn": ["Family album", "Memories", "Scan to upload", "Sign-in required"],
-      "homeShows": ["最新回忆轮播", "回忆标题与日期", "扫码上传卡"],
-      "homeShowsEn": ["Latest memory slideshow", "Memory title and date", "Scan-to-upload card"],
+      "tags": [
+        "家庭相册",
+        "回忆",
+        "扫码上传",
+        "需登录"
+      ],
+      "tagsEn": [
+        "Family album",
+        "Memories",
+        "Scan to upload",
+        "Sign-in required"
+      ],
+      "homeShows": [
+        "最新回忆轮播",
+        "回忆标题与日期",
+        "扫码上传卡"
+      ],
+      "homeShowsEn": [
+        "Latest memory slideshow",
+        "Memory title and date",
+        "Scan-to-upload card"
+      ],
       "versionName": "2.3.0v1",
       "screenshots": [
         {
@@ -272,7 +340,7 @@
     },
     {
       "id": "smarttube",
-      "package": "org.smarttube.stable",
+      "package": "org.smarttube.stable.backrt",
       "source": "community",
       "name": "SmartTube",
       "nameEn": "SmartTube",
@@ -282,10 +350,28 @@
       "descriptionEn": "An open-source YouTube client for Android TV with 4K, HDR, remote navigation, automatic frame rate, captions, SponsorBlock and DeArrow, without requiring Google services. This GenTV build uses GHCP 1: place it on the first Home row to see up to nine recently watched videos with progress and covers, then press OK to resume. In-app self-update is removed; updates are provided through the GenTV extension centre or GitHub.",
       "author": "SmartTube 开发者 / backrt GenTV 适配",
       "authorEn": "SmartTube developers / GenTV port by backrt",
-      "tags": ["YouTube", "无广告", "SponsorBlock", "开源"],
-      "tagsEn": ["YouTube", "Ad-free", "SponsorBlock", "Open source"],
-      "homeShows": ["最近观看", "播放进度", "最多 9 个封面"],
-      "homeShowsEn": ["Recently watched", "Playback progress", "Up to nine covers"],
+      "tags": [
+        "YouTube",
+        "无广告",
+        "SponsorBlock",
+        "开源"
+      ],
+      "tagsEn": [
+        "YouTube",
+        "Ad-free",
+        "SponsorBlock",
+        "Open source"
+      ],
+      "homeShows": [
+        "最近观看",
+        "播放进度",
+        "最多 9 个封面"
+      ],
+      "homeShowsEn": [
+        "Recently watched",
+        "Playback progress",
+        "Up to nine covers"
+      ],
       "screenshots": [
         {
           "file": "smarttube-gentv-home.jpg",
@@ -314,11 +400,11 @@
         }
       ],
       "repository": "backrt/SmartTube",
-      "signingCertificateSha256": "a317e7cc1c3847ed161f1ae3284e0dd8d2bb773065204b0f02f708f4092f469f"
+      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
     },
     {
       "id": "cloudstream",
-      "package": "com.lagradost.cloudstream3",
+      "package": "com.lagradost.cloudstream3.backrt",
       "source": "community",
       "name": "CloudStream",
       "nameEn": "CloudStream",
@@ -328,10 +414,28 @@
       "descriptionEn": "An open-source media browser and player for Android TV, with optional source extensions for search, details, episode selection, history and downloads. This GenTV build uses GHCP 1: place it on the first Home row to see up to nine Continue Watching items with progress and covers, then press OK to open and resume. Users choose their own source extensions; content and playback availability depend on the installed sources. In-app APK updates are removed; updates come from the GenTV extension centre or GitHub.",
       "author": "CloudStream 开发者 / backrt GenTV 适配",
       "authorEn": "CloudStream developers / GenTV port by backrt",
-      "tags": ["媒体浏览", "继续观看", "电视遥控", "开源"],
-      "tagsEn": ["Media browser", "Continue watching", "TV remote", "Open source"],
-      "homeShows": ["继续观看", "播放进度", "最多 9 张封面"],
-      "homeShowsEn": ["Continue watching", "Playback progress", "Up to nine covers"],
+      "tags": [
+        "媒体浏览",
+        "继续观看",
+        "电视遥控",
+        "开源"
+      ],
+      "tagsEn": [
+        "Media browser",
+        "Continue watching",
+        "TV remote",
+        "Open source"
+      ],
+      "homeShows": [
+        "继续观看",
+        "播放进度",
+        "最多 9 张封面"
+      ],
+      "homeShowsEn": [
+        "Continue watching",
+        "Playback progress",
+        "Up to nine covers"
+      ],
       "versionName": "4.9.1-GenTV.2",
       "screenshots": [
         {
@@ -361,11 +465,11 @@
         }
       ],
       "repository": "backrt/cloudstream",
-      "signingCertificateSha256": "832d65986beb843aeae8b94634e5a4af8445473918340ea30d33e21117a5cce7"
+      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
     },
     {
       "id": "bbll",
-      "package": "com.xx.blbl",
+      "package": "com.xx.blbl.backrt",
       "source": "community",
       "name": "BBLL",
       "nameEn": "BBLL",
@@ -375,10 +479,28 @@
       "descriptionEn": "A third-party Bilibili client for Android TV. This GenTV build uses GHCP 1: place it on the first Home row to see up to nine recently watched videos with progress and cached covers; recommendations appear when history is empty, and OK opens the selected video. In-app self-update is removed; updates are provided through the GenTV extension centre or GitHub.",
       "author": "BBLL 开发者 / backrt GenTV 适配",
       "authorEn": "BBLL developers / GenTV port by backrt",
-      "tags": ["哔哩哔哩", "视频", "电视", "GHCP 1"],
-      "tagsEn": ["Bilibili", "Video", "TV", "GHCP 1"],
-      "homeShows": ["最近观看或热门推荐", "播放进度", "最多 9 张封面"],
-      "homeShowsEn": ["History/recommendations", "Playback progress", "Up to nine covers"],
+      "tags": [
+        "哔哩哔哩",
+        "视频",
+        "电视",
+        "GHCP 1"
+      ],
+      "tagsEn": [
+        "Bilibili",
+        "Video",
+        "TV",
+        "GHCP 1"
+      ],
+      "homeShows": [
+        "最近观看或热门推荐",
+        "播放进度",
+        "最多 9 张封面"
+      ],
+      "homeShowsEn": [
+        "History/recommendations",
+        "Playback progress",
+        "Up to nine covers"
+      ],
       "versionName": "1.4.9-gentv.4",
       "screenshots": [
         {
@@ -408,11 +530,11 @@
         }
       ],
       "repository": "backrt/BBLL",
-      "signingCertificateSha256": "3782bf099d420c5af74cc9fe0288e3e11277856da018a9dc51ac1127462f9f1d"
+      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
     },
     {
       "id": "materialfiles",
-      "package": "me.zhanghai.android.files",
+      "package": "me.zhanghai.android.files.backrt",
       "source": "community",
       "name": "Material Files 文件管理器",
       "nameEn": "Material Files",
@@ -422,10 +544,26 @@
       "descriptionEn": "A file manager adapted for GenTV. Browse internal storage, search files and bookmark frequently used folders. Place its icon in the first GenTV Home row and focus it to see shortcuts to bookmarks, storage locations and common folders such as Downloads and Pictures.",
       "author": "张海 / backrt GenTV 适配",
       "authorEn": "Hai Zhang / GenTV port by backrt",
-      "tags": ["文件管理", "文件夹书签", "GHCP 1"],
-      "tagsEn": ["File management", "Folder bookmarks", "GHCP 1"],
-      "homeShows": ["文件夹书签", "存储位置", "常用文件夹"],
-      "homeShowsEn": ["Folder bookmarks", "Storage locations", "Common folders"],
+      "tags": [
+        "文件管理",
+        "文件夹书签",
+        "GHCP 1"
+      ],
+      "tagsEn": [
+        "File management",
+        "Folder bookmarks",
+        "GHCP 1"
+      ],
+      "homeShows": [
+        "文件夹书签",
+        "存储位置",
+        "常用文件夹"
+      ],
+      "homeShowsEn": [
+        "Folder bookmarks",
+        "Storage locations",
+        "Common folders"
+      ],
       "screenshots": [
         {
           "file": "materialfiles-gentv-home.jpg",
@@ -454,7 +592,7 @@
         }
       ],
       "repository": "backrt/MaterialFiles",
-      "signingCertificateSha256": "5d45723e75eeb98f9e5651cef0259b3e655657a743dc9915a837c0db42dbdecd"
+      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
     },
     {
       "id": "qishui-music-tv",
@@ -468,16 +606,46 @@
       "descriptionEn": "An unofficial Qishui Music client for Android TV, with listening modes, playlists, charts and search. Set GenTV as the system default Home, add the app to its first row and allow Home content to play or pause, change tracks and see lyrics and progress. Requires Android 8.0+ and GenTV 3.7.30+. Tracks and playback depend on upstream services, network access and music rights.",
       "author": "QishuiMusicTV 开发者",
       "authorEn": "QishuiMusicTV developers",
-      "tags": ["音乐", "歌词", "桌面播控", "Android 8+"],
-      "tagsEn": ["Music", "Lyrics", "Home controls", "Android 8+"],
-      "homeShows": ["桌面播放控制", "同步歌词", "专辑封面"],
-      "homeShowsEn": ["Playback controls", "Synced lyrics", "Album artwork"],
+      "tags": [
+        "音乐",
+        "歌词",
+        "桌面播控",
+        "Android 8+"
+      ],
+      "tagsEn": [
+        "Music",
+        "Lyrics",
+        "Home controls",
+        "Android 8+"
+      ],
+      "homeShows": [
+        "桌面播放控制",
+        "同步歌词",
+        "专辑封面"
+      ],
+      "homeShowsEn": [
+        "Playback controls",
+        "Synced lyrics",
+        "Album artwork"
+      ],
       "versionName": "1.0.2",
       "minHostVersion": "3.7.30",
       "screenshots": [
-        {"file": "qishui-music-home.webp", "caption": "桌面内容：音乐控制、歌词与进度", "captionEn": "On Home: music controls, lyrics and progress"},
-        {"file": "qishui-music-app.webp", "caption": "应用内：听歌模式与推荐入口", "captionEn": "In the app: listening modes and recommendations"},
-        {"file": "qishui-music-charts.webp", "caption": "应用内：排行榜与歌曲", "captionEn": "In the app: charts and tracks"}
+        {
+          "file": "qishui-music-home.webp",
+          "caption": "桌面内容：音乐控制、歌词与进度",
+          "captionEn": "On Home: music controls, lyrics and progress"
+        },
+        {
+          "file": "qishui-music-app.webp",
+          "caption": "应用内：听歌模式与推荐入口",
+          "captionEn": "In the app: listening modes and recommendations"
+        },
+        {
+          "file": "qishui-music-charts.webp",
+          "caption": "应用内：排行榜与歌曲",
+          "captionEn": "In the app: charts and tracks"
+        }
       ],
       "repository": "earthpanda/QishuiMusicTV",
       "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7",
@@ -665,7 +833,7 @@
     },
     {
       "id": "jellyfin",
-      "package": "org.jellyfin.androidtv",
+      "package": "org.jellyfin.androidtv.backrt",
       "source": "community",
       "name": "Jellyfin",
       "nameEn": "Jellyfin",
@@ -675,10 +843,26 @@
       "descriptionEn": "Community TV build of the open-source Jellyfin media client. Stream movies, series and live TV from your own Jellyfin server. When placed on GenTV's first Home row, focusing the icon reveals your continue-watching artwork and opens playback in one click.",
       "author": "Jellyfin Contributors",
       "authorEn": "Jellyfin Contributors",
-      "tags": ["媒体库", "开源", "自建影音"],
-      "tagsEn": ["Media server", "Open source", "Self-hosted"],
-      "homeShows": ["继续观看", "媒体库海报", "一键续播"],
-      "homeShowsEn": ["Continue watching", "Artwork cards", "Quick resume"],
+      "tags": [
+        "媒体库",
+        "开源",
+        "自建影音"
+      ],
+      "tagsEn": [
+        "Media server",
+        "Open source",
+        "Self-hosted"
+      ],
+      "homeShows": [
+        "继续观看",
+        "媒体库海报",
+        "一键续播"
+      ],
+      "homeShowsEn": [
+        "Continue watching",
+        "Artwork cards",
+        "Quick resume"
+      ],
       "screenshots": [
         {
           "file": "jellyfin-gentv-home.jpg",
@@ -707,11 +891,11 @@
         }
       ],
       "repository": "backrt/jellyfin-androidtv",
-      "signingCertificateSha256": "abf1d92a7adcc4e89475322b9f41d6c9dde14dc6b698bee3da8a8054d506cde8"
+      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
     },
     {
       "id": "nova",
-      "package": "org.courville.nova",
+      "package": "org.courville.nova.backrt",
       "source": "community",
       "name": "NOVA Video Player",
       "nameEn": "NOVA Video Player",
@@ -721,10 +905,26 @@
       "descriptionEn": "Open-source universal video player for local storage, USB drives and SMB/UPnP network shares with automatic metadata scraping. With GHCP 1 support, GenTV Home displays direct shortcuts to internal storage, network shares, movies, TV shows and search.",
       "author": "Courville Software",
       "authorEn": "Courville Software",
-      "tags": ["本地播放", "SMB/NAS", "开源播放器"],
-      "tagsEn": ["Local player", "SMB/NAS", "Open source"],
-      "homeShows": ["最近播放", "局域网共享", "媒体分类入口"],
-      "homeShowsEn": ["Recent playback", "Network shares", "Library shortcuts"],
+      "tags": [
+        "本地播放",
+        "SMB/NAS",
+        "开源播放器"
+      ],
+      "tagsEn": [
+        "Local player",
+        "SMB/NAS",
+        "Open source"
+      ],
+      "homeShows": [
+        "最近播放",
+        "局域网共享",
+        "媒体分类入口"
+      ],
+      "homeShowsEn": [
+        "Recent playback",
+        "Network shares",
+        "Library shortcuts"
+      ],
       "screenshots": [
         {
           "file": "nova-gentv-home.jpg",
@@ -753,7 +953,69 @@
         }
       ],
       "repository": "backrt/aos-AVP",
-      "signingCertificateSha256": "cdcc890ef1fbec64f6201cb8db4c0ec3f7183620ea0f9707a3975a2999f9989a"
+      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
+    },
+    {
+      "id": "streamyfin",
+      "package": "com.fredrikburmester.streamyfin.backrt",
+      "source": "community",
+      "name": "Streamyfin",
+      "nameEn": "Streamyfin",
+      "summary": "现代跨平台 Jellyfin 客户端，桌面展示正在观看进度与海报。",
+      "summaryEn": "Modern Jellyfin client showing your in-progress movies and episodes on Home.",
+      "description": "基于 React Native / Expo 打造的现代化 Jellyfin 客户端，支持多服务器切换、精细化筛选、片库浏览与 Seerr 求片集成。加入 GenTV 首页第一行后，可在桌面以网格海报展示正在观看与近期内容及播放进度，点击直达详情或播放。",
+      "descriptionEn": "A modern cross-platform Jellyfin client built with Expo, featuring smooth library browsing, filtering and Seerr integration. When pinned to GenTV's first row, its Home grid highlights your in-progress titles with cover art and progress bars.",
+      "author": "Fredrik Burmester",
+      "authorEn": "Fredrik Burmester",
+      "tags": [
+        "Jellyfin",
+        "现代化 UI",
+        "开源"
+      ],
+      "tagsEn": [
+        "Jellyfin",
+        "Modern UI",
+        "Open source"
+      ],
+      "homeShows": [
+        "播放进度",
+        "封面网格",
+        "最近片单"
+      ],
+      "homeShowsEn": [
+        "Watch progress",
+        "Poster grid",
+        "Recent titles"
+      ],
+      "screenshots": [
+        {
+          "file": "streamyfin-gentv-home.jpg",
+          "caption": "桌面内容：正在观看海报与播放进度条",
+          "captionEn": "On Home: in-progress posters and progress bar"
+        },
+        {
+          "file": "streamyfin-app-home.jpg",
+          "caption": "应用内：片库首页与继续观看",
+          "captionEn": "In the app: library home and continue watching"
+        },
+        {
+          "file": "streamyfin-app-library.jpg",
+          "caption": "应用内：媒体库筛选与海报浏览",
+          "captionEn": "In the app: library filters and poster view"
+        },
+        {
+          "file": "streamyfin-app-search.jpg",
+          "caption": "应用内：全局片源搜索",
+          "captionEn": "In the app: global media search"
+        },
+        {
+          "file": "streamyfin-app-settings.jpg",
+          "caption": "设置：服务器连接与播放器选项",
+          "captionEn": "Settings: server connection and player preferences"
+        }
+      ],
+      "repository": "backrt/streamyfin",
+      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
     }
   ]
 }
