@@ -539,7 +539,19 @@ public final class HomeContentSettingsActivity extends Activity {
                 : allowed(e) ? R.string.ext_pending_row : R.string.ext_pending_both);
     }
 
-    boolean updatable(StoreEntry e) { return e.update && !blocked(); }
+    boolean updatable(StoreEntry e) { return e.update && !blocked() && !requiresNewerAndroid(e); }
+
+    boolean requiresNewerAndroid(StoreEntry entry) {
+        return entry.apk != null && !entry.apk.supportsSdk(Build.VERSION.SDK_INT);
+    }
+
+    String androidRequirement(int sdk) {
+        String version = ApkMinSdk.androidRelease(sdk);
+        String minimum = version.isEmpty() ? getString(R.string.ext_sdk_level, sdk)
+                : getString(R.string.ext_android_sdk, version, sdk);
+        String current = getString(R.string.ext_android_sdk, Build.VERSION.RELEASE, Build.VERSION.SDK_INT);
+        return getString(R.string.ext_android_requirement, minimum, current);
+    }
 
     /** "1.2 → 1.3", or the one name both builds carry. */
     String versions(StoreEntry e) {
@@ -669,6 +681,10 @@ public final class HomeContentSettingsActivity extends Activity {
     void confirmAdd(StoreEntry entry, Dialog dialog) {
         if (childProtection()) {
             Toast.makeText(this, R.string.home_content_child_disabled, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (entry.installed == null && requiresNewerAndroid(entry)) {
+            Toast.makeText(this, androidRequirement(entry.apk.minSdk), Toast.LENGTH_LONG).show();
             return;
         }
         Runnable proceed = () -> {
@@ -892,6 +908,13 @@ public final class HomeContentSettingsActivity extends Activity {
     private void startInstall(StoreEntry entry) {
         if (installDialog != null || destroyed) return;
         installHandoff.cancel();
+        if (requiresNewerAndroid(entry)) {
+            addingPackage = null;
+            addingCertificate = null;
+            updatingPackage = null;
+            Toast.makeText(this, androidRequirement(entry.apk.minSdk), Toast.LENGTH_LONG).show();
+            return;
+        }
         ProductEvents.send(this, "extension", "step", "download", "result", "start", "source", entry.official ? "official" : "community");
         if (Build.VERSION.SDK_INT < 21) {
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
@@ -997,6 +1020,17 @@ public final class HomeContentSettingsActivity extends Activity {
                         });
                     }
                 });
+                int actualMinSdk = ApkMinSdk.read(target);
+                if (actualMinSdk > Build.VERSION.SDK_INT) {
+                    ProductEvents.send(app, "extension", "step", "download", "result", "fail", "reason", "min_sdk");
+                    ShareCodeApkRepository.deleteCachedApk(target);
+                    ui.post(page -> {
+                        if (page.installDialog != dialog) return;
+                        page.closeInstallDialog(dialog, 0);
+                        page.showFullText(entry.name, page.androidRequirement(actualMinSdk));
+                    });
+                    return;
+                }
                 if (!matchesCatalog(app, target, entry.packageName, listed.certificate)) {
                     ProductEvents.send(app, "extension", "step", "download", "result", "fail", "reason", "package_mismatch");
                     ShareCodeApkRepository.deleteCachedApk(target);

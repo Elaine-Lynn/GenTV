@@ -32,6 +32,22 @@ public class ExtensionCatalogTest {
         assertEquals(SHOT, en.screenshots.get(0).url);
     }
 
+    @Test public void apkSdkRequirementIsOptionalAndAllowsTheExactApiLevel() throws Exception {
+        org.json.JSONObject raw = new org.json.JSONObject()
+                .put("url", BASE + "releases/demo.apk").put("size", 4096)
+                .put("sha256", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+                .put("signingCertificateSha256", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb");
+        assertTrue(ExtensionCatalog.apk(raw, BASE, null).supportsSdk(28));
+        raw.put("minSdk", 29);
+        ExtensionCatalog.Apk apk = ExtensionCatalog.apk(raw, BASE, null);
+        assertEquals(29, apk.minSdk);
+        assertFalse(apk.supportsSdk(28));
+        assertTrue(apk.supportsSdk(29));
+        assertTrue(apk.supportsSdk(30));
+        raw.put("minSdk", "29");
+        assertTrue(ExtensionCatalog.apk(raw, BASE, null).supportsSdk(28));
+    }
+
     @Test public void versionGateAlsoAppliesToSavedCatalogues() throws Exception {
         String gated = catalog("").replace("\"versionName\":\"1.0.0\",",
                 "\"minHostVersion\":\"3.7.30\",\"versionName\":\"1.0.0\",");

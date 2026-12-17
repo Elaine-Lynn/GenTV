@@ -36,6 +36,11 @@
     <string name="ext_update_notice">%1$s · %2$s. Your data and the app’s place on Home are kept.</string>
     <string name="ext_update_done">%1$s updated</string>
     <string name="ext_install_error">The app wasn’t installed.</string>
+    <string name="ext_incompatible_android">Android version incompatible</string>
+    <string name="ext_android_sdk">Android %1$s (API %2$d)</string>
+    <string name="ext_sdk_level">API %1$d</string>
+    <string name="ext_android_requirement">Requires %1$s or later. This TV runs %2$s.</string>
+    <string name="ext_update_android_requirement">New version: %1$s</string>
     <string name="ext_install_permission">Allow GenTV to install apps. Installing continues when you come back.</string>
     <string name="ext_meta_local_desc">This app can show content on Home. Put it in Home’s first row and focus its icon to see it.</string>
     <string name="ext_empty_mine_hint">Pick one under All and select Add to Home. Extensions installed another way show up here too.</string>

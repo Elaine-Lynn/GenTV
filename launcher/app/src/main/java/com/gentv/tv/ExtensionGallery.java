@@ -419,6 +419,7 @@ final class ExtensionGallery extends ExtensionScreen {
         StoreEntry e = entries.get(selected);
         String state = page.blocked() ? str(R.string.ext_blocked)
                 : page.updatable(e) ? str(R.string.ext_update_available) : e.installed != null ? page.status(e)
+                : page.requiresNewerAndroid(e) ? str(R.string.ext_incompatible_android)
                 : e.art.group == Group.ALL ? "" : str(e.art.group.label);
         boolean editorial = e.art.headline != 0;
         String identity = editorial ? e.name : source(e);

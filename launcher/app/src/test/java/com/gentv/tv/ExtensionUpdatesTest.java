@@ -17,7 +17,7 @@ public class ExtensionUpdatesTest {
     @Rule public final TemporaryFolder folder = new TemporaryFolder();
 
     private static ExtensionCatalog.Apk listed(int code, long size) {
-        return new ExtensionCatalog.Apk("https://example.com/a.apk", "a.apk", "v2", code, "", size, SHA, SIGNER);
+        return new ExtensionCatalog.Apk("https://example.com/a.apk", "a.apk", "v2", code, 0, "", size, SHA, SIGNER);
     }
 
     private static ExtensionUpdates.Build installed(int code, long size) {

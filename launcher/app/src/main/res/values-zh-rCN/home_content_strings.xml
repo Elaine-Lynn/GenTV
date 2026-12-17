@@ -36,6 +36,11 @@
     <string name="ext_update_notice">%1$s · %2$s。应用数据和首页位置会保留。</string>
     <string name="ext_update_done">已更新 %1$s</string>
     <string name="ext_install_error">应用未能安装。</string>
+    <string name="ext_incompatible_android">系统版本不兼容</string>
+    <string name="ext_android_sdk">Android %1$s（API %2$d）</string>
+    <string name="ext_sdk_level">API %1$d</string>
+    <string name="ext_android_requirement">需要 %1$s 或以上版本。此电视为 %2$s。</string>
+    <string name="ext_update_android_requirement">新版要求：%1$s</string>
     <string name="ext_install_permission">请允许 GenTV 安装应用，返回后会自动继续安装。</string>
     <string name="ext_meta_local_desc">这个应用可以在首页显示内容。把它添加到首页第一行，选中图标就能看到。</string>
     <string name="ext_empty_mine_hint">选一个扩展，按「安装并添加到首页」即可。用手机或其他方式装好的扩展也会出现在这里。</string>

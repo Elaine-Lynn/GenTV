@@ -81,13 +81,16 @@ final class ExtensionCatalog {
         final String url, fileName, versionName, publishedAt, sha256, certificate;
         final long size;
         /** 0 when the catalogue does not say, as in one saved by an earlier GenTV. */
-        final int versionCode;
+        final int versionCode, minSdk;
 
-        Apk(String url, String fileName, String versionName, int versionCode, String publishedAt, long size,
+        Apk(String url, String fileName, String versionName, int versionCode, int minSdk, String publishedAt, long size,
             String sha256, String certificate) {
             this.url = url; this.fileName = fileName; this.versionName = versionName; this.publishedAt = publishedAt;
             this.size = size; this.sha256 = sha256; this.certificate = certificate; this.versionCode = versionCode;
+            this.minSdk = minSdk;
         }
+
+        boolean supportsSdk(int deviceSdk) { return minSdk <= deviceSdk; }
     }
 
     static final class Entry {
@@ -261,8 +264,10 @@ final class ExtensionCatalog {
         if (!allowedApk(url, base, repository)) return null;
         String fileName = clip(raw.optString("fileName", ""), 120);
         if (fileName.isEmpty()) fileName = url.substring(url.lastIndexOf('/') + 1);
+        Object minimum = raw.opt("minSdk");
+        int sdk = minimum instanceof Integer ? (Integer) minimum : 0;
         return new Apk(url, fileName, clip(raw.optString("versionName", ""), 32),
-                Math.max(0, raw.optInt("versionCode", 0)),
+                Math.max(0, raw.optInt("versionCode", 0)), sdk >= 1 && sdk <= 10000 ? sdk : 0,
                 clip(raw.optString("publishedAt", ""), 32), size, sha, certificate);
     }
 

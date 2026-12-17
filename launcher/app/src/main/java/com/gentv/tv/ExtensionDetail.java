@@ -62,10 +62,14 @@ final class ExtensionDetail extends ExtensionScreen {
         summary.setLineSpacing(px(7), 1);
 
         boolean blocked = page.blocked();
+        boolean incompatible = page.requiresNewerAndroid(entry) && (entry.installed == null || entry.update);
+        String requirement = incompatible ? page.androidRequirement(entry.apk.minSdk) : "";
         if (blocked) {
             add(R.string.ext_blocked, () -> page.showFullText(entry.name, str(R.string.home_content_child_disabled)));
         } else if (entry.installed == null && entry.apk == null) {
             add(R.string.ext_unavailable, () -> page.showFullText(entry.name, str(R.string.ext_missing)));
+        } else if (entry.installed == null && incompatible) {
+            add(R.string.ext_incompatible_android, () -> page.showFullText(entry.name, requirement));
         } else {
             if (update) add(R.string.ext_action_update, () -> {
                 dialog.dismiss();
@@ -88,7 +92,9 @@ final class ExtensionDetail extends ExtensionScreen {
         List<String> notices = new ArrayList<>();
         if (blocked) notices.add(str(R.string.home_content_child_disabled));
         else if (entry.installed == null && entry.apk == null) notices.add(str(R.string.ext_missing));
+        else if (entry.installed == null && incompatible) notices.add(requirement);
         else {
+            if (incompatible) notices.add(page.getString(R.string.ext_update_android_requirement, requirement));
             if (update) notices.add(page.getString(R.string.ext_update_notice, page.versions(entry),
                     Formatter.formatShortFileSize(page, entry.apk.size)));
             if (entry.art == ExtensionArt.QISHUI_MUSIC_TV) notices.add(str(R.string.ext_music_needs));
