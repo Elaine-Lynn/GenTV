@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.34 / code56；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
+电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.35 / code57；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -11,6 +11,12 @@
 ```
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
+
+## 电视版 3.7.35
+
+从发布提交 `dd5d8ad` 推送 `v3.7.35`。[GitHub Release](https://github.com/Elaine-Lynn/GenTV/releases/tag/v3.7.35)、官网和应用内主备更新清单均已核对；更新维持标准可选模式。正式 APK 为 8,096,203 字节。GitHub、主服务器和官网下载的 APK 摘要一致，官网与 GitHub 的许可证包摘要一致。配置及校验值见[发布目录](releases/v3.7.35/)，功能变更见[更新日志](release-notes-v3.7.35.md)。
+
+发布前已核对插件接口中 21 个可下载 APK 的 `minSdk`。Release 构建、lintRelease、725 项单元测试通过。Android TV 13 模拟器从 3.7.34 正式包覆盖升级后通过首页、控制中心、Gen 扩展和壁纸画廊检查。Android TV 16 模拟器验证不兼容提示、旧目录缺字段时的安装前拦截，以及设备 API 等于 APK 最低要求时的安装流程。
 
 ## 电视版 3.7.34
 
