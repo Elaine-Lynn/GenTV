@@ -12,8 +12,7 @@
 # Umeng U-App loads parts of its SDK reflectively after the user's separate consent.
 -keep class com.umeng.** { *; }
 -keep class org.repackage.** { *; }
-# U-APM (com.umeng.umsdk:apm) per Umeng's integration guide; its network module references OkHttp,
-# which GenTV does not ship.
+# U-APM (com.umeng.umsdk:apm) per Umeng's integration guide.
 -keep class com.uc.** { *; }
 -keep class com.efs.** { *; }
 -dontwarn okhttp3.**

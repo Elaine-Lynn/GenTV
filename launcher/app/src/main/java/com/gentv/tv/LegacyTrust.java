@@ -4,6 +4,7 @@ import android.content.Context;
 import android.os.Build;
 import android.util.Log;
 import java.io.InputStream;
+import java.security.GeneralSecurityException;
 import java.security.KeyStore;
 import java.security.cert.CertificateFactory;
 import java.security.cert.X509Certificate;
@@ -11,7 +12,9 @@ import java.util.Enumeration;
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
+import javax.net.ssl.X509TrustManager;
 
 /**
  * The GenTV API can chain to ISRG Root X1 (Let's Encrypt), which Android added only in 7.1.1. On older systems every
@@ -20,6 +23,8 @@ import javax.net.ssl.TrustManagerFactory;
  * Android 4.2-4.4 also get TLS 1.2 switched on here.
  */
 final class LegacyTrust {
+    private static volatile X509TrustManager installedManager;
+
     private LegacyTrust() {}
 
     static void install(Context context) {
@@ -37,15 +42,29 @@ final class LegacyTrust {
                 X509Certificate root = (X509Certificate) CertificateFactory.getInstance("X.509").generateCertificate(in);
                 store.setCertificateEntry("gentv:isrg_root_x1", root);
             }
-            TrustManagerFactory tmf = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
-            tmf.init(store);
-            SSLContext tls = SSLContext.getInstance("TLS");
-            tls.init(null, tmf.getTrustManagers(), null);
-            SSLSocketFactory factory = tls.getSocketFactory();
-            if (Build.VERSION.SDK_INT < 20) factory = new LegacyTls12SocketFactory(factory);
-            HttpsURLConnection.setDefaultSSLSocketFactory(factory);
+            X509TrustManager manager = trustManager(store);
+            HttpsURLConnection.setDefaultSSLSocketFactory(socketFactory(manager));
+            installedManager = manager;
         } catch (Throwable error) {
             Log.w("GenTV.Tls", "Legacy trust not installed", error);
         }
+    }
+
+    static X509TrustManager installedManager() { return installedManager; }
+
+    static X509TrustManager trustManager(KeyStore store) throws GeneralSecurityException {
+        TrustManagerFactory factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm());
+        factory.init(store);
+        for (TrustManager manager : factory.getTrustManagers()) {
+            if (manager instanceof X509TrustManager) return (X509TrustManager) manager;
+        }
+        throw new GeneralSecurityException("No X.509 trust manager");
+    }
+
+    static SSLSocketFactory socketFactory(X509TrustManager manager) throws GeneralSecurityException {
+        SSLContext tls = SSLContext.getInstance("TLS");
+        tls.init(null, new TrustManager[]{manager}, null);
+        SSLSocketFactory factory = tls.getSocketFactory();
+        return Build.VERSION.SDK_INT < 20 ? new LegacyTls12SocketFactory(factory) : factory;
     }
 }

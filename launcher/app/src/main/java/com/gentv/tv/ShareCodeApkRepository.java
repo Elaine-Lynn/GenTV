@@ -935,7 +935,7 @@ final class ShareCodeApkRepository {
     }
 
     private static HttpURLConnection connect(URL url) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        HttpURLConnection connection = TvHttp.open(url);
         // A proxy that redirects elsewhere (to its home page, say) has failed; go to the next route instead.
         if (GitHubMirrors.isMirror(url.toString())) connection.setInstanceFollowRedirects(false);
         connection.setUseCaches(false);

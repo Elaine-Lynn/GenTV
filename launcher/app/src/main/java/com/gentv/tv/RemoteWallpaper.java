@@ -300,7 +300,7 @@ final class RemoteWallpaper {
         URI uri=checked(value,localTest);
         for(int hop=0;hop<5;hop++) {
             if(!active || closed)throw new java.io.InterruptedIOException("Home is hidden");
-            HttpURLConnection c=(HttpURLConnection)uri.toURL().openConnection();connection=c;
+            HttpURLConnection c=TvHttp.open(uri.toURL());connection=c;
             c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(10000);
             c.setRequestProperty("User-Agent","GenTV-Wallpaper/1");
             c.setRequestProperty("Accept-Encoding","identity");
