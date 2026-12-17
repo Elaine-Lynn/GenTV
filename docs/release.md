@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.33 / code55；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
+电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.34 / code56；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -11,6 +11,14 @@
 ```
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
+
+## 电视版 3.7.34
+
+从发布提交 `f1404ed` 推送 `v3.7.34`。[GitHub Release](https://github.com/Elaine-Lynn/GenTV/releases/tag/v3.7.34)、官网和应用内主备更新清单均已核对为 3.7.34 / code56。更新维持标准可选模式。主备配置、校验值及功能说明见[发布目录](releases/v3.7.34/)和[更新日志](release-notes-v3.7.34.md)。
+
+正式 APK 为 8,091,000 字节。GitHub、主服务器和官网下载的 APK 摘要一致，官网与 GitHub 的许可证包摘要一致。Release 构建、lintRelease、724 项单元测试和仓库检查通过。
+
+Android TV 13 模拟器从线上 3.7.33 正式包覆盖升级后，首页、控制中心、Gen 扩展和壁纸画廊均可打开。设置 GenTV 为默认桌面后，重启先进入 GenTV，随后系统回到自带桌面。这项重启验收尚未通过，真机待复测。
 
 ## 电视版 3.7.33
 
