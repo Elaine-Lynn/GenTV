@@ -38,6 +38,9 @@ with zipfile.ZipFile(apk) as z:
     dex=b''.join(z.read(n) for n in z.namelist() if re.fullmatch(r'classes[0-9]*\.dex',n))
 assert umeng[1] in {hashlib.sha256(k).hexdigest() for k in re.findall(rb'(?<![0-9A-Za-z])[0-9A-Fa-f]{24}(?![0-9A-Za-z])',dex)},'Release APK lacks the configured Umeng AppKey'
 print('Umeng AppKey: present')
+# Some TV firmware has its own Guava on the boot class path, which then replaces ours and stops Home from opening
+# (launcher/app/proguard-rules.pro moves Guava to com.gentv.tv.shaded).
+assert b'Lcom/google/common/' not in dex,'Release APK still contains classes named com.google.common'
 badging=subprocess.check_output([str(sdk/('build-tools/34.0.0/aapt.exe' if os.name=='nt' else 'build-tools/34.0.0/aapt')),'dump','badging',str(apk)],text=True)
 identity=re.search(r"package: name='([^']+)' versionCode='([0-9]+)' versionName='([^']+)'",badging)
 assert identity and identity[1]=='com.gentv.tv'
