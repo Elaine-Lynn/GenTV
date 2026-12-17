@@ -38,9 +38,9 @@ MAX_APK_BYTES = 256 * 1024 * 1024
 MIRROR_NAME = re.compile(r'gentv-ext-[a-f0-9]{64}\.apk')
 
 
-def read_snapshot(directory):
+def read_snapshot(directory, name='index.json'):
     try:
-        with (Path(directory) / 'index.json').open('rb') as file:
+        with (Path(directory) / name).open('rb') as file:
             data = file.read(MAX_CATALOG_BYTES + 1)
         if len(data) <= MAX_CATALOG_BYTES:
             snapshot = json.loads(data)
@@ -49,6 +49,10 @@ def read_snapshot(directory):
     except (OSError, ValueError):
         pass
     return {}
+
+
+def valid_min_sdk(value):
+    return type(value) is int and 1 <= value <= 10000
 
 
 def mirror_identity(raw):
@@ -82,8 +86,11 @@ def _hosted_apk(raw, base, releases):
             return None
     except OSError:
         return None
-    return {'url': f'{base}/releases/{quote(name)}', 'fileName': name, 'size': size, 'sha256': sha,
-            'versionName': version, 'versionCode': code}
+    apk = {'url': f'{base}/releases/{quote(name)}', 'fileName': name, 'size': size, 'sha256': sha,
+           'versionName': version, 'versionCode': code}
+    if valid_min_sdk(raw.get('minSdk')):
+        apk['minSdk'] = raw['minSdk']
+    return apk
 
 
 def image_file(name, root=None):
@@ -222,6 +229,7 @@ def manifest(base, root=None, releases=None, mirror=None, user_agent=''):
     except (OSError, ValueError):
         return {'extensions': []}
     snapshot = read_snapshot(mirror)
+    pinned_sdks = read_snapshot(mirror, 'pinned-min-sdk.json')
     try:
         client = _host_version(user_agent[len('GenTV/'):]) if user_agent.startswith('GenTV/') else None
     except (ValueError, AttributeError):
@@ -237,6 +245,11 @@ def manifest(base, root=None, releases=None, mirror=None, user_agent=''):
                 if client is None or client < required:
                     continue
             entry = _entry(item, base.rstrip('/'), root, releases, mirror, snapshot)
+            if 'apk' in item and 'apk' in entry:
+                apk = entry['apk']
+                sdk = pinned_sdks.get(apk['sha256'])
+                if valid_min_sdk(sdk):
+                    apk['minSdk'] = sdk
             if minimum is not None:
                 entry['minHostVersion'] = minimum
         except (OSError, ValueError):

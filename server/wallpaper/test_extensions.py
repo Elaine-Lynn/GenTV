@@ -281,6 +281,25 @@ class ExtensionsTest(unittest.TestCase):
         (releases / 'demo-v1.apk').write_bytes(b'APK!!')
         self.assertNotIn('apk', extensions.manifest('https://x/tv', self.root, releases)['extensions'][0])
 
+    def test_pinned_min_sdk_is_backfilled_from_hosted_bytes(self):
+        releases, mirror = self.root / 'releases', self.root / 'mirror'
+        releases.mkdir()
+        payload = b'APK!'
+        file = releases / 'demo.apk'
+        file.write_bytes(payload)
+        apk = {'file': file.name, 'size': len(payload), 'sha256': hashlib.sha256(payload).hexdigest(),
+               'versionCode': 3}
+        self.write(entry(apk=apk, signingCertificateSha256='b' * 64))
+        verify = MagicMock(return_value=(3, 29))
+        fetch = MagicMock(side_effect=AssertionError('No GitHub requests for a pinned APK'))
+        for _ in range(2):
+            result = extension_sync.sync(self.root, mirror, fetch, verify=verify, releases=releases)
+            self.assertEqual(result['failures'], {})
+            self.assertEqual(extensions.manifest('https://x/tv', self.root, releases, mirror)['extensions'][0]
+                             ['apk']['minSdk'], 29)
+        verify.assert_called_once_with(file, {'package': 'com.example.demo', 'certificate': 'b' * 64})
+        fetch.assert_not_called()
+
     def test_downloads_need_a_pinned_certificate_and_valid_metadata(self):
         (self.root / 'releases').mkdir()
         (self.root / 'releases' / 'demo.apk').write_bytes(b'APK!')
@@ -320,7 +339,7 @@ class ExtensionsTest(unittest.TestCase):
             self.assertEqual(identity['certificate'], 'd' * 64)
             if broken:
                 raise ValueError('signer changed')
-            return version
+            return version, 24 + version
 
         with patch.object(extension_sync, 'DISK_RESERVE', 0):
             first = extension_sync.sync(self.root, mirror, fetch, download, verify, clock=lambda: now)
@@ -332,7 +351,15 @@ class ExtensionsTest(unittest.TestCase):
             self.assertEqual(before['repository']['stars'], 5)
             name = before['apk']['fileName']
             self.assertEqual(before['apk']['url'], 'https://x/tv/releases/' + name)
+            self.assertEqual(before['apk']['minSdk'], 26)
             self.assertEqual((mirror / 'apks' / name).read_bytes(), payload)
+            snapshot = extensions.read_snapshot(mirror)
+            snapshot['demo']['apk'].pop('minSdk')
+            extension_sync.write_snapshot(mirror, snapshot)
+            self.assertEqual(extension_sync.sync(self.root, mirror, fetch, download, verify,
+                                                clock=lambda: now)['requests'], 0)
+            self.assertEqual(extensions.manifest('https://x/tv', self.root, mirror=mirror)['extensions'][0], before)
+            self.assertEqual(len(downloads), 1)
             now += extension_sync.RELEASE_INTERVAL
             version, payload, broken = 3, b'APK v3', True
             self.assertIn('signer changed', extension_sync.sync(self.root, mirror, fetch, download, verify, clock=lambda: now)['failures']['demo:release'])
@@ -343,6 +370,7 @@ class ExtensionsTest(unittest.TestCase):
             extension_sync.sync(self.root, mirror, fetch, download, verify, clock=lambda: now)
             current = extensions.manifest('https://x/tv', self.root, mirror=mirror)['extensions'][0]
             self.assertEqual(current['apk']['versionCode'], 3)
+            self.assertEqual(current['apk']['minSdk'], 27)
             self.assertTrue((mirror / 'apks' / name).is_file())
             self.write(dict(raw, signingCertificateSha256='e' * 64))
             self.assertNotIn('apk', extensions.manifest('https://x/tv', self.root, mirror=mirror)['extensions'][0])
@@ -372,9 +400,9 @@ class ExtensionsTest(unittest.TestCase):
         fetch = MagicMock(side_effect=[(repo, '"repo"'), (release, '"r1"'), (None, '"r1"')])
         download = MagicMock(side_effect=lambda asset, output: output.write(payload))
         with patch.object(extension_sync, 'DISK_RESERVE', 0):
-            extension_sync.sync(self.root, mirror, fetch, download, lambda *_: 1, clock=lambda: 10000)
+            extension_sync.sync(self.root, mirror, fetch, download, lambda *_: (1, 21), clock=lambda: 10000)
             original = extensions.read_snapshot(mirror)['demo']['apk']
-            result = extension_sync.sync(self.root, mirror, fetch, download, lambda *_: 1,
+            result = extension_sync.sync(self.root, mirror, fetch, download, lambda *_: (1, 21),
                                          clock=lambda: 10000 + extension_sync.RELEASE_INTERVAL)
         self.assertEqual(result['requests'], 1)
         fetch.assert_called_with('Owner/Demo/releases/latest', '"r1"')
@@ -408,7 +436,7 @@ class ExtensionsTest(unittest.TestCase):
         def verify(path, identity):
             if path.read_bytes() == b'BAD' and identity['certificate'] == 'd' * 64:
                 raise ValueError('signer changed')
-            return 1
+            return 1, 21
 
         result = self.rejected_sync(download, verify, state)
         self.assertEqual(download.call_count, 1 + extension_sync.MAX_APK_RETRIES)
@@ -433,7 +461,7 @@ class ExtensionsTest(unittest.TestCase):
                 raise failures.pop()
             output.write(state['payload'])
 
-        result = self.rejected_sync(download, lambda *_: 1, state)
+        result = self.rejected_sync(download, lambda *_: (1, 21), state)
         self.assertEqual((result['rejected'], result['mirrored']), ([], ['demo']))
 
     def test_rate_limit_pauses_all_jobs_across_runs(self):

@@ -139,10 +139,16 @@ def verify_apk(path, identity):
                          tool('apksigner', 'verify', '--print-certs', str(path)), re.M)
     if signers != [identity['certificate']]:
         raise ValueError('APK signer differs from reviewed certificate')
-    package = re.search(r"^package: name='([^']+)' versionCode='([0-9]+)'", tool('aapt', 'dump', 'badging', str(path)), re.M)
+    badging = tool('aapt', 'dump', 'badging', str(path))
+    package = re.search(r"^package: name='([^']+)' versionCode='([0-9]+)'", badging, re.M)
     if not package or package[1] != identity['package'] or int(package[2]) <= 0:
         raise ValueError('APK package or version code mismatch')
-    return int(package[2])
+    sdk = re.search(r"^sdkVersion:'([^']+)'", badging, re.M)
+    # Android defaults to API 1 when the manifest has no minSdkVersion.
+    minimum = int(sdk[1]) if sdk else 1
+    if not extensions.valid_min_sdk(minimum):
+        raise ValueError('Invalid APK minSdkVersion')
+    return int(package[2]), minimum
 
 
 def apk_files(directory):
@@ -152,12 +158,22 @@ def apk_files(directory):
 
 def check_apk(path, identity, old, verify):
     try:
-        version = verify(path, identity)
+        version, minimum = verify(path, identity)
     except (ValueError, subprocess.SubprocessError) as failure:
         raise RejectedApk(str(failure)) from failure
     if version < old.get('versionCode', 0):
         raise RejectedApk('upstream versionCode went backwards')
-    return version
+    return version, minimum
+
+
+def verify_existing(path, apk, identity, verify):
+    digest = hashlib.sha256()
+    with path.open('rb') as source:
+        for block in iter(lambda: source.read(128 * 1024), b''):
+            digest.update(block)
+    if path.stat().st_size != apk['size'] or digest.hexdigest() != apk['sha256']:
+        raise ValueError('existing immutable APK differs')
+    return check_apk(path, identity, apk, verify)
 
 
 def publish_asset(directory, asset, identity, old, download, verify):
@@ -167,30 +183,25 @@ def publish_asset(directory, asset, identity, old, download, verify):
     if target.is_symlink():
         raise ValueError('mirrored APK is a symlink')
     if (target.is_file() and old.get('file') == name and target.stat().st_size == asset['size']
-            and type(old.get('versionCode')) is int):
-        return dict(apk, file=name, versionCode=old['versionCode'])
+            and type(old.get('versionCode')) is int and extensions.valid_min_sdk(old.get('minSdk'))):
+        return dict(apk, file=name, versionCode=old['versionCode'], minSdk=old['minSdk'])
     used = sum(file.stat().st_size for file in apk_files(directory))
     if not target.exists() and (used + asset['size'] > MAX_MIRROR_BYTES
                                or shutil.disk_usage(directory).free < DISK_RESERVE + asset['size']):
         raise OSError('mirror capacity or free disk reserve reached')
     with tempfile.NamedTemporaryFile(dir=directory, prefix='.incoming-', suffix='.apk') as temp:
         if target.exists():
-            sha256 = hashlib.sha256()
-            with target.open('rb') as source:
-                for block in iter(lambda: source.read(128 * 1024), b''):
-                    sha256.update(block)
-            if target.stat().st_size != asset['size'] or sha256.hexdigest() != asset['sha256']:
-                raise ValueError('existing immutable APK differs')
-            version = check_apk(target, identity, old, verify)
+            version, minimum = verify_existing(target, dict(asset, versionCode=old.get('versionCode', 0)),
+                                               identity, verify)
         else:
             download(asset, temp)
             temp.flush()
-            version = check_apk(Path(temp.name), identity, old, verify)
+            version, minimum = check_apk(Path(temp.name), identity, old, verify)
         if not target.exists():
             os.fchmod(temp.fileno(), 0o644)
             os.fsync(temp.fileno())
             os.link(temp.name, target)
-    return dict(apk, file=name, versionCode=version)
+    return dict(apk, file=name, versionCode=version, minSdk=minimum)
 
 
 def write_json(path, value):
@@ -213,13 +224,13 @@ def write_snapshot(directory, entries):
 
 
 def sync(root=extensions.ROOT, directory=extensions.MIRROR, fetch=github_json, download=download_asset,
-         verify=verify_apk, clock=time.time):
+         verify=verify_apk, clock=time.time, releases=extensions.RELEASES):
     directory = Path(directory)
     apks = directory / 'apks'
     apks.mkdir(parents=True, exist_ok=True)
     with (directory / 'sync.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        return sync_locked(root, directory, apks, fetch, download, verify, clock)
+        return sync_locked(root, directory, apks, fetch, download, verify, clock, Path(releases))
 
 
 def referenced(entries):
@@ -348,15 +359,57 @@ def refresh_task(item, kind, apks, fetch, download, verify):
     task['etag'] = etag
 
 
-def sync_locked(root, directory, apks, fetch, download, verify, clock):
+def backfill_min_sdks(root, directory, releases, apks, entries, verify, failures):
+    """Read already hosted files once, without spending GitHub requests or downloading them again."""
+    for name, item in entries.items():
+        apk = item.get('apk')
+        if not apk or extensions.valid_min_sdk(apk.get('minSdk')):
+            continue
+        try:
+            hosted = extensions._hosted_apk(apk, '', apks)
+            if hosted and extensions.MIRROR_NAME.fullmatch(hosted['fileName']):
+                version, minimum = verify_existing(apks / hosted['fileName'], apk, item['identity'], verify)
+                if version != apk['versionCode']:
+                    raise ValueError('Cached APK versionCode mismatch')
+                apk['minSdk'] = minimum
+        except (OSError, ValueError, subprocess.SubprocessError) as failure:
+            failures[f'{name}:minSdk'] = str(failure)
+
+    name = 'pinned-min-sdk.json'
+    previous = extensions.read_snapshot(directory, name)
+    pinned_sdks = {}
+    for item in extensions.catalog_entries(root):
+        if not isinstance(item, dict) or 'apk' not in item:
+            continue
+        try:
+            raw = item['apk']
+            apk = extensions._hosted_apk(raw, '', releases)
+            if not apk:
+                continue
+            sha = apk['sha256']
+            minimum = previous.get(sha)
+            if not extensions.valid_min_sdk(minimum):
+                identity = {'package': item.get('package'), 'certificate': extensions._certificate(item)}
+                version, minimum = verify_existing(releases / apk['fileName'], raw, identity, verify)
+                if version != apk['versionCode']:
+                    raise ValueError('Pinned APK versionCode mismatch')
+            pinned_sdks[sha] = minimum
+        except (OSError, ValueError, subprocess.SubprocessError) as failure:
+            failures[f"{item.get('id', 'pinned')}:minSdk"] = str(failure)
+    if pinned_sdks != previous:
+        write_json(directory / name, pinned_sdks)
+
+
+def sync_locked(root, directory, apks, fetch, download, verify, clock, releases):
     now = clock()
     previous = extensions.read_snapshot(directory)
     previous_files = referenced(previous)
     entries = reviewed_mirrors(root, directory, previous, now)
     prune_apks(apks, previous, now)
+    failures = {}
+    backfill_min_sdks(root, directory, releases, apks, entries, verify, failures)
     budget = request_budget(directory, now)
     budget_path = directory / 'requests.json'
-    failures = {}
     count = 0
     while count < MAX_REQUESTS_PER_RUN and len(budget['recent']) < MAX_REQUESTS_PER_HOUR:
         now = clock()
