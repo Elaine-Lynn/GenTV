@@ -7,7 +7,6 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URI;
 import java.io.*;
-import javax.net.ssl.HttpsURLConnection;
 
 /** Small foreground-only client for the GenTV API; optional Umeng metrics are separate. */
 final class TvCloud {
@@ -18,11 +17,7 @@ final class TvCloud {
     static boolean enabled() { return !BASE.isEmpty(); }
     static HttpURLConnection open(String url) throws IOException {
         if (!enabled() || !url.startsWith(BASE)) throw new IOException("Unexpected API address");
-        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        // Android 4.2-4.4 support TLS 1.2 but do not enable it by default.
-        if (android.os.Build.VERSION.SDK_INT < 20 && c instanceof HttpsURLConnection) {
-            ((HttpsURLConnection) c).setSSLSocketFactory(new LegacyTls12SocketFactory(HttpsURLConnection.getDefaultSSLSocketFactory()));
-        }
+        HttpURLConnection c = TvHttp.open(new URL(url));
         c.setConnectTimeout(8000); c.setReadTimeout(15000); c.setInstanceFollowRedirects(false);
         c.setRequestProperty("User-Agent", "GenTV/" + BuildConfig.VERSION_NAME);
         return c;
@@ -84,12 +79,8 @@ final class TvCloud {
         URL parsed = new URL(url);
         if (!"https".equalsIgnoreCase(parsed.getProtocol()) || parsed.getUserInfo() != null
                 || (parsed.getPort() != -1 && parsed.getPort() != 443)) throw new IOException("Invalid update host");
-        HttpURLConnection connection = (HttpURLConnection) parsed.openConnection();
+        HttpURLConnection connection = TvHttp.open(parsed);
         connection.setConnectTimeout(8000); connection.setReadTimeout(15000);
-        if (android.os.Build.VERSION.SDK_INT < 20 && connection instanceof HttpsURLConnection) {
-            ((HttpsURLConnection) connection).setSSLSocketFactory(
-                    new LegacyTls12SocketFactory(HttpsURLConnection.getDefaultSSLSocketFactory()));
-        }
         connection.setInstanceFollowRedirects(false);
         connection.setRequestProperty("User-Agent", "GenTV/" + BuildConfig.VERSION_NAME);
         return connection;
