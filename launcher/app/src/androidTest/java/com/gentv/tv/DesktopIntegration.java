@@ -69,7 +69,7 @@ public final class DesktopIntegration extends Instrumentation {
             check(UpdatePackage.verified(ctx).equals(ready),"cached signed APK accepted after reload");
             recreated=startActivitySync(new android.content.Intent(ctx,CloudSettingsActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
             android.app.Activity screen=recreated;
-            runCloudUi(()->check(findCloudText(screen.findViewById(android.R.id.content),ctx.getString(R.string.cloud_install))!=null,"new activity restores Install action"));
+            runCloudUi(()->check(findCloudText(screen.findViewById(android.R.id.content),ctx.getString(R.string.update_install_now))!=null,"new activity restores Install action"));
             runCloudUi(()->screen.finish());recreated=null;
             try(java.io.RandomAccessFile corrupt=new java.io.RandomAccessFile(ready,"rw")){corrupt.writeByte(0);}
             try {UpdatePackage.verified(ctx);throw new AssertionError("Corrupted cached APK accepted");}catch(java.io.IOException expected){checks++;}
@@ -357,28 +357,35 @@ public final class DesktopIntegration extends Instrumentation {
                     new android.content.Intent(getTargetContext(), CloudSettingsActivity.class)
                             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
             opened = screen;
-            java.lang.reflect.Field mainField = CloudSettingsActivity.class.getDeclaredField("check");
+            java.lang.reflect.Field mainField = CloudSettingsActivity.class.getDeclaredField("primary");
             java.lang.reflect.Field laterField = CloudSettingsActivity.class.getDeclaredField("later");
             mainField.setAccessible(true); laterField.setAccessible(true);
             android.view.View primary = (android.view.View)mainField.get(screen);
             android.view.View later = (android.view.View)laterField.get(screen);
-            java.lang.reflect.Method checking = CloudSettingsActivity.class.getDeclaredMethod("checking", int.class);
-            java.lang.reflect.Method message = CloudSettingsActivity.class.getDeclaredMethod("message", int.class);
+            java.lang.reflect.Method working = CloudSettingsActivity.class.getDeclaredMethod("working", String.class, String.class);
+            java.lang.reflect.Method offer = CloudSettingsActivity.class.getDeclaredMethod("offer", int.class, Runnable.class);
             java.lang.reflect.Method mandatory = CloudSettingsActivity.class.getDeclaredMethod("mandatory", boolean.class);
-            checking.setAccessible(true); message.setAccessible(true); mandatory.setAccessible(true);
+            working.setAccessible(true); offer.setAccessible(true); mandatory.setAccessible(true);
             waitForIdleSync();
             runCloudUi(() -> {
                 try {
-                    check(primary.hasFocus(), "update button focused in touch mode on open");
-                    checking.invoke(screen, R.string.cloud_checking);
-                    check(!primary.isEnabled() && later.hasFocus(), "optional checking moves focus to Later");
-                    message.invoke(screen, R.string.cloud_update_available);
-                    check(primary.isEnabled() && primary.hasFocus(), "ready update restores primary focus");
+                    String title = screen.getString(R.string.update_checking_title);
+                    String detail = screen.getString(R.string.update_checking_detail);
+                    Runnable noop = () -> {};
+                    mandatory.invoke(screen, false);
+                    offer.invoke(screen, R.string.cloud_upgrade_now, noop);
+                    check(primary.hasFocus(), "offered update action takes focus in touch mode");
+                    working.invoke(screen, title, detail);
+                    check(primary.getVisibility() == android.view.View.GONE && later.hasFocus(),
+                            "optional checking moves focus to Later");
+                    offer.invoke(screen, R.string.cloud_upgrade_now, noop);
+                    check(primary.getVisibility() == android.view.View.VISIBLE && primary.hasFocus(),
+                            "ready update restores primary focus");
                     later.requestFocus(); screen.onWindowFocusChanged(true);
                     check(later.hasFocus(), "window focus does not steal the owner's Later selection");
                     primary.requestFocus(); mandatory.invoke(screen, true);
-                    checking.invoke(screen, R.string.cloud_checking);
-                    message.invoke(screen, R.string.cloud_update_available);
+                    working.invoke(screen, title, detail);
+                    offer.invoke(screen, R.string.cloud_upgrade_now, noop);
                     check(primary.hasFocus() && later.getVisibility() == android.view.View.GONE,
                             "mandatory update restores its only button");
                     check(findCloudText(screen.findViewById(android.R.id.content), getTargetContext().getString(R.string.cloud_stats_off)) == null,
@@ -563,24 +570,31 @@ public final class DesktopIntegration extends Instrumentation {
                 android.content.pm.ResolveInfo info=new android.content.pm.ResolveInfo(template);
                 info.activityInfo=new android.content.pm.ActivityInfo(template.activityInfo);
                 info.activityInfo.packageName=String.format(java.util.Locale.ROOT,"com.gentv.fixture.p%02d",i);
+                info.activityInfo.applicationInfo = new android.content.pm.ApplicationInfo(template.activityInfo.applicationInfo);
+                info.activityInfo.applicationInfo.flags &= ~(android.content.pm.ApplicationInfo.FLAG_SYSTEM
+                        | android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP);
                 info.activityInfo.name=info.activityInfo.packageName+".Main";
                 info.activityInfo.nonLocalizedLabel=String.format(java.util.Locale.ROOT,"Fixture %02d",i);
                 info.activityInfo.exported=true;fixture.add(info);
             }
-            java.io.File moreFixture=new java.io.File(ctx.getCacheDir(),"more-apps-integration");moreFixture.mkdirs();
+            java.io.File moreFixture = java.io.File.createTempFile("library-apps-integration", ".fixture", ctx.getCacheDir());
+            check(moreFixture.delete() && moreFixture.mkdir(), "isolated app library state");
             android.content.Context isolated=new android.content.ContextWrapper(ctx) {
                 @Override public java.io.File getFilesDir(){return moreFixture;}
             };
             AppAdapter limited=new AppAdapter(isolated,null,5,Config.load(isolated));
             limited.reload(java.util.Collections.emptyList(),fixtureApps(fixture.subList(0,30)));
-            check(limited.appCount()==30 && !limited.hasOverflow() && !limited.isLibraryAt(30),"thirty apps hide More APP: "+limited.appCount()+"/"+limited.hasOverflow());
+            check(limited.movableKeys().size() == 30, "thirty launchable apps on Home");
             limited.reload(java.util.Collections.emptyList(),fixtureApps(fixture));
-            check(limited.appCount()==30 && limited.hasOverflow() && limited.isLibraryAt(30),"thirty-one apps show More APP");
-            check(MoreApps.missing(fixture,app -> app.activityInfo.packageName,limited::containsPackage).size()==1,"overflow catalog excludes every visible app");
-            check(limited.movableKeys().size()==31,"reorder retains overflow tail");
-            check(limited.containsPackage("com.gentv.fixture.p00") && !limited.containsPackage("com.gentv.fixture.p30"),"catalog predicate only includes visible apps");
-            limited.reload(java.util.Collections.emptyList(),fixtureApps(fixture.subList(0,29)));
-            check(limited.appCount()==29 && !limited.hasOverflow(),"removing overflow hides entry");limited.clear();
+            check(limited.movableKeys().size() == 31 && limited.containsPackage("com.gentv.fixture.p30"),
+                    "the thirty-first app is visible and reorderable");
+            check(LibraryApps.save(isolated, "com.gentv.fixture.p30", false), "remove a library shortcut from Home");
+            limited.reload(java.util.Collections.emptyList(),fixtureApps(fixture));
+            check(limited.movableKeys().size() == 30 && !limited.containsPackage("com.gentv.fixture.p30"),
+                    "removed library shortcut stays off Home after reload");
+            check(MoreApps.missing(fixture, app -> app.activityInfo.packageName, limited::containsPackage).size() == 1,
+                    "library catalog distinguishes the removed shortcut");
+            limited.clear();
             for(java.io.File file:moreFixture.listFiles())file.delete();moreFixture.delete();
             result.putString("result", "PASS " + checks + " Android integration checks");
 
