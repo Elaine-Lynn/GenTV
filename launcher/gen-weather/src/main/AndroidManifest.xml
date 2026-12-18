@@ -9,9 +9,18 @@
 
     <!-- Make Home candidates visible for caller verification on Android 11+. -->
     <queries>
+        <package android:name="com.gentv.tv" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.COMMON_HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME.CC" />
         </intent>
     </queries>
 

@@ -35,7 +35,9 @@ The repository MIT licence applies. There are no third-party data feeds or bundl
 
 ## Important authorization boundary
 
-The service checks that Android's sending UID belongs to exactly one enabled, non-shared-UID app with an enabled, exported `MAIN` + `HOME` activity before returning its **public fictional data**. Any qualifying Home app can request it, including a launcher opened from the app list. Its package name, certificate and default Home status do not affect eligibility.
+The service checks that Android's positive sending UID maps to exactly one non-empty package name and that the package is enabled and has no shared UID. After those checks, it accepts `com.gentv.tv` directly. For other packages, it queries `ACTION_MAIN` with `HOME`, `COMMON_HOME`, then `HOME.CC`, using flags `0`. A match must be an exported activity in the caller's package. It is effectively enabled when its component setting is `ENABLED`, or when the setting is `DEFAULT` and the manifest enables it.
+
+Some TV ROMs, including Dangbei, filter third-party activities from standard `HOME` queries even when a launcher can be opened. The manifest declares visibility for all three intent categories and explicitly for `com.gentv.tv`. A qualifying launcher can request the sample's **public fictional data** when opened from the app list, without being selected as the default Home or using a particular signing certificate.
 
 For private content, ask the user to approve the verified host package and signing certificate. Enforce that approval on snapshots, images and actions, and invalidate sessions and revoke URI access on logout or revocation.
 

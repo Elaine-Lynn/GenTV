@@ -34,7 +34,7 @@
         "Air quality",
         "Wind and sunset"
       ],
-      "versionName": "1.0.1",
+      "versionName": "1.0.2",
       "screenshots": [
         {
           "file": "gen-weather-home.jpg",
@@ -49,11 +49,11 @@
       ],
       "signingCertificateSha256": "8d5b5378f9056880f3036d44bc2f4a48322141fbb8d8bc91951d61a4652d997f",
       "apk": {
-        "file": "gen-weather-v1.0.1-code2.apk",
-        "versionName": "1.0.1",
-        "versionCode": 2,
-        "size": 122868,
-        "sha256": "8bbb6c7b37b4563e56693e79cb7f3901b8af4f958d8dd1959e970f1ab3061992"
+        "file": "gen-weather-v1.0.2-code3.apk",
+        "versionName": "1.0.2",
+        "versionCode": 3,
+        "size": 123456,
+        "sha256": "2cf6e579a5ad1e7cb4ef58bc518be838adbda260c55bb8333635740a42c768c7"
       }
     },
     {
@@ -436,7 +436,7 @@
         "Playback progress",
         "Up to nine covers"
       ],
-      "versionName": "4.9.1-GenTV.3",
+      "versionName": "4.9.1-GenTV.4",
       "screenshots": [
         {
           "file": "cloudstream-gentv-home.jpg",
@@ -501,7 +501,7 @@
         "Playback progress",
         "Up to nine covers"
       ],
-      "versionName": "1.4.9-gentv.5",
+      "versionName": "1.4.9-gentv.6",
       "screenshots": [
         {
           "file": "bbll-gentv-home.jpg",
@@ -689,7 +689,7 @@
         "Casting status",
         "Live mirroring preview"
       ],
-      "versionName": "0.1.5",
+      "versionName": "0.1.6",
       "screenshots": [
         {
           "file": "omnicast-gentv-home.jpg",
@@ -715,11 +715,11 @@
       "repository": "backrt/OmniCast-releases",
       "signingCertificateSha256": "3227871d850a71f91f21c58c4c79cebb1a8b2a461c45ecdf769005ef6787847a",
       "apk": {
-        "file": "omnicast-tv-v0.1.5-code6.apk",
-        "versionName": "0.1.5",
-        "versionCode": 6,
-        "size": 20011335,
-        "sha256": "ed9f02f25e3aae5fcb6f58de2f43a8809dbd187c62e17cbfb9906e4f407c20cb"
+        "file": "omnicast-tv-v0.1.6-code7.apk",
+        "versionName": "0.1.6",
+        "versionCode": 7,
+        "size": 20011419,
+        "sha256": "2752953efbf8c6c19792c6feb68368ad3ed037a1970a3f9c1e79ca1345b603b1"
       }
     },
     {

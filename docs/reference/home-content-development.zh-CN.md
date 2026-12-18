@@ -43,11 +43,20 @@ App 可以使用 Java 或 Kotlin，无须依赖 GenTV SDK、使用 GenTV 签名�
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <!-- Android 11 及以上按桌面入口声明包可见性。 -->
+    <!-- 声明官方宿主和标准、厂商桌面入口的包可见性。 -->
     <queries>
+        <package android:name="com.gentv.tv" />
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.COMMON_HOME" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME.CC" />
         </intent>
     </queries>
 
@@ -110,7 +119,9 @@ App 可以使用 Java 或 Kotlin，无须依赖 GenTV SDK、使用 GenTV 签名�
 
 尺寸只是提示，不是 App 自绘尺寸，也不保证全部文字完整展示。必须用 Android 提供的 `Message.sendingUid` 识别请求方，不能把 `component` 或自报包名当作身份凭证。不要信任调用者自行设置的 `Message.arg2` 等未定义字段。
 
-对于公开内容，可按桌面入口验证宿主。发送 UID 必须大于 0，且 PackageManager 必须为该 UID 恰好返回一个包。该包须已启用、没有 `sharedUserId`，并在 `MAIN` + `HOME` 的查询结果中拥有已启用且已导出的 Activity。直接打开的桌面也符合条件，无需成为系统默认桌面。宿主换包名或签名后仍可按同一规则通过。GHCP 协议的 `com.gentv.tv.home.*` 字符串使用固定拼写。任何符合条件的桌面均可请求公开内容。私人内容按第 10 节额外授权。
+对于公开内容，发送 UID 必须大于 0，且 `getPackagesForUid` 必须恰好返回一个非空包名。该包须有已启用的 `ApplicationInfo`，且 `sharedUserId` 为 null。基础校验通过后，`com.gentv.tv` 直接放行。其他包依次用 `ACTION_MAIN` 查询 `android.intent.category.HOME`、`android.intent.category.COMMON_HOME`、`android.intent.category.HOME.CC`（flags 为 `0`）。任一查询返回同包、已导出且有效启用的 Activity 即可通过。有效启用指组件设置为 `COMPONENT_ENABLED_STATE_ENABLED`，或设置为 `COMPONENT_ENABLED_STATE_DEFAULT` 且 `ActivityInfo.enabled` 为 true。
+
+当贝等部分国产 TV ROM 会对标准 `CATEGORY_HOME` 的查询结果做固件过滤，第三方桌面即使可直接启动也可能查不到。第 3 节的 `<queries>` 声明覆盖官方包名及三种桌面入口，厂商类别和官方包名兜底用于兼容这种情况。宿主无需成为系统默认桌面，也无需使用固定证书。GHCP 协议的 `com.gentv.tv.home.*` 字符串使用固定拼写。任何通过校验的桌面均可请求公开内容。私人内容按第 10 节额外授权。
 
 ### 4.2 响应：SNAPSHOT（what = 2）
 
