@@ -13,6 +13,15 @@ final class InputSources {
     private InputSources() {
     }
 
+    static Integer droidLogicPort(String inputId) {
+        if (inputId == null || !DROIDLOGIC_PORT.matcher(inputId).matches()) return null;
+        try {
+            return Integer.valueOf(inputId.substring(inputId.lastIndexOf('/') + 3));
+        } catch (NumberFormatException invalid) {
+            return null;
+        }
+    }
+
     /** Returns the mapped source, -1 for a hidden input, or null when the input is not mapped. */
     static Integer mapped(List<String> mappings, String inputId) {
         if (inputId == null || mappings == null) return null;

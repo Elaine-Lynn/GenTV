@@ -1866,6 +1866,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return settingsKey.handle(this, event, mapping, true);
     }
 
+    private static final HaierYunOs.SourcePress HAIER_SOURCE_PRESS = new HaierYunOs.SourcePress();
+
+    static boolean handleHaierSourceButton(KeyEvent event) {
+        MainActivity desktop = SettingsKey.focusedDesktop();
+        Intent page = HaierYunOs.sourcePage();
+        boolean canOpen = desktop != null && !desktop.waitingForUnlock && !desktop.isFinishing()
+                && !ChildLock.locked(desktop) && SystemSettings.systemActivity(desktop, page) != null;
+        HaierYunOs.SourcePress.Result result = HAIER_SOURCE_PRESS.handle(event.getDeviceId(),
+                event.getKeyCode(), event.getScanCode(), event.getAction(), event.getRepeatCount(),
+                event.getDownTime(), SettingsKey.focusGeneration(), canOpen, event.isCanceled());
+        if (result == HaierYunOs.SourcePress.Result.OPEN && desktop != null) {
+            SystemSettings.trySystemActivity(desktop, page, desktop::startExternalActivity);
+        }
+        return result != HaierYunOs.SourcePress.Result.PASS;
+    }
+
     void openRemoteSettings(boolean quickPanel) {
         if (quickPanel) QuickSettingsGlass.open(this);
         else openSystemSettings(Settings.ACTION_SETTINGS);
@@ -1911,6 +1927,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return true;
         }
         restartIdleScreensaver();
+        if (HaierYunOs.sourceButton(event.getKeyCode(), event.getScanCode()) && HaierYunOs.matches(this)) {
+            if (homeKeyMappingRevision != RemoteKeyMappings.revision(this)) loadHomeKeyMappings(Config.load(this));
+            int scan = event.getScanCode(), key = event.getKeyCode();
+            return RemoteKeys.handle(this, event, homeAppScancodes.get(scan), homeHoldAppScancodes.get(scan))
+                    || RemoteKeys.handle(this, event, homeAppKeys.get(key), homeHoldAppKeys.get(key))
+                    || handleHaierSourceButton(event) || super.dispatchKeyEvent(event);
+        }
         if (homeContentReturnKey == event.getKeyCode()) {
             if (event.getAction() == KeyEvent.ACTION_UP) homeContentReturnKey = -1;
             return true;
@@ -4725,6 +4748,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         String sourceId = inputId;
         CharSequence sourceLabel = null;
         boolean hdmi = false;
+        boolean droidLogicHdmi = false;
         TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
         if (tim != null) {
             try {
@@ -4735,7 +4759,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     if (parentId != null) sourceId = parentId;
                     if (sourceId.startsWith("com.droidlogic.tvinput/")) {
                         TvInputInfo port = parentId == null ? info : tim.getTvInputInfo(parentId);
-                        if (port != null && port.getType() == TvInputInfo.TYPE_HDMI) sourceLabel = port.loadLabel(this);
+                        droidLogicHdmi = port != null && port.getType() == TvInputInfo.TYPE_HDMI;
+                        if (droidLogicHdmi) sourceLabel = port.loadLabel(this);
                     }
                 }
             } catch (RuntimeException ignored) {
@@ -4750,6 +4775,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (source != null && source >= 0 && !inputAction.isEmpty()) {
             if (startInputActivity(new Intent(inputAction).putExtra("input", source.intValue()))) return;
         }
+        if (droidLogicHdmi && !Integer.valueOf(-1).equals(source) && HaierYunOs.matches(this)
+                && SystemSettings.trySystemActivity(this, HaierYunOs.hdmi(sourceId), this::startExternalActivity)) return;
         Uri uri = TvContract.buildChannelUriForPassthroughInput(inputId);
         Intent view = (inputUriScheme.isEmpty()
                 ? new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "vnd.android.cursor.item/channel")

@@ -225,9 +225,9 @@ public class HomeKeyService extends AccessibilityService {
         watchdogHomes.clear();
         if (DesktopGuard.enabled(this)) watchdogHomes.addAll(DesktopGuard.stockHomes(this));
         if (Build.VERSION.SDK_INT >= 21 && DesktopGuard.enabled(this) && usageProbe == null) {
-            usageProbe = new DesktopGuardUsageProbe(this, component -> {
+            usageProbe = new DesktopGuardUsageProbe(this, (component, eventAt) -> {
                 if (observeSonyTvInput(component.getPackageName())) return;
-                if (DesktopGuard.onHomeComponent(this, component, watchdogHomes)) { homeWindows++; openHome(); }
+                if (DesktopGuard.onHomeComponent(this, component, watchdogHomes, eventAt)) { homeWindows++; openHome(); }
             });
         } else if (!DesktopGuard.enabled(this) && usageProbe != null) { usageProbe.stop(); usageProbe = null; }
         int longHome = homeBehavior("config_longPressOnHomeBehavior");
@@ -331,6 +331,9 @@ public class HomeKeyService extends AccessibilityService {
                 holdAppScancodes.get(scanCode))) return true;
         if (RemoteKeys.handle(this, event, inFront(appKeys, frontAppKeys, keyCode),
                 holdAppKeys.get(keyCode))) return true;
+        if (HaierYunOs.sourceButton(keyCode, scanCode) && HaierYunOs.matches(this)) {
+            return MainActivity.handleHaierSourceButton(event);
+        }
         // home_long_press_home: Android never sees the Home key, so a held press cannot turn into ALL_APPS.
         if (homeLongPressHome && event.getKeyCode() == KeyEvent.KEYCODE_HOME) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) openHome();

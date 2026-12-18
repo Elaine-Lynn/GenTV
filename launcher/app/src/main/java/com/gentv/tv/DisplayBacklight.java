@@ -4,6 +4,7 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Build;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
@@ -15,6 +16,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.IntPredicate;
+import java.util.function.Supplier;
 
 /** The display shortcut uses a verified native backlight or opens the existing system page. */
 final class DisplayBacklight {
@@ -43,7 +45,8 @@ final class DisplayBacklight {
         boolean projector = JmgoLightEngine.present();
         boolean xiaomi = MitvBacklight.candidate(app);
         boolean tianci = TianciBacklight.present(app);
-        if (!hisense && !projector && !xiaomi && !tianci) {
+        VendorBacklight.Kind vendor = VendorBacklight.forFirmware(Build.MODEL, Build.DEVICE, Build.VERSION.SDK_INT);
+        if (!hisense && !projector && !xiaomi && !tianci && vendor == null) {
             openSystemPage.run();
             return;
         }
@@ -51,7 +54,7 @@ final class DisplayBacklight {
         try {
             probe = WORKER.submit(() -> {
                 Panel panel = null;
-                try { panel = findPanel(app, hisense, projector, xiaomi, tianci); }
+                try { panel = findPanel(app, hisense, projector, xiaomi, tianci, vendor); }
                 catch (RuntimeException | LinkageError unavailable) { /* Open the existing display page. */ }
                 Panel result = panel;
                 main.post(() -> finishOpening(opening, result));
@@ -67,7 +70,8 @@ final class DisplayBacklight {
         }
     }
 
-    private static Panel findPanel(Context app, boolean hisense, boolean projector, boolean xiaomi, boolean tianci) {
+    private static Panel findPanel(Context app, boolean hisense, boolean projector, boolean xiaomi, boolean tianci,
+            VendorBacklight.Kind vendor) {
         if (hisense) {
             Integer level = HisenseFirmware.backlight(app);
             if (level != null) return new Panel(0, 30, level, value -> HisenseFirmware.setBacklight(app, value));
@@ -81,11 +85,18 @@ final class DisplayBacklight {
             Integer level = MitvBacklight.level();
             if (level != null) return new Panel(1, 100, level, MitvBacklight::set);
         }
-        if (tianci) {
-            Integer level = TianciBacklight.level(app);
-            if (level != null) return new Panel(1, 100, level, value -> TianciBacklight.set(app, value));
-        }
-        return null;
+        return preferTianci(() -> {
+            Integer level = tianci ? TianciBacklight.level(app) : null;
+            return level == null ? null : new Panel(1, 100, level, value -> TianciBacklight.set(app, value));
+        }, () -> {
+            VendorBacklight backlight = VendorBacklight.open(vendor);
+            return backlight == null ? null : new Panel(1, 100, backlight.initialLevel, backlight::write);
+        });
+    }
+
+    static Panel preferTianci(Supplier<Panel> tianci, Supplier<Panel> vendor) {
+        Panel panel = tianci.get();
+        return panel != null ? panel : vendor.get();
     }
 
     void pause() {
@@ -197,7 +208,7 @@ final class DisplayBacklight {
         }
     }
 
-    private static final class Panel {
+    static final class Panel {
         final int min, max, level;
         final IntPredicate set;
 

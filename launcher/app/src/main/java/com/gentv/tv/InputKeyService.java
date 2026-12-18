@@ -89,6 +89,9 @@ public class InputKeyService extends AccessibilityService {
                 holdAppScancodes.get(event.getScanCode()))) return true;
         if (RemoteKeys.handle(this, event, appKeys.get(event.getKeyCode()),
                 holdAppKeys.get(event.getKeyCode()))) return true;
+        if (HaierYunOs.sourceButton(keyCode, scanCode) && HaierYunOs.matches(this)) {
+            return MainActivity.handleHaierSourceButton(event);
+        }
         if (!isInputKey(event.getKeyCode(), inputKeycodes)) return false;
         Intent target = new Intent(MainActivity.ACTION_VIEW_INPUTS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         return handleInputKey(event.getAction(), event.isCanceled(),

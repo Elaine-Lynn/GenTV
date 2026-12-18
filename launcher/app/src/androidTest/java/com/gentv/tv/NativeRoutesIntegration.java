@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.ServiceInfo;
 import android.os.Bundle;
 import android.provider.Settings;
 import java.util.ArrayList;
@@ -40,6 +41,7 @@ public final class NativeRoutesIntegration extends Instrumentation {
             check(SystemSettings.blockedBy(ctx, info, null, true) != null, "third-party panel rejected");
             info.applicationInfo.flags = ApplicationInfo.FLAG_SYSTEM;
             check(SystemSettings.blockedBy(ctx, info, "com.gentv.test.UNGRANTED", true) != null, "permission enforced");
+            checkDeviceRoutes(ctx);
 
             Intent settings = new Intent(Settings.ACTION_SETTINGS), network = new Intent(Settings.ACTION_WIFI_SETTINGS);
             ActivityInfo settingsInfo = SystemSettings.systemActivity(ctx, settings);
@@ -69,5 +71,50 @@ public final class NativeRoutesIntegration extends Instrumentation {
         } catch (Throwable error) {
             result.putString("error", error.toString()); finish(0, result);
         }
+    }
+
+    private static void checkDeviceRoutes(Context ctx) {
+        String ethernet = "com.xiaomi.mitv.settings.ETHERNET_SETTINGS";
+        String wifi = "com.xiaomi.mitv.settings.WIFI_SETTINGS";
+        List<Intent> normal = DeviceNativeRoutes.networkCandidates(ctx, true, false);
+        List<Intent> affected = DeviceNativeRoutes.networkCandidates(ctx, true, true);
+        check(positionOf(normal, ethernet) >= 0 && positionOf(normal, ethernet) < positionOf(normal, wifi),
+                "working wired firmware retains Ethernet priority");
+        check(positionOf(affected, ethernet) < 0 && positionOf(affected, wifi) >= 0,
+                "affected wired firmware can reach Xiaomi Wi-Fi without opening the broken page");
+        check(positionOf(DeviceNativeRoutes.networkCandidates(ctx, false, false), ethernet) < 0,
+                "Wi-Fi connections never try the wired Activity");
+
+        Intent settings = HaierYunOs.settingsPanel();
+        check("com.haier.tv.menusetting.ui.SettingsService".equals(settings.getComponent().getClassName())
+                && "com.haier.settings.intent.action.SettingsService".equals(settings.getAction())
+                && settings.getIntExtra("command", -1) == 0, "Haier settings overlay command");
+        ServiceInfo haier = new ServiceInfo();
+        haier.name = settings.getComponent().getClassName();
+        haier.packageName = settings.getComponent().getPackageName();
+        haier.enabled = true;
+        haier.exported = true;
+        haier.applicationInfo = new ApplicationInfo();
+        haier.applicationInfo.enabled = true;
+        haier.applicationInfo.flags = ApplicationInfo.FLAG_SYSTEM;
+        check(SystemSettings.blockedBy(ctx, haier, "com.gentv.test.UNGRANTED", true) != null,
+                "signature-protected Haier service is rejected");
+        haier.exported = false;
+        check(SystemSettings.blockedBy(ctx, haier, null, true) != null, "private Haier service is rejected");
+
+        Intent source = HaierYunOs.sourcePage();
+        Intent hdmi = HaierYunOs.hdmi("com.droidlogic.tvinput/.services.HdmiInputService/HW6");
+        check(source.getComponent().equals(hdmi.getComponent()), "source page and HDMI use the same player");
+        check((source.getFlags() & Intent.FLAG_ACTIVITY_CLEAR_TASK) == 0, "source page keeps its task");
+        check((hdmi.getFlags() & (Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                == (Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK), "HDMI starts a fresh task");
+        check(hdmi.getIntExtra("sourceid", -1) == 6 && hdmi.getIntExtra("isNewSource", 0) == 1, "HDMI integer extras");
+    }
+
+    private static int positionOf(List<Intent> pages, String action) {
+        for (int i = 0; i < pages.size(); i++) {
+            if (action.equals(pages.get(i).getAction())) return i;
+        }
+        return -1;
     }
 }

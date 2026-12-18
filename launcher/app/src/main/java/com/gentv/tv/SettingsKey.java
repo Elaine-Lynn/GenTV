@@ -45,6 +45,10 @@ final class SettingsKey {
 
     static void desktopFocused(Object desktop, boolean focused) { PRESSES.desktopFocused(desktop, focused); }
 
+    static MainActivity focusedDesktop() { return (MainActivity) PRESSES.focusedDesktop; }
+
+    static long focusGeneration() { return PRESSES.focusGeneration; }
+
     private static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE);
     }

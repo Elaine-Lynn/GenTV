@@ -18,8 +18,10 @@ existing source profiles with the Philips/Tencent HiSilicon and Xiaomi routes be
 | XGIMI | `SettingService`, `data=Settings://com.xgimi.misckey.main/mainPage` | `data=Settings://com.xgimi.settings.net/wifi_misckey` | `packageName=com.xgimi.misckey`, `unlocked=false`; VIEW URI and XK03U Android 8 `com.xgimi.newsettings.mock.MockActivity` fallbacks |
 | FengOS | `cn.formovie.fengos.settings/...MainActivity` | Standard Wi-Fi action before AOSP when native panel exists | Network action is not incorrectly restricted to the panel package |
 | Konka | `SettingService`, then `MainSettingsActivity` / `com.konka.systemsetting/.MainActivity` | Standard / settings fallback | Service action `com.konka.settings.action.SETTING_MAIN_VIEW` |
-| Xiaomi | `com.xiaomi.mitv.settings.SETTINGS` → `entry.MainActivity` | `WIFI_SETTINGS` → `MitvWifiActivity`; Ethernet action on wired connections | Settings bouncing within 800 ms tries `com.xiaomi.intent.action.show.globalsetting`; network uses next distinct page |
-| Haier | `com.haier.tv.menusetting/.RootActivity` | Standard / settings fallback | Launch permission is checked |
+| Konka 9652 Smartisan TNT | Prefer the callable system `ACTION_SETTINGS` target in the `com.smartisan.settings.` class namespace | Standard / settings fallback | If the Activity fails to start, try the existing Konka service and other candidates |
+| Xiaomi | `com.xiaomi.mitv.settings.SETTINGS` → `entry.MainActivity` | `WIFI_SETTINGS` → `MitvWifiActivity`; Ethernet action on wired connections | MiTV4S `xmen` Android 6.0.1 builds `355` / `8.3.27.355` skip the declared Ethernet Activity whose implementation is missing |
+| Haier | `com.haier.tv.menusetting/.RootActivity` on other Haier firmware | Standard / settings fallback | Launch permission is checked |
+| Haier YunOS HRA982_ALI7G_A | `com.haier.tv.menusetting.ui/.SettingsService` with `com.haier.settings.intent.action.SettingsService` and integer `command=0` | Standard / settings fallback | Requires Android 9 and a system `com.yunos.tv.homeshell`. Uses a foreground service on API 26+. If the service fails, continue through settings candidates while excluding the HDMI player |
 | Hisense | `com.hisense.systemsettings.MainActivity` | Same Activity, `android.settings.NETWORK_SETTINGS` | OEM page before generic AOSP |
 | LeTV EUI | `com.stv.globalsetting/.activity.SettingActivity`; older `com.stv.t2.globalsetting/.GlobalSettingActivity` | `com.letv.setting.NETWORK` → `NetworkActivity`; older `com.letv.action.network` broadcast → T2 settings, then settings Activity | No guessed non-exported DisplayActivity |
 | Skyworth Digital | `com.skyworthdigital.settings/.activity.MainActivity` | `EthernetSettingActivity` when wired | Wi-Fi fallback chain remains available |
@@ -48,6 +50,7 @@ existing source profiles with the Philips/Tencent HiSilicon and Xiaomi routes be
 | JMGO / VIMGO | Use ten light-engine levels when the firmware exposes the native DLP manager and returns a valid level. |
 | Xiaomi MiTV | Verify a one-step panel change and restoration before offering the native slider. |
 | Skyworth Tianci | Check the SkyIPC service descriptor and the native backlight field. Hisense and Tianci connections can bind again after disconnection. |
+| Konka 9652 / Coocaa 5S09_A3 | Probe HiMW on Konka `kkm7642` Android 9 or MStar on Coocaa Android 6. Preserve Tianci SkyIPC priority. Run reflection, writes and read-back on the display worker. If probing or write verification fails, use the native picture page. |
 
 ## Input picker and direct-player entries
 
@@ -56,7 +59,8 @@ existing source profiles with the Philips/Tencent HiSilicon and Xiaomi routes be
 | Changhong | SourceMenuService, `CH_MENU_SOURCE`, `MenuSource=menuSource`, `keyCode=2001` |
 | XGIMI | Settings service source page; Android 14+ `xhplayer.InputActivity`, action `com.xgimi.action.hdmiPlayer`, `sw=HDMIn` for matching framework input IDs |
 | Hisense | `com.hisense.tv.start_inputs` → InputsUIService; foreground service on API 26+ |
-| TCL | SystemUI custom-source service when feature exists, with `TvStatusBar_Type=Source`, `TvStatusBar_StartFrom=input`; otherwise `com.tcl.insrc.SHOW_WINDOW` |
+| TCL | Try the SystemUI custom-source service when its feature exists, with `TvStatusBar_Type=Source` and `TvStatusBar_StartFrom=input`. Then try `com.tcl.insrc.SHOW_WINDOW` in `com.tcl.settings` and `com.tcl.tv` in that order. The latter covers 65C715 RT51 on Android 11. |
+| Haier YunOS HRA982_ALI7G_A | Source key `KEYCODE_TV_INPUT` (178) / scan 186 can open the checked `.RootActivity` on release from the focused, unlocked desktop. The key goes to firmware on the source page, where the next press opens its list. `.RootActivity` is the last native picker candidate. DroidLogic HDMI selection passes integer `isNewSource=1` and `sourceid=<HW number>` with `NEW_TASK \| CLEAR_TASK`. |
 | Coocaa | SOURCE_DIALOG, AIGC source Activity, `com.coocaa.action.SOURCE` → LaunchSourceReceiver |
 | Dangbei | Huanglong INPUTSOURCE_CHOOSER; retain GenTV's DBBOX5C Etna X1/browser fix |
 | LeTV | Older T2 `com.letv.action.source` broadcast; otherwise check system/exported source app, initialize and read back `DesktopManager` tags `[signal]`, then start `com.stv.signalsourcemanager/.MainActivity` with no action and `NEW_TASK | CLEAR_TASK` |
@@ -78,9 +82,10 @@ existing source profiles with the Philips/Tencent HiSilicon and Xiaomi routes be
 
 - Native Activity, Service and BroadcastReceiver routes require an enabled system component, export permission and launch permission. Broadcasts are pinned to the checked receiver; no broad unverified broadcast is sent.
 - LeTV framework initialization runs only after validating LeTV's input Activity. Missing vendor APIs or mismatched read-back are logged, then the checked Activity may still be attempted, matching upstream behavior.
-- Network candidates are deduplicated by resolved component. A launch exception continues immediately; returning within 800 ms continues once through the remaining candidates. A normal later Back does not trigger another page. Settings queues belong to the launching Activity through weak context keys.
+- Network candidates are deduplicated by resolved component. A launch exception continues immediately. Returning within 800 ms continues once through the remaining candidates. Only the confirmed MiTV4S firmware has a 2.5 s window, triggered by a current PatchWall window event or timestamped foreground usage event accepted by Desktop Guard during the same network launch. An explicit Home press cancels that pending return. Settings queues belong to the launching Activity through weak context keys. When the guard lands on GenTV Home over the toolbox, Home can consume the same queue.
 - GenTV's Activity-originated settings launches remain in the caller task, keeping the desktop behind translucent AOSP settings. App and input-player task flags remain separate.
 - Unit tests cover null/invalid LeTV tags, repeated initialization, failed read-back and missing APIs; settings fallback tests cover timeout, clock reset and one-time consumption.
 - `NativeRoutesIntegration` exercises real Android PackageManager resolution, absent LeTV components, export/system/permission gates, duplicate pages and a simulated first-launch failure. It does not emulate LeTV hardware or prove a physical port switches.
-- Build that independent runner with `./launcher/gradlew -p launcher -PgentvNativeRoutesTest=true :app:assembleDebugAndroidTest`, then run `adb -s <emulator> shell am instrument -w com.gentv.tv.test/com.gentv.tv.NativeRoutesIntegration`. The existing all-UI `DesktopIntegration` still has stale resource / AppAdapter API references; it is not counted as passed. The opt-in runner builds only this test class and leaves the default runner unchanged.
+- Build the independent runner with `./launcher/gradlew -p launcher -PgentvNativeRoutesTest=true :app:assembleDebugAndroidTest`, then run `adb -s <emulator> shell am instrument -w com.gentv.tv.test/com.gentv.tv.NativeRoutesIntegration`. The default runner remains `DesktopIntegration`. Java compilation verifies both fixtures build. Running either runner requires a signed test build and an emulator.
 - Real-device compatibility is still per model/firmware. No LeTV physical TV was available for this change. GenTV's previously recorded DBBOX5C tests do not certify LeTV or the newly added routes.
+- The Haier floating panel, two-press source key and repeated HDMI selection need verification on HRA982_ALI7G_A. Verify the TCL RT51 panel, Smartisan settings launch, MiTV4S wired fallback and both vendor backlight implementations on their reported firmware. Check brightness on the physical display as well as the returned value.

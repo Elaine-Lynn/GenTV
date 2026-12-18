@@ -17,6 +17,7 @@ import android.view.KeyEvent;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Firmware entry points from Aerial TV (MIT, copyright 2026 pengchujin), adapted to GenTV's
@@ -44,8 +45,11 @@ final class DeviceNativeRoutes {
     static boolean openSettings(Context context, String action, Consumer<Intent> start) {
         switch (action) {
             case Settings.ACTION_SETTINGS:
-                return showService(context, changhong(null), false)
+                boolean haierYunOs = HaierYunOs.matches(context);
+                return (haierYunOs && showService(context, HaierYunOs.settingsPanel(), true))
+                        || showService(context, changhong(null), false)
                         || showService(context, xgimi("Settings://com.xgimi.misckey.main/mainPage"), false)
+                        || openSmartisanSettings(context, start)
                         || showService(context, explicit("com.konka.settings.action.SETTING_MAIN_VIEW",
                                 "com.konka.tvsettings/com.konka.service.SettingService"), false)
                         || openActivity(context, start,
@@ -53,7 +57,7 @@ final class DeviceNativeRoutes {
                                 main(LETV_OLD_SETTINGS),
                                 explicit("com.xiaomi.mitv.settings.SETTINGS",
                                         "com.xiaomi.mitv.settings/com.xiaomi.mitv.settings.entry.MainActivity"),
-                                main("com.haier.tv.menusetting/com.haier.tv.menusetting.RootActivity"),
+                                haierYunOs ? null : HaierYunOs.legacySettings(),
                                 explicit(Settings.ACTION_SETTINGS, HISENSE_SETTINGS),
                                 main(LETV_SETTINGS),
                                 main(SKYWORTH_SETTINGS),
@@ -99,6 +103,18 @@ final class DeviceNativeRoutes {
         }
     }
 
+    private static boolean openSmartisanSettings(Context context, Consumer<Intent> start) {
+        Intent settings = new Intent(Settings.ACTION_SETTINGS);
+        ActivityInfo info = SystemSettings.systemActivity(context, settings);
+        return info != null && smartisanSettingsClass(info.name)
+                && SystemSettings.trySystemActivity(context,
+                        settings.setComponent(new ComponentName(info.packageName, info.name)), start);
+    }
+
+    static boolean smartisanSettingsClass(String name) {
+        return name != null && name.startsWith("com.smartisan.settings.");
+    }
+
     private static boolean openNetwork(Context context, Consumer<Intent> start) {
         return sendSystemBroadcast(context, new Intent("com.letv.action.network").setPackage("com.stv.t2.globalsetting"))
                 || showService(context, changhong("StatusBar_to_netset"), false)
@@ -106,7 +122,12 @@ final class DeviceNativeRoutes {
                 || SystemSettings.openNetworkCandidates(context, start, networkCandidates(context));
     }
 
-    static List<Intent> networkCandidates(Context context) {
+    private static List<Intent> networkCandidates(Context context) {
+        return networkCandidates(context, isEthernet(context),
+                brokenMiTvEthernet(Build.DEVICE, Build.VERSION.INCREMENTAL, Build.VERSION.SDK_INT));
+    }
+
+    static List<Intent> networkCandidates(Context context, boolean ethernet, boolean brokenMiTvEthernet) {
         List<Intent> routes = new ArrayList<>();
         if (SystemSettings.systemActivity(context, main(FENGOS_SETTINGS)) != null)
             routes.add(new Intent(Settings.ACTION_WIFI_SETTINGS));
@@ -114,8 +135,11 @@ final class DeviceNativeRoutes {
         routes.add(explicit("com.letv.setting.NETWORK",
                 "com.stv.globalsetting/com.stv.globalsetting.activity.NetworkActivity"));
         routes.add(explicit("android.settings.NETWORK_SETTINGS", HISENSE_SETTINGS));
-        if (isEthernet(context)) {
-            routes.add(new Intent("com.xiaomi.mitv.settings.ETHERNET_SETTINGS").setPackage("com.xiaomi.mitv.settings"));
+        if (ethernet) {
+            if (!brokenMiTvEthernet) {
+                routes.add(new Intent("com.xiaomi.mitv.settings.ETHERNET_SETTINGS")
+                        .setPackage("com.xiaomi.mitv.settings"));
+            }
             routes.add(main("com.skyworthdigital.settings/com.skyworthdigital.settings.activity.EthernetSettingActivity"));
         }
         routes.add(explicit("com.xiaomi.mitv.settings.WIFI_SETTINGS",
@@ -133,6 +157,12 @@ final class DeviceNativeRoutes {
         routes.add(main("com.tcl.settings/com.tcl.settings.MainActivity"));
         routes.add(main(WHALEY_SETTINGS));
         return routes;
+    }
+
+    static boolean brokenMiTvEthernet(String device, String incremental, int sdk) {
+        // The activity is declared but the v2.0 settings APK on this build has no implementation.
+        return sdk == 23 && "xmen".equalsIgnoreCase(device)
+                && ("355".equals(incremental) || "8.3.27.355".equals(incremental));
     }
 
     @SuppressWarnings("deprecation")
@@ -157,7 +187,9 @@ final class DeviceNativeRoutes {
                         new Intent(Intent.ACTION_VIEW, Uri.parse("alliance://start_signal")),
                         explicit("com.konka.tvsettings.intent.action.RootActivity",
                                 "com.konka.tvsettings/com.konka.tvsettings.RootActivity"))
-                || firmware.openLetvBroadcasts();
+                || firmware.openLetvBroadcasts()
+                || (HaierYunOs.matches(context) && SystemSettings.trySystemActivity(context,
+                        HaierYunOs.sourcePage(), start));
     }
 
     private static boolean openBuiltInInputPicker(Context context, Consumer<Intent> start) {
@@ -267,7 +299,12 @@ final class DeviceNativeRoutes {
         } catch (RuntimeException unavailable) {
             Log.d(TAG, "TCL SystemUI feature unavailable", unavailable);
         }
-        return showService(context, new Intent("com.tcl.insrc.SHOW_WINDOW").setPackage("com.tcl.settings"), false);
+        return tryTclSourcePackages(pkg -> showService(context,
+                new Intent("com.tcl.insrc.SHOW_WINDOW").setPackage(pkg), false));
+    }
+
+    static boolean tryTclSourcePackages(Predicate<String> start) {
+        return start.test("com.tcl.settings") || start.test("com.tcl.tv");
     }
 
     static boolean openPassthrough(Context context, Intent target, Consumer<Intent> start) {

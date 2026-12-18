@@ -11,13 +11,14 @@ import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.Process;
-import java.util.function.Consumer;
+import android.os.SystemClock;
+import java.util.function.BiConsumer;
 
 /** Background fallback for stock launchers that omit accessibility window events. API 21+. */
 @TargetApi(21)
 final class DesktopGuardUsageProbe {
     private final Context app;
-    private final Consumer<ComponentName> callback;
+    private final BiConsumer<ComponentName, Long> callback;
     private final HandlerThread thread = new HandlerThread("GenTVHomeUsage");
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Handler worker;
@@ -34,7 +35,7 @@ final class DesktopGuardUsageProbe {
         } catch (RuntimeException unavailable) { return false; }
     }
 
-    DesktopGuardUsageProbe(Context context, Consumer<ComponentName> callback) {
+    DesktopGuardUsageProbe(Context context, BiConsumer<ComponentName, Long> callback) {
         app = context.getApplicationContext(); this.callback = callback;
         thread.start(); worker = new Handler(thread.getLooper()); worker.post(poll);
     }
@@ -68,7 +69,8 @@ final class DesktopGuardUsageProbe {
                             previousQuery = now;
                             if (state.packageName() != null) {
                                 ComponentName current = new ComponentName(state.packageName(), state.className());
-                                main.post(() -> { if (!closed) callback.accept(current); });
+                                long eventAt = state.eventUptime(System.currentTimeMillis(), SystemClock.uptimeMillis());
+                                main.post(() -> { if (!closed) callback.accept(current, eventAt); });
                             }
                         }
                     }

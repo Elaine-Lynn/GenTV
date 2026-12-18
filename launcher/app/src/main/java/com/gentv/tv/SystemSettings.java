@@ -10,10 +10,12 @@ import android.content.pm.ComponentInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.net.Uri;
+import android.os.Build;
 import android.provider.Settings;
 import android.os.SystemClock;
 import android.util.Log;
 import android.widget.Toast;
+import java.lang.ref.WeakReference;
 import java.util.function.Consumer;
 import java.util.*;
 
@@ -23,6 +25,8 @@ final class SystemSettings {
     static final String USAGE_ACCESS = "android.settings.USAGE_ACCESS_SETTINGS";
     static final String NOTIFICATION_ACCESS = "android.settings.ACTION_NOTIFICATION_LISTENER_SETTINGS";
     private static final Map<Context, SettingsFallback<Intent>> PENDING = new WeakHashMap<>();
+    // Only the latest network launch on the affected firmware may claim a guarded Home return.
+    private static WeakReference<Context> networkOwner = new WeakReference<>(null);
 
     private SystemSettings() {}
 
@@ -35,6 +39,7 @@ final class SystemSettings {
     }
 
     static void open(Context context, String action, Consumer<Intent> start) {
+        cancelNetworkReturn();
         PENDING.remove(context);
         Consumer<Intent> tracked = target -> {
             start.accept(target);
@@ -43,7 +48,7 @@ final class SystemSettings {
                     && "com.xiaomi.mitv.settings".equals(info.packageName)) {
                 PENDING.put(context, new SettingsFallback<>(Collections.singletonList(
                         new Intent("com.xiaomi.intent.action.show.globalsetting").setPackage(info.packageName)),
-                        SystemClock.elapsedRealtime()));
+                        SystemClock.uptimeMillis()));
             }
         };
         if (DeviceNativeRoutes.openSettings(context, action, tracked)
@@ -81,20 +86,54 @@ final class SystemSettings {
             if (seen.add(component)) pages.add(new Intent(candidate).setComponent(component));
         }
         for (int index = 0; index < pages.size(); index++) {
+            long launchedAt = SystemClock.uptimeMillis();
             if (!trySystemActivity(context, pages.get(index), start)) continue;
+            boolean watchStockHome = context instanceof Activity && DeviceNativeRoutes.brokenMiTvEthernet(
+                    Build.DEVICE, Build.VERSION.INCREMENTAL, Build.VERSION.SDK_INT);
             PENDING.put(context, new SettingsFallback<>(pages.subList(index + 1, pages.size()),
-                    SystemClock.elapsedRealtime()));
+                    launchedAt, watchStockHome));
+            if (watchStockHome) networkOwner = new WeakReference<>(context);
             return true;
         }
         return false;
     }
 
-    /** Called by the actual launching Activity; a normal Back after 800 ms consumes no fallback. */
+    static boolean watchingNetworkReturn(long eventAt) {
+        SettingsFallback<Intent> pending = PENDING.get(networkOwner.get());
+        long now = SystemClock.uptimeMillis();
+        return pending != null && eventAt <= now && pending.acceptsStockHome(eventAt) && pending.acceptsStockHome(now);
+    }
+
+    static void stockHomeSeen(long eventAt) {
+        SettingsFallback<Intent> pending = PENDING.get(networkOwner.get());
+        if (pending != null) pending.stockHomeSeen(eventAt);
+    }
+
+    static void cancelNetworkReturn() {
+        Context owner = networkOwner.get();
+        if (owner != null) PENDING.remove(owner);
+        networkOwner.clear();
+    }
+
+    /** The original Activity owns normal returns. Guarded returns can land on Home over the toolbox. */
     static boolean onResume(Context context) {
         SettingsFallback<Intent> pending = PENDING.get(context);
+        Context owner = networkOwner.get();
+        if (context instanceof MainActivity && owner != null && owner != context) {
+            SettingsFallback<Intent> guarded = PENDING.get(owner);
+            if (guarded != null && guarded.returningFromStockHome(SystemClock.uptimeMillis())) {
+                PENDING.remove(owner);
+                PENDING.put(context, pending = guarded);
+                networkOwner = new WeakReference<>(context);
+            }
+        }
         if (pending == null) return false;
+        if (networkOwner.get() == context && ChildLock.locked(context)) {
+            cancelNetworkReturn();
+            return false;
+        }
         Intent next;
-        while ((next = pending.next(SystemClock.elapsedRealtime())) != null) {
+        while ((next = pending.next(SystemClock.uptimeMillis())) != null) {
             if ("com.xiaomi.intent.action.show.globalsetting".equals(next.getAction())) {
                 PENDING.remove(context);
                 return DeviceNativeRoutes.xiaomiSettingsPopup(context);
@@ -106,6 +145,7 @@ final class SystemSettings {
             })) return true;
         }
         PENDING.remove(context);
+        if (networkOwner.get() == context) networkOwner.clear();
         return false;
     }
 
@@ -125,6 +165,9 @@ final class SystemSettings {
             Log.d(TAG, "Skipped " + route + ": " + reason);
             return false;
         }
+        if (Settings.ACTION_SETTINGS.equals(target.getAction())
+                && HaierYunOs.isSourcePage(new ComponentName(info.packageName, info.name))
+                && HaierYunOs.matches(context)) return false;
         try {
             // Pin firmware and permission routes to the exact activity we checked.
             Intent launch = systemOnly ? new Intent(target).setComponent(new ComponentName(info.packageName, info.name))

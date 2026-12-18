@@ -159,7 +159,10 @@ final class DesktopGuard {
             }
         } catch (RuntimeException unavailable) { }
     }
-    static void homePressed(Context context) { if (enabled(context)) prefs(context).edit().remove("visit_package").apply(); }
+    static void homePressed(Context context) {
+        SystemSettings.cancelNetworkReturn();
+        if (enabled(context)) prefs(context).edit().remove("visit_package").apply();
+    }
 
     static void requestHomeReturn(Context context) {
         if (enabled(context)) prefs(context).edit().putLong("home_request_at", SystemClock.elapsedRealtime())
@@ -169,20 +172,34 @@ final class DesktopGuard {
     static boolean onWindow(Context context, AccessibilityEvent event, Set<ComponentName> targets) {
         if (!enabled(context)) return false;
         if (event.getPackageName() == null || event.getClassName() == null) return false;
-        return onHomeComponent(context, new ComponentName(event.getPackageName().toString(), event.getClassName().toString()), targets);
+        return onHomeComponent(context, new ComponentName(event.getPackageName().toString(),
+                event.getClassName().toString()), targets, event.getEventTime());
     }
 
-    static boolean onHomeComponent(Context context, ComponentName component, Set<ComponentName> targets) {
+    static boolean onHomeComponent(Context context, ComponentName component, Set<ComponentName> targets, long eventAt) {
         String pkg = component.getPackageName();
         if (DesktopGuardPolicy.sonyTvInput(android.os.Build.MANUFACTURER, pkg)) return false;
         boolean stock = targets.contains(component);
+        boolean networkCover = isMiTvNetworkCover(context, component, stock, eventAt);
         boolean intentional = pkg.equals(prefs(context).getString("visit_package", ""))
                 && boot(context).equals(prefs(context).getString("visit_boot", ""));
         long now = SystemClock.elapsedRealtime();
-        if (!DesktopGuardPolicy.redirect(enabled(context), interactive(context), stock, intentional, now, previousReturn)) return false;
+        if (!DesktopGuardPolicy.redirect(enabled(context), interactive(context), stock || networkCover,
+                intentional, now, previousReturn)) return false;
         previousReturn = now;
+        if (networkCover) SystemSettings.stockHomeSeen(eventAt);
         android.util.Log.i("GenTV.Guard", "Returning from the system Home");
         return true;
+    }
+
+    private static boolean isMiTvNetworkCover(Context context, ComponentName component, boolean stock, long eventAt) {
+        if (!"com.mitv.tvhome".equals(component.getPackageName()) || !SystemSettings.watchingNetworkReturn(eventAt)
+                || (!stock && !"com.mitv.tvhome.BootActivity".equals(component.getClassName()))) return false;
+        try {
+            return SystemSettings.isSystemComponent(context.getPackageManager().getActivityInfo(component, 0));
+        } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) {
+            return false;
+        }
     }
 
     /** Give the default Home one chance to open after unlock when another launcher was started first. */

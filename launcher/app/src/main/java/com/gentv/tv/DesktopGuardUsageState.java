@@ -17,4 +17,9 @@ final class DesktopGuardUsageState {
 
     String packageName() { return pkg; }
     String className() { return activity; }
+
+    long eventUptime(long wallNow, long uptimeNow) {
+        long age = wallNow - latest;
+        return pkg == null || age < 0 || age > SettingsFallback.STOCK_RETURN_MS ? -1 : uptimeNow - age;
+    }
 }
