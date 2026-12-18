@@ -138,7 +138,7 @@ final class SystemSettings {
         }
     }
 
-    private static boolean canOpen(Context context, Intent intent) {
+    static boolean canOpen(Context context, Intent intent) {
         ActivityInfo info = resolve(context, intent);
         return info != null && blockedBy(context, info, info.permission, false) == null;
     }

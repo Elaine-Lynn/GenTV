@@ -88,7 +88,7 @@ public final class QuickSettingsActivity extends Activity {
         View scrim = findViewById(R.id.scrim);
         scrim.setOnClickListener(v -> {
             if (memoryAnimation != null) memoryAnimation.close();
-            else finish();
+            else finishPanel();
         });
         scrim.setFocusable(false);
 
@@ -115,7 +115,7 @@ public final class QuickSettingsActivity extends Activity {
         // Zone 1: 4 floating Apple Control Center circular medallions
         LinearLayout quickStrip = horizontalRow(rows, 14);
         View firstFocus = medallion(quickStrip, R.drawable.ic_qs_input, R.string.inputs,
-                () -> launch(new Intent(this, MainActivity.class).setAction(MainActivity.ACTION_VIEW_INPUTS)));
+                this::openInputs);
         medallion(quickStrip, R.drawable.ic_qs_wifi, R.string.quick_network,
                 () -> SystemSettings.open(this, Settings.ACTION_WIFI_SETTINGS, this::startTarget));
         medallion(quickStrip, R.drawable.ic_qs_display, R.string.quick_display, displayBacklight::open);
@@ -192,7 +192,7 @@ public final class QuickSettingsActivity extends Activity {
     @Override
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
-        finish();
+        finishPanel();
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -703,6 +703,23 @@ public final class QuickSettingsActivity extends Activity {
         ProductEvents.send(this, "quick_panel", "item", getResources().getResourceEntryName(labelRes));
     }
 
+    private void openInputs() {
+        if (isFinishing()) return;
+        Intent target = new Intent(this, MainActivity.class).setAction(MainActivity.ACTION_VIEW_INPUTS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        if (!SystemSettings.tryLaunch(this, target, intent -> {
+            // Finish before singleTask Home can clear the panel from its task.
+            finishPanel();
+            startActivity(intent);
+        })) {
+            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void finishPanel() {
+        if (!isFinishing()) finish();
+    }
+
     private void launch(Intent target) {
         if (!SystemSettings.tryLaunch(this, target, this::startTarget)) {
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
@@ -819,7 +836,7 @@ public final class QuickSettingsActivity extends Activity {
         // The panel is transient: leaving it for Home, an app or another page closes it, so it never lingers in a
         // background task and resurfaces later. Keep it while a cleanup waits on ADB authorization,
         // or while an internal page is open so Back can restore the panel and its original focus.
-        if (memoryAnimation == null && !awaitingPage && !isChangingConfigurations()) finish();
+        if (memoryAnimation == null && !awaitingPage && !isChangingConfigurations()) finishPanel();
     }
 
 

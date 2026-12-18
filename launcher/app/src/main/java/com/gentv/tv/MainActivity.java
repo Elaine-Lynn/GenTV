@@ -324,9 +324,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private float density;
     /** Module cards (res/values/config.xml, module_cards): discovered on resume, shown only after the owner's Show. */
     private boolean moduleCards;
-    /** config settings_key_keycodes / settings_key_panel, so the Settings button works on Home without HomeKeyService. */
-    private int[] settingsKeycodes = new int[0];
-    private boolean settingsKeyPanel;
+    private SettingsKey settingsKey;
+    private boolean settingsKeyResumed;
     /** Calmer motion for weak GPUs (config.xml, reduced_motion): stiff spring, short fades, no replay. */
     private boolean reducedMotion;
     /** config.xml dock_row: the first row is a separate dock (band, parked low, top shelf) rather than plain grid. */
@@ -467,7 +466,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     };
 
-    private java.util.Map<Integer, String> homeAppKeys = java.util.Collections.emptyMap();
+    private Map<Integer, String> homeAppKeys = Collections.emptyMap();
+    private Map<Integer, String> homeAppScancodes, homeHoldAppKeys, homeHoldAppScancodes;
+    private long homeKeyMappingRevision;
 
     @Override public void onConfigurationChanged(android.content.res.Configuration configuration) {
         super.onConfigurationChanged(configuration);
@@ -495,7 +496,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         Config cfg = Config.load(this);
         TileStyle.load(this);   // tile shape and corner radius from Launcher settings, before any tile is laid out
         DesktopStore.initialize(this);
-        homeAppKeys = RemoteKeys.parseAppKeys(cfg.appKeys);
+        loadHomeKeyMappings(cfg);
         appLibrarySelection = cfg.appLibrarySelection;
         libraryOkOpens = cfg.libraryOkOpens;
         // restore_key_services: after a force stop, put back the remote's accessibility helpers that Android took
@@ -503,8 +504,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (cfg.restoreKeyServices) ServiceRepair.restore(this);
         settingsRevision = settingsRevision();
         applyViewInputsHandler(cfg.handleViewInputs);
-        settingsKeycodes = cfg.settingsKeycodes;
-        settingsKeyPanel = cfg.settingsKeyPanel;
+        settingsKey = new SettingsKey(this, cfg);
         COLUMNS = cfg.columns;
         animations = cfg.animations;
         advancedEffects = cfg.animations && cfg.advancedEffects;
@@ -1223,6 +1223,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     protected void onResume() {
         super.onResume();
         if (waitingForUnlock) return;
+        settingsKeyResumed = true;
+        SettingsKey.desktopFocused(this, hasWindowFocus());
         DesktopGuard.homeVisible(this, true);
         GuardKeep.ensureHomeKey(this);
         if (inWallpaperMode) finishWallpaperMode();
@@ -1572,6 +1574,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onPause() {
+        settingsKeyResumed = false;
+        SettingsKey.desktopFocused(this, false);
         if (waitingForUnlock) { super.onPause(); return; }
         hisensePicture.leave();
         DesktopGuard.homeVisible(this, false);
@@ -1696,6 +1700,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
+        SettingsKey.desktopFocused(this, settingsKeyResumed && hasFocus);
         if (waitingForUnlock) return;
         if (hasFocus && headerResumed) hisensePicture.enter(this);
         else hisensePicture.leave();
@@ -1721,6 +1726,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onDestroy() {
+        settingsKeyResumed = false;
+        SettingsKey.desktopFocused(this, false);
         appLoads.close();
         appWorker.close();
         instances--;
@@ -1843,22 +1850,25 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
     }
 
-    /**
-     * A Settings button sent as a keycode (settings_key_keycodes, e.g. 83 on TCL Google TV remotes) opens the same
-     * thing HomeKeyService would. While that service runs it consumes the key first; without it (not enabled,
-     * or switched off by a force-stop) the stock launcher that used to handle the key is gone, and the button did
-     * nothing even on Home.
-     */
+    private void loadHomeKeyMappings(Config config) {
+        homeAppKeys = RemoteKeys.parseAppKeys(config.appKeys);
+        homeAppScancodes = RemoteKeys.parseAppScancodes(config.appKeys);
+        homeHoldAppKeys = RemoteKeys.parseHoldAppKeys(config.appKeys);
+        homeHoldAppScancodes = RemoteKeys.parseHoldAppScancodes(config.appKeys);
+        homeKeyMappingRevision = RemoteKeyMappings.revision(this);
+    }
+
     private boolean handleSettingsKey(KeyEvent event) {
-        for (int code : settingsKeycodes) {
-            if (event.getKeyCode() != code) continue;
-            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-                if (settingsKeyPanel) QuickSettingsGlass.open(this);
-                else openSystemSettings(Settings.ACTION_SETTINGS);
-            }
-            return true;
-        }
-        return false;
+        if (homeKeyMappingRevision != RemoteKeyMappings.revision(this)) loadHomeKeyMappings(Config.load(this));
+        int scanCode = event.getScanCode(), keyCode = event.getKeyCode();
+        SettingsKey.Mapping mapping = SettingsKey.Mapping.choose(homeAppScancodes.get(scanCode),
+                homeHoldAppScancodes.get(scanCode), homeAppKeys.get(keyCode), homeHoldAppKeys.get(keyCode));
+        return settingsKey.handle(this, event, mapping, true);
+    }
+
+    void openRemoteSettings(boolean quickPanel) {
+        if (quickPanel) QuickSettingsGlass.open(this);
+        else openSystemSettings(Settings.ACTION_SETTINGS);
     }
 
     /** Delivers a key that arrived elsewhere, including the arrow-key focus move the input pipeline adds. */
@@ -1892,6 +1902,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
         if (waitingForUnlock) return super.dispatchKeyEvent(event);
+        if (settingsKey != null && settingsKey.matches(event)) {
+            restartIdleScreensaver();
+            return handleSettingsKey(event) || super.dispatchKeyEvent(event);
+        }
         if (inWallpaperMode) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) closeWallpaperMode();
             return true;
@@ -1926,7 +1940,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         // Vendor keys (TCL Netflix button, 4062) never reach the key services, only the focused window.
         if (event.getKeyCode() >= 1000 && RemoteKeys.handle(this, event, homeAppKeys.get(event.getKeyCode()), null)) return true;
-        if (handleSettingsKey(event)) return true;
         if (tileMenuEnabled && !reordering && openPopup == null && cardPrompt == null
                 && event.getKeyCode() == KeyEvent.KEYCODE_MENU) {
             int position = focusedTilePosition();
@@ -4540,7 +4553,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 || (coocaaSources && !CoocaaSources.list(this).isEmpty());
         boolean connected = false;
         if (Build.VERSION.SDK_INT < 21) {
-            updateInputIndicator(any, false);
+            updateInputIndicator(any || (!compactHeaderIcons && !DeviceNativeRoutes.legacyLetvMenu(this).isEmpty()), false);
             return;
         }
         TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
@@ -4617,32 +4630,42 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      *  service, or an activity on sets whose panel is a dialog (BYINTEK U4's QuickSourceActivity). */
     private void openSourcePanel() {
         if (childLock.showIfLocked()) return;
+        if (!launchConfiguredSourcePanel() && !openNativeInputPicker()) {
+            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private boolean launchConfiguredSourcePanel() {
         HisenseFirmware.inputOpened();
         Intent i = new Intent(sourcePanelAction);
         ComponentName c = ComponentName.unflattenFromString(sourcePanelService);
         if (c != null) i.setComponent(c);
         int eq = sourcePanelExtra.indexOf('=');
         if (eq > 0) {
+            String key = sourcePanelExtra.substring(0, eq).trim();
+            String value = sourcePanelExtra.substring(eq + 1).trim();
             try {
-                i.putExtra(sourcePanelExtra.substring(0, eq).trim(),
-                        Integer.parseInt(sourcePanelExtra.substring(eq + 1).trim()));
+                i.putExtra(key, Integer.parseInt(value));
             } catch (NumberFormatException ignored) {
+                i.putExtra(key, value);
             }
         }
-        if (SystemSettings.tryLaunch(this, i, this::startExternalActivity)) return;
+        if (SystemSettings.tryLaunch(this, i, this::startExternalActivity)) return true;
         try {
-            if (startService(i) != null) return;
+            return startService(i) != null;
         } catch (RuntimeException failure) {
             android.util.Log.w("GenTV.DeviceRoutes", "Configured source panel failed " + c, failure);
-        }
-        if (!openNativeInputPicker()) {
-            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+            return false;
         }
     }
 
     private boolean openNativeInputPicker() {
+        return openNativeInputPicker(true);
+    }
+
+    private boolean openNativeInputPicker(boolean tryLetvManager) {
         if (childLock.showIfLocked()) return true;
-        boolean opened = DeviceNativeRoutes.openInputPicker(this, this::startExternalActivity);
+        boolean opened = DeviceNativeRoutes.openInputPicker(this, this::startExternalActivity, tryLetvManager);
         if (opened) HisenseFirmware.inputOpened();
         return opened;
     }
@@ -4766,26 +4789,56 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void showInputs() {
         TvMetrics.action(this, "open_inputs");
         if (Build.VERSION.SDK_INT < 21) {
-            List<CoocaaSources.Source> olderSources = coocaaSources
-                    ? CoocaaSources.list(this) : Collections.emptyList();
-            if (!olderSources.isEmpty()) {
-                String[] labels = new String[olderSources.size()];
-                for (int index = 0; index < labels.length; index++) labels[index] = olderSources.get(index).label;
-                new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
-                        .setItems(labels, (dialog, index) -> {
-                            if (!CoocaaSources.open(this, olderSources.get(index))) {
-                                Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
-                            }
-                        }).show();
-            } else if (!sourcePanelService.isEmpty()) {
-                openSourcePanel();
-            } else if (!openNativeInputPicker()) {
-                Intent tuner = liveTvIntent();
-                if (tuner != null) open(tuner);
-                else Toast.makeText(this, R.string.no_inputs, Toast.LENGTH_SHORT).show();
-            }
+            showLegacyInputs();
             return;
         }
+        showModernInputs();
+    }
+
+    private void showLegacyInputs() {
+        if (childLock.showIfLocked()) return;
+        List<FirmwareInputRoutes.LetvSource> letvSources = DeviceNativeRoutes.legacyLetvMenu(this);
+        if (!letvSources.isEmpty()) {
+            String[] labels = new String[letvSources.size()];
+            for (int index = 0; index < labels.length; index++) {
+                FirmwareInputRoutes.LetvSource source = letvSources.get(index);
+                labels[index] = source.labelRes == 0 ? source.label : getString(source.labelRes);
+            }
+            new TvAlertDialogBuilder(this).setTitle(R.string.inputs).setItems(labels, (dialog, index) -> {
+                if (childLock.showIfLocked()) return;
+                String port = letvSources.get(index).port;
+                if (DeviceNativeRoutes.openLetvInputs(this, this::startExternalActivity, port)) {
+                    HisenseFirmware.inputOpened();
+                } else {
+                    openLegacyInputFallback(port != null);
+                }
+            }).show();
+            return;
+        }
+        List<CoocaaSources.Source> olderSources = coocaaSources
+                ? CoocaaSources.list(this) : Collections.emptyList();
+        if (!olderSources.isEmpty()) {
+            String[] labels = new String[olderSources.size()];
+            for (int index = 0; index < labels.length; index++) labels[index] = olderSources.get(index).label;
+            new TvAlertDialogBuilder(this).setTitle(R.string.inputs).setItems(labels, (dialog, index) -> {
+                if (!CoocaaSources.open(this, olderSources.get(index))) {
+                    Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+                }
+            }).show();
+        } else if (sourcePanelService.isEmpty() || !launchConfiguredSourcePanel()) {
+            openLegacyInputFallback(false);
+        }
+    }
+
+    private void openLegacyInputFallback(boolean tryLetvManager) {
+        if (openNativeInputPicker(tryLetvManager)) return;
+        Intent tuner = liveTvIntent();
+        if (tuner != null && startInputActivity(tuner)) return;
+        Toast.makeText(this, R.string.no_inputs, Toast.LENGTH_SHORT).show();
+    }
+
+    @android.annotation.TargetApi(21)
+    private void showModernInputs() {
         // A configured source panel and no Live TV row to offer next to it: the panel is the whole menu.
         // The BYINTEK U4 needs this, as its TvInputManager lists three HDMI ports and an AV input it doesn't have.
         List<CoocaaSources.Source> coocaa = coocaaSources ? CoocaaSources.list(this) : Collections.emptyList();

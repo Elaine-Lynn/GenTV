@@ -76,7 +76,7 @@ final class Config {
     final Map<String, String> appBanners;
     final String sourcePanelService;
     final String sourcePanelAction;
-    /** One int extra for the source panel, "name=value" (config.xml source_panel_extra); empty for none. */
+    /** One integer or string extra for the source panel, "name=value"; empty for none. */
     final String sourcePanelExtra;
     /** List Coocaa OS sources from com.skyworth.tv in the Inputs menu (config.xml coocaa_sources). */
     final boolean coocaaSources;

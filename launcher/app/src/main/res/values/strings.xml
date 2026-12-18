@@ -2,6 +2,9 @@
 <resources>
     <string name="app_name">GenTV</string>
     <string name="inputs">Inputs</string>
+    <string name="native_source_panel">TV input menu</string>
+    <string name="source_analog_tv">Analog TV</string>
+    <string name="source_digital_tv">Digital TV</string>
     <string name="wifi">Wi-Fi</string>
     <string name="settings">Settings</string>
     <string name="choose_input">Inputs</string>
@@ -248,6 +251,8 @@
     <string name="watchdog_local_failed">Local ADB could not complete activation. Check network debugging and its authorization prompt, or enable the GenTV key service in Android settings.</string>
     <string name="watchdog_local_unbound">Permission is granted, but Android has not bound the Home button service. Check the GenTV key service in Accessibility settings. Firmware may restrict it.</string>
     <string name="key_mapping_enable_auto">Enable key service automatically</string>
+    <string name="settings_key_global_state">Intercept Settings key in other apps (%1$s)</string>
+    <string name="settings_key_global_service">Requires the Home button service in Accessibility settings.</string>
     <string name="adb_wait_countdown">Please wait (%1$d s)</string>
     <string name="watchdog_guard_off">Guard off</string>
     <string name="watchdog_connection_pending">Connecting</string>

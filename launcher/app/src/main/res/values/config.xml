@@ -101,7 +101,8 @@
          opens the panel directly instead of a menu. Leave empty to omit. -->
     <string name="source_panel_service" translatable="false"></string>
     <string name="source_panel_action" translatable="false"></string>
-    <!-- One int extra sent with the source panel intent, "name=value". Coocaa OS (Skyworth, China) needs
+    <!-- One extra sent with the source panel intent, "name=value". Integer values are sent as integers.
+         Other values are sent as strings, such as extraPort=HDMI 1. Coocaa OS (Skyworth, China) needs
          control_center_command=100 for its control center to open on the source row, as the remote's
          Source button does. Leave empty to omit. -->
     <string name="source_panel_extra" translatable="false"></string>
@@ -166,8 +167,8 @@
          after a rebuild with HomeKeyService on. Leave empty to omit. -->
     <integer-array name="settings_key_keycodes">
     </integer-array>
-    <!-- What those Settings buttons open: false, the TV's Settings; true, a small glass panel at the top right
-         with TV settings, Display, Network, Apps (re-enable an app) and Launcher settings, over whatever is on screen.
+    <!-- What those Settings buttons open: false, the TV's Settings; true, the GenTV quick settings panel.
+         The built-in shortcut is desktop-only unless enabled in other apps from Button mapping.
          Both keys can also be set from a theme's config.json ("settings_key_keycodes": [83]). -->
     <bool name="settings_key_panel">false</bool>
 

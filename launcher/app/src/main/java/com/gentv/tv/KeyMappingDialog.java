@@ -39,6 +39,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
     private final Handler handler = new Handler(Looper.getMainLooper());
     private LinearLayout mappings;
     private Button serviceButton;
+    private Button globalSettingsKey;
     private Button add;
     private Button modelChoice;
     private Dialog captureDialog;
@@ -98,6 +99,16 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         serviceParams.topMargin = dp(10);
         root.addView(serviceButton, serviceParams);
 
+        globalSettingsKey = button("");
+        globalSettingsKey.setMinHeight(dp(50));
+        globalSettingsKey.setOnClickListener(v -> {
+            SettingsKey.setInterceptInOtherApps(host, !SettingsKey.interceptInOtherApps(host));
+            refreshStatus();
+        });
+        root.addView(globalSettingsKey, gap(0, 10));
+        TextView settingsKeyHint = text(getString(R.string.settings_key_global_service), 14, 0xffc4d5e6);
+        root.addView(settingsKeyHint, gap(0, 6));
+
         addStep(root, R.string.key_mapping_step_three, R.string.key_mapping_add);
         add = button(R.string.key_mapping_add);
         add.setOnClickListener(v -> beginCapture());
@@ -123,6 +134,8 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         if (serviceButton != null) {
             boolean connected = keysConnected();
             serviceButton.setText(connected ? R.string.key_mapping_service_enabled : R.string.key_mapping_enable_auto);
+            globalSettingsKey.setText(getString(R.string.settings_key_global_state,
+                    getString(SettingsKey.interceptInOtherApps(host) ? R.string.on : R.string.off)));
             add.setText(connected ? R.string.key_mapping_add : R.string.key_mapping_service_first);
             add.setEnabled(connected);
             add.setAlpha(connected ? 1f : .55f);

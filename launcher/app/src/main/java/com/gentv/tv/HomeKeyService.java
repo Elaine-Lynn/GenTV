@@ -21,7 +21,6 @@ import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.ViewConfiguration;
 import android.view.accessibility.AccessibilityEvent;
-import android.widget.Toast;
 
 import java.util.Collections;
 import java.util.HashSet;
@@ -34,7 +33,7 @@ import java.io.PrintWriter;
 /**
  * Sends the remote's Home button to this launcher on remotes that emit KEYCODE_ALL_APPS for Home
  * (Xiaomi sticks and boxes). Android TV 9 routes that key only to the system-image launcher, so once
- * the stock launcher is disabled the button does nothing. Every other key passes through untouched.
+ * the stock launcher is disabled the button does nothing. Also handles configured remote shortcuts and Settings.
  *
  * With stock_home_redirect set, it also sends the stock launcher's home screen back here, for firmware that turns
  * that launcher on again after it was disabled (XGIMI's xrmservice does, on its own remote keys), or that cannot be
@@ -57,10 +56,7 @@ public class HomeKeyService extends AccessibilityService {
 
     /** restore_key_services was on when the config was read: this helper is noted for ServiceRepair. */
     private boolean repairRecord;
-    /** Remote buttons that should open Settings (config.xml, settings_key_scancodes and settings_key_keycodes). */
-    private int[] settingsScancodes = new int[0];
-    private int[] settingsKeycodes = new int[0];
-    private boolean settingsPanel;
+    private SettingsKey settingsKey;
     /** consume_volume_keys: Volume Up/Down go to VolumeKeys instead of on to the firmware. */
     private boolean consumeVolumeKeys;
     /** app_keys, the same maps InputKeyService reads, for setups that run only this service. */
@@ -122,7 +118,6 @@ public class HomeKeyService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         running = this;
-        settingsScancodes = getResources().getIntArray(R.array.settings_key_scancodes);
         // The service is directBootAware: Android 11 skips a service that is not while the user is still
         // locked at boot, writes accessibility_enabled=0 and, on TCL G03 firmware, never binds it after the
         // unlock. Config.load reads credential-protected storage, so wait for the unlock before reading it.
@@ -220,8 +215,7 @@ public class HomeKeyService extends AccessibilityService {
         // in onServiceConnected: the note is in credential-protected storage too, readable only after the unlock.
         repairRecord = config.restoreKeyServices || DesktopGuard.enabled(this);
         if (repairRecord) ServiceRepair.connected(this, getClass());
-        settingsKeycodes = config.settingsKeycodes;
-        settingsPanel = config.settingsKeyPanel;
+        settingsKey = new SettingsKey(this, config);
         consumeVolumeKeys = config.consumeVolumeKeys;
         appKeys = RemoteKeys.parseAppKeys(config.appKeys);
         appScancodes = RemoteKeys.parseAppScancodes(config.appKeys);
@@ -303,13 +297,6 @@ public class HomeKeyService extends AccessibilityService {
         return alt != null && RemoteKeys.inFront(target, frontPackage) ? alt : target;
     }
 
-    private boolean isSettingsKey(KeyEvent event) {
-        if (event.getKeyCode() == KeyEvent.KEYCODE_SETTINGS) return true;
-        for (int code : settingsScancodes) if (event.getScanCode() == code) return true;
-        for (int code : settingsKeycodes) if (event.getKeyCode() == code) return true;
-        return false;
-    }
-
     @Override
     protected boolean onKeyEvent(KeyEvent event) {
         // Direct Boot can deliver keys before the unlock broadcast/config load. Let Android handle them.
@@ -332,25 +319,18 @@ public class HomeKeyService extends AccessibilityService {
             powerOnUntil = 0;
         }
         if (consumeVolumeKeys && VolumeKeys.handle(this, event)) return true;
-        // A scancode entry is more specific than any keycode, so it goes first.
-        if (RemoteKeys.handle(this, event, inFront(appScancodes, frontAppScancodes, event.getScanCode()),
-                holdAppScancodes.get(event.getScanCode()))) return true;
-        // The stock launcher handled the remote's Settings button; with it disabled the button does nothing.
-        if (isSettingsKey(event)) {
-            if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-                if (!settingsPanel) {
-                    SystemSettings.open(this, Settings.ACTION_SETTINGS);
-                } else {
-                    Intent open = new Intent(this, QuickSettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    if (!SystemSettings.tryLaunch(this, open, this::startActivity)) {
-                        Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
-                    }
-                }
-            }
-            return true;
+        int scanCode = event.getScanCode(), keyCode = event.getKeyCode();
+        if (settingsKey.matches(event)) {
+            SettingsKey.Mapping mapping = SettingsKey.Mapping.choose(
+                    inFront(appScancodes, frontAppScancodes, scanCode), holdAppScancodes.get(scanCode),
+                    inFront(appKeys, frontAppKeys, keyCode), holdAppKeys.get(keyCode));
+            return settingsKey.handle(this, event, mapping, true);
         }
-        if (RemoteKeys.handle(this, event, inFront(appKeys, frontAppKeys, event.getKeyCode()),
-                holdAppKeys.get(event.getKeyCode()))) return true;
+        // A scancode entry is more specific than any keycode, so it goes first.
+        if (RemoteKeys.handle(this, event, inFront(appScancodes, frontAppScancodes, scanCode),
+                holdAppScancodes.get(scanCode))) return true;
+        if (RemoteKeys.handle(this, event, inFront(appKeys, frontAppKeys, keyCode),
+                holdAppKeys.get(keyCode))) return true;
         // home_long_press_home: Android never sees the Home key, so a held press cannot turn into ALL_APPS.
         if (homeLongPressHome && event.getKeyCode() == KeyEvent.KEYCODE_HOME) {
             if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) openHome();

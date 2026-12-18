@@ -100,7 +100,7 @@ final class DeviceNativeRoutes {
     }
 
     private static boolean openNetwork(Context context, Consumer<Intent> start) {
-        return letvPanel(context, "com.letv.action.network")
+        return sendSystemBroadcast(context, new Intent("com.letv.action.network").setPackage("com.stv.t2.globalsetting"))
                 || showService(context, changhong("StatusBar_to_netset"), false)
                 || showService(context, xgimi("Settings://com.xgimi.settings.net/wifi_misckey"), false)
                 || SystemSettings.openNetworkCandidates(context, start, networkCandidates(context));
@@ -146,7 +146,21 @@ final class DeviceNativeRoutes {
         }
     }
 
-    static boolean openInputPicker(Context context, Consumer<Intent> start) {
+    static boolean openInputPicker(Context context, Consumer<Intent> start, boolean tryLetvManager) {
+        if (tryLetvManager && openLetvInputs(context, start, null)) return true;
+        FirmwareInputRoutes firmware = new FirmwareInputRoutes(context);
+        return firmware.openLetvActivities(start)
+                || openBuiltInInputPicker(context, start)
+                || firmware.openDiscoveredActivities(start)
+                || firmware.openSourceInfo(start)
+                || openActivity(context, start,
+                        new Intent(Intent.ACTION_VIEW, Uri.parse("alliance://start_signal")),
+                        explicit("com.konka.tvsettings.intent.action.RootActivity",
+                                "com.konka.tvsettings/com.konka.tvsettings.RootActivity"))
+                || firmware.openLetvBroadcasts();
+    }
+
+    private static boolean openBuiltInInputPicker(Context context, Consumer<Intent> start) {
         if (showService(context, explicit("CH_MENU_SOURCE",
                 "com.changhong.SourceMenu/com.changhong.source.SourceMenuService")
                 .putExtra("MenuSource", "menuSource").putExtra("keyCode", 2001), false)
@@ -168,8 +182,6 @@ final class DeviceNativeRoutes {
                         "com.tianci.movieplatform/com.ccos.cooui.homepage.receiver.LaunchSourceReceiver"))
                 || openActivity(context, start,
                         new Intent("com.dangbei.action.INPUTSOURCE_CHOOSER_ACTIVITY").setPackage("com.huanglong.tvui"))
-                || letvPanel(context, "com.letv.action.source")
-                || openLetvInputs(context, start)
                 || openActivity(context, start,
                         main("com.mstar.tvsetting/com.foxconn.etvg.inputsource.FxcInputSourceActitvity"))
                 || sendSystemBroadcast(context, new Intent("com.android.sky.SendHotKey")
@@ -184,24 +196,32 @@ final class DeviceNativeRoutes {
                 || openActivity(context, start,
                         main("com.cultraview.setting/com.cultraview.setting.SourceActivity"),
                         new Intent("com.cultraview.common.signalsource"),
-                        main("com.mstar.tvsetting/com.mstar.tvsetting.hotkey.InputSourceListViewActivity"),
-                        new Intent("com.mstar.tv.tvplayer.ui.intent.action.SOURCE_INFO"),
-                        new Intent(Intent.ACTION_VIEW, Uri.parse("alliance://start_signal")),
-                        explicit("com.konka.tvsettings.intent.action.RootActivity",
-                                "com.konka.tvsettings/com.konka.tvsettings.RootActivity"));
+                        main("com.mstar.tvsetting/com.mstar.tvsetting.hotkey.InputSourceListViewActivity"));
     }
 
-    private static boolean letvPanel(Context context, String action) {
-        return sendSystemBroadcast(context, new Intent(action).setPackage("com.stv.t2.globalsetting"));
-    }
-
-    private static boolean openLetvInputs(Context context, Consumer<Intent> start) {
+    private static Intent letvInputIntent(String port) {
         Intent input = new Intent().setComponent(ComponentName.unflattenFromString(LETV_INPUTS))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        FirmwareInputRoutes.addLetvPort(port, input::putExtra);
+        return input;
+    }
+
+    private static boolean canOpenLetvInputs(Context context, Intent input) {
+        ActivityInfo info = SystemSettings.systemActivity(context, input);
+        return info != null && info.exported && !context.getPackageName().equals(info.packageName);
+    }
+
+    static List<FirmwareInputRoutes.LetvSource> legacyLetvMenu(Context context) {
+        return FirmwareInputRoutes.legacyLetvMenu(Build.VERSION.SDK_INT,
+                () -> canOpenLetvInputs(context, letvInputIntent(null)));
+    }
+
+    static boolean openLetvInputs(Context context, Consumer<Intent> start, String port) {
+        Intent input = letvInputIntent(port);
         // Check before touching the vendor framework; other TVs never execute this workaround.
-        if (SystemSettings.systemActivity(context, input) == null) return false;
+        if (!canOpenLetvInputs(context, input)) return false;
         try { LetvDesktopTags.prime(Class.forName("letv.desktop.DesktopManager")); }
-        catch (Exception | LinkageError failure) {
+        catch (Throwable failure) {
             Log.w(TAG, "LeTV desktop tags unavailable; trying exported input activity", failure);
         }
         return SystemSettings.trySystemActivity(context, input, start);

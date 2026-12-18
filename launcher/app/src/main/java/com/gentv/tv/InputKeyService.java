@@ -7,6 +7,7 @@ import android.view.KeyEvent;
 import android.view.accessibility.AccessibilityEvent;
 import java.util.Collections;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 /**
  * Maps the remote's Input button to the system input switcher, from any app. Remotes such as the Chromecast voice
@@ -20,9 +21,8 @@ public class InputKeyService extends AccessibilityService {
     private static volatile boolean running;
     static boolean isRunning() { return running; }
 
-    private static final String ACTION_VIEW_INPUTS = "com.android.tv.action.VIEW_INPUTS";
-
     private int[] inputKeycodes = new int[0];
+    private SettingsKey settingsKey;
     private Map<Integer, String> appKeys = Collections.emptyMap();
     private Map<Integer, String> appScancodes = Collections.emptyMap();
     private Map<Integer, String> holdAppKeys = Collections.emptyMap();
@@ -45,6 +45,7 @@ public class InputKeyService extends AccessibilityService {
         repairRecord = config.restoreKeyServices;
         if (repairRecord) ServiceRepair.connected(this, getClass());
         inputKeycodes = config.inputKeycodes;
+        settingsKey = new SettingsKey(this, config);
         consumeVolumeKeys = config.consumeVolumeKeys;
         appKeys = RemoteKeys.parseAppKeys(config.appKeys);
         appScancodes = RemoteKeys.parseAppScancodes(config.appKeys);
@@ -59,7 +60,7 @@ public class InputKeyService extends AccessibilityService {
         }
     }
 
-    private boolean isInputKey(int keyCode) {
+    static boolean isInputKey(int keyCode, int[] inputKeycodes) {
         if (keyCode == KeyEvent.KEYCODE_TV || keyCode == KeyEvent.KEYCODE_TV_INPUT) return true;
         for (int code : inputKeycodes) if (keyCode == code) return true;
         return false;
@@ -77,19 +78,33 @@ public class InputKeyService extends AccessibilityService {
             userMappingRevision = RemoteKeyMappings.revision(this);
         }
         if (consumeVolumeKeys && VolumeKeys.handle(this, event)) return true;
+        int scanCode = event.getScanCode(), keyCode = event.getKeyCode();
+        if (settingsKey != null && settingsKey.matches(event)) {
+            SettingsKey.Mapping mapping = SettingsKey.Mapping.choose(appScancodes.get(scanCode),
+                    holdAppScancodes.get(scanCode), appKeys.get(keyCode), holdAppKeys.get(keyCode));
+            return settingsKey.handle(this, event, mapping, false);
+        }
         // A scancode entry is more specific than any keycode, so it goes first.
         if (RemoteKeys.handle(this, event, appScancodes.get(event.getScanCode()),
                 holdAppScancodes.get(event.getScanCode()))) return true;
         if (RemoteKeys.handle(this, event, appKeys.get(event.getKeyCode()),
                 holdAppKeys.get(event.getKeyCode()))) return true;
-        if (!isInputKey(event.getKeyCode())) return false;
-        if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()) {
-            try {
-                startActivity(new Intent(ACTION_VIEW_INPUTS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            } catch (ActivityNotFoundException ignored) {
-            }
+        if (!isInputKey(event.getKeyCode(), inputKeycodes)) return false;
+        Intent target = new Intent(MainActivity.ACTION_VIEW_INPUTS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        return handleInputKey(event.getAction(), event.isCanceled(),
+                () -> SystemSettings.canOpen(this, target), () -> startActivity(target));
+    }
+
+    static boolean handleInputKey(int action, boolean canceled, BooleanSupplier canOpen, Runnable launch) {
+        // Probe on both edges. Firmware that owns the physical Source key needs the down event too.
+        if (!canOpen.getAsBoolean()) return false;
+        if (action != KeyEvent.ACTION_UP || canceled) return true;
+        try {
+            launch.run();
+            return true;
+        } catch (ActivityNotFoundException | SecurityException unavailable) {
+            return false;
         }
-        return true;
     }
 
     /** Unbound by Android: the user turned the helper off, so Home doesn't put it back (ServiceRepair). */

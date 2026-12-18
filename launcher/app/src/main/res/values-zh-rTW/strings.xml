@@ -2,6 +2,9 @@
 <resources>
     <string name="app_name">GenTV</string>
     <string name="inputs">輸入來源</string>
+    <string name="native_source_panel">原廠輸入來源</string>
+    <string name="source_analog_tv">類比電視</string>
+    <string name="source_digital_tv">數位電視</string>
     <string name="wifi">Wi-Fi</string>
     <string name="settings">設定</string>
     <string name="choose_input">輸入來源</string>
@@ -145,6 +148,8 @@
     <string name="watchdog_local_failed">本機 ADB 未能完成開啟。請檢查網路偵錯及其授權提示，或前往系統設定開啟 GenTV 按鍵服務。</string>
     <string name="watchdog_local_unbound">權限已授予，但系統尚未連線 Home 按鍵服務。請檢查無障礙設定中的 GenTV 按鍵服務；韌體可能限制此能力。</string>
     <string name="key_mapping_enable_auto">自動開啟按鍵服務</string>
+    <string name="settings_key_global_state">在其他應用程式中也攔截設定鍵（%1$s）</string>
+    <string name="settings_key_global_service">需要在無障礙設定中啟用「主畫面鍵」服務。</string>
     <string name="adb_wait_countdown">請稍候（%1$d 秒）</string>
     <string name="watchdog_guard_off">守護已關閉</string>
     <string name="watchdog_connection_pending">連線中</string>

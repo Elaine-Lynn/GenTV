@@ -121,6 +121,12 @@
         <package android:name="com.stv.globalsetting" />
         <package android:name="com.stv.t2.globalsetting" />
         <package android:name="com.stv.signalsourcemanager" />
+        <package android:name="com.stv.signalsource" />
+        <package android:name="com.stv.logreport" />
+        <package android:name="com.stv.launcher" />
+        <package android:name="com.letv.signalsource" />
+        <package android:name="com.letv.signalsourcemanager" />
+        <package android:name="com.android.letvmanager" />
         <package android:name="com.helios.setting" />
         <package android:name="com.skyworthdigital.settings" />
         <package android:name="com.konka.tvsettings" />
@@ -146,6 +152,17 @@
         <package android:name="com.cultraview.setting" />
         <package android:name="com.cultraview.livetv" />
         <package android:name="com.mstar.tvsetting" />
+        <package android:name="com.mstar.tv.tvplayer.ui" />
+        <intent><action android:name="com.android.tv.action.VIEW_INPUTS" /></intent>
+        <intent><action android:name="com.letv.action.source" /></intent>
+        <intent><action android:name="com.letv.tv.action.SOURCE" /></intent>
+        <intent><action android:name="com.stv.action.SOURCE" /></intent>
+        <intent><action android:name="eui.intent.action.NEXT_SOURCE" /></intent>
+        <intent><action android:name="com.mstar.tv.tvplayer.ui.intent.action.INPUT_SOURCE" /></intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="letv" android:host="signalsource" />
+        </intent>
         <intent><action android:name="coocaa.intent.action.SOURCE_DIALOG" /></intent>
         <intent><action android:name="coocaa.intent.aigc.home.tvsource" /></intent>
         <intent><action android:name="com.android.sky.SendHotKey" /></intent>
