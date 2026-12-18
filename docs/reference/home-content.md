@@ -30,6 +30,8 @@ On a real exported, enabled `MAIN` + `LEANBACK_LAUNCHER` or `LAUNCHER` activity:
 </service>
 ```
 
+For Android 11+ package visibility, declare an intent in the provider manifest's `<queries>` with action `android.intent.action.MAIN` and category `android.intent.category.HOME`. See the [manifest example](home-content-development.zh-CN.md#3-androidmanifest-声明).
+
 `CONTENT_SERVICE` is a fully-qualified class name, relative `.Class`, or flattened component. The activity and service must be in the same package and UID. The host rejects unavailable/foreign/disabled components and multiple current signers. Bind permissions, if any, must already be granted to the host. No system permission is needed for ordinary integration. Do not remove your normal launch activity: OK on its icon still opens it.
 
 The owner opens **Launcher settings → Desktop content**, enables this app, then places its icon in the first row. Permission is bound to activity, service and current signing certificate. Signing identity or service changes require another explicit permission. Catalogue installation does not imply permission to display content. Module Card permission does not imply GHCP permission. There is no global switch: desktop content is on by default, and each app is allowed or withdrawn on its own.
@@ -64,7 +66,9 @@ The host accepts only the first response per request, and verifies Android's `Me
 
 While bound, the provider can send `what=3` (INVALIDATE), with the same token, to immediately clear a snapshot/background, e.g. on logout or access revocation. This immediately clears the old session and returns content focus to its source icon. If that source remains active, the host requests fresh authorized data; private providers must deny reads after logout/revocation. Invalidation refetches are limited to one per second; a faster repeat clears without auto-refetch until the owner refocuses. Repeated SNAPSHOT messages are not a push stream. The host refreshes foreground snapshots shortly before expiry when their TTL is greater than two seconds; each refresh has a new request token. Expiry is measured from receipt using elapsed time, not the provider's wall clock.
 
-A provider must verify the host using `sendingUid` and PackageManager, never a self-reported package name. The reference service contains public, fictional data and a package-name allow-list only. **That public-data sample is not sufficient authorization for private data.** A private provider must implement its own user-approved, signer-aware host trust policy, ensure reads/actions/images use it, and invalidate when permission or account state changes. Host display consent does not confer account access.
+A provider must verify the host using Android's `sendingUid` and PackageManager. For public data, the [reference check](../../launcher/home-content-example/src/main/java/com/gentv/example/HomeHostTrust.java) requires a positive UID that maps to exactly one enabled package with no shared UID and an enabled, exported `MAIN` + `HOME` activity. A Home app launched manually is eligible, regardless of package name or signing certificate. Keep the fixed `com.gentv.tv.home.*` protocol strings.
+
+Any qualifying Home app can request public data. For private content, require explicit user approval of the verified package and its signing certificate, and verify current account and data permissions. Apply the same policy to snapshots, images and actions. Invalidate sessions and revoke grants when access or account state changes.
 
 ## 3. Snapshot schema
 
@@ -117,7 +121,7 @@ Each response is a complete snapshot, not a patch. Omitted background never inhe
 
 Images support only `android.resource://<your package>/<resource id>` and `content://<your own provider>/...`. Maximum URI length is 1,024 characters; query, fragment and user-info are rejected. The provider must belong to the extension's own package/UID. No arbitrary filesystem path or HTTP(S) download is performed by GenTV. For mutable image versions use distinct owned resource paths; the same background URI within a session is treated as unchanged.
 
-If a content provider needs grants, explicitly grant read access to the verified host and revoke it when appropriate; putting a URI in a Messenger Bundle does not automatically grant access. Private image providers must enforce the same host authorization as snapshots.
+If a content provider needs grants, pass the verified caller package to `grantUriPermission` with `Intent.FLAG_GRANT_READ_URI_PERMISSION` for the specific image URI. Revoke the grant when access ends. A URI in a Messenger Bundle confers no permissions. Private image providers must enforce the same host authorization as snapshots.
 
 Image reads and decoding are asynchronous, best effort and bounded: 2 MiB encoded bytes per image, input edges at most 8,192 pixels, sampled to at most approximately 480×300 for item art / 1280×720 for backgrounds. Background preparation deadline is two seconds; a late image does not suddenly appear. Control/JSON, image reads, and cancellation use separate process-wide bounded executors (2 / 2 / 1 workers). An uncooperative image provider cannot grow threads across Activity recreation or starve other providers’ text/control work; exhausted image capacity falls back to text. Decode ownership has a 12 MiB session budget, with additional transient decode/render overhead to be measured on real devices. Images are never saved into a desktop export, disk snapshot cache, telemetry or logs. Optional unreadable/foreign/invalid image resources fall back to text/default wallpaper; malformed JSON field types or forbidden URI schemes reject the malformed snapshot.
 

@@ -13,7 +13,6 @@ import android.os.Messenger;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -75,9 +74,8 @@ public final class WeatherContentService extends Service {
 
     private boolean handleMessage(Message request) {
         if (request.what != 1 || request.replyTo == null) return true;
-        // Verify calling host using Android-assigned sendingUid, never caller-provided strings.
-        String[] callers = getPackageManager().getPackagesForUid(request.sendingUid);
-        if (callers == null || !Arrays.asList(callers).contains("com.gentv.tv")) return true;
+        if (HomeHostTrust.resolveTrustedHostPackage(
+                new AndroidHomePackages(getPackageManager()), request.sendingUid) == null) return true;
 
         try {
             Bundle reqData = request.getData();

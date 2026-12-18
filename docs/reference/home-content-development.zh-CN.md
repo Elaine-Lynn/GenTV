@@ -43,8 +43,13 @@ App 可以使用 Java 或 Kotlin，无须依赖 GenTV SDK、使用 GenTV 签名�
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <!-- 用于在受包可见性限制的系统上查询宿主身份。 -->
-    <queries><package android:name="com.gentv.tv" /></queries>
+    <!-- Android 11 及以上按桌面入口声明包可见性。 -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
+    </queries>
 
     <application android:label="我的 Gen 插件"
         android:icon="@drawable/app_icon" android:banner="@drawable/app_banner">
@@ -104,6 +109,8 @@ App 可以使用 Java 或 Kotlin，无须依赖 GenTV SDK、使用 GenTV 签名�
 | `Bundle.heightDp` | int | 当前内容区域高度提示，单位 dp |
 
 尺寸只是提示，不是 App 自绘尺寸，也不保证全部文字完整展示。必须用 Android 提供的 `Message.sendingUid` 识别请求方，不能把 `component` 或自报包名当作身份凭证。不要信任调用者自行设置的 `Message.arg2` 等未定义字段。
+
+对于公开内容，可按桌面入口验证宿主。发送 UID 必须大于 0，且 PackageManager 必须为该 UID 恰好返回一个包。该包须已启用、没有 `sharedUserId`，并在 `MAIN` + `HOME` 的查询结果中拥有已启用且已导出的 Activity。直接打开的桌面也符合条件，无需成为系统默认桌面。宿主换包名或签名后仍可按同一规则通过。GHCP 协议的 `com.gentv.tv.home.*` 字符串使用固定拼写。任何符合条件的桌面均可请求公开内容。私人内容按第 10 节额外授权。
 
 ### 4.2 响应：SNAPSHOT（what = 2）
 
@@ -278,7 +285,16 @@ XML 的根元素是 `grid`，需要 `title`。下设 1–9 个 `item`，每项�
 
 URI 不得包含 query、fragment 或 user-info。不支持 `http://`、`https://`、`file://`、磁盘绝对路径和其他 App 的 Provider。联网图片必须由 App 先取得，再通过自己的受控 Provider 提供；GenTV 不替 App 下载外网 URL。
 
-有读取权限要求时，App 必须向经过验证的宿主明确授予只读 URI 权限；在 Messenger Bundle 中写 URI 不会自动产生授权。Provider 可使用非全局导出的实现配合精确 URI 授权，应避免把私人图片通过任意调用方可读的 exported Provider 暴露。私有 Provider 的每次读取也必须执行身份和数据许可检查。
+有读取权限要求时，将确切图片 URI 的只读权限授给宿主校验返回的 `callerPackage`。在 Messenger Bundle 中写 URI 不会自动产生授权。示例假设 `imageUri` 是本应用可授权的公开图片 URI。
+
+```java
+String callerPackage = HomeHostTrust.resolveTrustedHostPackage(this, request.sendingUid);
+if (callerPackage != null) {
+    grantUriPermission(callerPackage, imageUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+}
+```
+
+会话结束或撤权时回收授权。Android 8 及以上可用 `revokeUriPermission(callerPackage, imageUri, Intent.FLAG_GRANT_READ_URI_PERMISSION)` 撤销该宿主的授权。旧版本可为会话发放独立 URI，再按 URI 撤销。对于私人图片，应先完成第 10 节的授权，并在 Provider 每次读取时检查调用身份与数据访问许可。
 
 | 资源项目 | 当前宿主边界 |
 |---|---|
@@ -295,7 +311,7 @@ URI 不得包含 query、fragment 或 user-info。不支持 `http://`、`https:/
 
 ## 7. 最小公开数据 Service 示例
 
-以下 Java 类可以与第 3 节 Manifest 配合使用，仅返回固定、公开的演示数据。**包名白名单不是私人数据授权方案**；涉及个人数据必须替换为第 10 节要求的用户授权和签名校验。
+以下 Java 类配合第 3 节 Manifest，仅返回固定、公开的演示数据。将参考项目中的 [HomeHostTrust.java](../../launcher/home-content-example/src/main/java/com/gentv/example/HomeHostTrust.java) 复制到自己的包中。涉及个人数据时，另按第 10 节要求核验用户授权与签名。
 
 ```java
 package com.example.genplugin;
@@ -304,7 +320,6 @@ import android.app.Service;
 import android.content.Intent;
 import android.os.*;
 import org.json.*;
-import java.util.Arrays;
 
 public final class HomeContentService extends Service {
     private HandlerThread worker;
@@ -316,10 +331,8 @@ public final class HomeContentService extends Service {
         worker.start();
         endpoint = new Messenger(new Handler(worker.getLooper(), request -> {
             if (request.what != 1 || request.replyTo == null) return true;
-            String[] callers = getPackageManager().getPackagesForUid(request.sendingUid);
-            if (callers == null || !Arrays.asList(callers).contains("com.gentv.tv")) {
-                return true;
-            }
+            String callerPackage = HomeHostTrust.resolveTrustedHostPackage(this, request.sendingUid);
+            if (callerPackage == null) return true;
             try {
                 if (request.getData().getInt("protocolMajor", 0) != 1) return true;
                 JSONObject item = new JSONObject()
@@ -424,7 +437,7 @@ App 只提供数据和图片，布局、文字样式、裁切、遮罩和动效�
 - `ttlSeconds > 2` 时当前宿主会在有效期前尝试前台刷新；App 必须能够重复响应。`ttlSeconds <= 2` 不依赖自动前台刷新。刷新可能失败或被取消，不保证定时到达。
 - 有效期结束、撤权、包身份变化、退出桌面、窗口失焦、屏保或菜单打断都会使当前会话失效/隐藏。每次返回桌面都必须能重新获取内容，不依赖宿主保存上次快照。
 - `privacy: "personal"` 是内容分类，不是加密、鉴权或防旁观能力。电视是共享屏幕，App 应明确让用户选择哪些个人内容可上桌面，并可随时退出。
-- 私人数据提供方必须验证 Android 分配的调用 UID、对应包以及用户信任的签名身份；还要验证账号/数据权限。不能只校验包名、component、token 或 actionId。不要假设所有开源构建都使用官方证书。
+- 私人数据提供方必须在插件内让用户明确批准经 Android UID 核实的宿主包名及签名证书，并验证当前账号与数据访问权限。宿主改包或换签名后须重新批准。桌面入口、包名、component、token 和 actionId 本身都无法授权个人数据。
 - 快照、图片、点击入口执行同一套数据访问策略；注销/撤权时停止新读取、处理在途结果、发送失效通知并清理对应 URI 授权。图片读取应响应取消信号并限制耗时。
 - 宿主的协议快照/图片只保留于运行内存，不写入桌面导出或协议内容磁盘缓存。App 自己的缓存仍须遵循自己的隐私策略；不要在日志、崩溃上报、统计事件中记录原始私人快照或可访问私人图片的 URI。
 - 宿主采用有界控制/图片执行器和资源预算，容量不足时可以回退为文字或原桌面。App 不得据此申请无限图片、常驻连接或后台高频推送。

@@ -122,10 +122,10 @@ class ExtensionsTest(unittest.TestCase):
 
     def test_omnicast_serves_the_pinned_tv_apk_without_a_host_version_gate(self):
         base = 'https://api.gentv.app/tv'
-        filename = 'omnicast-tv-v0.1.4-code5.apk'
+        filename = 'omnicast-tv-v0.1.5-code6.apk'
         # The public catalogue checks the hosted file's size. Use a sparse fixture instead of shipping the APK.
         with (self.root / filename).open('wb') as output:
-            output.truncate(20_011_311)
+            output.truncate(20_011_335)
 
         for agent in ('', 'curl/8', 'GenTV/3.7.22', 'GenTV/3.7.32', 'GenTV/3.7.33', 'GenTV/3.8.0'):
             with self.subTest(agent=agent):
@@ -139,10 +139,10 @@ class ExtensionsTest(unittest.TestCase):
                 self.assertEqual(omnicast['apk'], {
                     'url': f'{base}/releases/{filename}',
                     'fileName': filename,
-                    'versionName': '0.1.4',
-                    'versionCode': 5,
-                    'size': 20_011_311,
-                    'sha256': '4fcfcf605ac0e418cddc3065c4e9cb73a309bd6a6af20de2b695add46f070570',
+                    'versionName': '0.1.5',
+                    'versionCode': 6,
+                    'size': 20_011_335,
+                    'sha256': 'ed9f02f25e3aae5fcb6f58de2f43a8809dbd187c62e17cbfb9906e4f407c20cb',
                     'signingCertificateSha256': '3227871d850a71f91f21c58c4c79cebb1a8b2a461c45ecdf769005ef6787847a',
                 })
                 shots = [shot['url'].split('?')[0].rsplit('/', 1)[-1] for shot in omnicast['screenshots']]

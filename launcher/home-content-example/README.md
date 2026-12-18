@@ -26,7 +26,8 @@ Choose Summary, Media row or Feature. Back in GenTV, open Launcher settings → 
 ## Source map
 
 - AndroidManifest.xml: launch activity metadata and exported bound service.
-- ContentService.java: Messenger request/reply, public-data caller allow-list and snapshots.
+- ContentService.java: Messenger request/reply, snapshots, and an example of granting a URI to the verified caller.
+- HomeHostTrust.java: Home activity and sending UID checks for public data.
 - ExampleActivity.java: ordinary entry point, template selection and content action destination.
 - res/raw/landscape.jpg: original local geometric test artwork, supplied as an android.resource URI.
 
@@ -34,6 +35,8 @@ The repository MIT licence applies. There are no third-party data feeds or bundl
 
 ## Important authorization boundary
 
-The service checks Android's assigned sending UID against `com.gentv.tv` before returning its **public fictional data**. This is not a sufficient policy for private data or authenticating a specific production signing identity. A real private provider must add a user-approved signer-aware host authorization flow, enforce it on images/actions, and invalidate sessions on logout/revocation. Never use the sample to expose private media/calendar data simply because a caller supplies GenTV's package name.
+The service checks that Android's sending UID belongs to exactly one enabled, non-shared-UID app with an enabled, exported `MAIN` + `HOME` activity before returning its **public fictional data**. Any qualifying Home app can request it, including a launcher opened from the app list. Its package name, certificate and default Home status do not affect eligibility.
+
+For private content, ask the user to approve the verified host package and signing certificate. Enforce that approval on snapshots, images and actions, and invalidate sessions and revoke URI access on logout or revocation.
 
 No host SDK dependency is necessary: implement the documented framework Messenger wire contract. Providers may use Java or Kotlin and their own licences and signing keys.

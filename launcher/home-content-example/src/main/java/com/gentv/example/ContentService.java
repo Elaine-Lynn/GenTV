@@ -28,11 +28,13 @@ public final class ContentService extends Service {
     @Override public void onCreate(){super.onCreate();thread=new HandlerThread("example-content");thread.start();
         incoming=new Handler(thread.getLooper(),request->{
             if(request.what!=1||request.replyTo==null)return true;
-            // sendingUid is assigned by Android. Do not trust a caller-supplied package name.
-            String[] packages=getPackageManager().getPackagesForUid(request.sendingUid);
-            if(packages==null||!java.util.Arrays.asList(packages).contains("com.gentv.tv"))return true;
+            String callerPackage = HomeHostTrust.resolveTrustedHostPackage(this, request.sendingUid);
+            if (callerPackage == null) return true;
             try {
                 if(request.getData().getInt("protocolMajor")!=1)return true;
+                // This sample uses android.resource URIs. For a public image from your provider,
+                // grantUriPermission(callerPackage, imageUri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                // Revoke the grant when no longer needed. Private images require separate authorization.
                 callback=request.replyTo;requestToken=request.arg1;
                 String mode=getSharedPreferences("example",MODE_PRIVATE).getString("mode","summary");
                 if(mode.equals("timeout"))return true;
