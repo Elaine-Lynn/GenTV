@@ -1081,6 +1081,69 @@
       ],
       "repository": "backrt/streamyfin",
       "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
+    },
+    {
+      "id": "hotview",
+      "package": "com.earthpanda.hotview",
+      "source": "community",
+      "name": "今日热搜 定制版",
+      "nameEn": "HotView Custom",
+      "summary": "多平台实时热搜与要闻聚合 TV 客户端，桌面直达百度、知乎、头条、凤凰与澎湃热榜。",
+      "summaryEn": "Real-time trending news aggregator for TV with GenTV Home shortcuts to top Chinese outlets.",
+      "description": "面向 Android TV 的今日热搜（HotView）定制版，聚合百度热搜、知乎、今日头条、凤凰网、澎湃新闻、华尔街见闻与财联社等多平台实时榜单，支持大屏图文阅读、视频资讯流与 AI 语音播报。接入 GenTV 首页后可直接在桌面预览各平台热榜卡片。",
+      "descriptionEn": "A TV-adapted HotView trending news reader aggregating real-time hot lists from Baidu, Zhihu, Toutiao, Phoenix, The Paper, Wallstreetcn and CLS, with large-screen article reading, video feeds and AI audio briefings on GenTV Home.",
+      "author": "earthpanda",
+      "authorEn": "earthpanda",
+      "tags": [
+        "资讯",
+        "热搜",
+        "阅读"
+      ],
+      "tagsEn": [
+        "News",
+        "Trending",
+        "Reader"
+      ],
+      "homeShows": [
+        "百度热搜",
+        "知乎与头条",
+        "多源热榜"
+      ],
+      "homeShowsEn": [
+        "Baidu hot",
+        "Zhihu & Toutiao",
+        "Trending feeds"
+      ],
+      "versionName": "0.1.5",
+      "screenshots": [
+        {
+          "file": "hotview-20261218-155626.webp",
+          "caption": "GenTV 首页九卡：百度热搜、知乎、头条、凤凰与澎湃热榜",
+          "captionEn": "GenTV Home nine-card grid for Baidu, Zhihu, Toutiao and Phoenix"
+        },
+        {
+          "file": "hotview-20261218-155933-021034.webp",
+          "caption": "应用内：百度热搜实时榜单与视频资讯流",
+          "captionEn": "In the app: Baidu hot list and video news feed"
+        },
+        {
+          "file": "hotview-20261218-160206-343447.webp",
+          "caption": "应用内：华尔街见闻大屏正文阅读视图",
+          "captionEn": "In the app: Wallstreetcn large-screen article reader"
+        },
+        {
+          "file": "hotview-20261218-160237-857974.webp",
+          "caption": "应用内：财联社热门资讯与 AI 语音播报",
+          "captionEn": "In the app: CLS hot news and AI audio briefing"
+        },
+        {
+          "file": "hotview-20261218-160338-844136.webp",
+          "caption": "应用内：澎湃新闻热榜与图文阅读",
+          "captionEn": "In the app: The Paper hot topics and article view"
+        }
+      ],
+      "repository": "earthpanda/hotview-custom",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
     }
   ]
 }
