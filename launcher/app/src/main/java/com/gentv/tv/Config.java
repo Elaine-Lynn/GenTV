@@ -5,6 +5,8 @@ import android.content.SharedPreferences;
 import android.content.res.Resources;
 import android.graphics.Color;
 import android.os.Environment;
+import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 
 import org.json.JSONArray;
@@ -392,9 +394,21 @@ final class Config {
         return GLASS_HALO.equalsIgnoreCase(v) ? GLASS_HALO : GLASS_DEFAULT;
     }
 
+    private static final ExternalFolder THEME_FOLDER =
+            new ExternalFolder(task -> new Thread(task, "gentv-theme-folder").start());
+
     /** The folder the theme tools push into; null when external storage is unavailable. */
     static File dir(Context ctx) {
-        return ctx.getExternalFilesDir(null);
+        Context app = ctx.getApplicationContext() == null ? ctx : ctx.getApplicationContext();
+        return THEME_FOLDER.get(() -> ctx.getExternalFilesDir(null), () -> {
+            // A context of its own: getExternalFilesDir holds its context's lock while the storage service answers,
+            // and the main thread takes the application context's lock for getFilesDir and getCacheDir.
+            try {
+                return app.createConfigurationContext(app.getResources().getConfiguration()).getExternalFilesDir(null);
+            } catch (RuntimeException unavailable) {
+                return null;
+            }
+        }, Looper.myLooper() != Looper.getMainLooper(), SystemClock.elapsedRealtime());
     }
 
     static Config load(Context ctx) {
