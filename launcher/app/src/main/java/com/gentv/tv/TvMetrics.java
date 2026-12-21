@@ -120,7 +120,9 @@ public final class TvMetrics extends Application implements Application.Activity
                         c = TvCloud.open(TvCloud.BASE + "analytics"); c.setRequestMethod("POST"); c.setDoOutput(true);
                         c.setRequestProperty("Content-Type", "application/json");
                         try (java.io.OutputStream out = c.getOutputStream()) { out.write(body.getBytes(Charset.forName("UTF-8"))); }
-                        accepted = c.getResponseCode() == 204;
+                        try (HttpResponse response = new HttpResponse(c)) {
+                            accepted = response.status() == 204;
+                        }
                     } catch (Exception ignored) { }
                     finally { if (c != null) c.disconnect(); }
                 }

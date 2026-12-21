@@ -96,23 +96,25 @@ final class WallpaperPreviewCache {
             String[] validators = saved ? readTags(tags) : new String[]{"", ""};
             if (!validators[0].isEmpty()) connection.setRequestProperty("If-None-Match", validators[0]);
             else if (!validators[1].isEmpty()) connection.setRequestProperty("If-Modified-Since", validators[1]);
-            int status = connection.getResponseCode();
-            if (status == HttpURLConnection.HTTP_NOT_MODIFIED && saved) {
-                file.setLastModified(System.currentTimeMillis());
-                return null;
+            try (HttpResponse response = new HttpResponse(connection)) {
+                int status = response.status();
+                if (status == HttpURLConnection.HTTP_NOT_MODIFIED && saved) {
+                    file.setLastModified(System.currentTimeMillis());
+                    return null;
+                }
+                if (status != HttpURLConnection.HTTP_OK) return null;
+                byte[] data = TvCloud.read(response.takeBody(), MAX_BYTES);
+                Bitmap bitmap = decode(data, maxSide);
+                if (bitmap == null) return null;
+                File directory = file.getParentFile();
+                if (directory != null && (directory.isDirectory() || directory.mkdirs())) {
+                    write(file, data);
+                    write(tags, (header(connection, "ETag") + "\n" + header(connection, "Last-Modified")).getBytes(UTF_8));
+                    prune(directory, file);
+                }
+                remember(path, bitmap, ticket);
+                return bitmap;
             }
-            if (status != HttpURLConnection.HTTP_OK) return null;
-            byte[] data = TvCloud.read(connection.getInputStream(), MAX_BYTES);
-            Bitmap bitmap = decode(data, maxSide);
-            if (bitmap == null) return null;
-            File directory = file.getParentFile();
-            if (directory != null && (directory.isDirectory() || directory.mkdirs())) {
-                write(file, data);
-                write(tags, (header(connection, "ETag") + "\n" + header(connection, "Last-Modified")).getBytes(UTF_8));
-                prune(directory, file);
-            }
-            remember(path, bitmap, ticket);
-            return bitmap;
         } catch (IOException | RuntimeException | OutOfMemoryError failure) {
             return null;
         } finally {

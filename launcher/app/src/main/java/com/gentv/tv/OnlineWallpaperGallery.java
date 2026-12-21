@@ -91,10 +91,11 @@ final class OnlineWallpaperGallery {
         HttpURLConnection c = TvCloud.open(url);
         c.setRequestProperty("Accept-Encoding", "identity");
         connection = c;
-        try {
-            if (c.getResponseCode() != 200) throw new IOException("Wallpaper HTTP " + c.getResponseCode());
+        try (HttpResponse response = new HttpResponse(c)) {
+            int status = response.status();
+            if (status != 200) throw new IOException("Wallpaper HTTP " + status);
             if (CompatApi.contentLength(c) > limit) throw new IOException("Wallpaper too large");
-            byte[] data = TvCloud.read(c.getInputStream(), limit);
+            byte[] data = TvCloud.read(response.takeBody(), limit);
             long expected = CompatApi.contentLength(c);
             if (expected >= 0 && expected != data.length) throw new IOException("Incomplete wallpaper");
             if (closed) throw new IOException("Gallery closed");

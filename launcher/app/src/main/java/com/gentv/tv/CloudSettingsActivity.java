@@ -33,7 +33,23 @@ public final class CloudSettingsActivity extends Activity {
     private Button skip;
     private boolean mandatory;
     private boolean motion;
-    private File verified;
+    private final InstallHandoff installHandoff = new InstallHandoff();
+    private boolean installing;
+
+    @Override protected void onResume() {
+        super.onResume();
+        installHandoff.resume();
+    }
+
+    @Override protected void onPause() {
+        installHandoff.pause();
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        installHandoff.close();
+        super.onDestroy();
+    }
 
     private void mandatory(boolean required) {
         mandatory = required;
@@ -324,16 +340,19 @@ public final class CloudSettingsActivity extends Activity {
                     }
                 }
                 if (routeFailure != null) throw routeFailure;
-                PackageManager pm=getPackageManager();
-                PackageInfo apk=pm.getPackageArchiveInfo(file.getPath(),PackageManager.GET_SIGNATURES);
-                PackageInfo own=pm.getPackageInfo(getPackageName(),PackageManager.GET_SIGNATURES);
-                if(apk==null || !getPackageName().equals(apk.packageName) || apk.versionCode!=version || apk.versionCode<=BuildConfig.VERSION_CODE
-                        || apk.signatures==null || !java.util.Arrays.equals(own.signatures,apk.signatures)) throw new IOException("Package verification failed");
-                File ready=new File(getCacheDir(),"updates/gentv.apk");
-                if(!file.renameTo(ready)) throw new IOException("Cannot commit update");
-                TvCloud.prefs(this).edit().putString("pendingHash",hash).putLong("pendingVersion",version).commit();
+                // fetchUpdate already verified the full checksum. Verify this same file's package before publishing it.
+                UpdatePackage.verifyArchive(this, file, version);
+                File ready = UpdatePackage.cachedFile(file.getParentFile(), version, hash);
+                if (!file.renameTo(ready)) throw new IOException("Cannot commit update");
+                if (!TvCloud.prefs(this).edit().putString("pendingHash", hash).putLong("pendingVersion", version).commit()) {
+                    throw new IOException("Cannot save pending update");
+                }
                 ProductEvents.send(this, "update", "step", "download", "result", "ok", "route", tryBackup ? "primary" : "backup");
-                verified=UpdatePackage.verified(this); runOnUiThread(()->{ if(!isFinishing()&&!isDestroyed()) install(); });
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    installing = true;
+                    installHandoff.whenResumed(() -> installVerified(ready));
+                });
             } catch(Exception e) {
                 android.util.Log.w("GenTV.Update", "Update download failed", e); file.delete();
                 ProductEvents.send(this, "update", "step", "download", "result", "fail", "route", tryBackup ? "primary" : "backup",
@@ -354,17 +373,30 @@ public final class CloudSettingsActivity extends Activity {
     /** Downloads one route into {@code file} and checks the pinned SHA-256; the caller checks the package. */
     private void fetchUpdate(String route, File file, String hash, String name) throws Exception {
         HttpURLConnection c = TvCloud.openUpdate(route);
-        try {
-            if(c.getResponseCode()!=200) throw new IOException("Download refused");
+        try (HttpResponse response = new HttpResponse(c)) {
+            if(response.status()!=200) throw new IOException("Download refused");
             String type = c.getContentType();
             if (type != null && type.startsWith("text/html")) throw new IOException("Download returned a page");
             long length=c.getContentLength();
             if(length>UpdatePackage.MAX_APK_BYTES) throw new IOException("APK too large");
             MessageDigest digest=MessageDigest.getInstance("SHA-256");
-            try(InputStream in=c.getInputStream(); OutputStream out=new FileOutputStream(file)) {
-                byte[] buf=new byte[8192]; int n; long total=0;
-                while((n=in.read(buf))!=-1) { total+=n; if(total>UpdatePackage.MAX_APK_BYTES) throw new IOException("APK too large"); out.write(buf,0,n); digest.update(buf,0,n);
-                    if(length>0) { final int percent=(int)(total*100/length); runOnUiThread(()->showProgress(percent)); } }
+            try(InputStream in=response.takeBody(); OutputStream out=new FileOutputStream(file)) {
+                byte[] buf = new byte[8192];
+                long total = 0;
+                int n, lastPercent = -1;
+                while ((n = in.read(buf)) != -1) {
+                    total += n;
+                    if (total > UpdatePackage.MAX_APK_BYTES) throw new IOException("APK too large");
+                    out.write(buf, 0, n);
+                    digest.update(buf, 0, n);
+                    if (length > 0) {
+                        int percent = (int) Math.min(100, total * 100 / length);
+                        if (percent != lastPercent) {
+                            lastPercent = percent;
+                            runOnUiThread(() -> showProgress(percent));
+                        }
+                    }
+                }
             }
             runOnUiThread(()->{ if(!isFinishing()&&!isDestroyed()) working(getString(R.string.update_downloading_title, name), getString(R.string.update_verifying)); });
             StringBuilder actual=new StringBuilder(); for(byte b:digest.digest()) actual.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
@@ -378,26 +410,57 @@ public final class CloudSettingsActivity extends Activity {
     }
 
     private void install() {
-        try {
-            verified=UpdatePackage.verified(this);
-            if(ApkInstaller.askPermission(this, "update")) {
-                settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_permission_title), getString(R.string.cloud_install_permission));
-                offer(R.string.update_install_now, this::install);
-                ProductEvents.send(this, "update", "step", "install", "result", "needs_permission");
-                return;
+        if (installing || isFinishing() || isDestroyed()) return;
+        installing = true;
+        working(getString(R.string.update_ready_title), getString(R.string.update_verifying));
+        WORK.execute(() -> {
+            try {
+                File verified = UpdatePackage.verified(getApplicationContext());
+                runOnUiThread(() -> installHandoff.whenResumed(() -> installVerified(verified)));
+            } catch (Exception failure) {
+                runOnUiThread(() -> installFailed(updateFailure(failure)));
             }
-            ApkInstaller.openScreen(this, verified, -1, WORK, () -> {
-                ProductEvents.send(this, "update", "step", "install", "result", "fail", "reason", "installer_unavailable");
-                TvCloud.prefs(this).edit().remove("pendingHash").remove("pendingVersion").apply();
-                failed(true, this::check);
-            });
-            ProductEvents.send(this, "update", "step", "install", "result", "start");
-            settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_ready_title), getString(R.string.cloud_install_confirm));
+        });
+    }
+
+    private void installVerified(File verified) {
+        if (isFinishing() || isDestroyed()) return;
+        if (ApkInstaller.askPermission(this, "update")) {
+            installing = false;
+            settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_permission_title), getString(R.string.cloud_install_permission));
             offer(R.string.update_install_now, this::install);
-        } catch(Exception e) {
-            ProductEvents.send(this, "update", "step", "install", "result", "fail", "reason", updateFailure(e));
-            TvCloud.prefs(this).edit().remove("pendingHash").remove("pendingVersion").apply();
-            failed(true, this::check);
+            ProductEvents.send(this, "update", "step", "install", "result", "needs_permission");
+            return;
         }
+        ProductEvents.send(this, "update", "step", "install", "result", "start");
+        java.util.concurrent.atomic.AtomicInteger handoffJobs = new java.util.concurrent.atomic.AtomicInteger();
+        ApkInstaller.openScreen(this, verified, -1, task -> {
+            handoffJobs.incrementAndGet();
+            WORK.execute(() -> {
+                try {
+                    task.run();
+                } finally {
+                    // The installer posts route selection before returning. It can queue a session fallback there.
+                    runOnUiThread(() -> {
+                        if (handoffJobs.decrementAndGet() == 0) installHandoff.whenResumed(this::offerInstallAgain);
+                    });
+                }
+            });
+        }, () -> installFailed("installer_unavailable"));
+    }
+
+    private void offerInstallAgain() {
+        if (!installing || isFinishing() || isDestroyed()) return;
+        installing = false;
+        settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_ready_title), getString(R.string.cloud_install_confirm));
+        offer(R.string.update_install_now, this::install);
+    }
+
+    private void installFailed(String reason) {
+        if (isFinishing() || isDestroyed()) return;
+        installing = false;
+        ProductEvents.send(this, "update", "step", "install", "result", "fail", "reason", reason);
+        TvCloud.prefs(this).edit().remove("pendingHash").remove("pendingVersion").apply();
+        failed(true, this::check);
     }
 }

@@ -345,8 +345,8 @@ final class ShareCodeApkRepository {
     private static String fetchCatalogResponse(URL url, boolean official) throws IOException {
         HttpURLConnection connection = connect(url);
         connection.setRequestProperty("Cache-Control", "no-cache");
-        try {
-            int status = connection.getResponseCode();
+        try (HttpResponse response = new HttpResponse(connection)) {
+            int status = response.status();
             if (status == HttpURLConnection.HTTP_NOT_FOUND || status == HttpURLConnection.HTTP_CONFLICT) {
                 // Only GitHub itself can say a repository is missing; a proxy's 404 means try the next route.
                 if (!official) throw new GitHubUnavailable("Mirror catalog HTTP " + status);
@@ -361,7 +361,7 @@ final class ShareCodeApkRepository {
             }
             if (isHtml(connection.getContentType())) throw new GitHubUnavailable("Unexpected GitHub catalog response");
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(
-                    connection.getInputStream(), UTF_8))) {
+                    response.takeBody(), UTF_8))) {
                 StringBuilder json = new StringBuilder();
                 char[] buffer = new char[8192];
                 int count;
@@ -683,6 +683,7 @@ final class ShareCodeApkRepository {
             meter.start(best >= 0 && best != sourceIndex ? rates[best] : 0);
             logRoute("APK route " + (sourceIndex + 1) + "/" + urls.size() + " from " + offset + ": " + url.getHost());
             HttpURLConnection connection = null;
+            HttpResponse response = null;
             try {
                 connection = connect(url);
                 connection.setRequestProperty("Accept-Encoding", "identity");
@@ -695,7 +696,8 @@ final class ShareCodeApkRepository {
                     connection.setRequestProperty("Range", "bytes=" + offset + "-");
                     if (validator != null) connection.setRequestProperty("If-Range", validator);
                 }
-                int status = connection.getResponseCode();
+                response = new HttpResponse(connection);
+                int status = response.status();
                 long end;
                 boolean append = status == HttpURLConnection.HTTP_PARTIAL && requestRange;
                 String etag = connection.getHeaderField("ETag");
@@ -724,7 +726,7 @@ final class ShareCodeApkRepository {
                     throw new GitHubUnavailable("Download returned a page or metadata instead of an APK");
                 }
 
-                try (InputStream input = connection.getInputStream()) {
+                try (InputStream input = response.takeBody()) {
                     if (!append && offset > 0 && digest != null) {
                         // Keep the saved bytes if the server ignores Range. The final hash verifies
                         // the saved prefix and the newly downloaded suffix together.
@@ -776,6 +778,7 @@ final class ShareCodeApkRepository {
                     if (reconnects >= MAX_RECONNECTS || !isReconnectable(error)) throw error;
                 }
             } finally {
+                if (response != null) response.close();
                 if (connection != null) connection.disconnect();
             }
             progress.reconnecting(++reconnects, MAX_RECONNECTS);

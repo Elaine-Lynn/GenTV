@@ -19,19 +19,48 @@ final class UpdatePackage {
         return hex(MessageDigest.getInstance("SHA-256").digest(context.getPackageManager()
                 .getPackageInfo(context.getPackageName(),PackageManager.GET_SIGNATURES).signatures[0].toByteArray()));
     }
-    @SuppressWarnings("deprecation")
+    static File cachedFile(File directory, long version, String hash) throws IOException {
+        if (!hash.matches("[a-fA-F0-9]{64}")) throw new IOException("Missing update checksum");
+        return new File(directory, "gentv-" + version + "-" + hash.toLowerCase(java.util.Locale.ROOT) + ".apk");
+    }
+
+    /** Verify a pending download before handing it to the installer. Worker thread only. */
     static File verified(Context context) throws Exception {
-        File file=new File(context.getCacheDir(),"updates/gentv.apk");
-        if (!file.isFile() || file.length() == 0 || file.length() > MAX_APK_BYTES) throw new IOException("Missing update");
-        MessageDigest digest=MessageDigest.getInstance("SHA-256");
-        try(InputStream in=new FileInputStream(file)) { byte[] buf=new byte[8192]; int n; while((n=in.read(buf))!=-1)digest.update(buf,0,n); }
-        if (!hex(digest.digest()).equalsIgnoreCase(TvCloud.prefs(context).getString("pendingHash",""))) throw new IOException("Changed update");
-        PackageManager pm=context.getPackageManager();
-        PackageInfo apk=pm.getPackageArchiveInfo(file.getPath(),PackageManager.GET_SIGNATURES);
-        PackageInfo own=pm.getPackageInfo(context.getPackageName(),PackageManager.GET_SIGNATURES);
-        if(apk==null || !context.getPackageName().equals(apk.packageName) || apk.versionCode<=BuildConfig.VERSION_CODE
-                || apk.versionCode!=TvCloud.prefs(context).getLong("pendingVersion",0)
-                || apk.signatures==null || !java.util.Arrays.equals(own.signatures,apk.signatures)) throw new IOException("Invalid update package");
+        android.content.SharedPreferences prefs = TvCloud.prefs(context);
+        String hash = prefs.getString("pendingHash", "");
+        long version = prefs.getLong("pendingVersion", 0);
+        File directory = new File(context.getCacheDir(), "updates");
+        File file = cachedFile(directory, version, hash);
+        if (!file.isFile()) file = new File(directory, "gentv.apk"); // Pending updates from previous versions.
+        verifyChecksum(file, hash);
+        verifyArchive(context, file, version);
         return file;
+    }
+
+    static void verifyChecksum(File file, String hash) throws Exception {
+        long size = file.length();
+        if (!file.isFile() || size == 0 || size > MAX_APK_BYTES) throw new IOException("Missing update");
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        try (InputStream in = new FileInputStream(file)) {
+            byte[] buffer = new byte[8192];
+            long total = 0;
+            int count;
+            while ((count = in.read(buffer)) != -1) {
+                total += count;
+                if (total > size) throw new IOException("Changed update");
+                digest.update(buffer, 0, count);
+            }
+            if (total != size || !hex(digest.digest()).equalsIgnoreCase(hash)) throw new IOException("Changed update");
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    static void verifyArchive(Context context, File file, long version) throws Exception {
+        PackageManager pm = context.getPackageManager();
+        PackageInfo apk = pm.getPackageArchiveInfo(file.getPath(), PackageManager.GET_SIGNATURES);
+        PackageInfo own = pm.getPackageInfo(context.getPackageName(), PackageManager.GET_SIGNATURES);
+        if (apk == null || !context.getPackageName().equals(apk.packageName) || apk.versionCode <= BuildConfig.VERSION_CODE
+                || apk.versionCode != version || apk.signatures == null
+                || !java.util.Arrays.equals(own.signatures, apk.signatures)) throw new IOException("Invalid update package");
     }
 }

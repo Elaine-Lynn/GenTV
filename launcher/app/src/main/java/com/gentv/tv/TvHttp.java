@@ -101,8 +101,8 @@ final class TvHttp {
                 }
             }
             return response;
-        } catch (IOException failed) {
-            response.close();
+        } catch (IOException | RuntimeException failed) {
+            try { response.close(); } catch (RuntimeException ignored) { /* Keep the validation failure. */ }
             throw failed;
         }
     }

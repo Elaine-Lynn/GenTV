@@ -151,9 +151,10 @@ final class ExtensionCatalog {
         HttpURLConnection c = requests.open(base + "extensions");
         c.setRequestProperty("Accept-Encoding", "identity");
         byte[] bytes;
-        try {
-            if (c.getResponseCode() != 200) throw new IOException("Extensions HTTP " + c.getResponseCode());
-            bytes = TvCloud.read(c.getInputStream(), MAX_CATALOG);
+        try (HttpResponse response = new HttpResponse(c)) {
+            int status = response.status();
+            if (status != 200) throw new IOException("Extensions HTTP " + status);
+            bytes = TvCloud.read(response.takeBody(), MAX_CATALOG);
         } finally { requests.release(c); }
         List<Entry> entries = parse(new String(bytes, UTF8), base, chinese);
         write(new AtomicFile(cacheFile), bytes);
@@ -355,10 +356,11 @@ final class ExtensionCatalog {
         HttpURLConnection c = requests.open(url);
         c.setRequestProperty("Accept-Encoding", "identity");
         byte[] data;
-        try {
-            if (c.getResponseCode() != 200) throw new IOException("Screenshot HTTP " + c.getResponseCode());
+        try (HttpResponse response = new HttpResponse(c)) {
+            int status = response.status();
+            if (status != 200) throw new IOException("Screenshot HTTP " + status);
             if (CompatApi.contentLength(c) > MAX_IMAGE) throw new IOException("Screenshot too large");
-            data = TvCloud.read(c.getInputStream(), MAX_IMAGE);
+            data = TvCloud.read(response.takeBody(), MAX_IMAGE);
             long expected = CompatApi.contentLength(c);
             if (expected >= 0 && expected != data.length) throw new IOException("Incomplete screenshot");
         } finally { requests.release(c); }

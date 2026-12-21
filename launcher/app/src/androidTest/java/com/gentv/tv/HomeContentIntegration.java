@@ -21,7 +21,7 @@ public final class HomeContentIntegration {
     private static final String KEY="com.gentv.example.homecontent/com.gentv.example.ExampleActivity";
     private int checks;
     private void check(boolean okay,String why){if(!okay)throw new AssertionError(why);checks++;}
-    private Object field(Object object,String name) throws Exception {Field f=object.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(object);}
+    private Object field(Object object,String name) throws ReflectiveOperationException {Field f=object.getClass().getDeclaredField(name);f.setAccessible(true);return f.get(object);}
     private View text(View v,String needle){if(v instanceof TextView&&((TextView)v).getText().toString().contains(needle))return v;
         if(v instanceof ViewGroup)for(int i=0;i<((ViewGroup)v).getChildCount();i++){View found=text(((ViewGroup)v).getChildAt(i),needle);if(found!=null)return found;}return null;}
     private void ui(Runnable action){Throwable[] failed={null};runner.runOnMainSync(()->{try{action.run();}catch(Throwable e){failed[0]=e;}});if(failed[0]!=null)throw new AssertionError(failed[0]);}
@@ -129,7 +129,17 @@ public final class HomeContentIntegration {
             check(callback!=null,"callback bound for foreign UID test");
             if(callback!=null){android.os.Message forged=android.os.Message.obtain(null,HomeContentController.SNAPSHOT);
                 forged.arg1=(Integer)field(controller,"generation");Bundle b=new Bundle();b.putString("snapshot","{\"protocolMajor\":1,\"snapshotId\":\"forged\",\"template\":\"summary\",\"privacy\":\"public\",\"ttlSeconds\":30,\"title\":\"forged\",\"items\":[{\"id\":\"x\",\"title\":\"forged\"}]}");forged.setData(b);callback.send(forged);}
-            Thread.sleep(2300);ui(()->check(!controller.visible(),"timeout including bounded retry and foreign UID response cannot display"));
+            Thread.sleep(2300);
+            ui(() -> {
+                check(!controller.visible(), "timeout and foreign UID response cannot display");
+                try {
+                    check(field(controller, "connection") == null, "timeout unbinds the provider");
+                } catch (ReflectiveOperationException error) {
+                    throw new AssertionError(error);
+                }
+                check(controller.sourceKey() == null, "timeout clears the request key");
+                check(page.findViewById(R.id.heroName).isShown(), "timeout restores the dock title");
+            });
             mode("expiry");awaitTemplate(controller,"expiry");Thread.sleep(1150);ui(()->check(!controller.visible(),"snapshot TTL expires without stale display"));
             mode("refresh");awaitTemplate(controller,"refresh");ui(()->check(controller.enter(),"focus before refresh"));
             Thread.sleep(3300);ui(()->{check(controller.visible(),"foreground refresh remains visible");check(controller.inContent(),"foreground refresh preserves input focus");});

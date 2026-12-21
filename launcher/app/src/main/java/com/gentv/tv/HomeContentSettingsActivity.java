@@ -132,6 +132,8 @@ public final class HomeContentSettingsActivity extends Activity {
     private Typeface fontMedium;
     private Typeface fontRegular;
     private ExtensionGallery gallery;
+    private final DialogSlot<Dialog> detailDialog = new DialogSlot<>(Dialog::dismiss);
+    private final DialogSlot<Dialog> detailOverlay = new DialogSlot<>(Dialog::dismiss);
 
     private ExtensionCatalog catalogSource;
     private CatalogState catalogState = CatalogState.LOADING;
@@ -282,6 +284,8 @@ public final class HomeContentSettingsActivity extends Activity {
             installReceiverRegistered = false;
         }
         if (installDialog != null) installDialog.dismiss();
+        detailOverlay.close();
+        detailDialog.close();
         callbacks.close();
         screenshots.evictAll();
     }
@@ -650,7 +654,13 @@ public final class HomeContentSettingsActivity extends Activity {
     boolean cached(String url) { return screenshots.get(url) != null; }
 
     void showDetail(StoreEntry entry) {
+        if (destroyed || isFinishing() || isDestroyed()) return;
+        detailOverlay.dismiss();
         new ExtensionDetail(this, entry).open();
+    }
+
+    boolean showDetailWindow(Dialog dialog) {
+        return DialogSlot.show(this, detailDialog, dialog);
     }
 
     void openApp(StoreEntry entry) {
@@ -768,8 +778,7 @@ public final class HomeContentSettingsActivity extends Activity {
         prompt.setContentView(body);
         DialogMotion.configure(prompt, Math.min(getResources().getDisplayMetrics().widthPixels - dp(48), dp(600)),
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0.65f);
-        prompt.show();
-        yes.requestFocus();
+        if (DialogSlot.show(this, detailOverlay, prompt)) yes.requestFocus();
     }
 
     /** The whole description, on a sheet that scrolls with the remote's arrows; Back closes it. */
@@ -824,8 +833,7 @@ public final class HomeContentSettingsActivity extends Activity {
         sheet.setContentView(box);
         DialogMotion.configure(sheet, Math.min(getResources().getDisplayMetrics().widthPixels - dp(96), dp(640)),
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0.6f);
-        sheet.show();
-        scroll.requestFocus();
+        if (DialogSlot.show(this, detailOverlay, sheet)) scroll.requestFocus();
     }
 
     /** What happens after the press: Home focuses the app, or (with a dock) asks which first-row place it takes. */

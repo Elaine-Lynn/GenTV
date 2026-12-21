@@ -134,13 +134,13 @@ final class AppIconMirror {
     /** The new package-to-file list, or null when the server answered 304 Not Modified. */
     private static Map<String, String> fetchManifest(SharedPreferences prefs) throws IOException, JSONException {
         HttpURLConnection c = TvCloud.open(TvCloud.BASE + "app-icons");
-        try {
+        try (HttpResponse response = new HttpResponse(c)) {
             String etag = prefs.getString("etag", "");
             if (!etag.isEmpty()) c.setRequestProperty("If-None-Match", etag);
-            int status = c.getResponseCode();
+            int status = response.status();
             if (status == 304) return null;
             if (status != 200) throw new IOException("HTTP " + status);
-            Map<String, String> parsed = parse(new String(TvCloud.read(c.getInputStream(), MAX_MANIFEST), Charset.forName("UTF-8")));
+            Map<String, String> parsed = parse(new String(TvCloud.read(response.takeBody(), MAX_MANIFEST), Charset.forName("UTF-8")));
             String received = c.getHeaderField("ETag");
             prefs.edit().putString("etag", received == null ? "" : received).apply();
             return parsed;
@@ -166,9 +166,10 @@ final class AppIconMirror {
     private static byte[] download(String name) throws IOException {
         // Always the GenTV API itself: the file name, not the listed URL, decides what is fetched.
         HttpURLConnection c = TvCloud.open(TvCloud.BASE + "app-icons/" + name);
-        try {
-            if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
-            return TvCloud.read(c.getInputStream(), MAX_IMAGE);
+        try (HttpResponse response = new HttpResponse(c)) {
+            int status = response.status();
+            if (status != 200) throw new IOException("HTTP " + status);
+            return TvCloud.read(response.takeBody(), MAX_IMAGE);
         } finally { c.disconnect(); }
     }
 

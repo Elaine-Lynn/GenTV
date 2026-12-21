@@ -24,9 +24,10 @@ final class TvCloud {
     }
     static JSONObject json(String path) throws Exception {
         HttpURLConnection c = open(BASE + path);
-        try {
-            if (c.getResponseCode() != 200) throw new IOException("HTTP " + c.getResponseCode());
-            return new JSONObject(new String(read(c.getInputStream(), 65536), java.nio.charset.Charset.forName("UTF-8")));
+        try (HttpResponse response = new HttpResponse(c)) {
+            int status = response.status();
+            if (status != 200) throw new IOException("HTTP " + status);
+            return new JSONObject(new String(read(response.takeBody(), 65536), java.nio.charset.Charset.forName("UTF-8")));
         } finally { c.disconnect(); }
     }
     static JSONObject updateManifest(Context context) throws Exception {
@@ -55,9 +56,10 @@ final class TvCloud {
         Exception last = null;
         for (String route : GitHubMirrors.routes(BuildConfig.UPDATE_FALLBACK_URL)) {
             HttpURLConnection connection = external(route);
-            try {
-                if (connection.getResponseCode() != 200) throw new IOException("GitHub update HTTP " + connection.getResponseCode());
-                JSONObject fallback = new JSONObject(new String(read(connection.getInputStream(), 65536),
+            try (HttpResponse response = new HttpResponse(connection)) {
+                int status = response.status();
+                if (status != 200) throw new IOException("GitHub update HTTP " + status);
+                JSONObject fallback = new JSONObject(new String(read(response.takeBody(), 65536),
                         java.nio.charset.Charset.forName("UTF-8")));
                 validate(fallback, context);
                 if (!fallback.getString("url").startsWith("https://github.com/Elaine-Lynn/GenTV/releases/download/"))
@@ -114,14 +116,21 @@ final class TvCloud {
                     || "objects.githubusercontent.com".equalsIgnoreCase(host)))
                 throw new IOException("Unexpected update redirect");
             HttpURLConnection connection = external(url);
-            int status;
-            try { status = connection.getResponseCode(); }
-            catch (IOException failure) { connection.disconnect(); throw failure; }
-            if (status == 200) return connection;
-            String location = connection.getHeaderField("Location");
-            connection.disconnect();
-            if ((status != 301 && status != 302 && status != 303 && status != 307 && status != 308)
-                    || location == null) throw new IOException("Update download HTTP " + status);
+            boolean handedOff = false;
+            String location;
+            try {
+                int status = connection.getResponseCode();
+                if (status == 200) {
+                    handedOff = true;
+                    return connection;
+                }
+                HttpResponse.discard(connection, status);
+                location = connection.getHeaderField("Location");
+                if ((status != 301 && status != 302 && status != 303 && status != 307 && status != 308)
+                        || location == null) throw new IOException("Update download HTTP " + status);
+            } finally {
+                if (!handedOff) connection.disconnect();
+            }
             try { url = uri.resolve(location).toString(); }
             catch (IllegalArgumentException bad) { throw new IOException("Invalid update redirect", bad); }
         }

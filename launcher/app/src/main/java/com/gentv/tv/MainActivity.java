@@ -160,6 +160,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private String liveTvPkg;
     /** Launcher settings' change count this Home was built with (see onResume). */
     private long settingsRevision;
+    private ThemeSnapshot builtTheme;
+    private final Runnable refreshTheme = this::refreshThemeIfReady;
     private final ScreensaverIdle screensaverIdle = new ScreensaverIdle();
     private int screensaverMinutes;
     private String screensaverStyle = ScreensaverIdle.STYLE_AERIAL;
@@ -493,7 +495,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         setContentView(R.layout.activity_main);
         density = getResources().getDisplayMetrics().density;
         // config.xml, overlaid by config.json from a pushed theme (see Config).
-        Config cfg = Config.load(this);
+        builtTheme = Config.theme(this);
+        Config cfg = Config.load(this, builtTheme);
         TileStyle.load(this);   // tile shape and corner radius from Launcher settings, before any tile is laid out
         DesktopStore.initialize(this);
         loadHomeKeyMappings(cfg);
@@ -1250,6 +1253,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return;
         }
         headerResumed = true;
+        handler.postDelayed(refreshTheme, 500);
         if (hasWindowFocus()) hisensePicture.enter(this);
         screensaverOpening = false;
         // A fresh install fetches the first kitten video once and switches to it when it lands.
@@ -1328,6 +1332,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void refreshUpdateDot() {
         if (isFinishing() || isDestroyed()) return;
         UpdateDot.overlay(findViewById(R.id.btnSettings), TvCloud.updateAvailable(this));
+    }
+
+    private void refreshThemeIfReady() {
+        if (!headerResumed || isFinishing() || isDestroyed()) return;
+        ThemeSnapshot latest = Config.theme(this);
+        if (Config.themeNeedsRebuild(this, builtTheme, latest)) {
+            if (hasWindowFocus() && !inWallpaperMode && !reordering) {
+                rebuildHome();
+                return;
+            }
+        } else if (latest.signature != null && !Config.themeLoading()) {
+            return;
+        }
+        handler.postDelayed(refreshTheme, 1000);
     }
 
     /** Launcher settings' change count (Config.SETTINGS_REVISION_KEY); onResume rebuilds Home when it moved. */
@@ -1574,6 +1592,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onPause() {
+        handler.removeCallbacks(refreshTheme);
         settingsKeyResumed = false;
         SettingsKey.desktopFocused(this, false);
         if (waitingForUnlock) { super.onPause(); return; }
@@ -1726,6 +1745,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onDestroy() {
+        handler.removeCallbacks(refreshTheme);
         settingsKeyResumed = false;
         SettingsKey.desktopFocused(this, false);
         appLoads.close();

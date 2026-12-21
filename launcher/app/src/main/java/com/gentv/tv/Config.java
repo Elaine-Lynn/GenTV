@@ -14,11 +14,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -58,7 +54,6 @@ final class Config {
     static boolean settingsChanged(long seen, long current) {
         return seen != current;
     }
-    private static final String THEME_REVISION_NAME = "theme_revision";
     private static final String THEME_SIGNATURE_KEY = "theme_signature";
 
     final List<String> dockApps;
@@ -397,21 +392,60 @@ final class Config {
     private static final ExternalFolder THEME_FOLDER =
             new ExternalFolder(task -> new Thread(task, "gentv-theme-folder").start());
 
+    private static final java.util.concurrent.Executor THEME_WORK =
+            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static volatile ThemeSnapshot theme;
+    private static volatile boolean themeLoading;
+    private static long nextThemeCheck;
+
     /** The folder the theme tools push into; null when external storage is unavailable. */
     static File dir(Context ctx) {
         Context app = ctx.getApplicationContext() == null ? ctx : ctx.getApplicationContext();
-        return THEME_FOLDER.get(() -> ctx.getExternalFilesDir(null), () -> {
-            // A context of its own: getExternalFilesDir holds its context's lock while the storage service answers,
-            // and the main thread takes the application context's lock for getFilesDir and getCacheDir.
-            try {
-                return app.createConfigurationContext(app.getResources().getConfiguration()).getExternalFilesDir(null);
-            } catch (RuntimeException unavailable) {
-                return null;
+        // Keep the storage service's context lock away from callers of getFilesDir/getCacheDir.
+        ExternalFolder.Asker ask = () ->
+                app.createConfigurationContext(app.getResources().getConfiguration()).getExternalFilesDir(null);
+        return THEME_FOLDER.get(ask, ask, Looper.myLooper() != Looper.getMainLooper(), SystemClock.elapsedRealtime());
+    }
+
+    static ThemeSnapshot theme(Context ctx) {
+        Context app = ctx.getApplicationContext() == null ? ctx : ctx.getApplicationContext();
+        File copy = new File(ctx.getFilesDir(), FILE_NAME);
+        if (theme == null) {
+            ThemeSnapshot cached = ThemeSnapshot.cached(copy);
+            synchronized (THEME_WORK) { if (theme == null) theme = cached; }
+        }
+        synchronized (THEME_WORK) {
+            long now = SystemClock.elapsedRealtime();
+            if (!themeLoading && now >= nextThemeCheck) {
+                themeLoading = true;
+                nextThemeCheck = now + ExternalFolder.RETRY_MS;
+                THEME_WORK.execute(() -> {
+                    try {
+                        boolean mounted = Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState());
+                        theme = ThemeSnapshot.load(copy, mounted ? dir(app) : null);
+                    } catch (RuntimeException unavailable) {
+                        Log.w(TAG, "Cannot read theme storage", unavailable);
+                    } finally {
+                        synchronized (THEME_WORK) { themeLoading = false; }
+                    }
+                });
             }
-        }, Looper.myLooper() != Looper.getMainLooper(), SystemClock.elapsedRealtime());
+        }
+        return theme;
+    }
+
+    static boolean themeLoading() { return themeLoading; }
+
+    static boolean themeNeedsRebuild(Context context, ThemeSnapshot previous, ThemeSnapshot latest) {
+        return latest.differsFrom(previous) || latest.resetsChoices(context
+                .getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE).getString(THEME_SIGNATURE_KEY, null));
     }
 
     static Config load(Context ctx) {
+        return load(ctx, theme(ctx));
+    }
+
+    static Config load(Context ctx, ThemeSnapshot theme) {
         Resources res = ctx.getResources();
         List<String> dock = new ArrayList<>(Arrays.asList(res.getStringArray(R.array.dock_apps)));
         boolean fillDock = res.getBoolean(R.bool.fill_dock);
@@ -525,10 +559,7 @@ final class Config {
         inputKeycodes = intArray(routes, "input_key_keycodes", inputKeycodes);
         handleViewInputs = bool(routes, "handle_view_inputs", handleViewInputs);
 
-        File dir = dir(ctx);
-        File file = dir != null ? new File(dir, FILE_NAME) : null;
-        boolean mounted = Environment.MEDIA_MOUNTED.equals(Environment.getExternalStorageState());
-        JSONObject json = readOverlay(ctx, file, mounted);
+        JSONObject json = theme.overlay;
         if (json != null) {
             applied = true;
             dock = stringList(json, "dock_apps", dock);
@@ -633,16 +664,14 @@ final class Config {
         // A theme push or reset invalidates choices made on the TV. On first use, remember the
         // current theme without clearing choices from an older launcher version.
         SharedPreferences choices = ctx.getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE);
-        // Unmounted storage looks like a theme reset; compare only once the file is readable.
-        if (mounted) syncThemeChoices(choices, dir, file);
+        if (theme.signature != null) syncThemeChoices(choices, theme);
         int chosenColumns = choices.getInt(COLUMNS_KEY, columns);
         if (chosenColumns >= MIN_COLUMNS && chosenColumns <= MAX_COLUMNS) columns = chosenColumns;
         // Rows below the dock are no longer chosen on the TV: a choice saved by an older version is left unused, so
         // the theme's (or config.xml's) count applies.
         animations = choices.getBoolean("animations", animations);
         advancedEffects = choices.getBoolean("advanced_effects", advancedEffects);
-        File wallpaper = dir != null ? new File(dir, WALLPAPER_NAME) : null;
-        if (wallpaper != null && !(wallpaper.isFile() && wallpaper.length() > 0)) wallpaper = null;
+        File wallpaper = theme.wallpaper;
         // A theme can also switch the wallpaper off while the file is still there.
         boolean wallpaperEnabled = json == null || bool(json, "wallpaper", true);
         if (!wallpaperEnabled) wallpaper = null;
@@ -656,15 +685,14 @@ final class Config {
         // An unknown order must not silently change how an existing collection rotates.
         if (!WallpaperRotation.validOrder(wallpaperOrder)) wallpaperOrder = WallpaperRotation.ORDER_SHUFFLE;
         List<File> wallpapers = new ArrayList<>();
-        if (rotationMinutes > 0 && dir != null && wallpaperEnabled) {
-            wallpapers.addAll(WallpaperRotation.images(new File(dir, "wallpapers")));
+        if (rotationMinutes > 0 && wallpaperEnabled) {
+            wallpapers.addAll(theme.images);
         }
         if (wallpapers.isEmpty() && wallpaper != null) wallpapers.add(wallpaper);
         // An on-TV wallpaper pick overrides the theme: a filename from the wallpapers/
         // collection, or "none". Unset means the theme decides (off by default).
         String wallpaperChoice = choices.getString(WALLPAPER_CHOICE_KEY, null);
-        List<File> chosen = WallpaperRotation.chosen(dir == null ? Collections.emptyList()
-                : WallpaperRotation.images(new File(dir, "wallpapers")), wallpaper, wallpaperChoice);
+        List<File> chosen = WallpaperRotation.chosen(theme.images, wallpaper, wallpaperChoice);
         if (chosen != null) {
             wallpapers.clear();
             wallpapers.addAll(chosen);
@@ -731,86 +759,19 @@ final class Config {
         return races;
     }
 
-    private static void syncThemeChoices(SharedPreferences choices, File dir, File config) {
-        File revision = dir == null ? null : new File(dir, THEME_REVISION_NAME);
-        String token = revisionToken(revision);
-        String signature = fileStamp(config) + ":" + token;
+    private static void syncThemeChoices(SharedPreferences choices, ThemeSnapshot theme) {
         String seen = choices.getString(THEME_SIGNATURE_KEY, null);
-        if (seen == null) {
-            // Existing preferences survive an app upgrade, unless the first launch follows an
-            // explicit theme push or reset by the updated tools.
-            SharedPreferences.Editor editor = choices.edit();
-            if (!"absent".equals(token)) editor.remove("columns").remove("animations")
-                    .remove("advanced_effects").remove(ROWS_BELOW_DOCK_KEY).remove(WALLPAPER_CHOICE_KEY)
-                    .remove(DOCK_OPACITY_KEY).remove(TileStyle.SHAPE_KEY).remove(TileStyle.CORNER_KEY).remove(TileStyle.SPACING_KEY);
-            editor.putString(THEME_SIGNATURE_KEY, signature).commit();
-        } else if (!seen.equals(signature)) {
-            choices.edit().remove("columns").remove("animations").remove("advanced_effects")
-                    .remove(ROWS_BELOW_DOCK_KEY).remove(WALLPAPER_CHOICE_KEY).remove(DOCK_OPACITY_KEY)
-                    .remove(TileStyle.SHAPE_KEY).remove(TileStyle.CORNER_KEY).remove(TileStyle.SPACING_KEY)
-                    .putString(THEME_SIGNATURE_KEY, signature).commit();
-        }
+        if (theme.signature.equals(seen)) return;
+        SharedPreferences.Editor editor = choices.edit();
+        if (theme.resetsChoices(seen)) editor.remove("columns").remove("animations").remove("advanced_effects")
+                .remove(ROWS_BELOW_DOCK_KEY).remove(WALLPAPER_CHOICE_KEY).remove(DOCK_OPACITY_KEY)
+                .remove(TileStyle.SHAPE_KEY).remove(TileStyle.CORNER_KEY).remove(TileStyle.SPACING_KEY);
+        editor.putString(THEME_SIGNATURE_KEY, theme.signature).apply();
     }
 
     /** The dock band opacity chosen in Launcher settings, or the theme's when none (or an out-of-range one) is saved. */
     static int chosenDockOpacity(int chosen, int theme) {
         return chosen >= 30 && chosen <= 100 ? chosen : theme;
-    }
-
-    private static String fileStamp(File file) {
-        return file != null && file.isFile() ? file.length() + "@" + file.lastModified() : "absent";
-    }
-
-    private static String revisionToken(File file) {
-        if (file == null || !file.isFile() || file.length() > 64) return "absent";
-        try (InputStream in = new FileInputStream(file)) {
-            byte[] bytes = new byte[(int) file.length()];
-            int n = in.read(bytes);
-            return n > 0 ? new String(bytes, 0, n, Charset.forName("US-ASCII")) : "absent";
-        } catch (Exception ignored) {
-            return "absent";
-        }
-    }
-
-    /** Reads and parses the overlay; any problem means "no overlay", never a crash on the home screen. */
-    /**
-     * The overlay, or before external storage is mounted, the copy kept from the last time it was read. Home can
-     * start before the card is mounted (seen at every boot on a Xiaomi MiTV-MTEQ0), and without the copy it comes
-     * up with the built-in dock order. A missing file on mounted storage still means no overlay.
-     */
-    private static JSONObject readOverlay(Context ctx, File file, boolean mounted) {
-        File copy = new File(ctx.getFilesDir(), FILE_NAME);
-        if (!mounted) return read(copy);
-        JSONObject json = read(file);
-        if (json == null) {
-            copy.delete();
-        } else {
-            try (FileOutputStream out = new FileOutputStream(copy)) {
-                out.write(json.toString().getBytes(Charset.forName("UTF-8")));
-            } catch (IOException e) {
-                Log.w(TAG, "could not keep a copy of " + file + ": " + e.getMessage());
-            }
-        }
-        return json;
-    }
-
-    private static JSONObject read(File file) {
-        if (file == null || !file.isFile()) return null;
-        if (file.length() > 64 * 1024) {
-            Log.w(TAG, "ignoring " + file + ": larger than 64 KB");
-            return null;
-        }
-        try (InputStream in = new FileInputStream(file)) {
-            byte[] buf = new byte[(int) file.length()];
-            int n = 0, r;
-            while (n < buf.length && (r = in.read(buf, n, buf.length - n)) > 0) n += r;
-            String text = new String(buf, 0, n, Charset.forName("UTF-8"));
-            if (text.startsWith("\uFEFF")) text = text.substring(1);   // Windows editors add a BOM
-            return new JSONObject(text);
-        } catch (Exception e) {
-            Log.w(TAG, "ignoring " + file + ": " + e.getMessage());
-            return null;
-        }
     }
 
     /** wallpaper_moods as JSON text (config.xml); empty or unreadable is no groups. */

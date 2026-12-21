@@ -372,7 +372,6 @@ final class WallpaperThumbnail {
         private static File remote(Context context) {
             if (!TvCloud.enabled()) return null;
             File directory = new File(context.getFilesDir(), "wallpapers");
-            if (!new File(directory, "playlist.json").isFile()) return null;
             try {
                 WallpaperCache cache = new WallpaperCache(directory, TvCloud.BASE + "wallpaper");
                 String selected = cache.state().optString("selected", "");

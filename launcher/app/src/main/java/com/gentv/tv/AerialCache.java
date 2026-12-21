@@ -184,13 +184,13 @@ class AerialCache {
             if (directory.getUsableSpace() < RESERVE_BYTES) return null;
             HttpURLConnection c = open(url);
             connection = c;
-            c.setRequestProperty("Accept-Encoding", "identity");
-            if (offset > 0) {
-                c.setRequestProperty("Range", "bytes=" + offset + "-");
-                c.setRequestProperty("If-Range", validator);
-            }
-            try {
-                int status = c.getResponseCode();
+            try (HttpResponse response = new HttpResponse(c)) {
+                c.setRequestProperty("Accept-Encoding", "identity");
+                if (offset > 0) {
+                    c.setRequestProperty("Range", "bytes=" + offset + "-");
+                    c.setRequestProperty("If-Range", validator);
+                }
+                int status = response.status();
                 long total;
                 if (status == 206 && offset > 0) {
                     Matcher m = RANGE.matcher(String.valueOf(c.getHeaderField("Content-Range")));
@@ -226,7 +226,7 @@ class AerialCache {
                     return null;
                 }
                 if (meta.length > 0) Files.write(metadata.toPath(), meta);
-                try (InputStream in = c.getInputStream(); FileOutputStream out = new FileOutputStream(part, offset > 0)) {
+                try (InputStream in = response.takeBody(); FileOutputStream out = new FileOutputStream(part, offset > 0)) {
                     byte[] buffer = new byte[64 * 1024]; int n;
                     long received = offset;
                     while (true) {

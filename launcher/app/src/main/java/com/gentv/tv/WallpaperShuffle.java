@@ -272,8 +272,10 @@ final class WallpaperShuffle {
         }
         HttpURLConnection connection = TvCloud.open(WallpaperGalleryActivity.assetUrl(target.path));
         String localId;
-        try {
-            localId = UserWallpaper.importDownload(context, connection.getInputStream(), target.video());
+        try (HttpResponse response = new HttpResponse(connection)) {
+            int status = response.status();
+            if (status != 200) throw new java.io.IOException("Wallpaper HTTP " + status);
+            localId = UserWallpaper.importDownload(context, response.takeBody(), target.video());
         } finally {
             connection.disconnect();
         }

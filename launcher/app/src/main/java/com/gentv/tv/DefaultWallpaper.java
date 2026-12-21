@@ -49,9 +49,10 @@ final class DefaultWallpaper {
                 local = WallpaperDownloads.local(app, ITEM_ID, path);
                 if (local == null) {
                     HttpURLConnection connection = TvCloud.open(WallpaperGalleryActivity.assetUrl(path));
-                    try {
-                        if (connection.getResponseCode() != 200) throw new java.io.IOException("HTTP " + connection.getResponseCode());
-                        local = UserWallpaper.importDownload(app, connection.getInputStream(), true);
+                    try (HttpResponse response = new HttpResponse(connection)) {
+                        int status = response.status();
+                        if (status != 200) throw new java.io.IOException("HTTP " + status);
+                        local = UserWallpaper.importDownload(app, response.takeBody(), true);
                     } finally {
                         connection.disconnect();
                     }

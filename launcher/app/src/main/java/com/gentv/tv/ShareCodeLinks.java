@@ -165,17 +165,17 @@ final class ShareCodeLinks {
         try {
             JSONObject body = new JSONObject().put("owner", owner()).put("name", name).put("url", url);
             HttpURLConnection connection = TvCloud.open(TvCloud.BASE + "share-codes");
-            try {
+            try (HttpResponse response = new HttpResponse(connection)) {
                 connection.setRequestMethod("POST");
                 connection.setDoOutput(true);
                 connection.setRequestProperty("Content-Type", "application/json; charset=utf-8");
                 byte[] payload = body.toString().getBytes(UTF_8);
                 connection.setFixedLengthStreamingMode(payload.length);
                 try (OutputStream output = connection.getOutputStream()) { output.write(payload); }
-                int status = connection.getResponseCode();
+                int status = response.status();
                 if (status == 409) return null;
                 if (status != 201) throw new ServerException("HTTP " + status);
-                String code = new JSONObject(new String(TvCloud.read(connection.getInputStream(), 8192), UTF_8))
+                String code = new JSONObject(new String(TvCloud.read(response.takeBody(), 8192), UTF_8))
                         .getString("code");
                 if (!validCode(code)) throw new ServerException("Unexpected code");
                 return code;
@@ -195,11 +195,11 @@ final class ShareCodeLinks {
     static Link lookup(String code) throws IOException {
         if (!TvCloud.enabled() || !validCode(code)) return null;
         HttpURLConnection connection = TvCloud.open(TvCloud.BASE + "share-codes/" + code);
-        try {
-            int status = connection.getResponseCode();
+        try (HttpResponse response = new HttpResponse(connection)) {
+            int status = response.status();
             if (status == 404) return null;
             if (status != 200) throw new ServerException("HTTP " + status);
-            JSONObject body = new JSONObject(new String(TvCloud.read(connection.getInputStream(), 8192), UTF_8));
+            JSONObject body = new JSONObject(new String(TvCloud.read(response.takeBody(), 8192), UTF_8));
             String name = body.optString("name");
             String url = shareUrl(body.optString("url"));
             if (!code.equals(body.optString("code")) || !validName(name) || url == null) {
@@ -260,10 +260,10 @@ final class ShareCodeLinks {
 
     private void unregister(String code) throws IOException {
         HttpURLConnection connection = TvCloud.open(TvCloud.BASE + "share-codes/" + code);
-        try {
+        try (HttpResponse response = new HttpResponse(connection)) {
             connection.setRequestMethod("DELETE");
             connection.setRequestProperty("X-GenTV-Owner", owner());
-            int status = connection.getResponseCode();
+            int status = response.status();
             // 404: already gone on the server, so only this TV's copy is left to remove.
             if (status != 204 && status != 404) throw new ServerException("HTTP " + status);
         } finally {

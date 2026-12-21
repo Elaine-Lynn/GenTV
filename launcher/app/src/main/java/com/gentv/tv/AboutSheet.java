@@ -45,7 +45,7 @@ final class AboutSheet {
         regular = UiFont.get(activity, R.string.font_regular);
     }
 
-    static Dialog show(Activity activity, Runnable checkUpdates) {
+    static Dialog create(Activity activity, Runnable checkUpdates) {
         return new AboutSheet(activity).build(checkUpdates);
     }
 
@@ -90,7 +90,6 @@ final class AboutSheet {
         int available = activity.getResources().getDisplayMetrics().widthPixels - px(48);
         DialogMotion.configure(dialog, Math.min(available, px(640)), ViewGroup.LayoutParams.WRAP_CONTENT, .66f);
         done.requestFocus();
-        dialog.show();
         return dialog;
     }
 

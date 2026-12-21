@@ -138,6 +138,7 @@ public final class WeatherActivity extends Activity {
     private String lastCityListSignature = "";
     private boolean initialFocusApplied;
     private int requestSeq;
+    private Dialog cityDialog;
     private Runnable pendingCitySwitch;
     private Runnable pendingRefreshLabelReset;
     private int debugPreviewWmo = -1;
@@ -189,6 +190,7 @@ public final class WeatherActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        dismissCityDialog();
         if (pageGlideAnimator != null) pageGlideAnimator.cancel();
         main.removeCallbacksAndMessages(null);
         pool.shutdownNow();
@@ -1016,9 +1018,9 @@ public final class WeatherActivity extends Activity {
         pool.execute(() -> {
             WeatherModels.City detected = WeatherApiClient.locateByIp(lang);
             if (detected == null) return;
-            WeatherStore.addOrPromoteCity(getApplicationContext(), detected, true);
             main.post(() -> {
                 if (isFinishing() || isDestroyed()) return;
+                WeatherStore.addOrPromoteCity(this, detected, true);
                 loadActiveCityAndRefresh(true, true);
             });
         });
@@ -1050,6 +1052,7 @@ public final class WeatherActivity extends Activity {
     }
 
     private void loadActiveCityAndRefresh(boolean forceNetwork, boolean animateTransition) {
+        final int seq = ++requestSeq;
         activeCity = WeatherStore.activeCity(this);
         syncCityTabs(false);
 
@@ -1070,7 +1073,6 @@ public final class WeatherActivity extends Activity {
             return;
         }
 
-        final int seq = ++requestSeq;
         final WeatherModels.City target = activeCity;
         final boolean hadCache = cached != null;
 
@@ -1079,7 +1081,7 @@ public final class WeatherActivity extends Activity {
                 WeatherModels.WeatherData fresh = WeatherApiClient.fetchWeather(target);
                 WeatherStore.saveWeather(getApplicationContext(), fresh);
                 main.post(() -> {
-                    if (isFinishing() || isDestroyed() || seq != requestSeq) return;
+                    if (isFinishing() || isDestroyed() || !currentRequest(seq, requestSeq, target.id, activeCity)) return;
                     activeData = fresh;
                     bindWeather(target, fresh, !hadCache);
                     statusHintText.setVisibility(View.INVISIBLE);
@@ -1087,7 +1089,7 @@ public final class WeatherActivity extends Activity {
                 });
             } catch (Exception err) {
                 main.post(() -> {
-                    if (isFinishing() || isDestroyed() || seq != requestSeq) return;
+                    if (isFinishing() || isDestroyed() || !currentRequest(seq, requestSeq, target.id, activeCity)) return;
                     if (refreshBtn != null) {
                         refreshBtn.animate().alpha(1f).setDuration(150).start();
                         refreshBtn.setText(R.string.refresh);
@@ -1097,6 +1099,10 @@ public final class WeatherActivity extends Activity {
                 });
             }
         });
+    }
+
+    static boolean currentRequest(int sent, int latest, String cityId, WeatherModels.City active) {
+        return sent == latest && active != null && cityId.equals(active.id);
     }
 
     private void bindWeather(WeatherModels.City city, WeatherModels.WeatherData d, boolean animateEntrance) {
@@ -1387,7 +1393,15 @@ public final class WeatherActivity extends Activity {
     // ============================================================
     // Apple Smoked-Glass Global City Search & IP Geolocation Modal
     // ============================================================
+    private void dismissCityDialog() {
+        Dialog dialog = cityDialog;
+        cityDialog = null;
+        if (dialog != null) dialog.dismiss();
+    }
+
     private void showCityDialog() {
+        if (isFinishing() || isDestroyed()) return;
+        dismissCityDialog();
         cancelPendingCitySwitch();
         Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -1506,7 +1520,7 @@ public final class WeatherActivity extends Activity {
                 }
                 List<WeatherModels.City> finalResults = results;
                 main.post(() -> {
-                    if (!dialog.isShowing()) return;
+                    if (cityDialog != dialog || !dialog.isShowing()) return;
                     searchResultsSection.removeAllViews();
                     searchResultsSection.addView(sectionLabel(getString(R.string.search_results)));
                     if (finalResults.isEmpty()) {
@@ -1551,6 +1565,7 @@ public final class WeatherActivity extends Activity {
             pool.execute(() -> {
                 WeatherModels.City detected = WeatherApiClient.locateByIp(lang);
                 main.post(() -> {
+                    if (cityDialog != dialog || !dialog.isShowing()) return;
                     locateBtn.setEnabled(true);
                     locateBtn.setText(R.string.auto_locate);
                     if (detected == null) {
@@ -1567,6 +1582,8 @@ public final class WeatherActivity extends Activity {
         });
 
         dialog.setOnDismissListener(d -> {
+            if (cityDialog != dialog) return;
+            cityDialog = null;
             if (addCityButton != null && getCurrentFocus() == null) {
                 focusActiveCityTab();
             }
@@ -1583,6 +1600,7 @@ public final class WeatherActivity extends Activity {
             window.setAttributes(lp);
             window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
         }
+        cityDialog = dialog;
         dialog.show();
         sheet.setAlpha(0f);
         sheet.setScaleX(0.96f);
