@@ -60,6 +60,9 @@ final class RemoteWallpaper {
     private long shownAt;
     private WallpaperBlur.Still current;
     private Runnable onImageChanged;
+    /** Main thread only: a video still is being decoded, and the count of pictures set, which outdates it. */
+    private boolean stillPending;
+    private int stillRequest;
 
     RemoteWallpaper(Context ctx,FrameLayout root,Config cfg,String endpoint,long interval,boolean localTest,java.util.function.BooleanSupplier localWallpaperPresent) {
         this.endpoint=endpoint;this.interval=interval;this.localTest=localTest;
@@ -93,26 +96,33 @@ final class RemoteWallpaper {
         finishTransition();
         if(chosenResource==0 && localWallpaperPresent.getAsBoolean()) { setStill(null); return; }
         if (UserWallpaper.isVideo(selectedWallpaper)) {
-            try {
-                BitmapFactory.Options options = new BitmapFactory.Options();
-                options.inJustDecodeBounds = true;
-                BitmapFactory.decodeFile(userVideoPreview.getAbsolutePath(), options);
-                if (options.outWidth > 0 && options.outHeight > 0
-                        && WallpaperSize.accepted(options.outWidth, options.outHeight)) {
-                    options.inJustDecodeBounds = false;
-                    options.inSampleSize = WallpaperSize.sampleSize(options.outWidth, options.outHeight, width, height);
-                    options.inPreferredConfig = bitmapConfig;
-                    Bitmap still = BitmapFactory.decodeFile(userVideoPreview.getAbsolutePath(), options);
-                    if (still != null && !WallpaperThumbnail.flat(still)) {
-                        setStill(new WallpaperBlur.Still(still, false));
-                        return;
-                    }
-                    if (still != null) still.recycle();
-                }
-            } catch (RuntimeException | OutOfMemoryError ignored) { /* Fall through to an empty frame. */ }
             // A missing or blank still (some TV decoders save a flat green frame) would flash before the video's
-            // first frame, as would another picture: show nothing until the video draws.
+            // first frame, as would another picture: show nothing until the still is known to be usable.
+            if (stillPending) return;   // Asked for already, and the frame is empty until it arrives.
             setStill(null);
+            if (closed) return;
+            // The still only covers the moment before the video draws, so Home does not wait for it: decoding it
+            // here held onCreate for seconds on TVs with slow storage or a slow JPEG decoder (ANR reports).
+            stillPending = true;
+            int request = stillRequest;
+            worker.execute(() -> {
+                WallpaperBlur.Still decoded = null;
+                try { decoded = videoStill(); }
+                finally {
+                    WallpaperBlur.Still still = decoded;
+                    main.post(() -> {
+                        stillPending = false;
+                        // Replaced or released while it was decoding: that newer state stands.
+                        if (closed || request != stillRequest || !showingFallback) {
+                            if (still != null) still.recycle();
+                            return;
+                        }
+                        if (still == null) return;
+                        setStill(still);
+                        if (onImageChanged != null) onImageChanged.run();
+                    });
+                }
+            });
             return;
         }
         try {
@@ -130,7 +140,27 @@ final class RemoteWallpaper {
             finishTransition();setStill(null);
         }
     }
+    /** The saved frame of the user's video wallpaper, or null when it is missing, unreadable or blank. Worker only. */
+    private WallpaperBlur.Still videoStill() {
+        try {
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inJustDecodeBounds = true;
+            BitmapFactory.decodeFile(userVideoPreview.getAbsolutePath(), options);
+            if (options.outWidth <= 0 || options.outHeight <= 0
+                    || !WallpaperSize.accepted(options.outWidth, options.outHeight)) return null;
+            options.inJustDecodeBounds = false;
+            options.inSampleSize = WallpaperSize.sampleSize(options.outWidth, options.outHeight, width, height);
+            options.inPreferredConfig = bitmapConfig;
+            Bitmap still = BitmapFactory.decodeFile(userVideoPreview.getAbsolutePath(), options);
+            if (still == null) return null;
+            if (WallpaperThumbnail.flat(still)) { still.recycle(); return null; }
+            return new WallpaperBlur.Still(still, false);
+        } catch (RuntimeException | OutOfMemoryError ignored) {
+            return null;
+        }
+    }
     private void setStill(WallpaperBlur.Still still) {
+        stillRequest++;
         current = still;
         if (still == null) image.setImageDrawable(null);
         else image.setImageBitmap(still.bitmap);
