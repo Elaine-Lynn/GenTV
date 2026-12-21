@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv`，GitHub Release、升级接口与官网已发布 3.7.35 / code57；手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，但应用身份与更新清单独立。
+电视包 `com.gentv.tv` 已通过 GitHub Release 和应用内主备更新通道发布 3.7.36 / code58。手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，应用身份与更新清单各自独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -11,6 +11,16 @@
 ```
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
+
+## 电视版 3.7.36 与 Gen 天气 1.0.3
+
+从发布提交 `613b7c2` 推送 `v3.7.36`，CI 和标签发布工作流通过。正式 TV APK 为 8,115,731 字节。主站源站、公网下载与 GitHub 附件的 APK 摘要一致，许可 ZIP 摘要也一致。发布沿用标准可选更新，`updatePrompt=standard`、`forceUpdate=false`。 [GitHub Release](https://github.com/Elaine-Lynn/GenTV/releases/tag/v3.7.36) · [发布目录](releases/v3.7.36/) · [更新日志](release-notes-v3.7.36.md)
+
+源站与公网的主更新接口均返回 3.7.36 / code58。GenTV 3.7.35 请求返回 `minSdk=17`，GenTV 3.7.27 请求返回 `minSdk=24`，3.6.x 兼容通道仍返回 3.6.1 / code21。GitHub 备用清单来自 `update-manifest` 的 `bf7ba91ffd4b1f8e79f2682e6ad490255bcfd59e`，同版 APK 摘要一致，`minSdk=24`。
+
+以 `0f5ffc5` 的服务端目录部署至 `/srv/gentv/wallpaper/releases/20261221T123341-849656`，`gentv-wallpaper` 健康检查通过。源站与公网扩展目录均返回 19 项，保留「今日热搜 定制版」和五张可下载截图。Gen 天气更新为 1.0.3 / code4，APK 为 124,128 字节，下载与目录的 SHA-256 均为 `b7ae1b9adc47e655138b8fc5a0ab0250ded24fb700c0e0456f3f057507e7964c`。服务端 Linux 全量 114 项单测通过。
+
+主站旧清单保存在 `/var/lib/gentv-tv/update.json.bak-v3.7.35`，上一版服务目录为 `/srv/gentv/wallpaper/releases/20261218T060455-793578`。TV 3.7.35 APK、许可 ZIP 和 Gen 天气 1.0.2 APK 均保留，摘要与旧版发布记录一致。
 
 ## 电视版 3.7.35
 
