@@ -34,7 +34,7 @@
         "Air quality",
         "Wind and sunset"
       ],
-      "versionName": "1.0.2",
+      "versionName": "1.0.3",
       "screenshots": [
         {
           "file": "gen-weather-home.jpg",
@@ -49,11 +49,11 @@
       ],
       "signingCertificateSha256": "8d5b5378f9056880f3036d44bc2f4a48322141fbb8d8bc91951d61a4652d997f",
       "apk": {
-        "file": "gen-weather-v1.0.2-code3.apk",
-        "versionName": "1.0.2",
-        "versionCode": 3,
-        "size": 123456,
-        "sha256": "2cf6e579a5ad1e7cb4ef58bc518be838adbda260c55bb8333635740a42c768c7"
+        "file": "gen-weather-v1.0.3-code4.apk",
+        "versionName": "1.0.3",
+        "versionCode": 4,
+        "size": 124128,
+        "sha256": "b7ae1b9adc47e655138b8fc5a0ab0250ded24fb700c0e0456f3f057507e7964c"
       }
     },
     {
