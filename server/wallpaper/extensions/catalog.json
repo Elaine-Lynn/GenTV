@@ -1740,6 +1740,74 @@
       ],
       "repository": "backrt/stk-code",
       "signingCertificateSha256": "90f7ea0d97e74f482ca8da15c0844e717d4cc4b74ce04b135be5c3020376a122"
+    },
+    {
+      "id": "chinesepoetry",
+      "package": "com.chinesepoetry.tv",
+      "source": "community",
+      "name": "诗词 TV 定制版",
+      "nameEn": "ChinesePoetryTV Custom",
+      "summary": "大屏古诗词学习与飞花令互动 TV 客户端，桌面直达每日一诗、接龙与名家推荐。",
+      "summaryEn": "TV Chinese poetry reader and word game with GenTV Home cards for daily poems and authors.",
+      "description": "面向 Android TV 的中华古诗词定制应用，收录小学至高中必背及课外名篇，支持按主题与诗人浏览、全局搜索、大屏正文阅读、诗词日历、飞花令填诗与诗词接龙闯关。接入 GenTV 首页九卡后，可在桌面直达今日推荐与互动入口。",
+      "descriptionEn": "A TV-adapted Chinese poetry app featuring school curriculum and classic poems, browsing by theme and poet, search, clean large-screen reading, poetry calendar, and interactive fill-in-the-blank and chain games on GenTV Home.",
+      "author": "earthpanda",
+      "authorEn": "earthpanda",
+      "tags": [
+        "教育",
+        "诗词",
+        "阅读"
+      ],
+      "tagsEn": [
+        "Education",
+        "Poetry",
+        "Reader"
+      ],
+      "homeShows": [
+        "每日推荐",
+        "飞花令",
+        "诗词接龙"
+      ],
+      "homeShowsEn": [
+        "Daily poem",
+        "Poetry game",
+        "Verse chain"
+      ],
+      "versionName": "0.1.4",
+      "screenshots": [
+        {
+          "file": "chinesepoetry-screenshot-134328-217028.webp",
+          "caption": "GenTV 首页九卡：每日一诗、飞花令、诗词接龙与名家主题推荐",
+          "captionEn": "GenTV Home nine-card grid for daily poem, games and poets"
+        },
+        {
+          "file": "chinesepoetry-screenshot-133943-341404.webp",
+          "caption": "应用内：学段分类、主题标签与诗人名录浏览",
+          "captionEn": "In the app: school grades, themes and poet directory"
+        },
+        {
+          "file": "chinesepoetry-screenshot-134018-620786.webp",
+          "caption": "应用内：诗词日历与飞花令字库入口",
+          "captionEn": "In the app: poetry calendar and character game hub"
+        },
+        {
+          "file": "chinesepoetry-screenshot-134050-353790.webp",
+          "caption": "应用内：诗人及诗词全文搜索",
+          "captionEn": "In the app: search by poet name and poem title"
+        },
+        {
+          "file": "chinesepoetry-screenshot-134146-399274.webp",
+          "caption": "应用内：古诗词大屏典雅正文阅读界面",
+          "captionEn": "In the app: large-screen classic poetry reading view"
+        },
+        {
+          "file": "chinesepoetry-screenshot-134216-231500.webp",
+          "caption": "应用内：飞花令选字填诗互动闯关",
+          "captionEn": "In the app: interactive character-filling poetry game"
+        }
+      ],
+      "repository": "earthpanda/ChinesePoetryTV",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
     }
   ]
 }
