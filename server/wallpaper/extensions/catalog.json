@@ -1855,33 +1855,33 @@
       "screenshots": [
         {
           "file": "gameontv-gentv-home.webp",
-          "caption": "GenTV 首页：Game on TV 桌面扩展入口",
-          "captionEn": "GenTV Home: Game on TV launcher integration"
+          "caption": "GenTV 桌面九卡：聚焦图标直达全城大胃王、3D 竞速与精品推荐",
+          "captionEn": "GenTV Home nine-card grid: jump straight into featured 3D and puzzle games"
         },
         {
           "file": "gameontv-app-home.webp",
-          "caption": "应用首页：21 款精品大屏游戏与分类精选",
-          "captionEn": "App home: 21 curated big-screen web games"
-        },
-        {
-          "file": "gameontv-app-detail.webp",
-          "caption": "游戏详情：实机预览与一键操作指引",
-          "captionEn": "Game detail: screenshots and quick controls guide"
+          "caption": "暖瓷大屏主页：手机单手方向遥控精准选游戏",
+          "captionEn": "Warm Porcelain TV home with one-hand phone D-Pad navigation"
         },
         {
           "file": "gameontv-app-remote.webp",
-          "caption": "手机遥控：单次扫码连接，跨游戏全程不断连",
-          "captionEn": "Phone remote: scan once and stay connected across games"
+          "caption": "单次扫码配对：局域网手机秒变遥控器，跨游戏全程不断连",
+          "captionEn": "Scan once on LAN for a persistent phone remote across every game"
         },
         {
           "file": "gameontv-app-gameplay-3d.webp",
-          "caption": "3D 竞速实机：支持方向盘与摇杆手柄流畅驾驶",
-          "captionEn": "Live 3D racing with D-pad and virtual gamepad control"
+          "caption": "横屏掌机摇杆：360° 摇杆与专属肩键畅玩 3D 科幻竞速",
+          "captionEn": "Landscape gamepad with 360-degree stick and shoulder keys for 3D racing"
+        },
+        {
+          "file": "gameontv-app-detail.webp",
+          "caption": "竖屏双拇指手柄：横竖屏一键切换，支持中英文双语自适应",
+          "captionEn": "Portrait dual-thumb gamepad with instant rotation and ZH/EN auto-switching"
         },
         {
           "file": "gameontv-app-gameplay-puzzle.webp",
-          "caption": "益智三消实机：手机触控直拖配合电视双环光标",
-          "captionEn": "Live match-3 board with direct-drag touch and TV cursor"
+          "caption": "1:1 触控直拖：手机触控板与电视双环光标实时同步玩三消",
+          "captionEn": "1:1 direct-drag touchpad synced live with the TV dual-ring cursor"
         }
       ],
       "repository": "backrt-dotcom/game_on_tv",
