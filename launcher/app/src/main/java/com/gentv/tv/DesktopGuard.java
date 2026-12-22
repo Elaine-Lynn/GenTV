@@ -155,7 +155,9 @@ final class DesktopGuard {
                         .remove("home_request_at").remove("home_request_boot");
                 if (stockHomes(context).contains(component)) change.putString("visit_package", component.getPackageName()).putString("visit_boot", boot(context));
                 else change.remove("visit_package");
-                change.commit();
+                // Readers share this process, so they see the change at once. Waiting for the disk here froze Home on
+                // slow storage; Android flushes the write when Home stops, before the process can be reclaimed.
+                change.apply();
             }
         } catch (RuntimeException unavailable) { }
     }

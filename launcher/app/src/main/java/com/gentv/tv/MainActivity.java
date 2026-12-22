@@ -3132,17 +3132,27 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (homeContent != null) {
             if (singleRow || position < COLUMNS) {
                 syncHomeContentScroll();
-                Rect header = new Rect();
-                clockBlock.getDrawingRect(header); root.offsetDescendantRectToMyCoords(clockBlock, header);
-                Rect tools = new Rect(); View toolbar = findViewById(R.id.topButtons);
-                toolbar.getDrawingRect(tools); root.offsetDescendantRectToMyCoords(toolbar, tools);
-                int top = Math.max(header.bottom, tools.bottom) + (int) (20 * density);
+                int top = Math.max(bottomInRoot(clockBlock), bottomInRoot(findViewById(R.id.topButtons)))
+                        + (int) (20 * density);
                 homeContent.focus(adapter.keyAt(position), contentDirection, top, (int) contentDockTop);
                 if (homeContent.visible()) hideHero();
                 else if (dockRow && homeContent.sourceKey() == null && !heroShown) showHero(position, contentDockTop);
             }
             // Below the first row the content stays and scrolls with the dock (see the grid scroll listener).
         }
+    }
+
+    /**
+     * The bottom edge of a header view in root coordinates, or 0 when it is not under root.
+     * offsetDescendantRectToMyCoords throws for such a view, and one TV reported the toolbar that way when Home was
+     * pressed on Home; the rest of the header then sets the edge.
+     */
+    private int bottomInRoot(View view) {
+        if (!CompatApi.isDescendantOf(root, view)) return 0;
+        Rect bounds = new Rect();
+        view.getDrawingRect(bounds);
+        root.offsetDescendantRectToMyCoords(view, bounds);
+        return bounds.bottom;
     }
 
     /** How long focus must rest before the nearby banners are decoded, so a quick run of presses queues nothing. */
