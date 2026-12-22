@@ -71,6 +71,7 @@ public final class HomeContentSettingsActivity extends Activity {
         final String author;
         final String tags;
         final String versionName;
+        final String iconUrl;
         final boolean official;
         final boolean listed;
         final List<ExtensionCatalog.Shot> screenshots;
@@ -94,13 +95,13 @@ public final class HomeContentSettingsActivity extends Activity {
         StoreEntry(String name, String subtitle, String description, String author, String tags,
                    String versionName, boolean official, boolean listed,
                    List<ExtensionCatalog.Shot> screenshots, HomeContentRegistry.Extension installed) {
-            this(ExtensionArt.OTHER, name, subtitle, description, author, tags, versionName, official, listed, screenshots,
-                    java.util.Collections.<String>emptyList(), installed,
+            this(ExtensionArt.OTHER, name, subtitle, description, author, tags, versionName, "", official, listed,
+                    screenshots, java.util.Collections.<String>emptyList(), installed,
                     installed == null ? "" : installed.activity.getPackageName(), null, null, null, false);
         }
 
         StoreEntry(ExtensionArt art, String name, String subtitle, String description, String author, String tags,
-                   String versionName, boolean official, boolean listed,
+                   String versionName, String iconUrl, boolean official, boolean listed,
                    List<ExtensionCatalog.Shot> screenshots, List<String> homeShows,
                    HomeContentRegistry.Extension installed,
                    String packageName, ExtensionCatalog.Repository repository, ExtensionCatalog.Apk apk,
@@ -108,6 +109,7 @@ public final class HomeContentSettingsActivity extends Activity {
             this.build = build;
             this.update = update;
             this.art = art;
+            this.iconUrl = iconUrl;
             this.homeShows = homeShows;
             this.packageName = packageName;
             this.repository = repository;
@@ -418,7 +420,7 @@ public final class HomeContentSettingsActivity extends Activity {
                     entry.apk, installed.signer, build, ExtensionUpdates.savedHash(this, build));
             if (state == ExtensionUpdates.State.UNKNOWN && hashedBuilds.add(entry.packageName)) unknown.add(build);
             catalog.add(new StoreEntry(ExtensionArt.forId(entry.id), entry.name, entry.summary, entry.description, entry.author,
-                    TextUtils.join(" · ", entry.tags), entry.versionName, entry.official, true,
+                    TextUtils.join(" · ", entry.tags), entry.versionName, entry.iconUrl, entry.official, true,
                     entry.screenshots, entry.homeShows, installed, entry.packageName,
                     entry.repository, entry.apk, build, state == ExtensionUpdates.State.UPDATE));
         }
@@ -652,6 +654,47 @@ public final class HomeContentSettingsActivity extends Activity {
     }
 
     boolean cached(String url) { return screenshots.get(url) != null; }
+
+    void loadCover(String url, int width, ImageView image, int padPx) {
+        if (destroyed || url == null || url.isEmpty()) return;
+        image.setTag(url);
+        Bitmap hit = screenshots.get(url);
+        if (hit != null) {
+            applyCoverBitmap(image, hit, padPx);
+            return;
+        }
+        ExtensionCatalog source = catalogSource;
+        if (source == null) return;
+        PageCallbacks<HomeContentSettingsActivity> ui = callbacks;
+        java.lang.ref.WeakReference<ImageView> target = new java.lang.ref.WeakReference<>(image);
+        imageLoader.submit(() -> {
+            Bitmap result;
+            try {
+                result = source.icon(url, width);
+            } catch (Exception | OutOfMemoryError failed) {
+                result = null;
+            }
+            Bitmap ready = result;
+            if (ready == null) return;
+            ui.post(page -> {
+                page.screenshots.put(url, ready);
+                ImageView v = target.get();
+                if (v == null || !url.equals(v.getTag())) return;
+                applyCoverBitmap(v, ready, padPx);
+            });
+        });
+    }
+
+    private static void applyCoverBitmap(ImageView image, Bitmap bitmap, int padPx) {
+        if (bitmap.getWidth() > bitmap.getHeight() * 1.2f) {
+            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            image.setPadding(0, 0, 0, 0);
+        } else {
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            image.setPadding(0, padPx, 0, padPx);
+        }
+        image.setImageBitmap(bitmap);
+    }
 
     void showDetail(StoreEntry entry) {
         if (destroyed || isFinishing() || isDestroyed()) return;

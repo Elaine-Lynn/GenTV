@@ -94,7 +94,7 @@ final class ExtensionCatalog {
     }
 
     static final class Entry {
-        final String id, packageName, name, summary, description, author, versionName;
+        final String id, packageName, name, summary, description, author, versionName, iconUrl;
         final boolean official;
         final List<String> tags;
         /** What the app shows on Home while its icon is focused, as short phrases; may be empty. */
@@ -106,9 +106,16 @@ final class ExtensionCatalog {
         Entry(String id, String packageName, boolean official, String name, String summary, String description,
               String author, String versionName, List<String> tags, List<String> homeShows, List<Shot> screenshots,
               Repository repository, Apk apk) {
+            this(id, packageName, official, name, summary, description, author, versionName, "",
+                    tags, homeShows, screenshots, repository, apk);
+        }
+
+        Entry(String id, String packageName, boolean official, String name, String summary, String description,
+              String author, String versionName, String iconUrl, List<String> tags, List<String> homeShows,
+              List<Shot> screenshots, Repository repository, Apk apk) {
             this.id = id; this.packageName = packageName; this.official = official; this.name = name;
             this.summary = summary; this.description = description; this.author = author;
-            this.versionName = versionName; this.tags = tags; this.homeShows = homeShows;
+            this.versionName = versionName; this.iconUrl = iconUrl; this.tags = tags; this.homeShows = homeShows;
             this.screenshots = screenshots; this.repository = repository; this.apk = apk;
         }
     }
@@ -195,12 +202,14 @@ final class ExtensionCatalog {
             }
             List<String> shows = phrases(item, "homeShows", chinese, 3, 24);
             String version = item.optString("versionName", "");
+            String iconUrl = item.optString("icon", "");
+            if (!allowedImage(iconUrl, base)) iconUrl = "";
             Repository repository = repository(item.optJSONObject("repository"));
             Apk apk = apk(item.optJSONObject("apk"), base, repository);
             if (apk != null && !apk.versionName.isEmpty()) version = apk.versionName;
             entries.add(new Entry(id, pkg, "official".equals(source), name,
                     text(item, "summary", chinese, 120), text(item, "description", chinese, 600),
-                    text(item, "author", chinese, 60), version.length() > 32 ? "" : version,
+                    text(item, "author", chinese, 60), version.length() > 32 ? "" : version, iconUrl,
                     Collections.unmodifiableList(tags), shows, Collections.unmodifiableList(shots), repository, apk));
         }
         return entries;
@@ -326,6 +335,15 @@ final class ExtensionCatalog {
 
     /** A screenshot decoded to roughly {@code width} pixels wide, from the disk cache when present. */
     Bitmap screenshot(String url, int width) throws Exception {
+        return decodeBitmap(url, width, Bitmap.Config.RGB_565);
+    }
+
+    /** An extension cover or icon decoded with alpha preserved, from the disk cache when present. */
+    Bitmap icon(String url, int width) throws Exception {
+        return decodeBitmap(url, width, Bitmap.Config.ARGB_8888);
+    }
+
+    private Bitmap decodeBitmap(String url, int width, Bitmap.Config config) throws Exception {
         if (!allowedImage(url, base)) throw new IOException("Unexpected screenshot URL");
         File file = image(url);
         BitmapFactory.Options options = new BitmapFactory.Options();
@@ -339,7 +357,7 @@ final class ExtensionCatalog {
         while (options.outWidth / (sample * 2) >= Math.max(1, width)) sample *= 2;
         options.inJustDecodeBounds = false;
         options.inSampleSize = sample;
-        options.inPreferredConfig = Bitmap.Config.RGB_565;
+        options.inPreferredConfig = config;
         Bitmap bitmap = BitmapFactory.decodeFile(file.getPath(), options);
         if (bitmap == null) throw new IOException("Undecodable screenshot");
         return bitmap;

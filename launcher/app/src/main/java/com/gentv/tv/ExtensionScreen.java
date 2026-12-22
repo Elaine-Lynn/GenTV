@@ -123,8 +123,14 @@ class ExtensionScreen extends FrameLayout {
                 image.setPadding(0, px(15), 0, px(15));
             }
             image.setBackgroundColor(0xff324766);
-            if (art != null) image.setImageDrawable(art);
-            else image.setImageResource(R.drawable.ic_qs_extensions);
+            if (art != null) {
+                image.setImageDrawable(art);
+            } else {
+                image.setImageResource(R.drawable.ic_qs_extensions);
+                if (!entry.iconUrl.isEmpty()) {
+                    page.loadCover(entry.iconUrl, 258, image, px(15));
+                }
+            }
         }
         return image;
     }
