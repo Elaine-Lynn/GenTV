@@ -44,6 +44,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /** On-demand installed-app picker. Uses the launcher's glass resources; no backdrop capture or blur. */
@@ -84,8 +85,14 @@ final class AppLibraryDialog {
     private final boolean okOpens;
     private final boolean animations;
     private final boolean rtl;
+    /** Picker mode ("Replace with another app"): OK hands the chosen app here; null in the library itself. */
+    private final Consumer<ResolveInfo> pick;
+    /** Picker mode: the package being replaced, which is not offered. */
+    private final String except;
     private TextView instructions;
     private int totalApps;
+    /** Launchable apps found by the last load, on Home or not: tells "all on Home" from "none found". */
+    private int installedApps;
     final PopupWindow popup;
     private final float density;
     private List<ResolveInfo> apps = new ArrayList<>();
@@ -144,6 +151,22 @@ final class AppLibraryDialog {
     }
 
     AppLibraryDialog(Activity activity, boolean animations, boolean reducedMotion, boolean selectionMode, boolean okOpens, Predicate<String> onHome, Runnable changed, Runnable dismissed) {
+        this(activity, animations, reducedMotion, selectionMode, okOpens, onHome, changed, dismissed, null, null);
+    }
+
+    /**
+     * A picker over every launchable app but except, on Home or not: OK closes it and hands the app to pick. Nothing
+     * is added to or taken off Home here; the caller does that for the app it is given.
+     */
+    static AppLibraryDialog picker(Activity activity, boolean animations, boolean reducedMotion, Predicate<String> onHome,
+                                   String except, Consumer<ResolveInfo> pick, Runnable dismissed) {
+        return new AppLibraryDialog(activity, animations, reducedMotion, false, false, onHome, () -> { }, dismissed, except, pick);
+    }
+
+    private AppLibraryDialog(Activity activity, boolean animations, boolean reducedMotion, boolean selectionMode, boolean okOpens,
+                             Predicate<String> onHome, Runnable changed, Runnable dismissed, String except, Consumer<ResolveInfo> pick) {
+        this.except = except;
+        this.pick = pick;
         this.activity = activity;
         this.animations = animations;
         this.rtl = activity.getResources().getBoolean(R.bool.rtl_app_grid);
@@ -209,6 +232,17 @@ final class AppLibraryDialog {
     }
 
     /**
+     * Home has rebuilt its tiles. On a TV with many apps that ends after the cards were filled, so an app just
+     * added still read "Add to Home" (#118): the cards and the hint are brought up to date where they stand.
+     */
+    void homeChanged() {
+        if (catalog == null || catalog.getAdapter() == null || pick != null || !popup.isShowing()) return;
+        catalog.getAdapter().notifyItemRangeChanged(0, apps.size(), Boolean.TRUE);
+        View focused = catalog.getFocusedChild();
+        if (focused != null && selectedPackage != null) instructions.setText(hint(onHome.test(selectedPackage)));
+    }
+
+    /**
      * Reads the catalogue on LOADER, then fills it on the UI thread. reveal: from opening the library; the popup
      * appears once the latest load has filled it, even when a refresh replaced the opening's own load.
      */
@@ -264,7 +298,9 @@ final class AppLibraryDialog {
     }
 
     private void fill(List<ResolveInfo> catalogue) {
-        apps = MoreApps.missing(catalogue,app -> app.activityInfo.packageName,onHome);
+        installedApps = catalogue.size();
+        apps = pick != null ? MoreApps.others(catalogue,app -> app.activityInfo.packageName,except)
+                : MoreApps.missing(catalogue,app -> app.activityInfo.packageName,onHome);
         totalApps = apps.size();
         Map<String, Boolean> home = new HashMap<>();
         for (ResolveInfo app : apps) {
@@ -275,6 +311,10 @@ final class AppLibraryDialog {
         Collator collator = Collator.getInstance();
         apps.sort((a, b) -> {
             String pa = a.activityInfo.packageName, pb = b.activityInfo.packageName;
+            if (pick != null) {
+                int byName = collator.compare(label(a), label(b));
+                return byName != 0 ? byName : pa.compareTo(pb);
+            }
             if (selectionMode) return LibraryApps.compareCatalog(home.get(pa), label(a), pa,
                     home.get(pb), label(b), pb, collator);
             int priority = LibraryApps.comparePriority(home.get(pa), installTimes.get(pa),
@@ -347,7 +387,7 @@ final class AppLibraryDialog {
         LinearLayout header = new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(12), dp(4), dp(8), dp(4));
-        TextView title = text(activity.getString(R.string.more_apps), 22, Color.WHITE);
+        TextView title = text(activity.getString(pick != null ? R.string.tile_replace_in_dock : R.string.more_apps), 22, Color.WHITE);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(36), 1));
         title.setGravity(Gravity.CENTER_VERTICAL);
         title.setSingleLine(true);
@@ -362,10 +402,12 @@ final class AppLibraryDialog {
         instructions.setEllipsize(TextUtils.TruncateAt.END);
         instructions.setPadding(dp(12), 0, dp(12), dp(6));
         panel.addView(instructions, new LinearLayout.LayoutParams(-1, dp(26)));
+        // The picker's title already says what OK does, and no translated hint fits it.
+        if (pick != null) instructions.setVisibility(View.INVISIBLE);
         panel.setFocusableInTouchMode(apps.isEmpty());
         if (apps.isEmpty()) {
             instructions.setVisibility(View.GONE);
-            heading(activity.getString(R.string.library_empty));
+            heading(activity.getString(pick == null && installedApps > 0 ? R.string.library_all_on_home : R.string.library_empty));
             panel.setFocusableInTouchMode(true);
             panel.requestFocus();
             return;
@@ -626,24 +668,18 @@ final class AppLibraryDialog {
             TextView name = holder.itemView.findViewById(R.id.title);
             name.setText(label(app));
             name.setEllipsize(TextUtils.TruncateAt.END);
-            TextView status = holder.itemView.findViewById(R.id.status);
-            boolean home = onHome.test(pkg);
-            boolean recent = !selectionMode && LibraryApps.recent(installTimes.getOrDefault(pkg, 0L), catalogTime);
-            status.setText(home ? R.string.library_on_home : recent ? R.string.library_recent : R.string.library_add_home);
-            status.setVisibility(home || !okOpens ? View.VISIBLE : View.INVISIBLE);
-            holder.itemView.setBackground(surface(home ? 0x1475BBA4 : 0x0CFFFFFF, 18));
-            View check = holder.itemView.findViewById(R.id.dot);
-            check.getLayoutParams().width = dp(home ? 18 : 8);
-            check.getLayoutParams().height = dp(home ? 18 : 8);
-            if (home) check.setBackgroundResource(R.drawable.library_check);
-            else check.setBackground(surface(0xFF70D9A0, 8));
-            check.setVisibility(home || recent ? View.VISIBLE : View.GONE);
+            bindState(holder.itemView, pkg);
             holder.itemView.setOnClickListener(v -> {
+                if (pick != null) {
+                    close();
+                    pick.accept(app);
+                    return;
+                }
                 boolean onHomeNow = onHome.test(pkg);
                 if (LibraryApps.okOpens(selectionMode, okOpens, onHomeNow)) open(app);
                 else changeHome(app, !onHomeNow);
             });
-            holder.itemView.setOnLongClickListener(selectionMode ? null : v -> { showActions(app, v); return true; });
+            holder.itemView.setOnLongClickListener(selectionMode || pick != null ? null : v -> { showActions(app, v); return true; });
             holder.itemView.setOnFocusChangeListener((v, focused) -> {
                 if (focused) {
                     selectedPackage = pkg;
@@ -661,7 +697,30 @@ final class AppLibraryDialog {
                         || (rtl ? key == KeyEvent.KEYCODE_DPAD_LEFT : key == KeyEvent.KEYCODE_DPAD_RIGHT) && index == apps.size() - 1);
             });
         }
+        /** A payload (homeChanged) only brings the card's state up to date: its icon and focus stay as they are. */
+        @Override public void onBindViewHolder(@NonNull Row holder, int position, @NonNull List<Object> payloads) {
+            if (payloads.isEmpty()) onBindViewHolder(holder, position);
+            else bindState(holder.itemView, apps.get(position).activityInfo.packageName);
+        }
         @Override public int getItemCount() { return apps.size(); }
+    }
+
+    /** Whether the app is on Home now, as the card shows it: its status line, tint and badge. */
+    private void bindState(View card, String pkg) {
+        TextView status = card.findViewById(R.id.status);
+        // The picker shows plain cards: where an app is now makes no difference to choosing it.
+        boolean home = pick == null && onHome.test(pkg);
+        boolean recent = !selectionMode && pick == null && LibraryApps.recent(installTimes.getOrDefault(pkg, 0L), catalogTime);
+        status.setText(home ? R.string.library_on_home : recent ? R.string.library_recent : R.string.library_add_home);
+        status.setVisibility(home || !(okOpens || pick != null) ? View.VISIBLE : View.INVISIBLE);
+        card.setBackground(surface(home ? 0x1475BBA4 : 0x0CFFFFFF, 18));
+        View check = card.findViewById(R.id.dot);
+        check.getLayoutParams().width = dp(home ? 18 : 8);
+        check.getLayoutParams().height = dp(home ? 18 : 8);
+        if (home) check.setBackgroundResource(R.drawable.library_check);
+        else check.setBackground(surface(0xFF70D9A0, 8));
+        check.setVisibility(home || recent ? View.VISIBLE : View.GONE);
+        check.requestLayout();
     }
 
     private static final class Row extends RecyclerView.ViewHolder {

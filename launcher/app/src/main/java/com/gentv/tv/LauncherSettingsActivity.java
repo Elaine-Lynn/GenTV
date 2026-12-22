@@ -29,6 +29,8 @@ public final class LauncherSettingsActivity extends Activity {
     }
 
     static final String EXTRA_REORDER = "com.gentv.tv.extra.REORDER_FROM_SETTINGS";
+    /** Result of "More apps": Home opens the app library, where apps that are not on Home are added back. */
+    static final String EXTRA_MORE_APPS = "com.gentv.tv.extra.MORE_APPS_FROM_SETTINGS";
     private final DialogSlot<AlertDialog> advancedPrompt = new DialogSlot<>(AlertDialog::dismiss);
 
     @Override protected void onDestroy() {
@@ -194,6 +196,10 @@ public final class LauncherSettingsActivity extends Activity {
                         .create());
             }
         });
+        settingView(R.id.moreAppsChoice).setOnClickListener(v -> {
+            setResult(RESULT_OK, new Intent().putExtra(EXTRA_MORE_APPS, true));
+            finish();
+        });
         // The system apps folder's own sheet can stop it collecting; this is where it comes back.
         systemFolderChoice = settingView(R.id.systemFolderChoice);
         systemFolderCollects = !SystemFolder.choices(this).off;
@@ -220,7 +226,7 @@ public final class LauncherSettingsActivity extends Activity {
         list.setVerticalSpacing(Math.round(8 * density));
         list.setOverScrollMode(View.OVER_SCROLL_NEVER);
         list.setItemAnimator(null);
-        List<View> rows = buildRows(config.launcherSettingsButton);
+        List<View> rows = buildRows(config.launcherSettingsButton, config.appLibrary);
         list.setItemViewCacheSize(rows.size());
         list.setAdapter(new SettingsRowsAdapter(rows));
         list.setSelectedPosition(0);
@@ -236,10 +242,13 @@ public final class LauncherSettingsActivity extends Activity {
         list.setFocusScrollStrategy(BaseGridView.FOCUS_SCROLL_ITEM);
     }
 
-    private List<View> buildRows(boolean showReorder) {
+    private List<View> buildRows(boolean showReorder, boolean showMoreApps) {
         // Keep each label with its choices, so Leanback scrolls a complete setting into view.
         List<View> rows = new ArrayList<>();
         if (showReorder) rows.add(takeRow());
+        else settingsRows.removeViewAt(0);
+        // First, where it is seen: an app taken off Home has no tile to hold OK on, and this is its way back.
+        if (showMoreApps) rows.add(takeRow());
         else settingsRows.removeViewAt(0);
         for (int i = 0; i < 5; i++) {
             LinearLayout group = new LinearLayout(this);
