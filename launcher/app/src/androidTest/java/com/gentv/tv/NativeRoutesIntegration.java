@@ -42,6 +42,7 @@ public final class NativeRoutesIntegration extends Instrumentation {
             info.applicationInfo.flags = ApplicationInfo.FLAG_SYSTEM;
             check(SystemSettings.blockedBy(ctx, info, "com.gentv.test.UNGRANTED", true) != null, "permission enforced");
             checkDeviceRoutes(ctx);
+            checkLegacyXiaomiIntents();
 
             Intent settings = new Intent(Settings.ACTION_SETTINGS), network = new Intent(Settings.ACTION_WIFI_SETTINGS);
             ActivityInfo settingsInfo = SystemSettings.systemActivity(ctx, settings);
@@ -109,6 +110,24 @@ public final class NativeRoutesIntegration extends Instrumentation {
         check((hdmi.getFlags() & (Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK))
                 == (Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK), "HDMI starts a fresh task");
         check(hdmi.getIntExtra("sourceid", -1) == 6 && hdmi.getIntExtra("isNewSource", 0) == 1, "HDMI integer extras");
+    }
+
+    private static void checkLegacyXiaomiIntents() {
+        int flags = Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP;
+        List<LegacyXiaomiInputs.Source> sources = LegacyXiaomiInputs.menu(true, port -> null, () -> true);
+        int[] numbers = {23, 24, 25, 2, 1};
+        for (int index = 0; index < numbers.length; index++) {
+            Intent intent = sources.get(index).intent();
+            check("com.xiaomi.mitv.tvplayer.EXTSRC_PLAY".equals(intent.getAction()), "Xiaomi source action");
+            check(("com.xiaomi.mitv.tvplayer/com.xiaomi.mitv.tvplayer.ExternalSourceActivity")
+                    .equals(intent.getComponent().flattenToString()), "Xiaomi external source component");
+            check(intent.getIntExtra("input", -1) == numbers[index], "Xiaomi source integer extra");
+            check(intent.getFlags() == flags, "Xiaomi flags for repeated source switching");
+        }
+        Intent digital = sources.get(numbers.length).intent();
+        check("com.xiaomi.mitv.tvplayer.DTMB_PLAY".equals(digital.getAction())
+                && "com.xiaomi.mitv.tvplayer.dtmb.DTMBActivity".equals(digital.getComponent().getClassName())
+                && digital.getFlags() == flags && !digital.hasExtra("input"), "Xiaomi DTMB separate route");
     }
 
     private static int positionOf(List<Intent> pages, String action) {

@@ -46,7 +46,10 @@ final class InputSources {
         if (inputId == null || label == null || !DROIDLOGIC_PORT.matcher(inputId).matches()) return null;
         Matcher port = HDMI_LABEL.matcher(label);
         if (!port.find()) return null;
-        String source = order.apply(Integer.parseInt(port.group(1)));
+        return parseXiaomiHdmiOrder(order.apply(Integer.parseInt(port.group(1))));
+    }
+
+    static Integer parseXiaomiHdmiOrder(String source) {
         if (source == null) return null;
         switch (source.trim()) {
             case "23": return 23;
@@ -58,6 +61,10 @@ final class InputSources {
 
     static String xiaomiHdmiLabel(int source) {
         return "HDMI " + (source - 22);
+    }
+
+    static boolean inputButtonVisible(boolean compact, boolean any, boolean connected, boolean legacyPicker) {
+        return legacyPicker || (compact ? connected : any);
     }
 
     static boolean isOppoM632(String model) {

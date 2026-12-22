@@ -52,6 +52,17 @@ public class FirmwareInputRoutesTest {
         assertFalse(FirmwareInputRoutes.eligibleComponent(own, vendor, false, true, true, () -> false));
     }
 
+    @Test public void checkedMstarPickerKeepsLegacyInputsVisibleWithoutFrameworkPorts() {
+        String vendor = "com.mstar.tvsetting";
+        boolean picker = FirmwareInputRoutes.eligibleComponent("com.gentv.tv", vendor, false, true, true, () -> true);
+        assertTrue(InputSources.inputButtonVisible(false, false, false, picker));
+        assertTrue(InputSources.inputButtonVisible(true, false, false, picker));
+        boolean inaccessible = FirmwareInputRoutes.eligibleComponent("com.gentv.tv", vendor, false, false, true, () -> true);
+        assertFalse(InputSources.inputButtonVisible(false, false, false, inaccessible));
+        assertFalse(InputSources.inputButtonVisible(true, true, false, inaccessible));
+        assertTrue(InputSources.inputButtonVisible(true, true, true, inaccessible));
+    }
+
     @Test public void manifestReceiverCanLiveInEitherVendorNamespace() {
         assertTrue(FirmwareInputRoutes.eligibleManifestReceiver("com.stv.t2.globalsetting", () -> true));
         assertTrue(FirmwareInputRoutes.eligibleManifestReceiver("com.stv.signalsource", () -> true));
