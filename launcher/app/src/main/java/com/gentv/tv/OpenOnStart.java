@@ -32,8 +32,8 @@ final class OpenOnStart {
 
     /** Shows the startup-app sheet. TV and phone launchable apps are listed; OK on one saves it, and the pick takes
      *  effect from the next boot. */
-    static void showPicker(Activity activity) {
-        OpenOnStartDialog.show(activity);
+    static android.app.Dialog createPicker(Activity activity) {
+        return OpenOnStartDialog.create(activity);
     }
 
     /** Every enabled TV or phone launchable app but GenTV, package to label, sorted by label. */

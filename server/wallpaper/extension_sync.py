@@ -10,6 +10,7 @@ import subprocess
 import tempfile
 import time
 import urllib.request
+import zipfile
 from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.error import HTTPError
@@ -359,6 +360,85 @@ def refresh_task(item, kind, apks, fetch, download, verify):
     task['etag'] = etag
 
 
+def extract_artwork(apk_path, icons_dir, sha256):
+    """Extract the TV banner or highest-DPI raster app icon from a verified APK."""
+    result = subprocess.run(['aapt', 'dump', 'badging', str(apk_path)], capture_output=True, text=True, timeout=90)
+    if result.returncode:
+        raise ValueError('aapt could not read APK artwork')
+    badging = result.stdout
+    candidates = []
+    for match in re.finditer(r"^application-banner:'([^']+)'", badging, re.M):
+        candidates.append(match.group(1))
+    for match in re.finditer(r"\bbanner='([^']+)'", badging):
+        candidates.append(match.group(1))
+    dpi_icons = [(int(m.group(1)), m.group(2))
+                 for m in re.finditer(r"^application-icon-(\d+):'([^']+)'", badging, re.M)]
+    for _, res_path in sorted(dpi_icons, key=lambda pair: pair[0], reverse=True):
+        candidates.append(res_path)
+    for match in re.finditer(r"\bicon='([^']+)'", badging):
+        candidates.append(match.group(1))
+    icons_dir.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(apk_path) as archive:
+        names = set(archive.namelist())
+        seen = set()
+        for res_path in candidates:
+            if res_path in seen or res_path not in names:
+                continue
+            seen.add(res_path)
+            ext = Path(res_path).suffix.lower()
+            if ext not in extensions.IMAGE_TYPES:
+                continue
+            data = archive.read(res_path)
+            if not 0 < len(data) <= extensions.MAX_IMAGE_BYTES:
+                continue
+            name = f'gentv-ext-icon-{sha256}{ext}'
+            target = icons_dir / name
+            if not target.exists():
+                fd, temporary = tempfile.mkstemp(dir=icons_dir, prefix='.icon-')
+                try:
+                    with os.fdopen(fd, 'wb') as file:
+                        file.write(data)
+                        file.flush()
+                        os.fsync(file.fileno())
+                    os.chmod(temporary, 0o644)
+                    os.replace(temporary, target)
+                finally:
+                    Path(temporary).unlink(missing_ok=True)
+            return name
+    return None
+
+
+def prune_icons(icons, entries, now):
+    if not icons.is_dir():
+        return
+    keep = {e.get('icon') for e in entries.values()
+            if isinstance(e, dict) and extensions.MIRROR_ICON_NAME.fullmatch(str(e.get('icon', '')))}
+    cutoff = now - RETAIN_SECONDS
+    for file in icons.iterdir():
+        if file.is_file() and not file.is_symlink() and file.name not in keep and file.stat().st_mtime < cutoff:
+            file.unlink()
+
+
+def backfill_icons(directory, apks, entries, failures):
+    icons = directory / 'icons'
+    for name, item in entries.items():
+        apk = item.get('apk')
+        if not apk or not extensions.MIRROR_NAME.fullmatch(str(apk.get('file', ''))):
+            continue
+        existing = item.get('icon')
+        if isinstance(existing, str) and extensions.MIRROR_ICON_NAME.fullmatch(existing) and (icons / existing).is_file():
+            continue
+        apk_path = apks / apk['file']
+        if not apk_path.is_file():
+            continue
+        try:
+            icon_name = extract_artwork(apk_path, icons, apk['sha256'])
+            if icon_name:
+                item['icon'] = icon_name
+        except (OSError, ValueError, zipfile.BadZipFile, subprocess.SubprocessError) as failure:
+            failures[f'{name}:icon'] = str(failure)
+
+
 def backfill_min_sdks(root, directory, releases, apks, entries, verify, failures):
     """Read already hosted files once, without spending GitHub requests or downloading them again."""
     for name, item in entries.items():
@@ -408,6 +488,7 @@ def sync_locked(root, directory, apks, fetch, download, verify, clock, releases)
     prune_apks(apks, previous, now)
     failures = {}
     backfill_min_sdks(root, directory, releases, apks, entries, verify, failures)
+    backfill_icons(directory, apks, entries, failures)
     budget = request_budget(directory, now)
     budget_path = directory / 'requests.json'
     count = 0
@@ -445,6 +526,8 @@ def sync_locked(root, directory, apks, fetch, download, verify, clock, releases)
             write_json(budget_path, budget)
         # Persist each completed job so a later long or failed APK transfer cannot lose progress.
         save_entries(directory, entries, previous_files, apks)
+    backfill_icons(directory, apks, entries, failures)
+    prune_icons(directory / 'icons', entries, clock())
     save_entries(directory, entries, previous_files, apks)
     return {'requests': count, 'requestsLastHour': len(budget['recent']), 'pauseUntil': budget['pauseUntil'],
             'repositories': sum('repository' in item for item in entries.values()),

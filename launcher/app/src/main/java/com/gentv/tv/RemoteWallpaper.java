@@ -331,18 +331,18 @@ final class RemoteWallpaper {
         for(int hop=0;hop<5;hop++) {
             if(!active || closed)throw new java.io.InterruptedIOException("Home is hidden");
             HttpURLConnection c=TvHttp.open(uri.toURL());connection=c;
-            c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(10000);
-            c.setRequestProperty("User-Agent","GenTV-Wallpaper/1");
-            c.setRequestProperty("Accept-Encoding","identity");
-            if(!etag.isEmpty())c.setRequestProperty("If-None-Match",etag);
-            c.setRequestProperty("Accept",limit==MAX_IMAGE?"image/jpeg,image/png,image/webp":"application/json");
-            try {
-                int code=c.getResponseCode();
+            try (HttpResponse response = new HttpResponse(c)) {
+                c.setInstanceFollowRedirects(false);c.setConnectTimeout(8000);c.setReadTimeout(10000);
+                c.setRequestProperty("User-Agent","GenTV-Wallpaper/1");
+                c.setRequestProperty("Accept-Encoding","identity");
+                if(!etag.isEmpty())c.setRequestProperty("If-None-Match",etag);
+                c.setRequestProperty("Accept",limit==MAX_IMAGE?"image/jpeg,image/png,image/webp":"application/json");
+                int code=response.status();
                 if(code==304 && limit!=MAX_IMAGE && !etag.isEmpty())return null;
                 if(code>=300 && code<400) {uri=checked(uri.resolve(c.getHeaderField("Location")).toString(),localTest);continue;}
                 if(code!=200 || CompatApi.contentLength(c)>limit)throw new IllegalArgumentException("Wallpaper response refused");
                 receivedEtag=c.getHeaderField("ETag");if(receivedEtag==null)receivedEtag="";
-                try(InputStream in=c.getInputStream();ByteArrayOutputStream out=new ByteArrayOutputStream()) {
+                try(InputStream in=response.takeBody();ByteArrayOutputStream out=new ByteArrayOutputStream()) {
                     byte[] buffer=new byte[8192];int n;
                     while(out.size()<limit && (n=in.read(buffer,0,Math.min(buffer.length,limit-out.size())))!=-1) {
                         if(limit==MAX_IMAGE)imageBytes+=n;

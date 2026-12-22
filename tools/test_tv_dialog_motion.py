@@ -16,9 +16,13 @@ class TvDialogMotionTest(unittest.TestCase):
         self.assertEqual([], bypasses)
 
     def test_dialog_subclasses_share_the_window_policy(self):
+        dialog_subclass = re.compile(
+            r"\bclass\s+[a-zA-Z_$][\w$]*(?:\s*<[^{};]*?>)?\s+extends\s+"
+            r"(?:android\.app\.)?Dialog\b(?=\s*(?:implements\b|\{))"
+        )
         bypasses = [p.name for p in SOURCE.glob("*.java")
                     if p.name != "TvDialog.java"
-                    and re.search(r"extends\s+(?:android\.app\.)?Dialog\b", p.read_text(encoding="utf-8"))]
+                    and dialog_subclass.search(p.read_text(encoding="utf-8"))]
         self.assertEqual([], bypasses)
 
     def test_animation_overrides_stay_in_the_shared_policy(self):

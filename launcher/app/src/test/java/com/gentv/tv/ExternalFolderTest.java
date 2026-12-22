@@ -20,77 +20,64 @@ public class ExternalFolderTest {
         return folder.get(() -> { asks++; return answer; }, () -> { laterAsks++; return answer; }, mayBlock, time);
     }
 
-    @Test public void aKnownFolderIsAskedForOnce() {
+    @Test public void firstMainThreadRequestReturnsBeforeStorageAnswers() {
         answer = FOLDER;
-        assertEquals(FOLDER, get(false, 0));
-        assertEquals(FOLDER, get(false, 1));
-        assertEquals(FOLDER, get(true, 60_000));
-        assertEquals(1, asks);
-        assertTrue(queued.isEmpty());
-    }
-
-    @Test public void theFirstRequestWaitsEvenOnTheMainThread() {
-        answer = FOLDER;
-        assertEquals(FOLDER, get(false, 0));
-        assertEquals(1, asks);
-    }
-
-    @Test public void missingStorageIsNotAskedAboutAgainOnTheMainThread() {
         assertNull(get(false, 0));
-        for (long time = 1; time < ExternalFolder.RETRY_MS; time += 500) assertNull(get(false, time));
-        assertEquals(1, asks);
-        assertTrue(queued.isEmpty());
-    }
-
-    @Test public void missingStorageIsLookedForAgainInTheBackground() {
-        assertNull(get(false, 0));
-        answer = FOLDER;   // Storage mounted after Home started.
-        assertNull(get(false, ExternalFolder.RETRY_MS));
-        assertNull(get(false, ExternalFolder.RETRY_MS + 1));
-        assertEquals("one request in flight at a time", 1, queued.size());
-        assertEquals(1, asks);
-
-        queued.remove(0).run();
-        assertEquals(1, laterAsks);
-        assertEquals(FOLDER, get(false, ExternalFolder.RETRY_MS + 2));
-        assertEquals(1, asks);
-    }
-
-    @Test public void aFailedBackgroundRequestIsRepeatedAfterTheWait() {
-        assertNull(get(false, 0));
-        assertNull(get(false, ExternalFolder.RETRY_MS));
-        queued.remove(0).run();
-        assertNull(get(false, ExternalFolder.RETRY_MS + 1));
-        assertTrue(queued.isEmpty());
-        assertNull(get(false, 2 * ExternalFolder.RETRY_MS));
+        assertNull(get(false, 1));
+        assertEquals(0, asks + laterAsks);
         assertEquals(1, queued.size());
-    }
-
-    @Test public void aWorkerMayAskAgainItself() {
-        assertNull(get(false, 0));
-        answer = FOLDER;
-        assertEquals(FOLDER, get(true, 1));
-        assertEquals(2, asks);
+        queued.remove(0).run();
         assertEquals(FOLDER, get(false, 2));
-        assertEquals(2, asks);
+        assertEquals(1, laterAsks);
+        assertEquals(0, asks);
+        assertTrue(queued.isEmpty());
     }
 
-    @Test public void aThrowingBackgroundRequestDoesNotStopLaterOnes() {
+    @Test public void missingStorageIsRetriedOnceInBackground() {
         assertNull(get(false, 0));
-        try {
-            folder.get(() -> null, () -> { throw new IllegalStateException("storage"); }, false, ExternalFolder.RETRY_MS);
-            queued.remove(0).run();
-            fail("the request's own failure is not swallowed");
-        } catch (IllegalStateException expected) { }
+        queued.remove(0).run();
+        for (long time = 1; time < ExternalFolder.RETRY_MS; time += 500) assertNull(get(false, time));
+        assertTrue(queued.isEmpty());
+
+        answer = FOLDER;
+        assertNull(get(false, ExternalFolder.RETRY_MS));
         assertNull(get(false, 2 * ExternalFolder.RETRY_MS));
         assertEquals(1, queued.size());
+        queued.remove(0).run();
+        assertEquals(FOLDER, get(false, 2 * ExternalFolder.RETRY_MS + 1));
+        assertEquals(2, laterAsks);
+    }
+
+    @Test public void workerCanReadAndCacheImmediately() {
+        answer = FOLDER;
+        assertEquals(FOLDER, get(true, 0));
+        assertEquals(FOLDER, get(false, 1));
+        assertEquals(1, asks);
+        assertTrue(queued.isEmpty());
+    }
+
+    @Test public void lookupIsNotDuplicatedWhileAWorkerWaitsForStorage() {
+        assertEquals(FOLDER, folder.get(() -> {
+            assertNull(get(false, ExternalFolder.RETRY_MS));
+            assertTrue(queued.isEmpty());
+            return FOLDER;
+        }, () -> null, true, 0));
+        assertEquals(FOLDER, get(false, ExternalFolder.RETRY_MS + 1));
+    }
+
+    @Test public void throwingLookupAllowsLaterRetries() {
+        assertNull(folder.get(() -> null, () -> { throw new IllegalStateException("storage"); }, false, 0));
+        queued.remove(0).run();
+        answer = FOLDER;
+        assertNull(get(false, ExternalFolder.RETRY_MS));
+        queued.remove(0).run();
+        assertEquals(FOLDER, get(false, ExternalFolder.RETRY_MS + 1));
     }
 
     @Test public void noBackgroundThreadMeansTheNextCallerTriesAgain() {
         ExternalFolder stuck = new ExternalFolder(task -> { throw new IllegalStateException("no thread"); });
         assertNull(stuck.get(() -> null, () -> FOLDER, false, 0));
         assertNull(stuck.get(() -> null, () -> FOLDER, false, ExternalFolder.RETRY_MS));
-        assertNull(stuck.get(() -> null, () -> FOLDER, false, 2 * ExternalFolder.RETRY_MS));
-        assertEquals(FOLDER, stuck.get(() -> FOLDER, () -> FOLDER, true, 2 * ExternalFolder.RETRY_MS + 1));
+        assertEquals(FOLDER, stuck.get(() -> FOLDER, () -> FOLDER, true, ExternalFolder.RETRY_MS + 1));
     }
 }

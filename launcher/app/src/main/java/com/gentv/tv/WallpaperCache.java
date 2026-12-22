@@ -11,16 +11,16 @@ import java.util.*;
 final class WallpaperCache {
     static final long LIMIT=64L*1024*1024;
     private final File directory;
-    private final AtomicFile manifest;
+    private final WallpaperManifest manifest;
     private final String endpoint;
     private final List<String> retained = new ArrayList<>();
     String etag = "";
     WallpaperCache(File directory,String endpoint) {
         this.directory=directory;this.endpoint=endpoint;
-        directory.mkdirs();manifest=new AtomicFile(new File(directory,"playlist.json"));
+        directory.mkdirs();manifest=new WallpaperManifest(new File(directory,"playlist.json"));
     }
     JSONObject state() throws Exception {
-        byte[] data=manifest.readFully();if(data.length>512*1024)throw new IOException("Manifest too large");
+        byte[] data=manifest.read(() -> new AtomicFile(manifest.file).readFully());if(data.length>512*1024)throw new IOException("Manifest too large");
         JSONObject state=new JSONObject(new String(data,Charset.forName("UTF-8")));
         if(!endpoint.equals(state.optString("endpoint")))throw new IOException("Different source");
         etag=state.optString("etag", "");
@@ -36,7 +36,10 @@ final class WallpaperCache {
         JSONArray array=new JSONArray();for(String url:urls)array.put(new JSONObject().put("url",url));
         JSONArray cached=new JSONArray();for(String url:available(urls))cached.put(new JSONObject().put("url",url));
         retained.clear();for(int i=0;i<cached.length();i++)retained.add(cached.getJSONObject(i).getString("url"));
-        write(manifest,new JSONObject().put("cached",cached).put("etag",etag).put("endpoint",endpoint).put("wallpapers",array).put("fetchedAt",fetchedAt).put("selected",selected).toString().getBytes(Charset.forName("UTF-8")));
+        byte[] data = new JSONObject().put("cached",cached).put("etag",etag).put("endpoint",endpoint)
+                .put("wallpapers",array).put("fetchedAt",fetchedAt).put("selected",selected)
+                .toString().getBytes(Charset.forName("UTF-8"));
+        manifest.write(() -> write(new AtomicFile(manifest.file), data));
     }
     byte[] read(String url) throws Exception {
         File file=file(url);if(!file.isFile() || file.length()>8*1024*1024)return null;

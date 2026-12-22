@@ -36,6 +36,7 @@ REPOSITORY = re.compile(r'[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}')
 HOST_VERSION = re.compile(r'(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})\.(0|[1-9][0-9]{0,5})')
 MAX_APK_BYTES = 256 * 1024 * 1024
 MIRROR_NAME = re.compile(r'gentv-ext-[a-f0-9]{64}\.apk')
+MIRROR_ICON_NAME = re.compile(r'gentv-ext-icon-[a-f0-9]{64}\.(?:jpg|jpeg|png|webp)')
 
 
 def read_snapshot(directory, name='index.json'):
@@ -93,18 +94,26 @@ def _hosted_apk(raw, base, releases):
     return apk
 
 
-def image_file(name, root=None):
-    """The screenshot file for a public name, or None for anything that is not one."""
-    base = Path(root or ROOT)
-    if not FILE_NAME.fullmatch(name or ''):
-        return None
-    file = base / name
+def _valid_image(file):
     try:
         if file.is_symlink() or not file.is_file() or not 0 < file.stat().st_size <= MAX_IMAGE_BYTES:
             return None
     except OSError:
         return None
     return file
+
+
+def image_file(name, root=None, mirror=None):
+    """The screenshot or mirrored icon file for a public name, or None for anything that is not one."""
+    base = Path(root or ROOT)
+    if not FILE_NAME.fullmatch(name or ''):
+        return None
+    found = _valid_image(base / name)
+    if found is not None:
+        return found
+    if MIRROR_ICON_NAME.fullmatch(name or ''):
+        return _valid_image(Path(mirror or MIRROR) / 'icons' / name)
+    return None
 
 
 def content_type(name):
@@ -176,6 +185,10 @@ def _entry(raw, base, root, releases, mirror, snapshot):
         version = hashlib.sha256(file.read_bytes()).hexdigest()[:16]
         result['screenshots'].append({'url': f'{base}/extensions/{quote(file.name)}?v={version}',
                                       'caption': caption, 'captionEn': caption_en})
+    icon_file = image_file(raw['icon'], root, mirror) if isinstance(raw.get('icon'), str) else None
+    if icon_file is not None:
+        icon_ver = hashlib.sha256(icon_file.read_bytes()).hexdigest()[:16]
+        result['icon'] = f'{base}/extensions/{quote(icon_file.name)}?v={icon_ver}'
     repository = raw.get('repository')
     if repository is not None:
         if not isinstance(repository, str) or not REPOSITORY.fullmatch(repository):
@@ -189,6 +202,11 @@ def _entry(raw, base, root, releases, mirror, snapshot):
             if isinstance(info, dict) and info.get('identity') == mirror_identity(raw):
                 if isinstance(info.get('repository'), dict):
                     result['repository'].update(info['repository'])
+                if 'icon' not in result and isinstance(info.get('icon'), str):
+                    mirrored_icon = image_file(info['icon'], root, mirror)
+                    if mirrored_icon is not None:
+                        icon_ver = hashlib.sha256(mirrored_icon.read_bytes()).hexdigest()[:16]
+                        result['icon'] = f'{base}/extensions/{quote(mirrored_icon.name)}?v={icon_ver}'
                 if 'apk' not in raw:
                     cached = info.get('apk')
                     if isinstance(cached, dict) and MIRROR_NAME.fullmatch(str(cached.get('file', ''))):

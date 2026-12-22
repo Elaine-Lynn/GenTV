@@ -117,6 +117,7 @@ public final class WallpaperGalleryActivity extends Activity {
     /** The catalogue last rendered, so the custom wallpaper row can be rebuilt after a LAN upload. */
     private JSONArray lastGroups = new JSONArray();
     private LanTransferDialog lanSheet;
+    private final DialogSlot<android.app.Dialog> userMenu = new DialogSlot<>(android.app.Dialog::dismiss);
     /** Whether each online wallpaper is on the TV, worked out once per render instead of on every card bind. */
     private final Map<String, Boolean> downloadedState = new HashMap<>();
     /** Rows first shown before this time rise in gently; later rebinds (scrolling, refreshes) appear as they are. */
@@ -374,9 +375,10 @@ public final class WallpaperGalleryActivity extends Activity {
 
     private static JSONObject loadCatalog(PageConnections requests) throws Exception {
         HttpURLConnection connection = requests.open(TvCloud.BASE + "wallpaper?view=catalog");
-        try {
-            if (connection.getResponseCode() != 200) throw new IOException("HTTP " + connection.getResponseCode());
-            return new JSONObject(new String(TvCloud.read(connection.getInputStream(), 65536), Charset.forName("UTF-8")));
+        try (HttpResponse response = new HttpResponse(connection)) {
+            int status = response.status();
+            if (status != 200) throw new IOException("HTTP " + status);
+            return new JSONObject(new String(TvCloud.read(response.takeBody(), 65536), Charset.forName("UTF-8")));
         } finally { requests.release(connection); }
     }
 
@@ -1303,8 +1305,7 @@ public final class WallpaperGalleryActivity extends Activity {
             window.setLayout(dp(340), ViewGroup.LayoutParams.WRAP_CONTENT);
             window.setDimAmount(0.55f);
         }
-        sheet.show();
-        use.requestFocus();
+        if (DialogSlot.show(this, userMenu, sheet)) use.requestFocus();
     }
 
     private TextView menuOption(String label, boolean destructive) {
@@ -1514,12 +1515,13 @@ public final class WallpaperGalleryActivity extends Activity {
                     selection = "classic";
                 } else {
                     HttpURLConnection connection = previewRequests.open(assetUrl(path));
-                    try {
+                    try (HttpResponse response = new HttpResponse(connection)) {
                         connection.setRequestProperty("Accept-Encoding", "identity");
-                        if (connection.getResponseCode() != 200)
-                            throw new IOException("Wallpaper HTTP " + connection.getResponseCode());
+                        int status = response.status();
+                        if (status != 200)
+                            throw new IOException("Wallpaper HTTP " + status);
                         long size = CompatApi.contentLength(connection);
-                        java.io.InputStream counted = new java.io.FilterInputStream(connection.getInputStream()) {
+                        java.io.InputStream counted = new java.io.FilterInputStream(response.takeBody()) {
                             private long read;
                             private int reported = -1;
                             private long lastReport;
@@ -1766,6 +1768,7 @@ public final class WallpaperGalleryActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        userMenu.close();
         closePage();
         if (screensaverPage != null) screensaverPage.close();
         backdrop.release();

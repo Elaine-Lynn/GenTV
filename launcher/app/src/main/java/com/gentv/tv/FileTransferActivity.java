@@ -640,9 +640,16 @@ public final class FileTransferActivity extends Activity {
     }
 
     private void showDeletePrompt(Dialog dialog) {
+        dismissDeletePrompt();
         deletePrompt = dialog;
-        dialog.setOnDismissListener(ignored -> deletePrompt = null);
+        dialog.setOnDismissListener(ignored -> { if (deletePrompt == dialog) deletePrompt = null; });
         dialog.show();
+    }
+
+    private void dismissDeletePrompt() {
+        Dialog dialog = deletePrompt;
+        deletePrompt = null;
+        if (dialog != null) dialog.dismiss();
     }
 
     private void delete(File file) {
@@ -720,7 +727,7 @@ public final class FileTransferActivity extends Activity {
     @Override protected void onStop() {
         active = false;
         generation++;
-        if (deletePrompt != null) deletePrompt.dismiss();
+        dismissDeletePrompt();
         if (receiver != null) receiver.close();
         receiver = null;
         listening(false);
@@ -729,6 +736,7 @@ public final class FileTransferActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        dismissDeletePrompt();
         closeInstallSession();
         if (ApkInstaller.sessionsSupported()) unregisterReceiver(installResult);
         disk.close();

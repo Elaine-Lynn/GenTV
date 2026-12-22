@@ -19,13 +19,15 @@ final class WeatherStore {
     static final String KEY_AUTO_LOCATED_ONCE = "auto_located_once";
     static final String KEY_REVISION = "snapshot_revision";
 
+    private static final int MAX_CITIES = 8;
+
     private WeatherStore() {}
 
     static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
     }
 
-    static List<WeatherModels.City> cities(Context context) {
+    static synchronized List<WeatherModels.City> cities(Context context) {
         String raw = prefs(context).getString(KEY_CITIES, null);
         if (raw != null && !raw.isEmpty()) {
             try {
@@ -34,73 +36,86 @@ final class WeatherStore {
                 for (int i = 0; i < array.length(); i++) {
                     out.add(WeatherModels.City.fromJson(array.getJSONObject(i)));
                 }
-                if (!out.isEmpty()) return out;
+                if (!out.isEmpty()) {
+                    repairActiveId(prefs(context), out);
+                    return out;
+                }
             } catch (Exception ignored) {
                 // Fall back to curated defaults.
             }
         }
         boolean zh = WeatherModels.isChinese(context.getResources().getConfiguration().getLocales().get(0));
         List<WeatherModels.City> defaults = WeatherModels.defaultCities(zh);
-        saveCities(context, defaults);
+        saveCities(context, defaults, activeId(defaults, prefs(context).getString(KEY_ACTIVE_ID, "")));
         return defaults;
     }
 
-    static void saveCities(Context context, List<WeatherModels.City> cities) {
+    private static void saveCities(Context context, List<WeatherModels.City> cities, String activeId) {
         try {
             JSONArray array = new JSONArray();
             for (WeatherModels.City city : cities) array.put(city.toJson());
             prefs(context).edit()
                     .putString(KEY_CITIES, array.toString())
+                    .putString(KEY_ACTIVE_ID, activeId)
                     .putLong(KEY_REVISION, System.currentTimeMillis())
                     .apply();
         } catch (Exception ignored) {
         }
     }
 
-    static WeatherModels.City activeCity(Context context) {
+    private static void repairActiveId(SharedPreferences prefs, List<WeatherModels.City> cities) {
+        String stored = prefs.getString(KEY_ACTIVE_ID, "");
+        String active = activeId(cities, stored);
+        if (!active.equals(stored)) prefs.edit().putString(KEY_ACTIVE_ID, active).apply();
+    }
+
+    static String activeId(List<WeatherModels.City> cities, String requested) {
+        for (WeatherModels.City city : cities) if (city.id.equals(requested)) return requested;
+        return cities.get(0).id;
+    }
+
+    static synchronized WeatherModels.City activeCity(Context context) {
         List<WeatherModels.City> all = cities(context);
         String activeId = prefs(context).getString(KEY_ACTIVE_ID, "");
-        for (WeatherModels.City city : all) {
-            if (city.id.equals(activeId)) return city;
-        }
+        for (WeatherModels.City city : all) if (city.id.equals(activeId)) return city;
         return all.get(0);
     }
 
-    static void setActiveCity(Context context, String cityId) {
-        prefs(context).edit()
-                .putString(KEY_ACTIVE_ID, cityId)
+    static synchronized void setActiveCity(Context context, String cityId) {
+        SharedPreferences prefs = prefs(context);
+        String selected = activeId(cities(context), cityId);
+        if (!selected.equals(cityId)) return;
+        prefs.edit()
+                .putString(KEY_ACTIVE_ID, selected)
                 .putLong(KEY_REVISION, System.currentTimeMillis())
                 .apply();
     }
 
-    static void addOrPromoteCity(Context context, WeatherModels.City city, boolean prepend) {
-        List<WeatherModels.City> list = new ArrayList<>(cities(context));
-        for (int i = list.size() - 1; i >= 0; i--) {
-            WeatherModels.City existing = list.get(i);
-            boolean sameCoords = Math.abs(existing.lat - city.lat) < 0.08
-                    && Math.abs(existing.lon - city.lon) < 0.08;
-            if (existing.id.equals(city.id) || sameCoords) {
-                list.remove(i);
-            }
+    static synchronized void addOrPromoteCity(Context context, WeatherModels.City city, boolean prepend) {
+        List<WeatherModels.City> saved = cities(context);
+        String active = prefs(context).getString(KEY_ACTIVE_ID, "");
+        saveCities(context, withCity(saved, active, city, prepend), city.id);
+    }
+
+    static List<WeatherModels.City> withCity(List<WeatherModels.City> saved, String active,
+                                            WeatherModels.City city, boolean prepend) {
+        List<WeatherModels.City> list = new ArrayList<>(saved);
+        list.removeIf(existing -> existing.id.equals(city.id)
+                || Math.abs(existing.lat - city.lat) < 0.08 && Math.abs(existing.lon - city.lon) < 0.08);
+        // Keep the new city and the current city. At capacity, replace the last other saved city.
+        while (list.size() >= MAX_CITIES) {
+            int last = list.size() - 1;
+            list.remove(list.get(last).id.equals(active) ? last - 1 : last);
         }
         if (prepend) list.add(0, city);
         else list.add(city);
-        while (list.size() > 8) list.remove(list.size() - 1);
-        saveCities(context, list);
-        setActiveCity(context, city.id);
+        return list;
     }
 
-    static void removeCity(Context context, String cityId) {
+    static synchronized void removeCity(Context context, String cityId) {
         List<WeatherModels.City> list = new ArrayList<>(cities(context));
-        if (list.size() <= 1) return;
-        for (int i = list.size() - 1; i >= 0; i--) {
-            if (list.get(i).id.equals(cityId)) list.remove(i);
-        }
-        if (list.isEmpty()) return;
-        saveCities(context, list);
-        if (cityId.equals(prefs(context).getString(KEY_ACTIVE_ID, ""))) {
-            setActiveCity(context, list.get(0).id);
-        }
+        if (list.size() <= 1 || !list.removeIf(city -> city.id.equals(cityId))) return;
+        saveCities(context, list, activeId(list, prefs(context).getString(KEY_ACTIVE_ID, "")));
     }
 
     static boolean useFahrenheit(Context context) {

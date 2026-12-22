@@ -201,7 +201,6 @@ final class ExtensionDetail extends ExtensionScreen {
     void open() {
         dialog.setContentView(this);
         DialogMotion.configure(dialog, LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, 0);
-        dialog.show();
-        actions.get(0).requestFocus();
+        if (page.showDetailWindow(dialog)) actions.get(0).requestFocus();
     }
 }

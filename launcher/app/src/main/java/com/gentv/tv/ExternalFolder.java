@@ -20,45 +20,46 @@ final class ExternalFolder {
     private final Background background;
     private File known;
     private boolean asked, asking;
+    private int blockingLookups;
     private long askedAt;
 
     ExternalFolder(Background background) { this.background = background; }
 
-    /**
-     * The folder, or null while external storage is unavailable.
-     *
-     * The first request of the process waits for Android's answer, because Home reads its theme from this folder
-     * before the first frame. After that a known folder is returned as it is. While none is known, a caller that may
-     * block asks again itself; one that may not gets null at once and has {@code later} asked in the background.
-     */
+    /** Main-thread callers use null until the first background lookup succeeds. */
     File get(Asker now, Asker later, boolean mayBlock, long time) {
         synchronized (this) {
             if (known != null) return known;
-            if (asked && !mayBlock) {
-                if (!asking && time - askedAt >= RETRY_MS) {
+            if (!mayBlock) {
+                if (!asking && blockingLookups == 0 && (!asked || time - askedAt >= RETRY_MS)) {
                     asking = true;
+                    asked = true;
                     askedAt = time;
                     try {
-                        background.run(() -> {
-                            File found = null;
-                            try { found = later.ask(); }
-                            finally { answered(found, true); }
-                        });
+                        background.run(() -> answered(ask(later), true));
                     } catch (RuntimeException unavailable) {
-                        asking = false;   // No thread to ask on: the next caller tries again after the wait.
+                        asking = false;
                     }
                 }
                 return null;
             }
+            blockingLookups++;
             askedAt = time;
         }
-        File found = now.ask();
-        return answered(found, false);
+        return answered(ask(now), false);
+    }
+
+    private static File ask(Asker asker) {
+        try {
+            return asker.ask();
+        } catch (RuntimeException unavailable) {
+            return null;
+        }
     }
 
     private synchronized File answered(File found, boolean fromBackground) {
         asked = true;
         if (fromBackground) asking = false;
+        else blockingLookups--;
         if (found != null && known == null) known = found;
         return known;
     }

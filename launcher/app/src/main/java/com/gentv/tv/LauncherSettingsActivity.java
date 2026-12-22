@@ -29,6 +29,13 @@ public final class LauncherSettingsActivity extends Activity {
     }
 
     static final String EXTRA_REORDER = "com.gentv.tv.extra.REORDER_FROM_SETTINGS";
+    private final DialogSlot<AlertDialog> advancedPrompt = new DialogSlot<>(AlertDialog::dismiss);
+
+    @Override protected void onDestroy() {
+        advancedPrompt.close();
+        super.onDestroy();
+    }
+
     private SharedPreferences choices;
     private static final int[] SHAPES = {TileStyle.BANNER, TileStyle.SQUARE, TileStyle.CIRCLE};
     private final TextView[] shapeChoices = new TextView[SHAPES.length];
@@ -179,12 +186,12 @@ public final class LauncherSettingsActivity extends Activity {
             if (advancedEffects) {
                 setAdvanced(false);
             } else {
-                new TvAlertDialogBuilder(this)
+                DialogSlot.show(this, advancedPrompt, new TvAlertDialogBuilder(this)
                         .setTitle(R.string.advanced_effects)
                         .setMessage(R.string.advanced_effects_warning)
                         .setPositiveButton(R.string.enable, (dialog, which) -> setAdvanced(true))
                         .setNegativeButton(android.R.string.cancel, null)
-                        .show();
+                        .create());
             }
         });
         // The system apps folder's own sheet can stop it collecting; this is where it comes back.

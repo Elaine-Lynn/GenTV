@@ -50,6 +50,7 @@ public final class QuickSettingsActivity extends Activity {
 
     private MemoryCleanupView memoryAnimation;
     private DesktopGuardDialog desktopGuardDialog;
+    private final DialogSlot<Dialog> infoDialog = new DialogSlot<>(Dialog::dismiss);
     /** The red dot on Software update while a newer GenTV is known (TvCloud.updateAvailable). */
     private View updateDot;
     private KeyMappingDialog keyMappingDialog;
@@ -482,7 +483,7 @@ public final class QuickSettingsActivity extends Activity {
 
         LinearLayout r2 = plateRow(plate);
         utilityItem(r2, R.drawable.ic_qs_startup, R.string.quick_start_app,
-                () -> OpenOnStart.showPicker(this));
+                this::showOpenOnStart);
         utilityItem(r2, R.drawable.ic_qs_home, R.string.watchdog_title, this::showDesktopGuard);
 
         addHairlineDivider(plate);
@@ -823,6 +824,7 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        infoDialog.close();
         if (memoryAnimation != null) memoryAnimation.dispose();
         if (desktopGuardDialog != null) desktopGuardDialog.dismiss();
         if (keyMappingDialog != null) keyMappingDialog.dismiss();
@@ -843,11 +845,12 @@ public final class QuickSettingsActivity extends Activity {
 
     private void showAbout() {
         View previousFocus = getCurrentFocus();
-        android.app.Dialog sheet = AboutSheet.show(this,
-                () -> launch(new Intent(this, CloudSettingsActivity.class)));
-        sheet.setOnDismissListener(d -> {
-            if (previousFocus != null) previousFocus.requestFocus();
-        });
+        DialogSlot.show(this, infoDialog, AboutSheet.create(this, () -> launch(new Intent(this, CloudSettingsActivity.class))),
+                () -> { if (previousFocus != null) previousFocus.requestFocus(); });
+    }
+
+    private void showOpenOnStart() {
+        DialogSlot.show(this, infoDialog, OpenOnStart.createPicker(this));
     }
 
     private void showDesktopGuard() {

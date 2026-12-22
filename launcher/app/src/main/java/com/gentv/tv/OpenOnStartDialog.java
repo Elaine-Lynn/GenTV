@@ -50,8 +50,8 @@ final class OpenOnStartDialog {
     private volatile boolean closed;
     private View initialFocus;
 
-    static void show(Activity activity) {
-        new OpenOnStartDialog(activity).dialog.show();
+    static Dialog create(Activity activity) {
+        return new OpenOnStartDialog(activity).dialog;
     }
 
     private OpenOnStartDialog(Activity activity) {

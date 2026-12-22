@@ -125,6 +125,7 @@ final class HomeContentController {
     private final List<View> topEdge=new ArrayList<>();
     private View topReturn;
     private final Runnable expiry=this::expireSnapshot;
+    private final HomeContentTimeout firstSnapshot = new HomeContentTimeout(main::postDelayed, main::removeCallbacks);
     private void expireSnapshot(){
         if (musicSnapshot != null) {
             useDefaultAfterFailure(generation);
@@ -314,6 +315,10 @@ final class HomeContentController {
     private void request(int token) {
         if(!current(token)||extension==null){abandon(token);return;}
         disconnect();received=false;
+        firstSnapshot.start(() -> {
+            if (current(token)) useDefaultAfterFailure(token);
+            else abandon(token);
+        });
         musicState = null;
         final HomeContentRegistry.Extension expected=extension;
         final boolean musicSupported = supportsMusic();
@@ -371,6 +376,7 @@ final class HomeContentController {
                         validate(model,expected);
                         main.post(()->{
                             if(current(token)&&extension==expected){
+                                firstSnapshot.cancel();
                                 castRefreshInFlight = false;
                                 if (isMusic(model) && !model.items.isEmpty()) {
                                     musicSnapshot = model;
@@ -2120,6 +2126,7 @@ final class HomeContentController {
     private void removeImage(ImageView image){image.animate().cancel();image.setImageDrawable(null);backgrounds.removeView(image);main.post(this::pruneImages);}
     private void fadeBackground(){backgroundKey=null;for(int i=0;i<backgrounds.getChildCount();i++){ImageView v=(ImageView)backgrounds.getChildAt(i);v.animate().cancel();v.animate().alpha(0).setDuration(duration(700)).withEndAction(()->removeImage(v)).start();}}
     private void disconnect(){
+        firstSnapshot.cancel();
         if(castPanel!=null)castPanel.disconnectSurface();
         pendingCastState=null;
         castRefreshInFlight=false;

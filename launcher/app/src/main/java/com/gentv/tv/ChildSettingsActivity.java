@@ -83,6 +83,18 @@ public final class ChildSettingsActivity extends Activity {
         resumed = false;
         authorized = false;
         statusHandler.removeCallbacks(refreshProtection);
+        dismissDialogs();
+        // Remove settings from the existing activity when Home or a system screen covers it.
+        setContentView(new android.widget.FrameLayout(this));
+        super.onStop();
+    }
+
+    @Override protected void onDestroy() {
+        dismissDialogs();
+        super.onDestroy();
+    }
+
+    private void dismissDialogs() {
         if (serviceDialog != null) { serviceDialog.dismiss(); serviceDialog = null; }
         if (previewDialog != null) {
             previewDialog.dismiss();
@@ -96,9 +108,6 @@ public final class ChildSettingsActivity extends Activity {
             passwordDialog.dismiss();
             passwordDialog = null;
         }
-        // Remove settings from the existing activity when Home or a system screen covers it.
-        setContentView(new android.widget.FrameLayout(this));
-        super.onStop();
     }
 
     private void render() {

@@ -51,7 +51,11 @@ class ExtensionsTest(unittest.TestCase):
                           'com.lagradost.cloudstream3.backrt', 'com.xx.blbl.backrt', 'me.zhanghai.android.files.backrt',
                           'com.earthpanda.qishuimusictv', 'com.backrt.screencast.tv',
                           'org.schabi.newpipe', 'com.github.tvbox.osc.jun', 'org.localsend.localsend_app',
-                          'org.jellyfin.androidtv.backrt', 'org.courville.nova.backrt', 'com.fredrikburmester.streamyfin.backrt'])
+                          'org.jellyfin.androidtv.backrt', 'org.courville.nova.backrt',
+                          'com.fredrikburmester.streamyfin.backrt', 'com.earthpanda.hotview',
+                          'org.azahar_emu.azahar', 'com.amaze.filemanager', 'com.oriontv',
+                          'org.supertuxkart.stk', 'com.limelight.noir', 'com.yexingyu.nuvio',
+                          'com.kuaishoutv.tv', 'com.earthpanda.newsnow', 'app.tvbee.send'])
         self.assertEqual([e['source'] for e in result], ['official'] + ['community'] * (len(result) - 1))
         self.assertEqual(len(next(e for e in result if e['id'] == 'lantern-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'hongguo-tv')['screenshots']), 4)

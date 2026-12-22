@@ -265,25 +265,24 @@ final class WeatherApiClient {
     }
 
     private static String httpGet(String urlString) throws IOException {
-        HttpURLConnection conn = (HttpURLConnection) new URL(urlString).openConnection();
-        conn.setRequestMethod("GET");
-        conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
-        conn.setReadTimeout(READ_TIMEOUT_MS);
-        conn.setRequestProperty("User-Agent", "GenWeatherTV/1.0");
-        conn.setRequestProperty("Accept", "application/json");
+        return httpGet((HttpURLConnection) new URL(urlString).openConnection());
+    }
+
+    static String httpGet(HttpURLConnection conn) throws IOException {
         try {
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(CONNECT_TIMEOUT_MS);
+            conn.setReadTimeout(READ_TIMEOUT_MS);
+            conn.setRequestProperty("User-Agent", "GenWeatherTV/1.0");
+            conn.setRequestProperty("Accept", "application/json");
             int code = conn.getResponseCode();
-            if (code < 200 || code >= 300) {
-                throw new IOException("HTTP " + code);
-            }
-            try (InputStream in = conn.getInputStream();
+            try (InputStream in = code >= 400 ? conn.getErrorStream() : conn.getInputStream();
                  ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+                if (code < 200 || code >= 300) throw new IOException("HTTP " + code);
                 byte[] buf = new byte[8192];
                 int read;
-                int total = 0;
                 while ((read = in.read(buf)) != -1) {
-                    total += read;
-                    if (total > MAX_RESPONSE_BYTES) throw new IOException("Response too large");
+                    if (out.size() + read > MAX_RESPONSE_BYTES) throw new IOException("Response too large");
                     out.write(buf, 0, read);
                 }
                 return out.toString(StandardCharsets.UTF_8.name());
