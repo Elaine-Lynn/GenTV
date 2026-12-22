@@ -56,8 +56,14 @@ class ExtensionsTest(unittest.TestCase):
                           'org.azahar_emu.azahar', 'com.amaze.filemanager', 'com.oriontv',
                           'org.supertuxkart.stk', 'com.limelight.noir', 'com.yexingyu.nuvio',
                           'com.kuaishoutv.tv', 'com.earthpanda.newsnow', 'app.tvbee.send', 'com.backrt.kidskart',
-                          'com.chinesepoetry.tv'])
-        self.assertEqual([e['id'] for e in result if e['source'] == 'official'], ['gen-weather', 'minikart-tv'])
+                          'com.chinesepoetry.tv', 'com.backrt.gameontv'])
+        self.assertEqual([e['id'] for e in result if e['source'] == 'official'],
+                         ['gen-weather', 'minikart-tv', 'game-on-tv'])
+        game_on_tv = next(e for e in result if e['id'] == 'game-on-tv')
+        self.assertEqual(game_on_tv['versionName'], '1.0.14')
+        self.assertRegex(game_on_tv['icon'],
+                         r'^https://api\.gentv\.app/tv/extensions/gameontv-icon\.webp\?v=[0-9a-f]{16}$')
+        self.assertEqual(len(game_on_tv['screenshots']), 6)
         self.assertEqual(len(next(e for e in result if e['id'] == 'lantern-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'hongguo-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'smarttube')['screenshots']), 5)

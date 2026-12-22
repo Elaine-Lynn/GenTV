@@ -1813,6 +1813,87 @@
       ],
       "repository": "earthpanda/ChinesePoetryTV",
       "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
+    },
+    {
+      "id": "game-on-tv",
+      "package": "com.backrt.gameontv",
+      "source": "official",
+      "name": "Game on TV",
+      "nameEn": "Game on TV",
+      "summary": "客厅精选 21 款大屏网页游戏，支持遥控器直玩与手机扫码变身三态手柄，接入 GenTV 首页九卡即点即玩。",
+      "summaryEn": "21 curated big-screen web games with TV remote play, a 3-mode LAN phone controller, and GenTV Home cards.",
+      "description": "面向 Android TV 打造的精品客厅游戏中心，严选 21 款可流畅运行的高画质 3D 竞速、动作吞噬、益智三消、策略塔防与休闲竞技游戏。支持电视实体遥控器直接畅玩，更支持单次扫码将同一局域网内的手机变成「方向 / 摇杆 / 触控直拖」三态通用手柄，跨首页与多款游戏全程不断连，且自动适配中英文界面。将应用加入 GenTV 首页第一行并允许桌面内容后，聚焦图标即可通过九卡快捷入口直达精选游戏。",
+      "descriptionEn": "A curated living-room game center for Android TV featuring 21 high-craft 3D racing, action, match-3 puzzle, tower defense and strategy web games. Play directly with your TV remote, or scan once on your local network to turn your phone into a persistent 3-mode controller (D-Pad, Gamepad, and Direct-Drag Touchpad) with automatic ZH/EN support across Home and every game. Add Game on TV to the first row of GenTV Home and allow Home content to jump straight into featured games from the nine-card grid.",
+      "author": "backrt",
+      "authorEn": "backrt",
+      "tags": [
+        "游戏",
+        "3D 竞速",
+        "休闲益智",
+        "手机手柄",
+        "电视遥控"
+      ],
+      "tagsEn": [
+        "Games",
+        "3D Racing",
+        "Puzzles",
+        "Phone gamepad",
+        "TV remote"
+      ],
+      "homeShows": [
+        "精品推荐",
+        "热门 3D 竞速",
+        "直达开玩"
+      ],
+      "homeShowsEn": [
+        "Featured picks",
+        "3D racing",
+        "Instant play"
+      ],
+      "versionName": "1.0.14",
+      "icon": "gameontv-icon.webp",
+      "screenshots": [
+        {
+          "file": "gameontv-gentv-home.webp",
+          "caption": "GenTV 首页：Game on TV 桌面扩展入口",
+          "captionEn": "GenTV Home: Game on TV launcher integration"
+        },
+        {
+          "file": "gameontv-app-home.webp",
+          "caption": "应用首页：21 款精品大屏游戏与分类精选",
+          "captionEn": "App home: 21 curated big-screen web games"
+        },
+        {
+          "file": "gameontv-app-detail.webp",
+          "caption": "游戏详情：实机预览与一键操作指引",
+          "captionEn": "Game detail: screenshots and quick controls guide"
+        },
+        {
+          "file": "gameontv-app-remote.webp",
+          "caption": "手机遥控：单次扫码连接，跨游戏全程不断连",
+          "captionEn": "Phone remote: scan once and stay connected across games"
+        },
+        {
+          "file": "gameontv-app-gameplay-3d.webp",
+          "caption": "3D 竞速实机：支持方向盘与摇杆手柄流畅驾驶",
+          "captionEn": "Live 3D racing with D-pad and virtual gamepad control"
+        },
+        {
+          "file": "gameontv-app-gameplay-puzzle.webp",
+          "caption": "益智三消实机：手机触控直拖配合电视双环光标",
+          "captionEn": "Live match-3 board with direct-drag touch and TV cursor"
+        }
+      ],
+      "repository": "backrt-dotcom/game_on_tv",
+      "signingCertificateSha256": "f1fdefbecd440a9a197f23e5632b0cb4769878d5adb99c0a2f4c09c1c1dbc0ac",
+      "apk": {
+        "file": "gameontv-v1.0.14-code15.apk",
+        "versionName": "1.0.14",
+        "versionCode": 15,
+        "size": 9082441,
+        "sha256": "aa431f5d84df80f4fbae6c9d5a44f3c2667fe6750f2e529b1b94aa23739bff87",
+        "minSdk": 21
+      }
     }
   ]
 }
