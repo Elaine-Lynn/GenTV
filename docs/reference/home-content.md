@@ -2,7 +2,7 @@
 
 This is the English wire reference of **Gen 插件 App 开发规范** (the Gen plug-in app development spec; protocol identifier GHCP 1). The full developer guide is [Gen 插件 App 开发规范（中文）](home-content-development.zh-CN.md) (setup, code, field constraints and acceptance checklist).
 
-Implementation status: local source supports discovery, explicit user permission, asynchronous Messenger snapshots, three base native templates and optional image backgrounds. This is a developer preview, not a claim of a public release or real-TV certification. The source-built reference app is [launcher/home-content-example](../../launcher/home-content-example/README.md).
+Implementation status: local source supports discovery, explicit user permission, asynchronous Messenger snapshots, three base native templates, optional image backgrounds and an optional provider-defined `layout`. This is a developer preview, not a claim of a public release or real-TV certification. The source-built reference app is [launcher/home-content-example](../../launcher/home-content-example/README.md).
 
 This spec is separate from [ADB desktop configuration](../desktop-protocol.md) and [Module Card spec 1](modules.md). Extensions are independent Android apps, with their own package/signing keys. There is no downloaded executable code, account requirement, official server requirement or catalogue approval requirement.
 
@@ -96,7 +96,7 @@ Any qualifying Home app can request public data. For private content, require ex
 |---|---|
 | protocolMajor | Required integer 1; incompatible versions are not reinterpreted |
 | snapshotId | Required nonempty string, at most 80 characters |
-| template | `media_row`, `summary`, or `feature`; also `channel_preview` or `media_grid` when the host advertises it |
+| template | `media_row`, `summary`, or `feature`; also `channel_preview`, `media_grid` or `layout` when the host advertises it |
 | title | Required nonempty string, at most 80 characters |
 | subtitle | Optional string, at most 160 characters |
 | privacy | Required `public` or `personal`; both stay in memory only |
@@ -113,9 +113,47 @@ Any qualifying Home app can request public data. For private content, require ex
 | item.group | Optional string, at most 24 characters; `media_grid` list heading, ignored elsewhere |
 | item.showCaption | Optional Boolean, defaults to false. Shows title and subtitle over the image on a stacked `media_grid` card. |
 
-Maximum items: `media_row` 6, `media_grid` 9, `summary` 3, `feature` 1. Media cards scroll horizontally and all accepted actions are reachable. Missing actions make an item informational; they do not cause the host to guess a deep link. Source attribution always comes from installed app identity. Text controls and bidi override/isolate characters are refused. Duplicate keys/IDs, excessive nesting (over 12), oversized strings, invalid types and trailing payload are rejected. Unknown optional keys are ignored. Future required capabilities must use a compatible extension/major-version contract; GHCP 1 does not accept arbitrary new templates.
+Maximum items: `media_row` 6, `media_grid` 9, `summary` 3, `feature` 1. Media cards scroll horizontally and all accepted actions are reachable. Missing actions make an item informational; they do not cause the host to guess a deep link. Source attribution always comes from installed app identity. Text controls and bidi override/isolate characters are refused. Duplicate keys/IDs, excessive nesting (over 24), oversized strings, invalid types and trailing payload are rejected. Unknown optional keys are ignored. Future required capabilities must use a compatible extension/major-version contract; GHCP 1 does not accept arbitrary new templates; a provider that needs its own arrangement uses the optional `layout` below.
 
 Each response is a complete snapshot, not a patch. Omitted background never inherits a prior snapshot's image. Different `snapshotId` does not grant an application more privileges. Revisions should use stable item IDs to help preserve focus.
+
+### Optional layout (layout = 1)
+
+A host can advertise integer `layout` in REQUEST: the highest layout level it draws (this section defines level 1), with integers `layoutWidthDp` and `layoutHeightDp`, the exact canvas for the root node (the content area inset by 10 dp on every side for focus rings). A provider may then return `template: "layout"`: it arranges host-drawn primitives itself, so a new look no longer needs a new host release. Return a base template to a host that does not advertise the level you need. The host still decides where the content area is, the entrance, exit and background motion, the focus ring and what the direction keys do at the content's edge.
+
+In a layout snapshot `items` must be present and empty, `title` is still required (it names the content for accessibility and is not drawn), `subtitle` is ignored and `background` keeps its meaning. The snapshot carries an object `layout`: required integer `level` (at most the advertised value), required node `root` (it always fills the canvas; a layout that draws nothing is treated as no content) and optional `initialFocus`, the `id` of the node that takes focus on entry.
+
+Node `type` is `box` (children stacked, later on top), `row`, `column`, `scroll` (horizontal, exactly one child, cuts content at its own left and right edges and keeps its position across a refresh), `text`, `image` or `progress`. Lengths are dp, text sizes sp; out-of-range numbers are clamped.
+
+| Property | Contract |
+|---|---|
+| id | String, at most 40, unique in the snapshot; required on a node with `action` |
+| width / height | Number 0–4000 (never more than the screen), `"fill"` or `"wrap"` (default) |
+| weight | 0–100; shares the main axis of a `row` / `column` parent |
+| aspect | 0.2–5, width over height; derives the side that is not decided |
+| margin / padding | Number, or `[start, top, end, bottom]`; each 0–200 |
+| alignX / alignY | `start`/`center`/`end` and `top`/`center`/`bottom` inside a `box`; the cross axis inside a `row` or `column` |
+| background | A colour, a host surface, or `{"colors": [2–3 colours], "angle": 0–315 in steps of 45}` (0 start to end, 90 bottom to top, 270 top to bottom, the default) |
+| radius | 0–64; also clips children |
+| border | `{"width": 0–4, "color": colour}` |
+| opacity | 0–1 |
+| gap / justify | `row` / `column` only: spacing 0–200; `start`/`center`/`end` along the main axis |
+| text: text | Required string, at most 200, same character rules as titles |
+| text: size, fontWeight, color | 10–96 (default 14); `light`/`regular`/`medium`/`bold`; default `@text` |
+| text: maxLines, textAlign, letterSpacing, lineSpacing, shadow | 1–6 (default 1, ellipsised); `start`/`center`/`end`; −0.05–0.5 em; 0.8–2.0; Boolean, default true |
+| image: src | Required image URI, same rules as section 4. Both sides must be decided before the picture arrives (number, `fill`, `weight` or `aspect`), never `wrap` |
+| image: fit, tint, alpha | `cover` (default) or `contain`; a colour that tints a monochrome glyph; Boolean keeping the alpha channel |
+| progress: value, color, trackColor | Required 0–1; colours. Fills the width and is 3 dp high by default |
+| action | `{"activity", "actionId"}`, validated and launched exactly like an item's; allowed on `box`, `row`, `column`, `image` and `text`, never inside another action |
+| label | Required with `action`, at most 120: the accessibility text |
+| focus | `{"scale": 1.0–1.08, "background": colour or gradient, "ring": colour}` |
+| fallback | A node used in place of this one when the host does not know its `type` |
+
+Colours are `#RRGGBB` or `#AARRGGBB`; a malformed `#` colour rejects the snapshot. Host colours start with `@`: `@text`, `@textSecondary`, `@textMuted`, and for `background` only `@surface` and `@surfaceMedia`, which switch to their focused form on a focused node.
+
+A node with `action` takes focus; one without is display-only, and so is an action that got no room or lies wholly outside the canvas and outside a `scroll`. The host always draws the focus ring (a provider may recolour it, never below about 70% opacity) and moves focus by position: first the nearest action in the same row or column in that direction, otherwise the nearest diagonal one. Up with nothing above goes to the top bar, Down with nothing below and Back return to the source icon, Left and Right with nothing that way stay put; inside a `scroll` they only look along the same row and stop at its end rather than jump to another row. Of two equally near targets the earlier in document order wins. A refresh keeps focus by node `id`, then by the same `activity` and `actionId`.
+
+Limits for level 1: 96 nodes, tree depth 8, 24 actions, 16 images, 2 `scroll` nodes (not nested). A snapshot over a limit is rejected, not truncated. Unknown properties are ignored, unknown enumeration strings and host colour names use the default, a known property of the wrong JSON type rejects the snapshot when it applies to that node's type (one that does not apply is ignored like an unknown one), and a node of an unknown `type` is skipped with its subtree unless it carries a `fallback`. New node types or properties raise the layout level; new kinds of node and new interactions still need a host release. Examples are in the [developer guide](home-content-development.zh-CN.md#59-可选声明式布局).
 
 ## 4. Images and actions
 
@@ -184,6 +222,6 @@ The current native preview renderer does not implement every exploratory screens
 
 On an isolated authorized emulator/device, install both debug APKs, open the reference app to choose a template, then allow it under Desktop content and add its icon to the first row. Do not overwrite a differently signed installed GenTV or uninstall it to make this test work. The sample does not change default Home.
 
-The emulator-only integration fixture is run through the existing test runner with `-e home_content_only true`; it writes an isolated emulator's GenTV order/consent for the sample. It must never be used on an owner TV. See [validation](../home-content-validation-2026-11-24.zh-CN.md) for exact checks and remaining real-device boundaries.
+The emulator-only integration fixture is run through the existing test runner with `-e home_content_only true` (`-e home_layout_only true` for the `layout` template); it writes an isolated emulator's GenTV order/consent for the sample. It must never be used on an owner TV. See [validation](../home-content-validation-2026-11-24.zh-CN.md) for exact checks and remaining real-device boundaries.
 
 Official Android references: [Messenger Message and sendingUid](https://developer.android.com/reference/android/os/Message), [ContentResolver image access/cancellation](https://developer.android.com/reference/android/content/ContentResolver).

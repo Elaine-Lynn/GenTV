@@ -117,6 +117,8 @@ final class HomeContentController {
     private HomeContentModel.CastState pendingCastState;
     private boolean castRefreshInFlight;
     private HomeChannelPreview channelPreview;
+    /** Set while a {@code layout} snapshot is shown: its focus targets depend on where its nodes were laid out. */
+    private HomeLayoutRenderer layoutRenderer;
     /** Media-grid cards with another card below them in their column. */
     private final java.util.Set<View> movesDown=new java.util.HashSet<>();
     /** Actions along the content's top edge, for Down from the top bar; the one that last went up there. */
@@ -186,20 +188,24 @@ final class HomeContentController {
     boolean canMoveDown(){
         if(channelPreview!=null)return channelPreview.canMoveDown();
         View focus=activity.getCurrentFocus();
+        if(focus!=null&&layoutRenderer!=null)return layoutRenderer.canMove(focus,HomeLayoutModel.GO_DOWN);
         return focus!=null&&(movesDown.contains(focus)||musicPanel!=null&&musicPanel.isTransportFocus(focus));
     }
-    boolean enter(){if(snapshot==null||SystemClock.elapsedRealtime()>=expiresAt||!host.allowedNow()||firstAction==null)return false;return firstAction.requestFocus();}
+    boolean enter(){View first=firstNow();if(snapshot==null||SystemClock.elapsedRealtime()>=expiresAt||!host.allowedNow()||first==null)return false;return first.requestFocus();}
     boolean back(){if(!inContent())return false;host.returnToTile(key);return true;}
     /** Content with something to focus (not display-only, not a channel list) takes Down from the top bar. */
-    boolean canEnterFromTop(){return snapshot!=null&&channelPreview==null&&!topEdge.isEmpty()&&SystemClock.elapsedRealtime()<expiresAt&&host.allowedNow();}
+    boolean canEnterFromTop(){return snapshot!=null&&channelPreview==null&&!topEdgeNow().isEmpty()&&SystemClock.elapsedRealtime()<expiresAt&&host.allowedNow();}
     /** Down from the top bar: back to the item that went up, else the top-edge item nearest {@code from} horizontally. */
     void enterFromTop(View from){
         View target=topReturn!=null&&owns(topReturn)&&topReturn.isShown()?topReturn:null;
         if(target==null&&from!=null){float x=centerX(from),best=Float.MAX_VALUE;
-            for(View v:topEdge){float d=Math.abs(centerX(v)-x);if(d<best){best=d;target=v;}}}
-        if(target==null)target=firstAction;
+            for(View v:topEdgeNow()){float d=Math.abs(centerX(v)-x);if(d<best){best=d;target=v;}}}
+        if(target==null)target=firstNow();
         if(target!=null)target.requestFocus();
     }
+    private List<View> topEdgeNow(){return layoutRenderer!=null?layoutRenderer.topEdge():topEdge;}
+    /** A layout's entry point depends on where its nodes were laid out: one that got no room is passed over. */
+    private View firstNow(){return layoutRenderer!=null&&snapshot!=null&&snapshot.layout!=null?layoutRenderer.first(snapshot.layout.initialFocus):firstAction;}
     private void toTopBar(View from){topReturn=from;host.topBar();}
     private static float centerX(View v){int[] at=new int[2];v.getLocationInWindow(at);return at[0]+v.getWidth()*v.getScaleX()/2f;}
     String sourceKey(){return key;}
@@ -379,7 +385,7 @@ final class HomeContentController {
                                     if (musicStartPending) sendMusicStart();
                                 } else if (musicSnapshot != null || musicDefault != null) {
                                     useDefaultAfterFailure(token);
-                                } else if (model.items.isEmpty() && defaultGrid != null) {
+                                } else if (model.empty() && defaultGrid != null) {
                                     useDefaultAfterFailure(token);
                                 } else {
                                     show(model,token);
@@ -426,6 +432,10 @@ final class HomeContentController {
         data.putBoolean("mediaGrid", true);
         data.putBoolean("castPreview", true);
         data.putBoolean("castState", true);
+        // The canvas a layout's root fills: the content area less the room kept for a focused node's ring.
+        data.putInt("layout", HomeLayoutModel.LEVEL);
+        data.putInt("layoutWidthDp", Math.max(0, (int)(content.getLayoutParams().width / density) - 2 * HomeLayoutRenderer.INSET_DP));
+        data.putInt("layoutHeightDp", Math.max(0, (int)(availableHeight / density) - 2 * HomeLayoutRenderer.INSET_DP));
         if (supportsMusic()) {
             data.putInt("musicPlayer", 1);
             data.putInt("musicSeek", 1);
@@ -443,6 +453,7 @@ final class HomeContentController {
         HomeContentRegistry.Extension now=HomeContentRegistry.find(activity,e.key());
         if(now==null||now.uid!=e.uid||!now.identity().equals(e.identity())||!HomeContentRegistry.allowed(activity,now))
             throw new IllegalArgumentException("changed provider identity");
+        if(model.layout!=null)for(HomeLayoutModel.Node node:model.layout.actions)action(node.activity,node.actionId,e);
         for(HomeContentModel.Item item:model.items){
             if(!item.activity.isEmpty())action(item,e);
             if (!item.video.isEmpty()) {
@@ -474,19 +485,25 @@ final class HomeContentController {
         return uri;
     }
     private Intent action(HomeContentModel.Item item,HomeContentRegistry.Extension e) throws Exception {
-        ComponentName target=ComponentName.unflattenFromString(item.activity);
+        return action(item.activity,item.actionId,e);
+    }
+    private Intent action(String activityName,String actionId,HomeContentRegistry.Extension e) throws Exception {
+        ComponentName target=ComponentName.unflattenFromString(activityName);
         if(target==null||!target.getPackageName().equals(e.activity.getPackageName()))throw new IllegalArgumentException("foreign action");
         ActivityInfo a=activity.getPackageManager().getActivityInfo(target,0);
         if(!a.enabled||!a.exported||!a.applicationInfo.enabled||a.applicationInfo.uid!=e.uid
                 ||a.permission!=null&&!a.permission.isEmpty()&&!CompatApi.permissionGranted(activity,a.permission))
             throw new IllegalArgumentException("unavailable action");
-        if (TIVPLAY_PACKAGE.equals(e.activity.getPackageName()) && "share-code".equals(item.actionId)) {
+        if (TIVPLAY_PACKAGE.equals(e.activity.getPackageName()) && "share-code".equals(actionId)) {
             return new Intent(activity, ShareCodeActivity.class);
         }
-        return new Intent(Intent.ACTION_VIEW).setComponent(target).putExtra("com.gentv.tv.home.ACTION_ID",item.actionId);
+        return new Intent(Intent.ACTION_VIEW).setComponent(target).putExtra("com.gentv.tv.home.ACTION_ID",actionId);
     }
     private void openContent(Intent intent,HomeContentModel.Item item,HomeContentRegistry.Extension e,HomeContentModel model){
-        returnFocus.prepare(key,e.identity(),item.id,item.activity,item.actionId);
+        openContent(intent,item.id,item.activity,item.actionId,e,model);
+    }
+    private void openContent(Intent intent,String id,String activityName,String actionId,HomeContentRegistry.Extension e,HomeContentModel model){
+        returnFocus.prepare(key,e.identity(),id,activityName,actionId);
         ProductEvents.send(activity,"home_content_open","template",model.template);
         if(!host.openContent(intent))returnFocus.clear();
     }
@@ -511,9 +528,13 @@ final class HomeContentController {
         View reusableGrid=snapshot!=null&&validAction(snapshot,extension)
                 &&HomeContentModel.MEDIA_GRID.equals(snapshot.template)
                 &&"public".equals(snapshot.privacy)&&"public".equals(model.privacy)?pane:null;
+        View reusableLayout=snapshot!=null&&snapshot.layout!=null&&validAction(snapshot,extension)
+                &&"public".equals(snapshot.privacy)&&"public".equals(model.privacy)?pane:null;
+        // A refreshed layout may rename the focused node: its action then identifies it.
+        HomeLayoutModel.Node focusedAction=snapshot!=null&&snapshot.layout!=null?snapshot.layout.action(selected):null;
         snapshot=model;
         if (!isMusic(model)) scheduleExpiry(model);
-        if(model.items.isEmpty()){boolean focused=inContent();clearPresentation(false);if(focused)host.returnToTile(key);host.contentEnded(key);return;}
+        if(model.empty()){boolean focused=inContent();clearPresentation(false);if(focused)host.returnToTile(key);host.contentEnded(key);return;}
         if (musicPanel != null && isMusic(model)) {
             musicPanel.setLabels(model.musicLabels, model.items.get(0).id);
             renderMusic();
@@ -534,6 +555,7 @@ final class HomeContentController {
         boolean channels=HomeContentModel.CHANNEL_PREVIEW.equals(model.template);
         if(channelPreview!=null){channelPreview.release();channelPreview=null;}
         movesDown.clear();topEdge.clear();topReturn=null;
+        if(layoutRenderer!=null){layoutRenderer.release();layoutRenderer=null;}
         LinearLayout panel=new LinearLayout(activity);panel.setOrientation(LinearLayout.VERTICAL);
         panel.setClipChildren(false);panel.setClipToPadding(false);
         musicPanel = null;
@@ -556,6 +578,8 @@ final class HomeContentController {
                     ()->validAction(model,extension), ()->host.returnToTile(key), host::topBar);
             panel.addView(channelPreview,new LinearLayout.LayoutParams(-1,-1));
             firstAction=channelPreview.initialFocus();
+        }else if(model.layout!=null){
+            firstAction=layoutPanel(panel,model,token,reusableLayout);
         }else if(HomeContentModel.MEDIA_GRID.equals(model.template)){
             firstAction=gridPanel(panel,model,token,reusableGrid);
         }else if(HomeContentModel.CAST_PREVIEW.equals(model.template)){
@@ -737,7 +761,12 @@ final class HomeContentController {
             panel.animate().alpha(1).translationX(0).translationY(0).setDuration(duration(280)).setInterpolator(new DecelerateInterpolator(2)).start();
         }
         host.contentVisible(true);
-        if(wasFocused){View match=selected==null?null:panel.findViewWithTag(selected);if(match!=null)match.requestFocus();else if(firstAction!=null)firstAction.requestFocus();else host.returnToTile(key);}
+        if(wasFocused){View match=selected==null?null:panel.findViewWithTag(selected);
+            if(match==null&&focusedAction!=null&&model.layout!=null){
+                HomeLayoutModel.Node same=model.layout.action(focusedAction.activity,focusedAction.actionId);
+                if(same!=null)match=panel.findViewWithTag(same.id);
+            }
+            if(match!=null)match.requestFocus();else if(firstAction!=null)firstAction.requestFocus();else host.returnToTile(key);}
         else {
             HomeContentReturnFocus.Selection selection=returnFocus.candidate(key,extension.identity(),
                     host.isSourceTileFocused(key),SystemClock.elapsedRealtime());
@@ -746,6 +775,10 @@ final class HomeContentController {
                 if(selection.activity.equals(item.activity)&&selection.action.equals(item.actionId)){
                     match=panel.findViewWithTag(item.id);if(match!=null)break;
                 }
+            }
+            if(match==null&&selection!=null&&!selection.action.isEmpty()&&model.layout!=null){
+                HomeLayoutModel.Node same=model.layout.action(selection.activity,selection.action);
+                if(same!=null)match=panel.findViewWithTag(same.id);
             }
             if(match!=null&&match.isFocusable()&&match.requestFocus())returnFocus.clear();
         }
@@ -1623,6 +1656,34 @@ final class HomeContentController {
         GradientDrawable d=new GradientDrawable();d.setShape(GradientDrawable.OVAL);d.setColor(dot);d.setSize(dp(8),dp(8));
         pill.setCompoundDrawablesWithIntrinsicBounds(d,null,null,null);
     }
+    /**
+     * {@code layout} (capability {@code layout}): the provider's own arrangement of host-drawn primitives on a canvas
+     * inset from the content area. Focus moves by position; Up past the top goes to the top bar, Down past the bottom
+     * and Back to the source tile.
+     */
+    private View layoutPanel(LinearLayout panel,HomeContentModel model,int token,View reusable){
+        panel.setContentDescription(extension.label+" · "+model.title);
+        boolean rtl=root.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL||activity.getResources().getBoolean(R.bool.rtl_app_grid);
+        HomeContentRegistry.Extension source=extension;
+        layoutRenderer=new HomeLayoutRenderer(activity,reduced,rtl,new HomeLayoutRenderer.Host(){
+            @Override public void load(String src,ImageView target,int widthPx,int heightPx,boolean alpha,Object tag,Runnable settled){
+                HomeContentController.this.load(src,target,false,false,false,token,source,"",tag,widthPx,heightPx,alpha,settled);
+            }
+            @Override public void open(HomeLayoutModel.Node node){
+                if(!validAction(model,source))return;
+                submit(()->{try{HomeContentRegistry.Extension now=HomeContentRegistry.find(activity,source.key());
+                    if(now==null||!now.identity().equals(source.identity()))return;
+                    Intent intent=action(node.activity,node.actionId,now);
+                    main.post(()->{if(validAction(model,source))openContent(intent,node.id,node.activity,node.actionId,source,model);});
+                }catch(Exception ignored){main.post(()->{if(current(token))stop(true);});}});
+            }
+            @Override public void leaveUp(View from){toTopBar(from);}
+            @Override public void leaveDown(){host.returnToTile(key);}
+            @Override public long duration(long millis){return HomeContentController.this.duration(millis);}
+        });
+        panel.addView(layoutRenderer.build(model.layout,reusable),new LinearLayout.LayoutParams(-1,0,1));
+        return layoutRenderer.first(model.layout.initialFocus);
+    }
     private View gridPanel(LinearLayout panel,HomeContentModel model,int token,View reusableGrid){
         int lift=dp(10),columnGap=dp(32),gap=dp(20);
         TextView source=text(extension.label.toUpperCase(java.util.Locale.ROOT),12,0x8CFFFFFF,UiFont.get(activity,R.string.font_medium));
@@ -1890,9 +1951,9 @@ final class HomeContentController {
     }
     private TextView text(String value,float size,int color,Typeface font){TextView t=new TextView(activity);t.setText(value);t.setTextSize(size);t.setTextColor(color);t.setTypeface(font!=null?font:Typeface.create("sans-serif",Typeface.NORMAL));t.setEllipsize(TextUtils.TruncateAt.END);t.setShadowLayer(dp(3),0,dp(1),0x99000000);return t;}
     /** Text-card glass. The focus ring sits in the foreground above images and text. */
-    private GradientDrawable summarySurface(boolean focused){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,focused?new int[]{0x70263D5E,0x441B2D48,0x1C111E32}:new int[]{0x46101E34,0x220D182B,0x06091220});d.setCornerRadius(dp(20));return d;}
+    private GradientDrawable summarySurface(boolean focused){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,focused?HomeLayoutRenderer.SURFACE_FOCUSED:HomeLayoutRenderer.SURFACE);d.setCornerRadius(dp(20));return d;}
     /** Media-card glass behind the cover and caption. */
-    private GradientDrawable mediaSurface(boolean focused){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,focused?new int[]{0xB82A3C5C,0xC21A263C}:new int[]{0x9E1A2234,0xB30E131F});d.setCornerRadius(dp(20));return d;}
+    private GradientDrawable mediaSurface(boolean focused){GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,focused?HomeLayoutRenderer.MEDIA_FOCUSED:HomeLayoutRenderer.MEDIA);d.setCornerRadius(dp(20));return d;}
     /** Focus ring drawn over the card, so neither the cover nor a glyph hides it. */
     private GradientDrawable ring(boolean focused){GradientDrawable d=new GradientDrawable();d.setColor(Color.TRANSPARENT);d.setCornerRadius(dp(20));d.setStroke(dp(focused?1.5f:1),focused?0xE0FFFFFF:0x1FFFFFFF);return d;}
     private void addCover(FrameLayout frame, String uri, int token) {
@@ -1977,6 +2038,17 @@ final class HomeContentController {
         load(value,view,background,icon,lead,token,e,"",null);
     }
     private void load(String value,ImageView view,boolean background,boolean icon,boolean lead,int token,HomeContentRegistry.Extension e,String fallback,Object decodedTag){
+        load(value,view,background,icon,lead,token,e,fallback,decodedTag,0,0,false,null);
+    }
+    /**
+     * {@code fitWidth} × {@code fitHeight}: a layout image's size on screen, which it is decoded to cover; 0 elsewhere.
+     * {@code settled}: run once on the main thread when this load has ended, however it ended.
+     */
+    private void load(String value,ImageView view,boolean background,boolean icon,boolean lead,int token,HomeContentRegistry.Extension e,String fallback,Object decodedTag,int fitWidth,int fitHeight,boolean alpha,Runnable settled){
+        Runnable ended=settled==null?null:new Runnable(){
+            private boolean ran;
+            @Override public void run(){if(!ran){ran=true;settled.run();}}
+        };
         acceptingImages=true;
         boolean musicBackground = background && isMusic(snapshot);
         boolean musicCover = musicPanel != null && musicPanel.expectsCover(view, value);
@@ -1986,7 +2058,7 @@ final class HomeContentController {
             Bitmap bitmap=null;
             try {
                 Uri uri=validateImage(value,e);
-                if(uri==null)return;
+                if(uri==null){if(ended!=null)main.post(ended);return;}
                 byte[] bytes;
                 try(AssetFileDescriptor file=CompatApi.openAsset(activity,uri,signal)){
                     if(file==null||file.getLength()>IMAGE_BYTES)throw new IllegalArgumentException("image bytes");
@@ -2000,14 +2072,21 @@ final class HomeContentController {
                 BitmapFactory.Options decode=new BitmapFactory.Options();decode.inSampleSize=1;
                 int maxW=musicBackground?1920:musicCover?720:background?1280:icon?320:lead?600:480;
                 int maxH=musicBackground?1080:musicCover?720:background?720:icon?320:lead?600:300;
-                while((bounds.outWidth/decode.inSampleSize)>maxW||(bounds.outHeight/decode.inSampleSize)>maxH)decode.inSampleSize*=2;
-                decode.inPreferredConfig=icon||musicBackground||musicCover?Bitmap.Config.ARGB_8888:Bitmap.Config.RGB_565;
+                if(fitWidth>0&&fitHeight>0){
+                    // Halve while the picture still covers its node, then until it is within the background bound.
+                    while(bounds.outWidth/(decode.inSampleSize*2)>=fitWidth&&bounds.outHeight/(decode.inSampleSize*2)>=fitHeight)decode.inSampleSize*=2;
+                    while((long)(bounds.outWidth/decode.inSampleSize)*(bounds.outHeight/decode.inSampleSize)>1280L*720)decode.inSampleSize*=2;
+                }else{
+                    while((bounds.outWidth/decode.inSampleSize)>maxW||(bounds.outHeight/decode.inSampleSize)>maxH)decode.inSampleSize*=2;
+                }
+                decode.inPreferredConfig=icon||alpha||musicBackground||musicCover?Bitmap.Config.ARGB_8888:Bitmap.Config.RGB_565;
                 bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,decode);
                 if(icon&&bitmap!=null)bitmap=fadeLeft(bitmap);
             }catch(Exception|LinkageError invalid){/* A bad optional image never invalidates text. */}
             Bitmap result=bitmap;
             main.post(()->{
                 signals.remove(signal);
+                if(ended!=null)ended.run();
                 boolean currentMusicCover = musicCover && musicPanel != null && musicPanel.expectsCover(view, value);
                 if(result==null){
                     if (currentMusicCover && current(token) && extension == e && acceptingImages) {
@@ -2031,7 +2110,8 @@ final class HomeContentController {
                 }
             });
         });
-        main.postDelayed(()->{signals.remove(signal);cancelSignal(signal);},2000);
+        // Also when the workers were too busy to take the load at all.
+        main.postDelayed(()->{signals.remove(signal);cancelSignal(signal);if(ended!=null)ended.run();},2000);
     }
     private void showBackground(Bitmap bitmap){
         // Only old + new: interrupted transitions never accumulate full-screen layers.
@@ -2069,6 +2149,7 @@ final class HomeContentController {
             immediate=true;
         }
         firstAction=null;snapshot=null;acceptingImages=false;movesDown.clear();topEdge.clear();topReturn=null;
+        if(layoutRenderer!=null){layoutRenderer.release();layoutRenderer=null;}
         musicPanel = null;
         // Only a pane that was shown may hand the shelf back. Every focus move stops the previous session, and a
         // spurious "hidden" here cancels the dock title's fade-out before it swaps in the newly focused app's name.

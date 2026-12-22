@@ -18,6 +18,10 @@ final class HomeContentModel {
     static final String MUSIC_PLAYER = "music_player";
     /** Optional (capability {@code mediaGrid}): a lead card, two stacked cards and up to two titled lists of three. */
     static final String MEDIA_GRID = "media_grid";
+    /** Optional (capability {@code layout}): the provider arranges host-drawn primitives itself. */
+    static final String LAYOUT = "layout";
+    /** JSON nesting accepted before parsing; a layout tree of {@link HomeLayoutModel#MAX_DEPTH} levels fits. */
+    static final int MAX_NESTING = 24;
     static final int MAX_BYTES = 65536;
     static final int MAX_ITEMS = 6;
     static final int MAX_GRID_ITEMS = 9;
@@ -28,6 +32,10 @@ final class HomeContentModel {
     final HomeMusicPanel.Labels musicLabels;
     /** Only for {@link #CAST_PREVIEW}: header badges, state line and the phone frame's content. */
     final CastPreview cast;
+    /** Only for {@link #LAYOUT}: the validated node tree. Its actions replace {@link #items}, which stay empty. */
+    final HomeLayoutModel layout;
+    /** Nothing to show: no items, or a layout that draws nothing. */
+    boolean empty() { return layout != null ? layout.isEmpty() : items.isEmpty(); }
     static final class CastPreview {
         final boolean live;
         final String status, idleTitle, idleHint, hint, overline;
@@ -118,12 +126,13 @@ final class HomeContentModel {
     }
     private HomeContentModel(String id, String template, String title, String subtitle, String privacy,
                              String background, int ttl, List<Item> items, HomeMusicPanel.Labels musicLabels,
-                             CastPreview cast) {
+                             CastPreview cast, HomeLayoutModel layout) {
         this.id=id; this.template=template; this.title=title; this.subtitle=subtitle;
         this.privacy=privacy; this.background=background; this.ttlSeconds=ttl;
         this.items=Collections.unmodifiableList(items);
         this.musicLabels = musicLabels;
         this.cast=cast;
+        this.layout=layout;
     }
     static HomeContentModel parse(String json) throws JSONException {
         if (json == null || json.length()>MAX_BYTES || json.getBytes(java.nio.charset.Charset.forName("UTF-8")).length>MAX_BYTES)
@@ -135,7 +144,7 @@ final class HomeContentModel {
         JSONObject root=(JSONObject)value;
         if (integer(root,"protocolMajor",1,1)!=1) throw new JSONException("major");
         String id=text(root,"snapshotId",80,true), template=text(root,"template",20,true);
-        if (!template.equals("media_row")&&!template.equals("summary")&&!template.equals("feature")&&!template.equals(CHANNEL_PREVIEW)&&!template.equals(CAST_PREVIEW)&&!template.equals(MEDIA_GRID)&&!template.equals(MUSIC_PLAYER)) throw new JSONException("template");
+        if (!template.equals("media_row")&&!template.equals("summary")&&!template.equals("feature")&&!template.equals(CHANNEL_PREVIEW)&&!template.equals(CAST_PREVIEW)&&!template.equals(MEDIA_GRID)&&!template.equals(MUSIC_PLAYER)&&!template.equals(LAYOUT)) throw new JSONException("template");
         String privacy=text(root,"privacy",12,true);
         if (!privacy.equals("public")&&!privacy.equals("personal")) throw new JSONException("privacy");
         int ttl=integer(root,"ttlSeconds",1,MAX_TTL_SECONDS);
@@ -145,7 +154,7 @@ final class HomeContentModel {
         if (!(raw instanceof JSONArray)) throw new JSONException("items");
         JSONArray array=(JSONArray)raw;
         boolean channels=template.equals(CHANNEL_PREVIEW);
-        int max=template.equals(MEDIA_GRID)?MAX_GRID_ITEMS:template.equals("media_row")?6:template.equals("summary")||channels||template.equals(CAST_PREVIEW)?3:1;
+        int max=template.equals(LAYOUT)?0:template.equals(MEDIA_GRID)?MAX_GRID_ITEMS:template.equals("media_row")?6:template.equals("summary")||channels||template.equals(CAST_PREVIEW)?3:1;
         if (channels && (!privacy.equals("public") || !background.isEmpty())) throw new JSONException("channel preview scope");
         if (array.length()>max || (CAST_PREVIEW.equals(template) && array.length()==0)) throw new JSONException("item count");
         List<Item> items=new ArrayList<>(); Set<String> ids=new HashSet<>();
@@ -201,14 +210,20 @@ final class HomeContentModel {
             }
             cast=new CastPreview(root,(Boolean)liveRaw,badges,screenWidth,screenHeight);
         }
-        return new HomeContentModel(id,template,title,subtitle,privacy,background,ttl,items,musicLabels,cast);
+        HomeLayoutModel layout=null;
+        if (LAYOUT.equals(template)) {
+            Object rawLayout=root.opt("layout");
+            if (!(rawLayout instanceof JSONObject)) throw new JSONException("layout");
+            layout=HomeLayoutModel.parse((JSONObject)rawLayout);
+        }
+        return new HomeContentModel(id,template,title,subtitle,privacy,background,ttl,items,musicLabels,cast,layout);
     }
     static void checkStructure(String json) throws JSONException {
         // Reject deep trees before Android's recursive parser touches them, and reject duplicate keys.
         List<Set<String>> objects=new ArrayList<>(); int depth=0;
         for(int i=0;i<json.length();i++) {
             char c=json.charAt(i);
-            if(c=='{'||c=='[') {if(++depth>12)throw new JSONException("depth");objects.add(c=='{'?new HashSet<>():null);}
+            if(c=='{'||c=='[') {if(++depth>MAX_NESTING)throw new JSONException("depth");objects.add(c=='{'?new HashSet<>():null);}
             else if(c=='}'||c==']') {if(--depth<0||objects.isEmpty())throw new JSONException("depth");objects.remove(objects.size()-1);}
             else if(c=='"') {
                 int start=i;boolean escaped=false;

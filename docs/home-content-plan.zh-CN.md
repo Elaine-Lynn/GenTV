@@ -25,7 +25,7 @@ App 决定提供什么内容，GenTV 决定展示方式、授权、焦点、资�
 
 ### 后续评估，首期不实现
 
-- 任意第三方 View、Activity 嵌入、WebView/JavaScript、任意布局 DSL。
+- 任意第三方 View、Activity 嵌入、WebView/JavaScript。受限的声明式布局已作为可选能力 `layout` 提供（[开发规范 5.9](reference/home-content-development.zh-CN.md#59-可选声明式布局)）：节点种类、数量和焦点规则由宿主限定，不是任意布局语言。
 - 自动音视频播放、后台常驻刷新、跨应用推广、广告位。
 - 家庭设备的直接写操作、支付、删除等有副作用的动作；首期动作只导航到提供方 App。
 - 文件夹/HDMI 等合成图块扩展。

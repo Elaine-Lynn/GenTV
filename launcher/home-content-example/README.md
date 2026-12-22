@@ -21,12 +21,13 @@ adb -s <emulator-serial> install -r launcher/home-content-example/build/outputs/
 adb -s <emulator-serial> shell am start -n com.gentv.example.homecontent/com.gentv.example.ExampleActivity
 ```
 
-Choose Summary, Media row or Feature. Back in GenTV, open Launcher settings → Desktop content, explicitly allow the example, and place its icon in the first row. Summary is display-only and never takes focus; in Media row and Feature, Up enters content and Down/Back returns. OK on the normal tile still opens the app. Empty, malformed, nonresponse and missing-background modes demonstrate safe fallback. The sample Activity also accepts `example.mode` for emulator automation; this only switches fictional fixture data.
+Choose Summary, Media row, Feature or one of the two Custom layouts (cards, or a panel beside a scrolling shelf of twelve posters). Back in GenTV, open Launcher settings → Desktop content, explicitly allow the example, and place its icon in the first row. Summary is display-only and never takes focus; in Media row and Feature, Up enters content and Down/Back returns. OK on the normal tile still opens the app. Custom layout uses the optional `layout` capability: the app arranges host-drawn primitives itself (a display-only panel and two cards that take focus), and returns the media row to a host that does not advertise it. Empty, malformed, nonresponse and missing-background modes demonstrate safe fallback. The sample Activity also accepts `example.mode` for emulator automation; this only switches fictional fixture data.
 
 ## Source map
 
 - AndroidManifest.xml: launch activity metadata and exported bound service.
-- ContentService.java: Messenger request/reply, snapshots, and an example of granting a URI to the verified caller.
+- ContentService.java: Messenger request/reply, snapshots, the optional `layout` template with its fallback, and an example of granting a URI to the verified caller.
+- LayoutGallery.java: more `layout` pages, listed in the app below the basic ones. Ten that a host draws (arrangements the fixed templates cannot make, sixteen awkward pictures, a page that changes every three seconds, values at and past every limit, unknown node types and properties, a snapshot just under 64 KB) and twelve that a host must refuse whole. `-e home_layout_only true` checks all of them on an emulator.
 - HomeHostTrust.java: Home activity and sending UID checks for public data.
 - ExampleActivity.java: ordinary entry point, template selection and content action destination.
 - res/raw/landscape.jpg: original local geometric test artwork, supplied as an android.resource URI.
