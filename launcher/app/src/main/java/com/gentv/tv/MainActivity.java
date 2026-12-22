@@ -447,7 +447,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (homeContent != null) homeContent.stop(true);
+            // Only the app whose content is on screen ends it. Any other app's install or update leaves the
+            // content, and the focus inside it, where they are.
+            android.net.Uri changed = intent.getData();
+            if (homeContent != null && !HomeContentReload.survivesPackage(homeContent.sourceKey(),
+                    changed == null ? null : changed.getSchemeSpecificPart())) homeContent.stop(true);
             HomeContentRegistry.packageRemoved(context, intent);
             // Updates send REMOVED followed by ADDED; keep the tile until the new APK is ready.
             if (Intent.ACTION_PACKAGE_REMOVED.equals(intent.getAction())
@@ -1481,22 +1485,30 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void applyReloadApps(boolean animate, boolean rebuild, boolean entrance) {
         if (loadedApps == null) return;
-        if (homeContent != null) homeContent.stop(true);
+        // Extension content stays through a reload that leaves its app in the first row (HomeContentReload).
+        // Whether this one does is only known once the tiles are rebuilt, so it ends below, not here.
+        final String contentKey = homeContent == null ? null : homeContent.sourceKey();
+        final boolean contentFocused = contentKey != null && homeContent.inContent();
+        final int contentSlot = contentFocused ? adapter.positionOf(contentKey) : -1;
         cancelPendingFocusScroll();
         // Capture the app before rebinding can move focus and overwrite its key.
         final String returnKey = lastFocusedKey;
         final int returnSlot = lastFocused;
-        final boolean restoreFocus = appLibrary == null && (animate || grid.hasFocus());
-        if (restoreFocus) {
-            glassShown = false;
-            glass.setAlpha(0f);
-            heroShown = false;
-            hero.setAlpha(0f);
-            ambient.setAlpha(0f);
-            heroArt.animate().cancel();
-            heroArt.setAlpha(0f);
-        }
+        boolean restoreFocus = appLibrary == null && (animate || grid.hasFocus());
+        if (restoreFocus) clearTileHighlight();
         if (rebuild) reloadTiles();
+        if (homeContent != null && !HomeContentReload.survivesTiles(contentKey, adapter.positionOf(contentKey),
+                COLUMNS, singleRow)) {
+            homeContent.stop(true);
+            if (contentFocused && appLibrary == null) {
+                // Focus was inside the content that just ended: it goes to its app's tile, or stays in that place
+                // when the app is gone, as it did when every reload ended the content first.
+                lastFocusedKey = contentKey;
+                lastFocused = Math.max(0, contentSlot);
+                if (!restoreFocus) clearTileHighlight();
+                restoreFocus = true;
+            }
+        }
         if (animate && entrance && animations && !reducedMotion && !restoringWallpaperLayout && rebuildCover == null
                 && !settlingLayout) {
             if (grid.getLayoutAnimation() == null) grid.setLayoutAnimation(new LayoutAnimationController(
@@ -1523,6 +1535,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             finishDockReplacement();
             showCardPrompt();
         }
+    }
+
+    /** Hides the glass and the top shelf before focus is put back; onTileFocused shows them again. */
+    private void clearTileHighlight() {
+        glassShown = false;
+        glass.setAlpha(0f);
+        heroShown = false;
+        hero.setAlpha(0f);
+        ambient.setAlpha(0f);
+        heroArt.animate().cancel();
+        heroArt.setAlpha(0f);
     }
 
     /** True when PackageManager reports apps changed since the last rebuild (one binder call). */
@@ -1586,7 +1609,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         desktopRevision = revision;
         DesktopExtras.clearImages();   // a reset or new tile image must not come back from the cache
         reloadApps(false);
-        restoreFocus();
+        // Focus inside extension content stays there; the reload moves it only if it ends that content.
+        if (homeContent == null || !homeContent.inContent()) restoreFocus();
     }
 
     /**

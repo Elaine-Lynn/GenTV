@@ -55,7 +55,8 @@ class ExtensionsTest(unittest.TestCase):
                           'com.fredrikburmester.streamyfin.backrt', 'com.earthpanda.hotview',
                           'org.azahar_emu.azahar', 'com.amaze.filemanager', 'com.oriontv',
                           'org.supertuxkart.stk', 'com.limelight.noir', 'com.yexingyu.nuvio',
-                          'com.kuaishoutv.tv', 'com.earthpanda.newsnow', 'app.tvbee.send', 'com.backrt.kidskart'])
+                          'com.kuaishoutv.tv', 'com.earthpanda.newsnow', 'app.tvbee.send', 'com.backrt.kidskart',
+                          'com.chinesepoetry.tv'])
         self.assertEqual([e['id'] for e in result if e['source'] == 'official'], ['gen-weather', 'minikart-tv'])
         self.assertEqual(len(next(e for e in result if e['id'] == 'lantern-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'hongguo-tv')['screenshots']), 4)
