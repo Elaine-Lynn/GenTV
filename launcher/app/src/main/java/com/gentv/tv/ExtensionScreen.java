@@ -113,7 +113,7 @@ class ExtensionScreen extends FrameLayout {
     ImageView cover(StoreEntry entry) {
         ImageView image = new ImageView(page);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        if (entry.art != ExtensionArt.OTHER) {
+        if (entry.art.cover != 0) {
             image.setImageResource(entry.art.cover);
         } else {
             Drawable art = page.installedBanner(entry);

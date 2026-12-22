@@ -37,7 +37,8 @@ enum ExtensionArt {
     NOVA("nova", LIBRARY, R.drawable.ext_cover_nova,
             R.string.ext_nova_headline, R.string.ext_nova_intro),
     STREAMYFIN("streamyfin", LIBRARY, R.drawable.ext_cover_streamyfin),
-    OTHER("", ALL, R.drawable.ic_qs_extensions);
+    MINIKART_TV("minikart-tv", VIDEO, 0),
+    OTHER("", ALL, 0);
 
     enum Group {
         ALL(R.string.ext_all, R.drawable.ic_qs_extensions),

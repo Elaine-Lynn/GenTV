@@ -35,18 +35,25 @@ public class ExtensionGalleryTest {
                 new Shot("b", "", Shot.Surface.UNKNOWN))));
     }
 
-    @Test public void eachCurrentListingHasItsOwnCoverAndPairedCopy() {
+    @Test public void bundledCoversAreUniqueAndEditorialCopyIsPaired() {
         Set<Integer> covers = new HashSet<>();
         for (ExtensionArt art : ExtensionArt.values()) {
-            if (art == ExtensionArt.OTHER || art == ExtensionArt.STREAMYFIN) {
+            if (art.cover != 0) assertTrue(art.id, covers.add(art.cover));
+            if (art.cover == 0 || art == ExtensionArt.STREAMYFIN) {
                 assertEquals(0, art.headline);
                 assertEquals(0, art.intro);
-                continue;
+            } else {
+                assertNotEquals(0, art.headline);
+                assertNotEquals(0, art.intro);
             }
-            assertTrue(art.id, covers.add(art.cover));
-            assertNotEquals(0, art.headline);
-            assertNotEquals(0, art.intro);
         }
+    }
+
+    @Test public void miniKartTvUsesEntertainmentAndRemoteArtwork() {
+        ExtensionArt art = ExtensionArt.forId("minikart-tv");
+        assertSame(ExtensionArt.MINIKART_TV, art);
+        assertSame(ExtensionArt.Group.VIDEO, art.group);
+        assertEquals(0, art.cover);
     }
 
     @Test public void knownArtworkHasUniqueIdsAndUnknownAppsStayDiscoverable() {

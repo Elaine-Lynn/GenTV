@@ -1673,6 +1673,73 @@
       ],
       "repository": "aitvbee/tvbee-sender",
       "signingCertificateSha256": "d7ae4e0057c56bffc40ec260466347ab2f3abafacc778ab87d127c9e443426c1"
+    },
+    {
+      "id": "minikart-tv",
+      "package": "com.backrt.kidskart",
+      "source": "official",
+      "name": "萌宠卡丁车",
+      "nameEn": "Mini Kart TV",
+      "summary": "用 Android TV 遥控器跑卡丁车，开启儿童驾驶辅助，或扫右上角二维码把同一局域网的手机变成手柄。",
+      "summaryEn": "Race with your Android TV remote and kid-friendly driving assists. Scan the QR code to use your phone as a LAN gamepad.",
+      "description": "基于 SuperTuxKart 的 Android TV 卡丁车竞速游戏。用电视遥控器选车、选赛道并参赛，儿童驾驶辅助提供自动油门、转向纠偏和卡住时的自动救援。扫描游戏右上角的二维码，在同一局域网内用手机浏览器当手柄。把游戏添加到 GenTV 首页第一行并授权后，聚焦图标即可通过快捷卡片直达单人竞速、故事模式和游戏设置。",
+      "descriptionEn": "A kart racer for Android TV based on SuperTuxKart. Use your TV remote to pick a kart and track and start racing. Kids' driving assists include auto acceleration, steering correction and automatic rescue when stuck. Scan the onscreen QR code in the upper right to use a phone browser as a controller on the same local network. Add the game to the first row of GenTV Home and allow Home content to open Single Race, Story Mode or Settings from the shortcut cards.",
+      "author": "backrt",
+      "authorEn": "backrt",
+      "tags": [
+        "游戏",
+        "竞速",
+        "儿童辅助",
+        "电视遥控",
+        "手机手柄"
+      ],
+      "tagsEn": [
+        "Games",
+        "Racing",
+        "Kids' assists",
+        "TV remote",
+        "Phone gamepad"
+      ],
+      "homeShows": [
+        "单人竞速",
+        "故事模式",
+        "游戏设置"
+      ],
+      "homeShowsEn": [
+        "Single Race",
+        "Story Mode",
+        "Settings"
+      ],
+      "versionName": "1.5",
+      "screenshots": [
+        {
+          "file": "minikart-tv-main-menu.webp",
+          "caption": "应用内：主菜单和右上角手机手柄二维码",
+          "captionEn": "In the app: main menu and phone controller QR code"
+        },
+        {
+          "file": "minikart-tv-kart-select.webp",
+          "caption": "应用内：单人竞速选车和右上角扫码手柄入口",
+          "captionEn": "In the app: single race kart selection and controller QR code"
+        },
+        {
+          "file": "minikart-tv-tracks.webp",
+          "caption": "应用内：从 44 条赛道中选择比赛场地",
+          "captionEn": "In the app: choose from 44 tracks"
+        },
+        {
+          "file": "minikart-tv-race.webp",
+          "caption": "应用内：3D 赛道实机比赛与儿童辅助驾驶",
+          "captionEn": "In the app: live 3D racing with kids' driving assists"
+        },
+        {
+          "file": "minikart-tv-settings.webp",
+          "caption": "应用内：常规设置中的儿童驾驶辅助和手机手柄",
+          "captionEn": "In the app: General settings for kids' assists and the phone controller"
+        }
+      ],
+      "repository": "backrt/stk-code",
+      "signingCertificateSha256": "90f7ea0d97e74f482ca8da15c0844e717d4cc4b74ce04b135be5c3020376a122"
     }
   ]
 }

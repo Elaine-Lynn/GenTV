@@ -997,8 +997,9 @@ public final class HomeContentSettingsActivity extends Activity {
         fileName.setTypeface(fontMedium);
         fileName.setText(entry.name);
         ImageView icon = content.findViewById(R.id.share_download_icon);
-        icon.setImageResource(entry.art.cover);
-        if (entry.art != ExtensionArt.OTHER) {
+        int cover = entry.art.cover;
+        icon.setImageResource(cover != 0 ? cover : R.drawable.ic_qs_extensions);
+        if (cover != 0) {
             icon.getLayoutParams().width = dp(96);
             icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
             CompatApi.roundClip(icon, dp(9));
