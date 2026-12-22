@@ -14,7 +14,7 @@ base=/srv/gentv/wallpaper
 stamp=$(date -u +%Y%m%dT%H%M%S)-$$
 release=$base/releases/$stamp
 backup=/var/backups/gentv-wallpaper/$stamp
-sudo -n install -d -m 755 "$release" "$base/media"
+sudo -n install -d -m 755 "$release" "$base/media" /var/lib/gentv-tv/releases /var/lib/gentv-tv/homepage /var/lib/gentv-tv/emotnstore
 sudo -n install -d -m 700 "$backup" /var/backups/gentv-tv
 sudo -n tar -xzf "$archive" -C "$release"
 sudo -n python3 -m venv "$release/venv"
