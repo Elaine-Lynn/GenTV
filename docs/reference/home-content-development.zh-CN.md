@@ -4,7 +4,7 @@
 
 面向为 GenTV 提供桌面内容的 Android App 开发者。本文以当前 Launcher 的实际实现为依据，规定接入、通信、内容、图片、交互和验收要求。**必须**表示兼容条件，**应当**表示开发建议，**可以**表示可选能力。
 
-基础模板为 `summary`、`media_row` 和 `feature`。新版宿主还可声明支持可选的 `channel_preview` 和两行的 `media_grid`。协议已接入本地源码和测试盒子，不表示现有公开发行的每个 GenTV 版本均支持。开发前须使用包含 GHCP 1 的宿主构建验证。历史效果图中的其他模板、在线插件商店、自动安装、通用 SDK 和兼容认证工具不属于当前已交付能力。
+基础模板为 `summary`、`media_row` 和 `feature`。新版宿主还可声明支持可选的 `channel_preview`、两行的 `media_grid`，以及由 App 自己排版的 `layout`（[5.9](#59-可选声明式布局)）。协议已接入本地源码和测试盒子，不表示现有公开发行的每个 GenTV 版本均支持。开发前须使用包含 GHCP 1 的宿主构建验证。历史效果图中的其他模板、在线插件商店、自动安装、通用 SDK 和兼容认证工具不属于当前已交付能力。
 
 相关入口：[英文线级契约](home-content.md) · [完整独立示例 App](../../launcher/home-content-example/README.md) · [默认呈现设计契约](home-content-presentation.zh-CN.md)。本文描述当前可接入的能力；呈现设计契约中的扩展目标不自动成为已实现接口。
 
@@ -157,7 +157,7 @@ currentCallback.send(invalidation);
 |---|---|---|---|
 | `protocolMajor` | integer | 是 | 只能为 `1` |
 | `snapshotId` | string | 是 | 非空白，最长 80 |
-| `template` | string | 是 | `summary` / `media_row` / `feature`；宿主声明能力后另可用 `channel_preview`（5.5）、`media_grid`（5.7） |
+| `template` | string | 是 | `summary` / `media_row` / `feature`；宿主声明能力后另可用 `channel_preview`（5.5）、`media_grid`（5.7）、`layout`（5.9） |
 | `title` | string | 是 | 非空白，最长 80 |
 | `subtitle` | string | 否 | 最长 160；省略表示无副标题 |
 | `privacy` | string | 是 | `public` / `personal` |
@@ -182,7 +182,7 @@ currentCallback.send(invalidation);
 
 长度按 Java `String.length()` 的 UTF-16 码元数检查；整个 JSON 另外按 UTF-8 字节数限制。emoji 可能占用两个码元。除了图片字段外，已出现的可选字符串也必须是字符串，不能用 `null` 替代；省略不需要的字段。整数必须写整数形式，不要把 `ttlSeconds` 写成 `"30"` 或 `30.0`。`progress` 若不展示应省略，不能传 `null` 或 `-1`。
 
-已定义字符串禁止 ISO 控制字符及双向覆盖/隔离控制字符，因此不能用换行排版；自然语言阿拉伯文等不等于被禁止，宿主仍应按其布局能力处理。必须输出标准 JSON，不写注释、尾随内容或重复键。宿主拒绝重复条目 ID、超过 12 层嵌套和超限字段。未知附加字段会被忽略，不能据此要求宿主支持新模板或执行新能力。
+已定义字符串禁止 ISO 控制字符及双向覆盖/隔离控制字符，因此不能用换行排版；自然语言阿拉伯文等不等于被禁止，宿主仍应按其布局能力处理。必须输出标准 JSON，不写注释、尾随内容或重复键。宿主拒绝重复条目 ID、超过 24 层嵌套和超限字段。未知附加字段会被忽略，不能据此要求宿主支持新模板或执行新能力。
 
 ### 5.3 模板及建议用途
 
@@ -192,6 +192,7 @@ currentCallback.send(invalidation);
 | `media_row` | 6 | 横向封面卡片，带文字、可选进度和操作；按焦点横向滚动 | 继续观看、歌单、节目推荐 |
 | `feature` | 1 | 单张内容图及文字/操作；内容图与背景独立 | 相册、单项推荐、主题内容 |
 | `media_grid` | 9 | 需宿主声明 `mediaGrid`：主卡、两张小卡和最多两张带标题的列表卡，见 [5.7](#57-可选宫格) | 专题推荐、精选加榜单 |
+| `layout` | 0 | 需宿主声明 `layout`：App 用基础节点自己排版，`items` 留空，见 [5.9](#59-可选声明式布局) | 以上模板都不合适的样式 |
 
 上限是整份快照的条目数，不是超过后自动截断。不要依赖卡片固定像素尺寸、固定同时可见数量或长文字永远不截断。建议重要标题保持简短。无 `activity` 的条目只供阅读，不产生操作焦点；全是信息项时，按上不会强行进入一个不存在的内容按钮。`summary` 默认应全部是信息项，见 [9.1](#91-内容是否获得焦点)。
 
@@ -286,6 +287,239 @@ currentCallback.send(invalidation);
 XML 的根元素是 `grid`，需要 `title`。下设 1–9 个 `item`，每项声明 `id`、`title`、`actionId`，可用 `group` 设置列表标题。标题和可选的副标题 `subtitle` 可引用本应用的字符串资源。可选的 `image` 引用应用自身打包的 drawable 位图，由宿主异步加载。`showCaption="true"` 可在叠放小卡上显示标题和副标题。`imageAsBackground="true"` 可让列表行使用整行图片背景。图片缺失时保留可操作的文字卡。按确定会向声明该资源的启动 Activity 发送协议的 `ACTION_VIEW` 和 `ACTION_ID`。卡位沿用 5.7 的顺序，动态快照可复用同一组 `id`。
 
 默认宫格用于公开、稳定的应用入口。可点击的列表项具有独立底色和间距。
+
+### 5.9 可选声明式布局
+
+当 REQUEST Bundle 的整数 `layout` 不小于 `1` 时，App 可以返回 `template: "layout"`，用基础节点自己拼出界面，宿主照着绘制。新的排版和视觉样式由此不再需要升级 GenTV。本节定义布局级别 1。
+
+宿主仍然决定：内容区的位置和大小（内容不能越出内容区）、入场退场与背景的动效、焦点环、方向键在内容边界上的去向，以及第 6、8、10 节的图片、点击和隐私规则。
+
+#### 协商
+
+| REQUEST 字段 | 类型 | 语义 |
+|---|---|---|
+| `layout` | int | 宿主支持的最高布局级别。缺省或 `0` 表示不支持 |
+| `layoutWidthDp` | int | 根节点可用的画布宽度，单位 dp |
+| `layoutHeightDp` | int | 根节点可用的画布高度，单位 dp |
+
+画布是内容区向内各缩 10 dp 后的矩形，留给焦点放大和焦点环。画布尺寸是准确值；既有的 `widthDp` / `heightDp` 含义不变。
+
+- 宿主未声明 `layout`，或级别低于 App 所需时，**必须**返回基础模板或 `items: []`，否则快照会因未知模板被拒绝。
+- `layout.level` **必须**不大于宿主声明的值。
+
+#### 快照
+
+| 字段 | 约束 |
+|---|---|
+| `template` | 固定 `"layout"` |
+| `title` | 仍必填。宿主不显示，用作内容区的无障碍名称 |
+| `subtitle` | 忽略 |
+| `background` | 规则不变，仍是独立的可选全屏背景 |
+| `items` | **必须**存在且为空数组。操作写在节点上 |
+| `layout.level` | 必填整数，App 按哪个级别编写 |
+| `layout.root` | 必填，一个节点。没有任何可见节点时视为当前无内容 |
+| `layout.initialFocus` | 可选，从图标按上进入时落到的节点 `id`；缺省或找不到时取文档顺序第一个可获焦节点 |
+
+根节点总是铺满画布，自身的 `width`、`height`、`margin` 被忽略。
+
+#### 节点
+
+| `type` | 作用 | 子节点 |
+|---|---|---|
+| `box` | 叠放：子节点按顺序层叠，后者在上 | 任意个 |
+| `row` | 横向排列（RTL 下自动镜像） | 任意个 |
+| `column` | 纵向排列 | 任意个 |
+| `scroll` | 横向滚动容器，获焦节点自动滚入可见范围 | 恰好一个 |
+| `text` | 一段文字 | 无 |
+| `image` | 一张图片 | 无 |
+| `progress` | 一条进度线 | 无 |
+
+分隔线用一个带背景、高为 1 的 `box` 表示；空白用带 `weight` 的空 `box` 表示。`scroll` 会裁掉滚出自身左右边缘的内容，给它加 `padding` 可为焦点放大留出空间；同源刷新后保持原来的滚动位置。
+
+通用属性。长度单位为 dp，文字大小为 sp；括号内是取值范围，越界值被钳制到边界。
+
+| 属性 | 类型 | 说明 |
+|---|---|---|
+| `id` | string | 最长 40，同一快照内唯一。带 `action` 的节点必填 |
+| `width` / `height` | number / `"fill"` / `"wrap"` | 数值（0–4000，实际不超过屏幕）、填满父容器或按内容。默认 `"wrap"` |
+| `weight` | number（0–100） | 在 `row` / `column` 中按权重分配主轴剩余空间；设置后主轴方向的尺寸被忽略。想占满主轴剩余空间请用它，不要用 `"fill"` |
+| `aspect` | number（0.2–5） | 宽高比。宽、高恰好一个可确定时，另一个按它推出 |
+| `margin` / `padding` | number 或四元数组 | 数组顺序为 `[start, top, end, bottom]`，每项 0–200 |
+| `alignX` | `start` / `center` / `end` | 在 `box` 或 `column` 父节点中的水平位置，默认 `start` |
+| `alignY` | `top` / `center` / `bottom` | 在 `box` 或 `row` 父节点中的垂直位置，默认 `top` |
+| `background` | 颜色 / 渐变对象 | 见下文 |
+| `radius` | number（0–64） | 圆角，同时裁剪子节点 |
+| `border` | object | `{"width": 0–4, "color": 颜色}`；边框占用内边距之外的位置 |
+| `opacity` | number（0–1） | 整个节点连同子节点的不透明度 |
+| `gap` | number（0–200） | 仅 `row` / `column`：相邻子节点的间距 |
+| `justify` | `start` / `center` / `end` | 仅 `row` / `column`：主轴方向整体靠哪一侧，默认 `start` |
+
+颜色与渐变：
+
+- 颜色是字符串 `"#RRGGBB"` 或 `"#AARRGGBB"`。以 `#` 开头但格式不对的颜色使快照无效。
+- 宿主色以 `@` 开头，取宿主当前主题的值：文字色 `@text`、`@textSecondary`、`@textMuted`；仅可用于 `background` 的 `@surface`（文字卡玻璃面）和 `@surfaceMedia`（媒体卡玻璃面）。背景为这两个宿主面的可获焦节点，获焦时自动换成对应的获焦面。
+- 渐变是 `{"colors": [颜色, 颜色, 可选第三个], "angle": 270}`。`angle` 取 0、45、…、315：0 为从起始侧到末尾侧，90 为自下而上，270 为自上而下（默认）。
+
+`text` 的属性：
+
+| 属性 | 说明 |
+|---|---|
+| `text` | 必填，最长 200。字符规则与标题相同，不能含换行 |
+| `size` | 10–96，默认 14 |
+| `fontWeight` | `light` / `regular` / `medium` / `bold`，默认 `regular`。使用宿主字体 |
+| `color` | 默认 `@text` |
+| `maxLines` | 1–6，默认 1；超出部分以省略号结尾 |
+| `textAlign` | `start` / `center` / `end` |
+| `letterSpacing` | −0.05–0.5，单位 em |
+| `lineSpacing` | 0.8–2.0，行距倍数 |
+| `shadow` | Boolean，默认 `true`。宿主的统一文字阴影，保证壁纸上的可读性 |
+
+`image` 的属性：
+
+| 属性 | 说明 |
+|---|---|
+| `src` | 必填，图片 URI，规则同第 6 节 |
+| `fit` | `cover`（默认，裁切铺满）/ `contain`（完整显示） |
+| `tint` | 颜色。设置后把图片当作单色图标着色 |
+| `alpha` | Boolean，默认 `false`。为 `true` 时保留透明通道，占用内存约为两倍 |
+
+图片节点的宽、高**必须**都能在图片到达前确定（数值、`fill`、`weight` 或 `aspect`），不能是 `wrap`；图片节点自身不撑开父容器，`fill` 取的是父容器由其他内容决定的尺寸。宿主按节点的实际显示尺寸解码，所以原图不必比显示尺寸大很多。图片分批异步加载，失败或超出会话图片预算（第 6 节）时该节点留空，不影响其他内容。
+
+`progress` 的属性：`value` 必填（0–1）；可选 `color`（默认白）与 `trackColor`。宽度默认填满，高度默认 3。
+
+#### 操作与焦点
+
+节点带 `action` 即成为可获焦的操作项；不带则只显示。是否加操作仍按 [9.1](#91-内容是否获得焦点)。
+
+| 属性 | 说明 |
+|---|---|
+| `action` | `{"activity": "<本包>/<类>", "actionId": "<最长 80>"}`。校验和点击行为与条目的 `activity` / `actionId` 相同，见第 8 节 |
+| `label` | 带 `action` 的节点必填，最长 120，用作无障碍朗读文本 |
+| `focus` | 可选：`{"scale": 1.0–1.08, "background": 颜色或渐变, "ring": 颜色}` |
+
+- `action` 可用于 `box`、`row`、`column`、`image`、`text`。可获焦节点不能嵌套在另一个可获焦节点内。
+- 焦点环始终由宿主绘制，贴合节点圆角。`focus.ring` 只改颜色，不透明度低于约 70% 时按 70% 处理。`focus.scale` 默认 1.04，开启减少动态效果时不缩放。
+- 方向键由宿主按节点位置计算：先找同一行或同一列里该方向上最近的可获焦节点，没有再找斜向最近的。向上没有目标时到顶部工具栏；向下没有目标时回到来源图标；左右没有目标时停在原处；`scroll` 内的节点向左右只找同一行的目标，到头即停，不会斜向跳到别的行。两个目标一样近时取文档顺序靠前的。返回键回到来源图标。
+- 从工具栏按下：回到刚才向上离开的节点，否则落到正下方最近的顶边节点。全部只显示时跳过内容。
+- 没有分到显示空间（宽或高为 0），或整个落在画布之外且不在 `scroll` 内的节点不会获得焦点。
+- 同源刷新时按节点 `id` 保留焦点；找不到则按相同的 `activity` 加 `actionId` 匹配；仍找不到则落到第一个可获焦节点。URI 未变的图片不会重新加载。
+
+#### 上限与兼容
+
+| 项目 | 级别 1 上限 |
+|---|---|
+| 节点总数 | 96 |
+| 节点树深度 | 8 |
+| 可获焦节点 | 24 |
+| `image` 节点 | 16 |
+| `scroll` 节点 | 2，且不可嵌套 |
+
+超过上限的快照被整体拒绝，不做截断。
+
+- 未知属性被忽略；未知的枚举字符串或宿主色名按该属性的默认值处理。
+- 对该节点适用的已知属性，JSON 类型不对时整份快照无效；不适用于该节点类型的属性（例如 `box` 上的 `gap`）与未知属性一样被忽略。
+- 未知的 `type`：该节点连同子树被跳过。节点可带 `fallback`（一个节点），宿主不认识其 `type` 时改用它。
+- 今后新增节点类型或属性时提高 `layout` 级别。新的节点类型、新的交互方式仍需要升级宿主。
+
+#### 适配步骤
+
+已接入 GHCP 1 的 App 不需要改 Manifest，也不需要换协议版本，只改返回快照的那段代码：
+
+1. 保留现有的基础模板，作为旧宿主上的回退。
+2. 收到 REQUEST 时读取 `layout`。不小于 `1` 才返回 `layout` 快照，否则照旧返回基础模板。
+3. 用 `layoutWidthDp` × `layoutHeightDp` 决定排多少内容；内容区可能很矮，尺寸按画布算，不要写死。
+4. 需要操作的节点加 `id`、`label` 和 `action`；`action` 的写法与条目的 `activity` / `actionId` 相同，点击后收到的 Intent 也相同。
+5. 给每个 `image` 确定的宽高，原图不必明显大于显示尺寸。
+
+```java
+Bundle request = message.getData();
+boolean layout = request.getInt("layout", 0) >= 1;
+JSONObject snapshot = new JSONObject().put("protocolMajor", 1).put("privacy", "public").put("ttlSeconds", 300);
+if (layout) {
+    snapshot.put("snapshotId", "home-layout-1").put("template", "layout").put("title", "今日推荐")
+            .put("items", new JSONArray())
+            .put("layout", buildLayout(request.getInt("layoutWidthDp", 0), request.getInt("layoutHeightDp", 0)));
+} else {
+    // GenTV 3.7.35 及更早版本不认识 layout：继续返回原来的模板。
+    snapshot.put("snapshotId", "home-row-1").put("template", "media_row").put("title", "今日推荐").put("items", buildItems());
+}
+```
+
+离线示例 [`ContentService.java`](../../launcher/home-content-example/src/main/java/com/gentv/example/ContentService.java) 里有两套完整写法：`layout()` 是面板加两张卡片，`shelf()` 是固定面板加可横向滚动的十二张海报。
+
+同一个示例的 [`LayoutGallery.java`](../../launcher/home-content-example/src/main/java/com/gentv/example/LayoutGallery.java) 还有一组可直接切换的页面，用来看宿主能画什么、会拒绝什么：
+
+| 页面 | 内容 |
+|---|---|
+| 仪表盘、拼贴、海报、两排滚动 | 固定模板画不出的排版：不对称分栏、大小不一的卡片、整幅图加叠层、各自滚动的两行 |
+| 图片压力 | 远大于节点的图、极端宽高比、透明与着色，以及两张加载不了的图（节点留空） |
+| 持续刷新 | 每 3 秒换一份内容，节点 `id` 不变，焦点留在原处 |
+| 正好到上限、越界数值、未知类型与属性、接近 64 KB | 都应当正常显示：越界值被钳制，未知内容被忽略或换成 `fallback` |
+| “应被拒绝”的十二页 | 各超出一项上限或写错一处，宿主整体拒绝，不显示内容 |
+
+
+#### 示例
+
+只显示的天气预报（只写了一天，其余各天结构相同）：
+
+```json
+{
+  "protocolMajor": 1,
+  "snapshotId": "weather-20261221-0800",
+  "template": "layout",
+  "title": "上海 · 未来四天",
+  "privacy": "public",
+  "ttlSeconds": 300,
+  "items": [],
+  "layout": {
+    "level": 1,
+    "root": {
+      "type": "row", "gap": 18,
+      "children": [
+        {"type": "column", "width": 260, "height": "fill", "padding": [24, 20, 24, 20],
+         "background": "@surface", "radius": 20,
+         "children": [
+           {"type": "text", "text": "上海", "size": 14, "color": "@textSecondary"},
+           {"type": "text", "text": "18°", "size": 64, "fontWeight": "light", "margin": [0, 6, 0, 0]},
+           {"type": "text", "text": "多云 · 体感 16°", "size": 14, "color": "@textSecondary"}
+         ]},
+        {"type": "row", "weight": 1, "height": "fill", "gap": 12,
+         "children": [
+           {"type": "column", "weight": 1, "height": "fill", "padding": 16,
+            "background": "#33101E34", "radius": 16,
+            "children": [
+              {"type": "text", "text": "周二", "size": 13, "color": "@textSecondary"},
+              {"type": "image", "src": "android.resource://com.example.genplugin/2131165300",
+               "width": 40, "height": 40, "fit": "contain", "tint": "#FFFFFFFF",
+               "margin": [0, 10, 0, 10]},
+              {"type": "text", "text": "12° / 19°", "size": 18}
+            ]}
+         ]}
+      ]
+    }
+  }
+}
+```
+
+一张可操作的封面卡，作为某个 `row` 的子节点：
+
+```json
+{"type": "box", "id": "episode-42", "width": 300, "aspect": 1.6, "radius": 20,
+ "background": "@surfaceMedia", "label": "山与海 第 3 集",
+ "action": {"activity": "com.example.genplugin/.MainActivity", "actionId": "episode-42"},
+ "focus": {"scale": 1.04},
+ "children": [
+   {"type": "image", "src": "content://com.example.genplugin.images/covers/episode-42/v3",
+    "width": "fill", "height": "fill"},
+   {"type": "column", "width": "fill", "alignY": "bottom", "padding": [14, 24, 14, 12],
+    "background": {"colors": ["#00060910", "#D9060910"], "angle": 270},
+    "children": [
+      {"type": "text", "text": "山与海", "size": 18, "fontWeight": "medium"},
+      {"type": "text", "text": "第 3 集", "size": 12, "color": "@textSecondary"},
+      {"type": "progress", "value": 0.45, "width": "fill", "margin": [0, 8, 0, 0]}
+    ]}
+ ]}
+```
 
 ## 6. 图片提供规范
 
@@ -399,7 +633,7 @@ if ("weather".equals(actionId)) {
 
 ## 9. 默认样式、动效与焦点
 
-App 只提供数据和图片，布局、文字样式、裁切、遮罩和动效由 GenTV 控制；GHCP 1 不提供颜色、字体、自定义布局、动画曲线、时长或脚本字段。
+固定模板中，App 只提供数据和图片，布局、文字样式、裁切、遮罩和动效由 GenTV 控制。宿主声明 `layout` 能力时，App 可以按 [5.9](#59-可选声明式布局) 自己决定排版、颜色和文字样式；动效、焦点环和遥控器在内容边界上的行为仍由 GenTV 控制。GHCP 1 不提供自带字体、动画曲线、时长或脚本字段。
 
 | 情况 | 默认表现 |
 |---|---|
@@ -457,7 +691,7 @@ App 只提供数据和图片，布局、文字样式、裁切、遮罩和动效�
 
 `PROTOCOL_MAJOR` 元数据、请求 `protocolMajor` 和 JSON `protocolMajor` 均为 `1`。不支持的主版本不得作为 GHCP 1 强行解释。未来不兼容变更必须使用新主版本；附加未知字段被忽略不意味着它们已经被支持。
 
-GHCP 1 的基础能力范围不包含 App 查询展示授权状态、统一错误码回调、分页、差量更新、自定义模板或通用设备控制。Service 被绑定不代表快照已经展示，发送成功也不代表渲染成功。App 不应根据是否收到下一次请求判断用户是否阅读了内容。
+GHCP 1 的基础能力范围不包含 App 查询展示授权状态、统一错误码回调、分页、差量更新或通用设备控制。自定义样式只通过可选的 `layout` 能力提供；其布局级别独立于协议主版本，新增节点类型或属性时提高级别，旧级别的快照继续有效。Service 被绑定不代表快照已经展示，发送成功也不代表渲染成功。App 不应根据是否收到下一次请求判断用户是否阅读了内容。
 
 支持音乐播控的宿主在 REQUEST 中发送整数 `musicPlayer=1`；支持进度调整时再发送 `musicSeek=1`。音乐模板使用 `music_` 前缀，当前模板为 `music_player`。内容提供方在快照中提供本地化文案，状态和播控使用当前会话的请求 token。应用可以通过 `MUSIC_PLAYER_DEFAULT` 声明同一播放页的初始样式。拿到真实曲目后原位显示曲目信息和可用的待播放歌词，按下开始键才发送播放指令。仅当两端都支持进度扩展且媒体可定位时，状态返回 `seekable=true`，宿主的进度条才可聚焦并发送 `seek`。字段与版本兼容条件见 [音乐播放器扩展](home-content.md#optional-music-player-musicplayer--1)。
 
@@ -475,7 +709,7 @@ GHCP 与 [ADB 桌面配置协议](../desktop-protocol.md)、[旧 Module Card 规
 
 示例产物：`launcher/home-content-example/build/outputs/apk/debug/home-content-example-debug.apk`。安装到明确授权的测试设备后，打开示例选择样式，在 GenTV 中允许展示并加入第一行。不要卸载现有 GenTV、清数据或强降级来绕过签名冲突。普通插件 App 可以由开发者自己的 Android 项目独立构建。
 
-本仓库的 `home_content_only` instrumentation 是会写入隔离模拟器测试布局/许可的夹具，**不得在用户真实电视上运行**。真实设备使用正常授权页面和原生布局操作进行验收。既有运行记录见 [2026-11-24 验证](../home-content-validation-2026-11-24.zh-CN.md)，不能把模拟器测试替代目标机型验收。
+本仓库的 `home_content_only` 与 `home_layout_only`（`layout` 模板）instrumentation 是会写入隔离模拟器测试布局/许可的夹具，**不得在用户真实电视上运行**。真实设备使用正常授权页面和原生布局操作进行验收。既有运行记录见 [2026-11-24 验证](../home-content-validation-2026-11-24.zh-CN.md)，不能把模拟器测试替代目标机型验收。
 
 ### 12.2 开发者提交前检查表
 
@@ -484,6 +718,7 @@ GHCP 与 [ADB 桌面配置协议](../desktop-protocol.md)、[旧 Module Card 规
 - [ ] 无大图、无封面时可以完整显示有用内容；背景失败时正文不消失。
 - [ ] JSON 字节、长度、类型、条目数、TTL、进度和 URI 均符合限制。
 - [ ] 六项媒体数据均能通过遥控器到达对应操作，最后一项不会被丢弃。
+- [ ] 使用 `layout` 时：宿主未声明该能力时回退到基础模板；每个可获焦节点都能用方向键到达；内容区很矮或很窄时不越界。
 - [ ] 只供查看的信息不带 `activity`，不获得焦点；只有指向具体业务项的条目才是操作项（见 9.1）。
 - [ ] 图标 OK 普通启动；有操作项时按上进入内容；左右移动；按下/返回回到来源图标。
 - [ ] 点击正确业务项；Activity 复用时 onNewIntent 能处理；未知 actionId 安全处理。
@@ -511,6 +746,7 @@ GHCP 与 [ADB 桌面配置协议](../desktop-protocol.md)、[旧 Module Card 规
 - [HomeContentRegistry.java](../../launcher/app/src/main/java/com/gentv/tv/HomeContentRegistry.java)：发现、签名及展示许可。
 - [HomeContentModel.java](../../launcher/app/src/main/java/com/gentv/tv/HomeContentModel.java)：JSON 类型、长度与数量校验。
 - [HomeContentController.java](../../launcher/app/src/main/java/com/gentv/tv/HomeContentController.java)：IPC、生命周期、图片、动作及默认渲染。
+- [HomeLayoutModel.java](../../launcher/app/src/main/java/com/gentv/tv/HomeLayoutModel.java) 与 [HomeLayoutRenderer.java](../../launcher/app/src/main/java/com/gentv/tv/HomeLayoutRenderer.java)：`layout` 模板的节点校验、上限、绘制与焦点移动。
 - [示例 Manifest](../../launcher/home-content-example/src/main/AndroidManifest.xml)与[完整示例 Service](../../launcher/home-content-example/src/main/java/com/gentv/example/ContentService.java)：独立接入参考。
 
 公开发布协议前，应把本文、参考 App 与对应宿主版本一同标记版本并运行兼容验收；本地预览文档不构成商店收录或兼容认证承诺。
