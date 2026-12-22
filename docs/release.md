@@ -192,7 +192,7 @@ python3 tools/deploy_tv_api.py --host admin@host
 python3 tools/publish_tv_release.py --host admin@host
 ```
 
-发布工具报告 APK 大小，并验证应用身份、正式证书与 keystore 一致性；版本路径不可覆盖为不同内容，最后原子更新清单。可通过重复 `--ssh-option` 传入代理等 SSH 配置。发布后核对公网 APK SHA256，并分别检查旧版和新版 User-Agent 的更新通道。
+发布工具还会构建并上传官网和 EmotnStore 两个渠道包，见[主备发布](tv-update-backup.md)；不需要时加 `--skip-channel-builds`。发布工具报告 APK 大小，并验证应用身份、正式证书与 keystore 一致性；版本路径不可覆盖为不同内容，最后原子更新清单。可通过重复 `--ssh-option` 传入代理等 SSH 配置。发布后核对公网 APK SHA256，并分别检查旧版和新版 User-Agent 的更新通道。
 
 ## 尚需验收
 

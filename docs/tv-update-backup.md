@@ -17,8 +17,9 @@ https://raw.githubusercontent.com/Elaine-Lynn/GenTV/update-manifest/config.json
 先修改正式版本号、提交并推送版本代码，再使用同一正式签名构建 `:app:assembleRelease`。发布前工作区必须干净。发布需要 Android SDK、私有签名配置和已认证的 GitHub CLI（或 `GH_TOKEN`，需本仓库 contents 写权限）。私钥和 Token 不上传。`v3.7.18` 使用仅匹配该 tag 的 GitHub Actions：服务器先暂存并校验正式 APK 与许可证包，推送 tag 后由工作流下载同一文件、核对摘要并创建 Release；确认公开附件后，再通过 SSH 更新 `update-manifest` 分支和主服务器清单。
 
 ```sh
-# 仅生成文件，不上传。
-python3 tools/publish_tv_release.py --prepare-only
+# 仅生成文件，不上传。官网和 EmotnStore 渠道的下载地址来自 API 地址；不需要这两个渠道时改加 --skip-channel-builds。
+GENTV_API_BASE_URL=https://your-api.example/tv/ \
+  python3 tools/publish_tv_release.py --prepare-only
 
 # 默认同步 GitHub，再部署主服务器；API 地址来自部署配置。
 GENTV_API_BASE_URL=https://your-api.example/tv/ \
@@ -32,7 +33,9 @@ GENTV_API_BASE_URL=https://your-api.example/tv/ \
 3. 匿名下载核对 GitHub APK，成功后更新 `update-manifest` 分支根目录的 `config.json`。
 4. 将同一 APK 上传主服务器，并原子替换主清单；任一步失败会报错，不能声称主备全部发布成功。
 
-`--github-only` 只发布 GitHub；`--server-only` 用于明确的主服务器恢复操作。新发布不能用本地重编译的同版本 APK 替换已经发布的正式附件；下一版应递增版本号。重试发布时使用同一批产物。
+主服务器另放两个渠道包：官网（`UMENG_CHANNEL=homepage`，`<API 地址>homepage/`）和 EmotnStore（`UMENG_CHANNEL=EmotnStore`，`<API 地址>emotnstore/`）。每个目录有版本化 APK、`latest.apk` 和 `latest.json`，不进入应用内更新清单。脚本从当前提交构建这两个包，做与主包相同的检查并核对渠道名，保存在 `work/tv-release-channels/<versionName>-<提交>/`；同一提交重试时复用，不重新编译。主包仍是事先构建并测试过的 `app-release.apk`，渠道构建后会恢复原文件。`--skip-channel-builds` 不处理这两个渠道。
+
+`--github-only` 只发布 GitHub，不构建渠道包；`--server-only` 用于明确的主服务器恢复操作。新发布不能用本地重编译的同版本 APK 替换已经发布的正式附件；下一版应递增版本号。重试发布时使用同一批产物。
 
 早期的 `server/wallpaper/update-fallback.json` 仍保留给旧客户端，新客户端改用根目录 `config.json`。旧 APK 需要升级一次包含新主备逻辑的主包；修改服务器不能给旧 APK 添加备用代码。
 
