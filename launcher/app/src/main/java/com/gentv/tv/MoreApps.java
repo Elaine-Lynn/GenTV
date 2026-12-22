@@ -10,4 +10,11 @@ final class MoreApps {
         for(T app:catalog){String key=packageName.apply(app);if(!onHome.test(key) && seen.add(key))result.add(app);}
         return result;
     }
+
+    /** A picker's choices: every launchable app but the one being replaced, once each, on Home or not. */
+    static <T> List<T> others(List<T> catalog,Function<T,String> packageName,String except) {
+        List<T> result=new ArrayList<>();Set<String> seen=new HashSet<>();
+        for(T app:catalog){String key=packageName.apply(app);if(!key.equals(except) && seen.add(key))result.add(app);}
+        return result;
+    }
 }

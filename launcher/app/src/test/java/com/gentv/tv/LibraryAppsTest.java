@@ -73,6 +73,15 @@ public class LibraryAppsTest {
         assertTrue(LibraryApps.visible(true, true, true));
     }
 
+    @Test public void themeHiddenAppIsLoadedOnceTheOwnerAddsItInTheLibrary() {
+        // Home's loader skipped every hidden_apps package, so "Add to Home" for one saved the choice but showed no tile.
+        assertTrue(LibraryApps.loaded(false, false));
+        assertTrue(LibraryApps.loaded(false, true));
+        assertFalse(LibraryApps.loaded(true, false));
+        assertTrue(LibraryApps.loaded(true, true));
+        assertTrue(LibraryApps.loaded(true, true) && LibraryApps.visible(true, true, true, false));
+    }
+
     @Test public void undoingAnAdditionRestoresDefaultVisibilityAndKeepsOtherChoices() {
         Set<String> original = new HashSet<>();
         original.add("com.example.phone");

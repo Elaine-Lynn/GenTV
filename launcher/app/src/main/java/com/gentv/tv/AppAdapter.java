@@ -318,11 +318,15 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         org.json.JSONObject folders = settings.optJSONObject("folders");
         Set<String> grouped = folders == null ? Collections.emptySet() : DesktopExtras.members(folders);
         SystemFolder.Choices choices = SystemFolder.Choices.of(settings);
+        // An app the owner added in the library is loaded even when the theme hides it: reload() shows it.
+        Set<String> added = new HashSet<>(LibraryApps.load(ctx));
+        added.addAll(libraryPreload);
         for (ResolveInfo ri : found) {
             if (Thread.currentThread().isInterrupted()) break;
             if (ri.activityInfo == null || !ri.activityInfo.exported) continue;
             String pkg = ri.activityInfo.packageName;
-            if (pkg.equals(ctx.getPackageName()) || hidden.contains(pkg) || ETNA_PACKAGE.matcher(pkg).matches()) continue;
+            if (pkg.equals(ctx.getPackageName()) || ETNA_PACKAGE.matcher(pkg).matches()
+                    || !LibraryApps.loaded(hidden.contains(pkg), added.contains(pkg))) continue;
             String label = pkg;
             String key = new ComponentName(pkg, ri.activityInfo.name).flattenToShortString();
             boolean folderIcon = grouped.contains(key) || SystemFolder.systemApp(ri.activityInfo.applicationInfo)
@@ -930,6 +934,21 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     /** Stable key for the app at a position (its component), or null. */
     String keyAt(int position) {
         return position >= 0 && position < items.size() ? items.get(position).component.flattenToShortString() : null;
+    }
+
+    /** Position of the movable app or card tile of this package, or -1 when Home has no tile for it. */
+    int tilePosition(String pkg) {
+        for (int i = 0; i < movableCount(); i++) {
+            Entry e = items.get(i);
+            if ((e.kind == Entry.APP || e.kind == Entry.CARD) && e.pkg.equals(pkg)) return i;
+        }
+        return -1;
+    }
+
+    /** Key of this package's app inside a folder (the owner's or the system apps folder), or null. */
+    String folderAppKey(String pkg) {
+        for (Entry e : folderApps.values()) if (e.pkg.equals(pkg)) return e.component.flattenToShortString();
+        return null;
     }
 
     /** Position of the app with this key, or -1 when it is gone. */

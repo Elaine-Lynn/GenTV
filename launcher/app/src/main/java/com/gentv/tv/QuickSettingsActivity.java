@@ -214,6 +214,11 @@ public final class QuickSettingsActivity extends Activity {
             startActivity(new Intent(this, MainActivity.class)
                     .putExtra(LauncherSettingsActivity.EXTRA_REORDER, true));
         }
+        if (request == 701 && result == RESULT_OK && data != null
+                && data.getBooleanExtra(LauncherSettingsActivity.EXTRA_MORE_APPS, false)) {
+            startActivity(new Intent(this, MainActivity.class)
+                    .putExtra(LauncherSettingsActivity.EXTRA_MORE_APPS, true));
+        }
     }
 
     @SuppressLint("RtlHardcoded")

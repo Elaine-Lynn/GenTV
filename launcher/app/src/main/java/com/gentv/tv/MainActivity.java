@@ -126,6 +126,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private static final long FOCUS_TILE_TIMEOUT_MS = 10_000;
     /** The pending tile must end in the first row (a Gen extension just set up), not only get focus. */
     private static final String EXTRA_FOCUS_FIRST_ROW = "gentv_focus_first_row";
+    /**
+     * "Replace with another app" chose an app: the key of the dock tile it replaces, its package, when it was chosen
+     * (a stale one is dropped) and, for an app that was not a Home tile (in a folder, or taken off Home), whether it
+     * has been taken out of its folder. That one waits for the Home rebuilt with it as a tile (finishDockReplacement).
+     */
+    private static final String EXTRA_REPLACE_SLOT = "gentv_replace_slot";
+    private static final String EXTRA_REPLACE_PACKAGE = "gentv_replace_package";
+    private static final String EXTRA_REPLACE_AT = "gentv_replace_at";
+    private static final String EXTRA_REPLACE_UNFOLDED = "gentv_replace_unfolded";
+    /** The replaced tile's place among the movable tiles when the app was chosen, before its own tile came. */
+    private static final String EXTRA_REPLACE_PLACE = "gentv_replace_place";
     /** From Gen Extensions: the tile key of an extension the owner just added, and what to say once it is in place. */
     static final String EXTRA_ADD_EXTENSION = "gentv_add_extension";
     /**
@@ -1157,6 +1168,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             grid.post(this::startPendingSettingsReorder);
             return;
         }
+        if (intent != null && intent.getBooleanExtra(LauncherSettingsActivity.EXTRA_MORE_APPS, false)) {
+            getIntent().putExtra(LauncherSettingsActivity.EXTRA_MORE_APPS, true);
+            grid.post(this::startPendingMoreApps);
+            return;
+        }
         if (openLauncherSettingsIfAsked(intent)) return;
         if (openInputsIfAsked(intent)) return;
         if (takeExtensionPlacement(intent)) {
@@ -1375,8 +1391,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /**
-     * Only "Reorder tiles" in Launcher settings still answers with a result: Home rebuilds (the saved choices are
-     * reloaded) and then enters reorder mode. Every other change is picked up in onResume through the change count.
+     * "Reorder tiles" and "More apps" in Launcher settings answer with a result. For the first Home rebuilds (the
+     * saved choices are reloaded) and then enters reorder mode; the second opens the app library once Home is back
+     * in front. Every other change is picked up in onResume through the change count.
      */
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -1390,6 +1407,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             settingsRevision = settingsRevision();
             rebuildHome();
         }
+        if (requestCode == LAUNCHER_SETTINGS_REQUEST && resultCode == RESULT_OK
+                && data != null && data.getBooleanExtra(LauncherSettingsActivity.EXTRA_MORE_APPS, false)) {
+            getIntent().putExtra(LauncherSettingsActivity.EXTRA_MORE_APPS, true);
+        }
+    }
+
+    /**
+     * "More apps" in Launcher settings: the app library opens over Home. When a setting changed on the same visit,
+     * onResume rebuilds Home first and the rebuilt Home opens it.
+     */
+    private void startPendingMoreApps() {
+        if (settingsRecreationPending || !tilesReady || !hasWindowFocus() || isFinishing() || reordering
+                || Config.settingsChanged(settingsRevision, settingsRevision())
+                || !getIntent().getBooleanExtra(LauncherSettingsActivity.EXTRA_MORE_APPS, false)) return;
+        getIntent().removeExtra(LauncherSettingsActivity.EXTRA_MORE_APPS);
+        if (appLibraryEnabled) onLibraryRequested(appLibrarySelection, libraryOkOpens);
     }
 
     private void startPendingSettingsReorder() {
@@ -1495,8 +1528,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (pos < 0) hideHero();
             // A newly installed app may have brought a card with it.
             tilesReady = true;
+            if (appLibrary != null) appLibrary.homeChanged();
             startPendingSettingsReorder();
             startPendingTileFocus();
+            startPendingMoreApps();
+            finishDockReplacement();
             showCardPrompt();
         }
     }
@@ -1591,6 +1627,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             tilesReady = true;
             startPendingSettingsReorder();
             startPendingTileFocus();
+            startPendingMoreApps();
+            finishDockReplacement();
             showCardPrompt();
         });
     }
@@ -1763,6 +1801,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             reopenToolboxIfPending();
             startPendingSettingsReorder();
             startPendingTileFocus();
+            startPendingMoreApps();
+            finishDockReplacement();
             showCardPrompt();
             // A key pressed while the screensaver faded acts here, as if Home had been in front already.
             for (KeyEvent key : ScreensaverActivity.takeKeysForHome()) replayKey(key);
@@ -2161,32 +2201,135 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /**
-     * Edit-dock mode started from the tile menu. A dock app: its place is already chosen, so focus goes to the grid
-     * for the app to put there. A grid app: it is already chosen, so focus goes to the dock for the place.
-     * With grow ("Add to dock") a round + beside the dock also adds a place at its end for the app, which changes Apps
-     * per row; at the widest row only a place can be replaced.
+     * Edit-dock mode for an app that is on Home below the dock (tile menu "Add to dock", or a tile that has just come
+     * out of a folder or been set up in Gen Extensions): the app is chosen, so focus goes to the dock for the place.
+     * A round + beside the dock also adds a place at its end for the app, which changes Apps per row; at the widest
+     * row only a place can be replaced.
      */
-    private void startDockEditFor(String key, boolean inDock, boolean grow) {
+    private void startDockEditFor(String key) {
         if (reordering) endReorder();
         if (!beginReorder()) return;
         dockEditing = true;
-        int pos = adapter.positionOf(key);   // beginReorder can rebuild the tiles
-        int n = adapter.movableCount();
-        boolean resize = grow && !inDock && canGrowDock();
-        if (pos < 0) {
+        if (adapter.positionOf(key) < 0) {   // beginReorder can rebuild the tiles
             endReorder();
-        } else if (inDock) {
-            dockEditSlot = pos;
-            dimOthers();
-            focusTile(Math.min(COLUMNS, n - 1));
-            Toast.makeText(this, R.string.dock_edit_pick_app, Toast.LENGTH_LONG).show();
-        } else {
-            dockEditAppKey = key;
-            focusTile(0);
-            if (resize) showDockSizeButton(key);
-            Toast.makeText(this, resize ? R.string.dock_edit_pick_place_or_grow : R.string.dock_edit_pick_place,
-                    Toast.LENGTH_LONG).show();
+            return;
         }
+        boolean resize = canGrowDock();
+        dockEditAppKey = key;
+        focusTile(0);
+        if (resize) showDockSizeButton(key);
+        Toast.makeText(this, resize ? R.string.dock_edit_pick_place_or_grow : R.string.dock_edit_pick_place,
+                Toast.LENGTH_LONG).show();
+    }
+
+    /**
+     * Tile menu, "Replace with another app" on a dock tile: a picker over every launchable app, on Home or not.
+     * It used to pick among the Home tiles only, so an app inside a folder or taken off Home could not be chosen.
+     */
+    private void pickDockReplacement(String slotKey) {
+        if (appLibrary != null) appLibrary.close();
+        if (openPopup != null) openPopup.dismiss();
+        libraryFromVpnPill = false;
+        appLibrary = AppLibraryDialog.picker(this, animations, reducedMotion, adapter::containsPackage,
+                adapter.packageAt(adapter.positionOf(slotKey)),
+                app -> replaceInDock(slotKey, app.activityInfo.packageName), () -> {
+                    appLibrary = null;
+                    openPopup = null;
+                    restoreFocus();
+                });
+        openPopup = appLibrary.popup;
+        appLibrary.show();
+    }
+
+    /** The picker's choice goes into the dock place: at once when it is a Home tile, else once it has come onto Home. */
+    private void replaceInDock(String slotKey, String pkg) {
+        Intent intent = getIntent();
+        intent.putExtra(EXTRA_REPLACE_SLOT, slotKey).putExtra(EXTRA_REPLACE_PACKAGE, pkg)
+                .putExtra(EXTRA_REPLACE_AT, SystemClock.elapsedRealtime());
+        intent.removeExtra(EXTRA_REPLACE_UNFOLDED);
+        intent.removeExtra(EXTRA_REPLACE_PLACE);
+        // No tile yet: its place is noted now, since the new tile may land before the one it replaces.
+        if (adapter.tilePosition(pkg) < 0) intent.putExtra(EXTRA_REPLACE_PLACE, adapter.movableKeys().indexOf(slotKey));
+        if (adapter.tilePosition(pkg) < 0 && adapter.folderAppKey(pkg) == null) {
+            // Taken off Home in the tile menu, or kept off it by the theme: it becomes a tile again first.
+            if (!LibraryApps.save(this, pkg, true)) {
+                clearDockReplacement();
+                Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
+                return;
+            }
+            reloadApps(false);
+            return;
+        }
+        grid.post(this::finishDockReplacement);
+    }
+
+    private void clearDockReplacement() {
+        Intent intent = getIntent();
+        for (String extra : new String[]{EXTRA_REPLACE_SLOT, EXTRA_REPLACE_PACKAGE, EXTRA_REPLACE_AT, EXTRA_REPLACE_UNFOLDED,
+                EXTRA_REPLACE_PLACE})
+            intent.removeExtra(extra);
+    }
+
+    /**
+     * Puts the app chosen in the picker into its dock place, saving the order as the dock edit does. Runs whenever
+     * Home has (re)built its tiles and has focus: an app that was in a folder is taken out here, and the Home rebuilt
+     * with it as a tile comes back. A Home tile swaps places with the app the place held; for an app that had no
+     * tile, that app goes to the end of Home (DockSlots.replaced).
+     */
+    private void finishDockReplacement() {
+        Intent intent = getIntent();
+        if (settingsRecreationPending || !tilesReady || !hasWindowFocus() || isFinishing() || reordering
+                || appLibrary != null || intent == null || !intent.hasExtra(EXTRA_REPLACE_PACKAGE)) return;
+        String pkg = intent.getStringExtra(EXTRA_REPLACE_PACKAGE), slotKey = intent.getStringExtra(EXTRA_REPLACE_SLOT);
+        boolean stale = SystemClock.elapsedRealtime() - intent.getLongExtra(EXTRA_REPLACE_AT, 0) > FOCUS_TILE_TIMEOUT_MS;
+        // An app that had no tile when it was chosen: the place noted then; -1 for one that was a Home tile.
+        int noted = intent.getIntExtra(EXTRA_REPLACE_PLACE, -1);
+        int slot = adapter.positionOf(slotKey);
+        boolean valid = !stale && dockRow && slot >= 0 && (noted >= 0 ? noted : slot) < COLUMNS;
+        if (valid && adapter.tilePosition(pkg) < 0) {
+            // In a folder, which is also where a system app lands when it is added back to Home.
+            String inFolder = adapter.folderAppKey(pkg);
+            if (inFolder != null && !intent.getBooleanExtra(EXTRA_REPLACE_UNFOLDED, false)) {
+                intent.putExtra(EXTRA_REPLACE_UNFOLDED, true);
+                boolean system = SystemFolder.systemApp(this, inFolder);
+                if (!changeSystemFolder((choices, state) -> {
+                    SystemFolder.leaveFolders(state, inFolder);
+                    if (system) choices.showOnHome(inFolder);
+                })) clearDockReplacement();
+            }
+            return;   // the tiles are still loading, or Home is rebuilding with the change
+        }
+        boolean missing = adapter.tilePosition(pkg) < 0;
+        clearDockReplacement();
+        if (!valid) {
+            if (missing) Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
+            return;
+        }
+        if (!beginReorder()) return;
+        int place = adapter.positionOf(slotKey), from = adapter.tilePosition(pkg);   // beginReorder can rebuild the tiles
+        if (place < 0 || from < 0) {
+            endReorder();
+            return;
+        }
+        if (noted < 0) {
+            swapIntoDock(place, from);
+            return;
+        }
+        List<String> keys = adapter.movableKeys();
+        String chosen = adapter.keyAt(from), folder = SystemFolder.key(this);
+        List<String> order = DockSlots.replaced(keys, slotKey, chosen, noted,
+                !keys.isEmpty() && keys.get(keys.size() - 1).equals(folder) ? folder : null);
+        if (order == null) {
+            endReorder();
+            return;
+        }
+        keepScroll(() -> {
+            for (int i = 0; i < order.size(); i++) adapter.move(adapter.positionOf(order.get(i)), i);
+        });
+        dockInSession.add(chosen);
+        if (order.indexOf(slotKey) >= COLUMNS) dockInSession.remove(slotKey);
+        endReorder();
+        refocusAfterLayout(noted);
     }
 
     /** Whether the dock can grow by a place: Apps per row stays within Launcher settings' choices. */
@@ -2902,12 +3045,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     // ---- glass highlight -------------------------------------------------------------------------
 
-    /** The App library: from the VPN pill when no VPN app is installed (vpn_pill). */
-    private void onLibraryRequested() {
+    /**
+     * The App library, which holds the apps that are not on Home: from "More apps" in Launcher settings, where OK
+     * adds an app back to Home unless the theme chose otherwise (app_library_selection, library_ok_opens), and from
+     * the VPN pill when no VPN app is installed (vpn_pill), where OK opens it.
+     */
+    private void onLibraryRequested(boolean selection, boolean okOpens) {
         if (appLibrary != null) appLibrary.close();
         if (openPopup != null) openPopup.dismiss();
         libraryFromVpnPill = false;
-        appLibrary = new AppLibraryDialog(this, animations, reducedMotion, false, true, adapter::containsPackage, () -> reloadApps(false), () -> {
+        appLibrary = new AppLibraryDialog(this, animations, reducedMotion, selection, okOpens, adapter::containsPackage, () -> reloadApps(false), () -> {
             appLibrary = null;
             openPopup = null;
             boolean fromVpnPill = libraryFromVpnPill;
@@ -4583,7 +4730,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             else openSystemSettings(Settings.ACTION_VPN_SETTINGS);
             return;
         }
-        onLibraryRequested();
+        onLibraryRequested(false, true);
         libraryFromVpnPill = true;
     }
 
@@ -5323,7 +5470,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * Hold OK on a tile: the same glass sheet as a folder's menus, so every app menu looks alike. Rows that arrange
      * Home come first, then the app's own settings, and the ones that take it away last. Move starts reorder mode
      * with this tile already picked up; Remove from Home takes the shortcut off (only with the app library on, where
-     * one press adds it back);
+     * "More apps" in Launcher settings adds it back with one press);
      * App info opens the TV's page for the app, which is what holding OK used to do; Uninstall, last and only for
      * apps the user installed, hands over to the system's confirmation, and the package receiver refreshes Home.
      */
@@ -5344,7 +5491,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (dockRow && position < adapter.movableCount()) {
             boolean inDock = position < COLUMNS;
             sheetRow(rows, actions, R.drawable.ic_menu_dock, inDock ? R.string.tile_replace_in_dock : R.string.tile_add_to_dock,
-                    null, false, () -> startDockEditFor(key, inDock, !inDock));
+                    null, false, inDock ? () -> pickDockReplacement(key) : () -> startDockEditFor(key));
         }
         if (position < adapter.movableCount()) sheetRow(rows, actions, R.drawable.ic_folder_move, R.string.tile_move, null, false, () -> {
             if (!beginReorder()) return;
@@ -5385,8 +5532,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         Intent info = SystemSettings.appInfo(this, pkg);
         if (info != null) sheetRow(rows, actions, R.drawable.ic_menu_info, R.string.library_app_info, null, false, () -> open(info));
         if (appLibraryEnabled) sheetRow(rows, actions, R.drawable.ic_menu_remove, R.string.library_remove_shortcut, null, true, () -> {
-            if (LibraryApps.save(this, pkg, false)) reloadApps(false);
-            else Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
+            if (!LibraryApps.save(this, pkg, false)) {
+                Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
+                return;
+            }
+            reloadApps(false);
+            // The app has no tile left to hold OK on: name the way back (Launcher settings, "More apps").
+            Toast.makeText(this, getString(R.string.library_removed_hint,
+                    getString(launcherSettingsButton ? R.string.launcher_settings : R.string.quick_gentv_settings),
+                    getString(R.string.more_apps)), Toast.LENGTH_LONG).show();
         });
         Intent uninstall = SystemSettings.uninstall(this, pkg);
         if (uninstall != null) sheetRow(rows, actions, R.drawable.ic_menu_uninstall, R.string.tile_uninstall, null, true,
@@ -5455,15 +5609,19 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         changeSystemFolder((choices, state) -> choices.collect(appKey));
     }
 
-    /** Saves a change and rebuilds Home with it; a pending tile (pendingTile) waits for that rebuild. */
-    private void changeSystemFolder(DesktopStore.SystemFolderChange change) {
+    /**
+     * Saves a change and rebuilds Home with it; a pending tile (pendingTile) waits for that rebuild. false: it could
+     * not be saved, which has been said.
+     */
+    private boolean changeSystemFolder(DesktopStore.SystemFolderChange change) {
         if (DesktopStore.systemFolder(this, true, change)) {
             // The listener's rebuild runs after this: only a Home built from this revision takes the pending tile.
             if (getIntent().hasExtra(EXTRA_FOCUS_TILE)) getIntent().putExtra(EXTRA_FOCUS_REVISION, DesktopStore.revision(this));
-        } else {
-            clearPendingTile();
-            Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
+            return true;
         }
+        clearPendingTile();
+        Toast.makeText(this, R.string.library_save_failed, Toast.LENGTH_LONG).show();
+        return false;
     }
 
     /** The system apps folder's managing sheet: choose its apps, rename it, move it, or stop collecting system apps. */
@@ -5614,7 +5772,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (firstRow && !singleRow && at >= COLUMNS && at < adapter.movableCount()) {
             if (dockRow) {
                 // The dock holds the owner's choices: let them pick the place (or grow the dock) instead of guessing.
-                startDockEditFor(key, false, true);
+                startDockEditFor(key);
                 if (reordering) {
                     extensionCoachKey = key;
                     extensionCoachMessage = message;
@@ -5625,7 +5783,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             return;
         }
         if (dock && dockRow && at >= COLUMNS && at < adapter.movableCount()) {
-            startDockEditFor(key, false, true);
+            startDockEditFor(key);
             return;
         }
         focusTile(at);

@@ -63,6 +63,11 @@ final class LibraryApps {
         return DesktopStore.library(context, pkg, onHome);
     }
 
+    /** Whether Home loads an app at all: a theme's hidden_apps stays out until the owner adds it in the library. */
+    static boolean loaded(boolean themeHidden, boolean explicitlyAdded) {
+        return !themeHidden || explicitlyAdded;
+    }
+
     static boolean visible(boolean tvApp, boolean themeHidden, boolean explicitlyAdded) {
         return visible(tvApp, themeHidden, explicitlyAdded, false);
     }

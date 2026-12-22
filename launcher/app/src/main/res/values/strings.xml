@@ -146,6 +146,8 @@
     <string name="library_on_home">On Home</string>
     <string name="library_add_home">Add to Home</string>
     <string name="library_remove_shortcut">Remove from Home</string>
+    <string name="library_removed_hint">Removed from Home. To add it back, open %1$s and choose %2$s.</string>
+    <string name="library_all_on_home">Every app is already on Home</string>
     <string name="library_open">Open</string>
     <string name="library_app_info">App info</string>
     <string name="library_save_failed">Could not save the shortcut</string>

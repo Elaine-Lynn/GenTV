@@ -124,6 +124,8 @@
     <string name="library_on_home">已在主畫面</string>
     <string name="library_add_home">新增至主畫面</string>
     <string name="library_remove_shortcut">從主畫面移除</string>
+    <string name="library_removed_hint">已從主畫面移除。要重新加入，請開啟「%1$s」中的「%2$s」。</string>
+    <string name="library_all_on_home">所有應用程式都已在主畫面</string>
     <string name="library_open">開啟</string>
     <string name="library_app_info">應用程式資訊</string>
     <string name="library_save_failed">無法儲存捷徑</string>

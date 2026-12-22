@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" android:paddingBottom="20dp">
 <TextView xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/reorderChoice" style="@style/GenSettingsRow" android:layout_marginTop="12dp" android:text="@string/reorder" android:visibility="gone" />
+<TextView android:id="@+id/moreAppsChoice" style="@style/GenSettingsRow" android:layout_marginTop="12dp" android:text="@string/more_apps" />
 
 
 <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="@string/tile_shape_label" android:textColor="#FFE9EFF7" android:textSize="15sp" />

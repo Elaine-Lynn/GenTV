@@ -86,4 +86,28 @@ public class DockSlotsTest {
         assertEquals(4, DockSlots.focusable(4, 3, 1));
         assertEquals(3, DockSlots.focusable(3, 4, 0));
     }
+
+    @Test public void anAppWithoutATileTakesTheNotedPlaceAndTheReplacedAppGoesLast() {
+        // A saved order: the chosen app's new tile lands last, before the system apps folder.
+        assertEquals(Arrays.asList("clock", "camera", "hongguo", "example", "system"), DockSlots.replaced(
+                Arrays.asList("example", "camera", "hongguo", "clock", "system"), "example", "clock", 0, "system"));
+        // No saved order: the new tile sorts first and pushes the replaced app out of its place. Swapping the two
+        // where they stand put the replaced app back; the noted place does not.
+        assertEquals(Arrays.asList("camera", "hongguo", "example", "system"), DockSlots.replaced(
+                Arrays.asList("camera", "example", "hongguo", "system"), "example", "camera", 0, "system"));
+        // A folder the owner moved is not kept last, and a middle place keeps its neighbours.
+        assertEquals(Arrays.asList("a", "new", "system", "c", "b"), DockSlots.replaced(
+                Arrays.asList("a", "b", "system", "c", "new"), "b", "new", 1, null));
+        // The last place: the replaced app still follows the chosen one.
+        assertEquals(Arrays.asList("a", "new", "b"), DockSlots.replaced(Arrays.asList("new", "a", "b"), "b", "new", 1, null));
+    }
+
+    @Test public void aReplacementThatCannotBePlacedIsRefused() {
+        List<String> keys = Arrays.asList("a", "b", "c");
+        assertEquals(null, DockSlots.replaced(keys, "gone", "b", 0, null));
+        assertEquals(null, DockSlots.replaced(keys, "a", "gone", 0, null));
+        assertEquals(null, DockSlots.replaced(keys, "a", "a", 0, null));
+        assertEquals(null, DockSlots.replaced(keys, "a", "b", 5, null));
+        assertEquals(null, DockSlots.replaced(keys, null, "b", 0, null));
+    }
 }

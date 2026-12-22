@@ -45,6 +45,23 @@ final class DockSlots {
         return n;
     }
 
+    /**
+     * The order after "Replace with another app" chose an app that had no Home tile (it was in a folder or off
+     * Home). Its new tile can land anywhere, even before the dock app it replaces, so the two are not swapped where
+     * they stand: the chosen app takes {@code place}, the place the replaced app had before the new tile came; the
+     * other tiles keep their order; the replaced app goes last, or just before {@code keptLast} (the system apps
+     * folder, which stays last unless the owner moved it). null when a key is missing or the place is out of range.
+     */
+    static List<String> replaced(List<String> keys, String replacedKey, String chosenKey, int place, String keptLast) {
+        List<String> order = new ArrayList<>(keys);
+        if (replacedKey == null || replacedKey.equals(chosenKey) || !order.remove(replacedKey) || !order.remove(chosenKey)
+                || place < 0 || place > order.size()) return null;
+        order.add(place, chosenKey);
+        int end = order.get(order.size() - 1).equals(keptLast) ? order.size() - 1 : order.size();
+        order.add(Math.max(end, place + 1), replacedKey);
+        return order;
+    }
+
     /** A position focus can land on: an empty slot sends it to the last dock app. */
     static int focusable(int position, int docked, int empty) {
         return empty > 0 && position >= docked && position < docked + empty ? docked - 1 : position;
