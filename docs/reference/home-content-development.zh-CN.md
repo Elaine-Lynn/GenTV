@@ -178,7 +178,7 @@ currentCallback.send(invalidation);
 | `actionId` | string | 否 | 最长 80；非空时必须同时有 `activity` |
 | `group` | string | 否 | 最长 24；只有 `media_grid` 使用，作为列表卡标题，见 [5.7](#57-可选宫格) |
 | `showCaption` | Boolean | 否 | 默认 `false`。为 `true` 时，宫格叠放小卡在封面上显示标题和副标题。 |
-| `imageAsBackground` | Boolean | 否 | 默认 `false`。为 `true` 时，图片铺满宫格列表行，文字叠在图上。 |
+| `imageAsBackground` | Boolean | 否 | 默认 `false`。为 `true` 时，图片铺满宫格列表行，文字叠在图上。`media_grid` 的卡片和这类列表行显示图片后不再有深色底板，带透明通道的 PNG / WebP 会透出壁纸。 |
 
 长度按 Java `String.length()` 的 UTF-16 码元数检查；整个 JSON 另外按 UTF-8 字节数限制。emoji 可能占用两个码元。除了图片字段外，已出现的可选字符串也必须是字符串，不能用 `null` 替代；省略不需要的字段。整数必须写整数形式，不要把 `ttlSeconds` 写成 `"30"` 或 `30.0`。`progress` 若不展示应省略，不能传 `null` 或 `-1`。
 
