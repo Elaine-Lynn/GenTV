@@ -1,10 +1,10 @@
 # Gen 插件 App 开发规范（GHCP 1）
 
-版本：GHCP 主版本 1 · 文档日期：2026-11-24 · 状态：开发预览。
+版本：GHCP 主版本 1 · 布局级别 1 · 文档日期：2026-12-22 · 状态：开发预览。
 
 面向为 GenTV 提供桌面内容的 Android App 开发者。本文以当前 Launcher 的实际实现为依据，规定接入、通信、内容、图片、交互和验收要求。**必须**表示兼容条件，**应当**表示开发建议，**可以**表示可选能力。
 
-基础模板为 `summary`、`media_row` 和 `feature`。新版宿主还可声明支持可选的 `channel_preview`、两行的 `media_grid`，以及由 App 自己排版的 `layout`（[5.9](#59-可选声明式布局)）。协议已接入本地源码和测试盒子，不表示现有公开发行的每个 GenTV 版本均支持。开发前须使用包含 GHCP 1 的宿主构建验证。历史效果图中的其他模板、在线插件商店、自动安装、通用 SDK 和兼容认证工具不属于当前已交付能力。
+基础模板为 `summary`、`media_row` 和 `feature`。新版宿主还可声明支持可选的 `channel_preview`、两行的 `media_grid`，以及由 App 自己排版的 `layout`（[5.9](#59-可选声明式布局)）。用户电视上的 GenTV 版本不同，支持的样式也不同：各版本的能力、适配写法和兜底策略见[第 11 节](#11-版本适配与兜底)，**使用任何可选样式前必读**。历史效果图中的其他模板、在线插件商店、自动安装、通用 SDK 和兼容认证工具不属于当前已交付能力。
 
 相关入口：[英文线级契约](home-content.md) · [完整独立示例 App](../../launcher/home-content-example/README.md) · [默认呈现设计契约](home-content-presentation.zh-CN.md)。本文描述当前可接入的能力；呈现设计契约中的扩展目标不自动成为已实现接口。
 
@@ -117,6 +117,8 @@ App 可以使用 Java 或 Kotlin，无须依赖 GenTV SDK、使用 GenTV 签名�
 | `Bundle.widthDp` | int | 当前内容区域宽度提示，单位 dp |
 | `Bundle.heightDp` | int | 当前内容区域高度提示，单位 dp |
 
+同一个 Bundle 还带有能力字段，声明这台电视能画哪些可选样式，见 [11.1](#111-宿主能力与版本)。字段缺省就是不支持。
+
 尺寸只是提示，不是 App 自绘尺寸，也不保证全部文字完整展示。必须用 Android 提供的 `Message.sendingUid` 识别请求方，不能把 `component` 或自报包名当作身份凭证。不要信任调用者自行设置的 `Message.arg2` 等未定义字段。
 
 对于公开内容，发送 UID 必须大于 0，且 `getPackagesForUid` 必须恰好返回一个非空包名。该包须有已启用的 `ApplicationInfo`，且 `sharedUserId` 为 null。基础校验通过后，`com.gentv.tv` 直接放行。其他包依次用 `ACTION_MAIN` 查询 `android.intent.category.HOME`、`android.intent.category.COMMON_HOME`、`android.intent.category.HOME.CC`（flags 为 `0`）。任一查询返回同包、已导出且有效启用的 Activity 即可通过。有效启用指组件设置为 `COMPONENT_ENABLED_STATE_ENABLED`，或设置为 `COMPONENT_ENABLED_STATE_DEFAULT` 且 `ActivityInfo.enabled` 为 true。
@@ -133,7 +135,7 @@ App 可以使用 Java 或 Kotlin，无须依赖 GenTV SDK、使用 GenTV 签名�
 
 每次请求只接受第一份响应。旧 token、非当前来源 UID 的消息、迟到响应和重复响应均不能更新桌面。每份响应必须是完整快照，不是增量 patch。`snapshotId` 是内容标识，不替代请求 token，也不是授权凭证。
 
-选中来源后，宿主保留绑定会话并等待服务推送快照；服务冷启动或内容准备较慢时先显示可用默认画面，数据到达后原位刷新，不因任意固定时限解绑。只有绑定返回失败、绑定死亡、返回空 binder 或快照无效时才结束该次会话。网络请求不应阻塞这条链路。无有效数据时返回 `items: []`；不要编造业务数据或只返回半份 JSON。
+App 应当在 1 秒内返回快照：3.7.29 及更早版本只等 1 秒，3.7.36 起从绑定到快照通过校验共等 2 秒。声明了[默认宫格](#58-可选默认宫格)时，宿主先显示默认宫格，快照到达后原位刷新。超时、绑定失败、空内容和无效快照各自的后果见 [11.3](#113-宿主兜底出错时用户看到什么)。网络请求不应阻塞这条链路。无有效数据时返回 `items: []`；不要编造业务数据或只返回半份 JSON。
 
 ### 4.3 失效通知：INVALIDATE（what = 3）
 
@@ -178,7 +180,7 @@ currentCallback.send(invalidation);
 | `actionId` | string | 否 | 最长 80；非空时必须同时有 `activity` |
 | `group` | string | 否 | 最长 24；只有 `media_grid` 使用，作为列表卡标题，见 [5.7](#57-可选宫格) |
 | `showCaption` | Boolean | 否 | 默认 `false`。为 `true` 时，宫格叠放小卡在封面上显示标题和副标题。 |
-| `imageAsBackground` | Boolean | 否 | 默认 `false`。为 `true` 时，图片铺满宫格列表行，文字叠在图上。`media_grid` 的卡片和这类列表行显示图片后不再有深色底板，带透明通道的 PNG / WebP 会透出壁纸。 |
+| `imageAsBackground` | Boolean | 否 | 默认 `false`。为 `true` 时，图片铺满宫格列表行，文字叠在图上。`media_grid` 的卡片和这类列表行显示图片后不再有深色底板，带透明通道的 PNG / WebP 会透出壁纸；3.7.36 及更早版本仍垫深色底板。 |
 
 长度按 Java `String.length()` 的 UTF-16 码元数检查；整个 JSON 另外按 UTF-8 字节数限制。emoji 可能占用两个码元。除了图片字段外，已出现的可选字符串也必须是字符串，不能用 `null` 替代；省略不需要的字段。整数必须写整数形式，不要把 `ttlSeconds` 写成 `"30"` 或 `30.0`。`progress` 若不展示应省略，不能传 `null` 或 `-1`。
 
@@ -282,7 +284,7 @@ currentCallback.send(invalidation);
 
 ### 5.8 可选默认宫格
 
-启动 Activity 可以通过 `com.gentv.tv.home.DEFAULT_GRID` 元数据的 `android:resource` 指向本应用的 XML 资源。宿主在扩展获准显示并被选中时读取资源，先渲染可操作的默认卡片，再请求动态快照。服务无响应或动态快照到期时，宿主可以显示这组静态入口。
+启动 Activity 可以通过 `com.gentv.tv.home.DEFAULT_GRID` 元数据的 `android:resource` 指向本应用的 XML 资源。宿主在扩展获准显示并被选中时读取资源，先渲染可操作的默认卡片，再请求动态快照。服务无响应、返回空内容或动态快照到期时，宿主显示这组静态入口。**快照无效时不会**，见 [11.3](#113-宿主兜底出错时用户看到什么)。3.7.29 及更早版本忽略这项声明。
 
 XML 的根元素是 `grid`，需要 `title`。下设 1–9 个 `item`，每项声明 `id`、`title`、`actionId`，可用 `group` 设置列表标题。标题和可选的副标题 `subtitle` 可引用本应用的字符串资源。可选的 `image` 引用应用自身打包的 drawable 位图，由宿主异步加载。`showCaption="true"` 可在叠放小卡上显示标题和副标题。`imageAsBackground="true"` 可让列表行使用整行图片背景。图片缺失时保留可操作的文字卡。按确定会向声明该资源的启动 Activity 发送协议的 `ACTION_VIEW` 和 `ACTION_ID`。卡位沿用 5.7 的顺序，动态快照可复用同一组 `id`。
 
@@ -306,6 +308,7 @@ XML 的根元素是 `grid`，需要 `title`。下设 1–9 个 `item`，每项�
 
 - 宿主未声明 `layout`，或级别低于 App 所需时，**必须**返回基础模板或 `items: []`，否则快照会因未知模板被拒绝。
 - `layout.level` **必须**不大于宿主声明的值。
+- 完整的多版本写法和失败后果见[第 11 节](#11-版本适配与兜底)。节点的 `fallback` 只在支持 `layout` 的宿主上生效，不能代替给旧宿主的基础模板。
 
 #### 快照
 
@@ -440,7 +443,7 @@ if (layout) {
             .put("items", new JSONArray())
             .put("layout", buildLayout(request.getInt("layoutWidthDp", 0), request.getInt("layoutHeightDp", 0)));
 } else {
-    // GenTV 3.7.35 及更早版本不认识 layout：继续返回原来的模板。
+    // GenTV 3.7.36 及更早版本不认识 layout：继续返回原来的模板。
     snapshot.put("snapshotId", "home-row-1").put("template", "media_row").put("title", "今日推荐").put("items", buildItems());
 }
 ```
@@ -550,7 +553,7 @@ if (callerPackage != null) {
 | 单次图片准备 | 约 2 秒，超时结果不显示 |
 | 会话图片持有预算 | 12 MiB；不包含全部瞬时解码和渲染开销，不是 App 可自由占满的配额 |
 
-推荐提供与最终用途相近的 JPEG/PNG 位图；协议不保证动画图片播放、透明背景、HDR、矢量资源或任意图片格式支持。大图主体应留裁切余量，不要将关键文字烘焙到图片边缘。
+推荐提供与最终用途相近的 JPEG/PNG 位图；协议不保证动画图片播放、HDR、矢量资源或任意图片格式支持。透明通道只在 `layout` 图片节点（`alpha: true`）和 3.7.36 之后版本的 `media_grid` 图片上透出壁纸；图片在深色底板上也应当能看清。大图主体应留裁切余量，不要将关键文字烘焙到图片边缘。
 
 相同会话内相同背景 URI 被视为同一资源；内容变更应使用新路径，如 `/background/scene-42/v2`，不能用 `?v=2`。不可读、跨包或超限的可选图片不应妨碍合法文字显示；但字段类型错误或非法 URI scheme 会使快照校验失败。所有图片均为尽力展示，不保证每项一定显示。
 
@@ -687,7 +690,121 @@ if ("weather".equals(actionId)) {
 - 宿主的协议快照/图片只保留于运行内存，不写入桌面导出或协议内容磁盘缓存。App 自己的缓存仍须遵循自己的隐私策略；不要在日志、崩溃上报、统计事件中记录原始私人快照或可访问私人图片的 URI。
 - 宿主采用有界控制/图片执行器和资源预算，容量不足时可以回退为文字或原桌面。App 不得据此申请无限图片、常驻连接或后台高频推送。
 
-## 11. 版本与兼容规则
+## 11. 版本适配与兜底
+
+同一个 App 会装到不同版本 GenTV 的电视上。App 只需要一个安装包：看宿主在请求里声明了什么，返回它能画的样式。
+
+三条规则：
+
+1. **先看能力字段，再选模板。** 不要用 GenTV 的版本号判断，也不要先发新样式、失败了再换旧的：每次请求只接受第一份响应，宿主也不会告诉 App 失败原因。
+2. **每个 App 都必须能返回一种基础模板**（`summary`、`media_row` 或 `feature`）。所有支持 GHCP 1 的版本都能画它们。
+3. **发出的快照必须合法。** 无效快照会让内容整个消失，默认宫格也救不回来。
+
+### 11.1 宿主能力与版本
+
+REQUEST Bundle 中的能力字段：
+
+| 字段 | 类型 | 声明后可用 | 起始版本 | 宿主没有声明时 |
+|---|---|---|---|---|
+| （无） | | `summary`、`media_row`、`feature` | 3.7.19 | 3.7.18 及更早版本没有 GHCP，不会请求 App |
+| `channelPreview` | Boolean | `channel_preview`（[5.5](#55-可选频道预览)） | 3.7.19 | 返回 `media_row` |
+| `itemIcon` | Boolean | 条目 `icon`（[5.6](#56-可选条目图标)） | 3.7.20 | 不用改，`icon` 被忽略，只显示文字 |
+| `mediaGrid` | Boolean | `media_grid`（[5.7](#57-可选宫格)） | 3.7.22 | 返回 `media_row` |
+| `musicPlayer`、`musicSeek` | int | `music_player`（[英文契约](home-content.md#optional-music-player-musicplayer--1)） | 3.7.30 | 返回基础模板或 `items: []` |
+| `castPreview`、`castState` | Boolean | 投屏预览，本文尚未公开其字段 | 3.7.34 | 不要使用 |
+| `layout` | int | `layout`（[5.9](#59-可选声明式布局)） | 3.7.36 之后的首个版本 | 返回 `media_grid` 或基础模板 |
+
+内容区太小时，支持音乐播放器的宿主也不会声明 `musicPlayer`。所以每次请求都要重新读取能力字段，不要缓存上一次的结果。
+
+以下几项没有能力字段。旧版本会忽略它们，内容仍然正常显示，可以直接写：
+
+| 项目 | 起始版本 | 旧版本上的表现 |
+|---|---|---|
+| 条目 `showCaption` | 3.7.29 | 宫格小卡只显示封面，不显示标题。封面本身应当能看懂 |
+| 条目 `imageAsBackground` | 3.7.30 | 图片显示为行首小缩略图 |
+| Manifest `DEFAULT_GRID` | 3.7.30 | 没有默认宫格，等快照到了才显示 |
+| `media_grid` 图片透出壁纸 | 3.7.36 之后的首个版本 | 图片后面有深色底板 |
+
+起始版本用于确定测试范围，不要写进代码判断。其他桌面也可以实现 GHCP，它们的版本号与 GenTV 无关。
+
+### 11.2 App 怎样适配新旧版本
+
+按能力从新到旧选择，最后一定落到基础模板：
+
+| 宿主声明 | 返回 |
+|---|---|
+| `layout` ≥ App 需要的级别 | `layout` |
+| 没有 `layout`，但 `mediaGrid` 为 `true` | `media_grid`（内容有主次时），否则 `media_row` |
+| 都没有 | `media_row`、`summary` 或 `feature` |
+
+```java
+/** 每一级都返回一份完整、合法的快照。 */
+private JSONObject snapshot(Bundle request) throws JSONException {
+    if (request.getInt("layout", 0) >= 1) {
+        try {
+            // 其中的 layout.level 写 1，不要照抄宿主声明的数字。
+            JSONObject custom = layoutSnapshot(request.getInt("layoutWidthDp", 0), request.getInt("layoutHeightDp", 0));
+            if (custom.toString().getBytes(StandardCharsets.UTF_8).length <= 65_536) return custom;
+        } catch (JSONException | RuntimeException failed) {
+            Log.w("HomeContent", "Custom layout unavailable", failed);   // 继续用下面的模板
+        }
+    }
+    if (request.getBoolean("mediaGrid", false)) return gridSnapshot();   // 最多 9 项
+    return rowSnapshot();                                               // 最多 6 项，所有版本都支持
+}
+```
+
+适配时还要注意：
+
+- **已接入的旧 App**：不改 Manifest，也不改 `PROTOCOL_MAJOR`。把它改成 `1` 以外的值，所有现有版本都会找不到这个 App。不增加新样式也可以，原来的模板在新版本上继续有效。
+- **只想做自定义样式的新 App**：仍然要写一份基础模板，否则 3.7.36 及更早版本上什么都不显示。
+- **各样式表达同一份内容**：同一业务项使用相同的 `id`、`activity` 和 `actionId`。用户升级 GenTV 后只是样式变化，点击结果不变。
+- **各样式的条数上限不同**：降级时由 App 挑出最重要的几项。超过上限的快照会被整份拒绝，不会自动截断。
+- **以后的布局级别**：今后宿主可能声明 `layout: 2`，级别 1 的快照在上面继续有效。App 要用级别 2 的能力时，只对声明 2 及以上的宿主发送，对声明 1 的宿主继续发送级别 1。
+- **不认识的能力字段**：直接忽略。
+
+### 11.3 宿主兜底：出错时用户看到什么
+
+“收起内容”指内容消失，恢复显示普通的 App 名称，图标仍可正常打开 App。“默认宫格”指 App 在 Manifest 中声明的 [`DEFAULT_GRID`](#58-可选默认宫格)。
+
+| 情况 | 3.7.19–3.7.29 | 3.7.30–3.7.35 | 3.7.36 及以后 |
+|---|---|---|---|
+| **快照无效**：未知模板、超限、类型错误、非法 URI 或操作 | 收起内容 | 收起内容，**包括已显示的默认宫格** | 同左 |
+| 首次请求没有响应 | 1 秒后重试一次，仍无响应则收起 | 有默认宫格则一直显示它，没有则一直等待，内容区空白 | 2 秒后显示默认宫格并每 5 秒重试；没有默认宫格则收起 |
+| 返回 `items: []` | 收起内容 | 显示默认宫格，没有则收起 | 同左 |
+| 服务无法绑定或中途断开 | 收起内容 | 旧快照未到期则保留，否则显示默认宫格，都没有则收起 | 同左 |
+| 刷新时没有响应 | 收起内容 | 旧快照保留到 `ttlSeconds` 到期 | 同左，期间每 5 秒重试 |
+| 刷新时返回无效快照 | 收起内容，**旧快照也不保留** | 同左 | 同左 |
+| 快照到期且没有新内容 | 收起内容 | 显示默认宫格，没有则收起 | 同左 |
+| 单张图片加载失败 | 保留文字和操作 | 同左 | 同左；`layout` 的图片节点留空 |
+
+刷新时返回 `items: []` 有一点不同：3.7.30 起，声明了默认宫格的 App，旧快照会保留到到期，不会立刻清除。注销或撤权时必须发送 [INVALIDATE](#43-失效通知invalidatewhat--3)，不能只返回空内容。
+
+声明了 `MUSIC_PLAYER_DEFAULT` 的音乐 App 是例外：3.7.30 起，遇到无效快照时显示它的默认播放页。
+
+收起内容后，宿主不会自动重试，用户重新选中图标时才再次请求。
+
+支持 `layout` 的宿主对布局内部还有一层兜底：
+
+| 情况 | 处理 |
+|---|---|
+| 未知的节点 `type` | 改用该节点的 `fallback`；没有则跳过该节点和它的子节点 |
+| 未知的属性、枚举值或 `@` 宿主色名 | 忽略，或使用该属性的默认值 |
+| 数值超出范围 | 取最接近的允许值 |
+| 已知属性类型错误、节点超限、`level` 高于宿主 | 整份快照无效，按上表第一行处理 |
+
+### 11.4 App 必须做的兜底
+
+- [ ] **基础模板**：任何宿主都能收到一份它支持的快照。
+- [ ] **先检查再发送**：条数、长度、64 KB 总大小、必填字段和 URI 都符合要求。生成新样式时出错，就改发较旧的样式。
+- [ ] **默认宫格**：有稳定入口的 App 应当声明 `DEFAULT_GRID`，覆盖冷启动慢、暂时没有数据和快照到期的情况。它不能覆盖无效快照。
+- [ ] **数据还没准备好**：立即返回上次的有效公开数据；没有就返回 `items: []`，不要不响应，也不要等网络。
+- [ ] **图片可能缺失**：重要信息写成文字，不要只画在图片里。`layout` 中给图片节点或它的容器设置 `background`，图片失败时不会留下空洞。
+- [ ] **空间可能很小**：按 `layoutWidthDp`、`layoutHeightDp` 减少内容；放不下时改发基础模板。
+
+验收时至少覆盖三种请求：不带能力字段、只有 `mediaGrid`、带 `layout: 1`。可以在 App 的测试代码里构造这三种 Bundle，逐一核对返回的模板；有条件时再用 3.7.36 或更早版本的 GenTV 实测一次。
+
+### 11.5 协议版本规则
 
 `PROTOCOL_MAJOR` 元数据、请求 `protocolMajor` 和 JSON `protocolMajor` 均为 `1`。不支持的主版本不得作为 GHCP 1 强行解释。未来不兼容变更必须使用新主版本；附加未知字段被忽略不意味着它们已经被支持。
 
@@ -718,7 +835,8 @@ GHCP 与 [ADB 桌面配置协议](../desktop-protocol.md)、[旧 Module Card 规
 - [ ] 无大图、无封面时可以完整显示有用内容；背景失败时正文不消失。
 - [ ] JSON 字节、长度、类型、条目数、TTL、进度和 URI 均符合限制。
 - [ ] 六项媒体数据均能通过遥控器到达对应操作，最后一项不会被丢弃。
-- [ ] 使用 `layout` 时：宿主未声明该能力时回退到基础模板；每个可获焦节点都能用方向键到达；内容区很矮或很窄时不越界。
+- [ ] 使用可选样式时：完成 [11.4](#114-app-必须做的兜底) 的兜底清单，并核对新旧两类宿主。
+- [ ] 使用 `layout` 时：每个可获焦节点都能用方向键到达；内容区很矮或很窄时不越界。
 - [ ] 只供查看的信息不带 `activity`，不获得焦点；只有指向具体业务项的条目才是操作项（见 9.1）。
 - [ ] 图标 OK 普通启动；有操作项时按上进入内容；左右移动；按下/返回回到来源图标。
 - [ ] 点击正确业务项；Activity 复用时 onNewIntent 能处理；未知 actionId 安全处理。
@@ -733,7 +851,9 @@ GHCP 与 [ADB 桌面配置协议](../desktop-protocol.md)、[旧 Module Card 规
 | 现象 | 优先检查 |
 |---|---|
 | 展示设置里找不到 App | 元数据是否放在真实启动 Activity；版本是否为 integer；组件是否启用/exported；Service 是否同包及宿主可绑定 |
-| 找得到但聚焦不显示 | 用户许可、第一行位置、宿主模式/儿童保护/可用空间、1 秒超时、JSON 类型和动作组件 |
+| 找得到但聚焦不显示 | 用户许可、第一行位置、宿主模式/儿童保护/可用空间、响应超时、JSON 类型和动作组件 |
+| 新版本能显示，旧版本不显示 | 是否没有检查能力字段就发送了 `layout` 或 `media_grid`；见 [11.2](#112-app-怎样适配新旧版本) |
+| 默认宫格闪一下就消失 | 随后返回的快照无效；见 [11.3](#113-宿主兜底出错时用户看到什么) |
 | 升级后需要重新允许 | Service 或当前签名身份是否变化，不要通过清除宿主数据解决 |
 | 有文字但无图片 | 自有 URI、读取授权、编码大小/边长、准备超时；summary 本来不显示条目封面 |
 | 背景更新后仍是旧图 | 是否复用了同一个 URI；换版本化路径，不能加 query 参数 |

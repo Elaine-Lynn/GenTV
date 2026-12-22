@@ -53,6 +53,7 @@ Host request:
 | Bundle.component | The declared launch component, flattened short string |
 | Bundle.locale | BCP-47 language tag |
 | Bundle.widthDp / heightDp | Available content area; hints only |
+| Capability fields | What this host can draw beyond the base templates; see [Version adaptation and fallbacks](#version-adaptation-and-fallbacks). Absent means unsupported |
 
 Provider reply:
 
@@ -62,7 +63,7 @@ Provider reply:
 | Message.arg1 | Request token unchanged |
 | Bundle.snapshot | UTF-8 JSON object encoded as a Java String, at most 65,536 bytes |
 
-The host accepts only the first response per request, and verifies Android's `Message.sendingUid` equals the discovered provider UID. Tokens are session-specific; late replies are discarded after the session changes. Request preparation/discovery is asynchronous. Once binding starts, the host keeps the session open and accepts a snapshot when it arrives, refreshing the packaged fallback in place; a slow cold start is not treated as failure. The session ends only when binding returns false, dies, returns a null binder, produces an invalid snapshot, or the focused Home session changes. The host retains at most one bound provider, and unbinds on leaving the relevant Home session.
+The host accepts only the first response per request, and verifies Android's `Message.sendingUid` equals the discovered provider UID. Tokens are session-specific; late replies are discarded after the session changes. Request preparation/discovery is asynchronous. Answer within one second: hosts up to 3.7.29 wait one second, and hosts from 3.7.36 allow two seconds from binding to a validated snapshot. A packaged default grid shows meanwhile and is refreshed in place. [Version adaptation and fallbacks](#version-adaptation-and-fallbacks) lists what each failure does. The host retains at most one bound provider, and unbinds on leaving the relevant Home session.
 
 While bound, the provider can send `what=3` (INVALIDATE), with the same token, to immediately clear a snapshot/background, e.g. on logout or access revocation. This immediately clears the old session and returns content focus to its source icon. If that source remains active, the host requests fresh authorized data; private providers must deny reads after logout/revocation. Invalidation refetches are limited to one per second; a faster repeat clears without auto-refetch until the owner refocuses. Repeated SNAPSHOT messages are not a push stream. The host refreshes foreground snapshots shortly before expiry when their TTL is greater than two seconds; each refresh has a new request token. Expiry is measured from receipt using elapsed time, not the provider's wall clock.
 
@@ -116,6 +117,42 @@ Any qualifying Home app can request public data. For private content, require ex
 Maximum items: `media_row` 6, `media_grid` 9, `summary` 3, `feature` 1. Media cards scroll horizontally and all accepted actions are reachable. Missing actions make an item informational; they do not cause the host to guess a deep link. Source attribution always comes from installed app identity. Text controls and bidi override/isolate characters are refused. Duplicate keys/IDs, excessive nesting (over 24), oversized strings, invalid types and trailing payload are rejected. Unknown optional keys are ignored. Future required capabilities must use a compatible extension/major-version contract; GHCP 1 does not accept arbitrary new templates; a provider that needs its own arrangement uses the optional `layout` below.
 
 Each response is a complete snapshot, not a patch. Omitted background never inherits a prior snapshot's image. Different `snapshotId` does not grant an application more privileges. Revisions should use stable item IDs to help preserve focus.
+
+### Version adaptation and fallbacks
+
+One app package serves every GenTV version. Read the capability fields of each request and return a template that host draws. Do not test the GenTV version number, and do not send a new template first to see whether it works: only the first response to a request counts and failures are not reported.
+
+| REQUEST field | Allows | Since | When absent |
+|---|---|---|---|
+| none | `summary`, `media_row`, `feature` | 3.7.19 | 3.7.18 and older have no GHCP |
+| `channelPreview` (Boolean) | `channel_preview` | 3.7.19 | Return `media_row` |
+| `itemIcon` (Boolean) | item `icon` | 3.7.20 | Nothing to do; `icon` is ignored |
+| `mediaGrid` (Boolean) | `media_grid` | 3.7.22 | Return `media_row` |
+| `musicPlayer`, `musicSeek` (integer) | `music_player` | 3.7.30 | Return a base template or `items: []`; also absent when the content area is too small |
+| `castPreview`, `castState` (Boolean) | Cast preview; its fields are not published yet | 3.7.34 | Do not use |
+| `layout` (integer) | `layout` | First release after 3.7.36 | Return `media_grid` or a base template |
+
+These have no capability field; older hosts ignore them and still show the content: `showCaption` (3.7.29), `imageAsBackground` and the `DEFAULT_GRID` declaration (3.7.30), and wallpaper showing through translucent `media_grid` pictures (first release after 3.7.36; older hosts draw a dark surface behind them).
+
+Choose from new to old: `layout` when advertised at the level you need, else `media_grid` when advertised and suitable, else a base template. Every provider **must** implement a base template. Keep the same `id`, `activity` and `actionId` for the same thing in every template, and cut the list to each template's own maximum. Keep `PROTOCOL_MAJOR` at 1; no current host finds an app that declares another value. A level 1 layout stays valid on hosts that advertise a higher level.
+
+What the user sees when something goes wrong. "Ends" means the content disappears, the ordinary app name returns and the host asks again only when the icon is focused again. "Grid" is the packaged `DEFAULT_GRID`; without one, the content ends.
+
+| Case | 3.7.19–3.7.29 | 3.7.30–3.7.35 | 3.7.36 and later |
+|---|---|---|---|
+| Invalid snapshot, including an unknown template, first or on refresh | Ends | Ends, **even when the grid or an earlier snapshot is on screen** | Same |
+| No first response | One retry after 1 s, then ends | Grid stays; without one the area stays empty | Grid after 2 s with a retry every 5 s |
+| `items: []` | Ends | Grid | Same |
+| Binding fails or is lost | Ends | Unexpired snapshot stays, else grid | Same |
+| No response to a refresh | Ends | Earlier snapshot stays until its TTL ends | Same, with a retry every 5 s |
+| Snapshot expires | Ends | Grid | Same |
+| A picture fails | Text and actions stay | Same | Same; a layout image node stays empty |
+
+From 3.7.30, an empty refresh from an app with a default grid leaves the earlier snapshot up until its TTL ends. On logout or revocation send INVALIDATE; an empty snapshot is not enough.
+
+An app that declares `MUSIC_PLAYER_DEFAULT` returns to that packaged surface after an invalid snapshot, from 3.7.30.
+
+So the default grid does not protect against an invalid snapshot, and a layout node's `fallback` works only on hosts that already draw `layout`. Check limits and the 65,536-byte size before sending, and fall back to an older template when building the new one fails. Test three requests: no capability fields, `mediaGrid` only, and `layout: 1`. Sample code is in the [developer guide](home-content-development.zh-CN.md#112-app-怎样适配新旧版本).
 
 ### Optional layout (layout = 1)
 
