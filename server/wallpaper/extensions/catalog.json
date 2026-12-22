@@ -1608,6 +1608,71 @@
       ],
       "repository": "earthpanda/newsnow-custom",
       "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
+    },
+    {
+      "id": "tvbee-send",
+      "package": "app.tvbee.send",
+      "source": "community",
+      "name": "TVBee助手",
+      "nameEn": "TVBee Assistant",
+      "summary": "4 位口令一键装机与手机远程推送，聚焦图标直达装机必备与热门口令。",
+      "summaryEn": "4-character code installs and phone-to-TV push, with essentials and hot codes on Home.",
+      "description": "极轻纯原生 Android TV 应用安装与远程推送工具（免费、无广告、免登录）。输入 4 位口令或拼音首字母即可查找并安装精选电视应用与场景合集；手机无需装 App，用浏览器访问网页输入 6 位推送码即可跨网给电视发送 APK；支持本机 ADB 静默安装与 U 盘扫描。加入 GenTV 首页第一行后，聚焦图标即可在桌面查看装机必备、输入口令、远程推送、场景合集、热门口令及可更新应用，按确认键直达对应功能。",
+      "descriptionEn": "Lightweight native Android TV app installer and remote push tool (free, ad-free, no sign-in). Install curated TV apps and collections via 4-character codes or pinyin search, or push APKs from any phone browser with a 6-digit code. Supports local ADB silent install and USB scanning. On GenTV's first Home row, focusing the icon shows Essentials, Code Entry, Remote Push, Collections, Hot Codes and updatable apps with one-click jump.",
+      "author": "TVBee",
+      "authorEn": "TVBee",
+      "tags": [
+        "装机工具",
+        "口令安装",
+        "远程推送",
+        "免费"
+      ],
+      "tagsEn": [
+        "TV installer",
+        "Share codes",
+        "Remote push",
+        "Free"
+      ],
+      "homeShows": [
+        "装机必备与合集",
+        "口令与远程推送",
+        "热门口令与更新"
+      ],
+      "homeShowsEn": [
+        "Essentials & packs",
+        "Code & remote push",
+        "Hot codes & updates"
+      ],
+      "versionName": "1.1.0",
+      "screenshots": [
+        {
+          "file": "tvbee-send-gentv-home.webp",
+          "caption": "GenTV 首页：装机必备、输入口令、远程推送、场景合集与热门口令",
+          "captionEn": "GenTV Home: Essentials, Code Entry, Remote Push, Collections and Hot Codes"
+        },
+        {
+          "file": "tvbee-send-code.webp",
+          "caption": "应用内：输入 4 位口令一键装机与热门口令榜",
+          "captionEn": "In the app: 4-character code entry and popular codes"
+        },
+        {
+          "file": "tvbee-send-essentials.webp",
+          "caption": "应用内：装机必备与精选场景合集",
+          "captionEn": "In the app: Essentials and curated app collections"
+        },
+        {
+          "file": "tvbee-send-push.webp",
+          "caption": "应用内：6 位推送码与手机浏览器跨网远程推包",
+          "captionEn": "In the app: 6-digit remote push code for any phone browser"
+        },
+        {
+          "file": "tvbee-send-apps.webp",
+          "caption": "应用内：我的应用管理、应用更新检测与 U 盘本地包安装",
+          "captionEn": "In the app: installed apps, update checks and USB APK scanner"
+        }
+      ],
+      "repository": "aitvbee/tvbee-sender",
+      "signingCertificateSha256": "d7ae4e0057c56bffc40ec260466347ab2f3abafacc778ab87d127c9e443426c1"
     }
   ]
 }
