@@ -1713,6 +1713,11 @@
       "versionName": "1.5",
       "screenshots": [
         {
+          "file": "minikart-tv-gentv-home.webp",
+          "caption": "GenTV 桌面三卡：快速直达单人竞速、故事模式与游戏设置",
+          "captionEn": "GenTV Home three-card view: go straight to Single Race, Story Mode, or Settings"
+        },
+        {
           "file": "minikart-tv-main-menu.webp",
           "caption": "应用内：主菜单和右上角手机手柄二维码",
           "captionEn": "In the app: main menu and phone controller QR code"

@@ -84,7 +84,7 @@ class ExtensionsTest(unittest.TestCase):
             for shot in item['screenshots']:
                 self.assertRegex(shot['url'], r'^https://api\.gentv\.app/tv/extensions/[a-z0-9.-]+\.(?:jpg|png|webp)\?v=[0-9a-f]{16}$')
 
-    def test_minikart_tv_uses_game_screenshots_and_mirrored_apk_artwork(self):
+    def test_minikart_tv_uses_home_and_game_screenshots_and_mirrored_apk_artwork(self):
         raw = next(row for row in extensions.catalog_entries(SHIPPED) if row['id'] == 'minikart-tv')
         self.assertNotIn('icon', raw)
         self.assertNotIn('apk', raw)
@@ -117,15 +117,19 @@ class ExtensionsTest(unittest.TestCase):
         self.assertEqual(kart['apk']['signingCertificateSha256'], identity['certificate'])
         self.assertTrue(kart['icon'].startswith(f'{base}/extensions/{icon}?v='))
 
-        filenames = ['minikart-tv-main-menu.webp', 'minikart-tv-kart-select.webp', 'minikart-tv-tracks.webp',
-                     'minikart-tv-race.webp', 'minikart-tv-settings.webp']
+        filenames = ['minikart-tv-gentv-home.webp', 'minikart-tv-main-menu.webp', 'minikart-tv-kart-select.webp',
+                     'minikart-tv-tracks.webp', 'minikart-tv-race.webp', 'minikart-tv-settings.webp']
         self.assertEqual([shot['file'] for shot in raw['screenshots']], filenames)
         self.assertEqual(len(kart['screenshots']), len(filenames))
+        home_shot, *game_shots = kart['screenshots']
+        self.assertTrue(home_shot['caption'].startswith('GenTV 桌面三卡：'))
+        self.assertTrue(home_shot['captionEn'].startswith('GenTV Home three-card view:'))
+        for shot in game_shots:
+            self.assertTrue(shot['caption'].startswith('应用内：'))
+            self.assertTrue(shot['captionEn'].startswith('In the app:'))
         for filename, shot in zip(filenames, kart['screenshots']):
             with self.subTest(filename=filename):
                 self.assertTrue(shot['url'].startswith(f'{base}/extensions/{filename}?v='))
-                self.assertTrue(shot['caption'].startswith('应用内：'))
-                self.assertTrue(shot['captionEn'].startswith('In the app:'))
                 with (SHIPPED / filename).open('rb') as image:
                     header = image.read(12)
                 self.assertEqual((header[:4], header[8:]), (b'RIFF', b'WEBP'))
