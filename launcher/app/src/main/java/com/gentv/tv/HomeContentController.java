@@ -1782,12 +1782,7 @@ final class HomeContentController {
         FrameLayout frame=new FrameLayout(activity);frame.setClipChildren(true);
         boolean cover=!item.image.isEmpty();
         frame.setBackground(cover ? mediaSurface(false) : gridTextSurface(false));
-        if(cover){
-            ImageView art=new ImageView(activity);art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            frame.addView(art,new FrameLayout.LayoutParams(-1,-1));
-            loadGridCover(item,art,lead,token,reusableGrid);
-        }
+        if(cover)loadGridCover(item,gridArt(frame),lead,token,reusableGrid);
         if(cover&&lead){
             View shade=new View(activity);
             shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x59000000,0x14000000,0x00000000}));
@@ -1818,7 +1813,7 @@ final class HomeContentController {
             if(item.progress>=0)caption.addView(progressLine(item.progress),progressParams(false));
             frame.addView(caption,new FrameLayout.LayoutParams(-1,-1));
         }
-        if(Build.VERSION.SDK_INT>=21)frame.setClipToOutline(true);
+        clipRound(frame,dp(20));
         return frame;
     }
     /** A list row: small 16:10 thumbnail (when the item has a cover) beside one line of title and one of subtitle. */
@@ -1828,12 +1823,8 @@ final class HomeContentController {
         LinearLayout line=new LinearLayout(activity);line.setOrientation(LinearLayout.HORIZONTAL);line.setGravity(Gravity.CENTER_VERTICAL);
         int pad=dp(8);line.setPadding(dp(10),pad,dp(10),pad);
         if(item.imageAsBackground && !item.image.isEmpty()){
-            if(Build.VERSION.SDK_INT>=21)frame.setClipToOutline(true);
-            ImageView art=new ImageView(activity);
-            art.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-            frame.addView(art,new FrameLayout.LayoutParams(-1,-1));
-            loadGridCover(item,art,false,token,reusableGrid);
+            clipRound(frame,dp(12));
+            loadGridCover(item,gridArt(frame),false,token,reusableGrid);
             View shade=new View(activity);
             GradientDrawable.Orientation fade=root.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL
                     ?GradientDrawable.Orientation.RIGHT_LEFT:GradientDrawable.Orientation.LEFT_RIGHT;
@@ -1870,6 +1861,32 @@ final class HomeContentController {
         frame.addView(line,new FrameLayout.LayoutParams(-1,-1));
         return frame;
     }
+    /**
+     * The picture filling a grid card or row, its first child. The card's own surface shows until the picture is
+     * there, then goes, so a translucent picture has the wallpaper behind it.
+     */
+    private ImageView gridArt(FrameLayout frame){
+        ImageView art=new ImageView(activity){
+            @Override public void setImageDrawable(android.graphics.drawable.Drawable picture){
+                super.setImageDrawable(picture);
+                if(picture!=null)frame.setBackground(null);
+            }
+        };
+        art.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        art.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        frame.addView(art,new FrameLayout.LayoutParams(-1,-1));
+        return art;
+    }
+    private static boolean showsGridArt(FrameLayout frame){
+        View first=frame.getChildAt(0);
+        return first instanceof ImageView&&((ImageView)first).getDrawable()!=null;
+    }
+    /** Rounds the corners whatever the background is; without one the default outline is a plain rectangle. */
+    private static void clipRound(View view,float radius){
+        if(Build.VERSION.SDK_INT>=21){view.setOutlineProvider(new android.view.ViewOutlineProvider(){
+            @Override public void getOutline(View v,android.graphics.Outline o){o.setRoundRect(0,0,v.getWidth(),v.getHeight(),radius);}});
+            view.setClipToOutline(true);}
+    }
     private GradientDrawable gridTextSurface(boolean focused) {
         int[] colors = focused ? new int[]{0xE523344C, 0xF00B1524} : new int[]{0xD9121D30, 0xED080F1D};
         GradientDrawable surface = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, colors);
@@ -1886,8 +1903,9 @@ final class HomeContentController {
     private void gridAction(FrameLayout frame,HomeContentModel.Item item,HomeContentModel model,float focusScale,int token,boolean row){
         boolean text=item.image.isEmpty();
         frame.setOnFocusChangeListener((v,f)->{
+            boolean pictured = showsGridArt(frame);
             if (row) {
-                v.setBackground(rowSurface(f));
+                v.setBackground(pictured ? null : rowSurface(f));
                 if (item.imageAsBackground && !item.image.isEmpty()) {
                     GradientDrawable outline = rowSurface(f);
                     outline.setColor(Color.TRANSPARENT);
@@ -1895,7 +1913,7 @@ final class HomeContentController {
                 }
                 return;
             }
-            v.setBackground(text ? gridTextSurface(f) : mediaSurface(f));
+            v.setBackground(pictured ? null : text ? gridTextSurface(f) : mediaSurface(f));
             ((FrameLayout)v).setForeground(f?ring(true):null);
             float scale=f&&!reduced?focusScale:1f;
             v.animate().scaleX(scale).scaleY(scale).setDuration(duration(180)).start();
