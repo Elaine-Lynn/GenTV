@@ -23,21 +23,31 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
-/** A fixed preview stage and one window of real focusable cards. Never inflate the whole online catalogue. */
+/**
+ * A fixed preview stage above a grid of covers that pages downwards. The focused row always sits directly under the
+ * stage and the next row shows its top edge. Covers are recycled: never inflate the whole online catalogue.
+ */
 final class ExtensionGallery extends ExtensionScreen {
     private static final int MANAGEMENT_TOP = 384;
     private static final int ROW_HEIGHT = 126;
     private static final int ROW_SPACING = 11;
-    private static final int COVER_WINDOW = 6;
+    private static final int COLUMNS = 6;
+    private static final int TILE_WIDTH = 260, TILE_HEIGHT = 212, TILE_GAP = 32, TILE_ROW = 236, COVER_HEIGHT = 154;
+    /** The first row of covers and the edge the next row fades out at. */
+    private static final int SHELF_TOP = 664, SHELF_BOTTOM = 962;
+    /** Room around the shelf for the focus ring and the focused cover's growth. */
+    private static final int SHELF_BLEED = 16;
 
     private final List<StoreEntry> all = new ArrayList<>(), entries = new ArrayList<>();
-    private final List<View> cards = new ArrayList<>();
     private final List<Group> groups = new ArrayList<>();
     private GalleryTabs tabs;
-    private VerticalGridView managementRows;
-    private TextView settings, retry;
+    /** The covers to discover or the rows to manage; null while the group has nothing to show. */
+    private VerticalGridView grid;
+    private TextView settings, retry, emptyAction;
     private Group group = Group.ALL;
-    private int selected, first;
+    private int selected;
+    /** The cover a key press asked for and the shelf has not reported yet, or -1. */
+    private int requested = -1;
     private boolean rebuilding, interacted;
     private Preview preview;
     private TextView eyebrow, name, summary, caption, counter;
@@ -69,6 +79,7 @@ final class ExtensionGallery extends ExtensionScreen {
         for (Group g : Group.values()) if (available(g)) groups.add(g);
         if (!groups.contains(group)) group = Group.ALL;
         rebuilding = true;
+        grid = null;
         removeAllViews();
         header();
         populate(key);
@@ -99,7 +110,6 @@ final class ExtensionGallery extends ExtensionScreen {
         for (int i = 0; i < entries.size(); i++) {
             if (entries.get(i).focusKey().equals(key)) { selected = i; break; }
         }
-        first = Math.max(0, Math.min(selected - COVER_WINDOW + 1, entries.size() - COVER_WINDOW));
         rebuild();
     }
 
@@ -110,11 +120,13 @@ final class ExtensionGallery extends ExtensionScreen {
         rebuilding = true;
         if (preview != null) preview.cancel();
         preview = null;
+        // A shelf removed in the middle of a scroll still reports where it stopped; by then that is another list.
+        grid = null;
+        requested = -1;
         // Keep the capsule attached, focused and animating while the page below changes.
         removeViews(1, getChildCount() - 1);
-        cards.clear();
-        managementRows = null;
         retry = null;
+        emptyAction = null;
         setBackground(rows() ? new android.graphics.drawable.ColorDrawable(0xdd06101e) : backdrop);
         keys = hints();
         keyMode = -1;
@@ -128,7 +140,7 @@ final class ExtensionGallery extends ExtensionScreen {
             put(new View(page), 1566, 994, 188, 4).setBackgroundColor(0x38ffffff);
             meter = put(new View(page), 1566, 994, 188, 4);
             meter.setBackgroundColor(0xffdeedff);
-            if (rows()) renderManagementRows(); else renderWindow();
+            if (rows()) renderManagementRows(); else renderShelf();
             updateSelection();
         }
         rebuilding = false;
@@ -189,8 +201,8 @@ final class ExtensionGallery extends ExtensionScreen {
     }
 
     private boolean focusContent() {
-        if (managementRows != null) return managementRows.requestFocus();
-        return !cards.isEmpty() && cards.get(selected - first).requestFocus();
+        if (grid != null) return grid.requestFocus();
+        return emptyAction != null && emptyAction.requestFocus();
     }
 
     private boolean inHeader() {
@@ -198,18 +210,18 @@ final class ExtensionGallery extends ExtensionScreen {
     }
 
     private void discovery() {
-        eyebrow = put(text("", 29, MUTED, 1), 100, 240, 800, 46);
-        name = put(text("", titleSize, WHITE, 1), 98, 298, 840, 96);
+        eyebrow = put(text("", 29, MUTED, 1), 100, 226, 800, 46);
+        name = put(text("", titleSize, WHITE, 1), 98, 280, 840, 96);
         bold(name, true);
-        summary = put(text("", 29, LIGHT, 3), 100, 422, 800, 126);
+        summary = put(text("", 29, LIGHT, 3), 100, 400, 800, 126);
         summary.setGravity(Gravity.TOP);
         summary.setLineSpacing(px(6), 1);
-        preview = put(new Preview(), 1020, 180, 800, 450);
-        caption = put(text("", 24, MUTED, 1), 1020, 638, 800, 42);
+        preview = put(new Preview(), 1084, 172, 736, 414);
+        caption = put(text("", 24, MUTED, 1), 1084, 590, 736, 42);
         caption.setGravity(Gravity.CENTER);
         if (page.unavailable()) {
             retry = button(str(R.string.ext_catalog_retry), 25, 173, page::retryCatalog);
-            put(retry, 100, 554, 173, 64);
+            put(retry, 100, 548, 173, 64);
         }
     }
 
@@ -237,95 +249,123 @@ final class ExtensionGallery extends ExtensionScreen {
                             focusContent();
                         } else page.retryCatalog();
                     });
-            put(action, 100, 630, 420, 80);
-            cards.add(action);
+            emptyAction = put(action, 100, 630, 420, 80);
         }
     }
 
-    private void renderWindow() {
-        for (int i = first; i < Math.min(first + COVER_WINDOW, entries.size()); i++) {
-            cards.add(createCard(i));
+    /** The focused row keeps its place under the stage; a remote only ever pages the rows behind it. */
+    private void renderShelf() {
+        VerticalGridView shelf = new VerticalGridView(page) {
+            // Leanback reports no scroll range, so the stock strengths would never draw the edge.
+            @Override protected float getTopFadingEdgeStrength() { return 0f; }
+            @Override protected float getBottomFadingEdgeStrength() { return 1f; }
+            // The row kept above the focused one lies under the stage: a tap there is not for a cover nobody sees.
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
+                if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN && event.getY() < px(TILE_ROW)) {
+                    return false;
+                }
+                return super.dispatchTouchEvent(event);
+            }
+        };
+        cards(shelf, COLUMNS, px(TILE_WIDTH), px(TILE_HEIGHT));
+        shelf.setColumnWidth(px(TILE_WIDTH));
+        shelf.setHorizontalSpacing(px(TILE_GAP));
+        shelf.setVerticalSpacing(px(TILE_ROW - TILE_HEIGHT));
+        shelf.setPadding(px(SHELF_BLEED), 0, px(SHELF_BLEED), 0);
+        // A cover's ring and growth reach outside its own cell.
+        shelf.setClipChildren(false);
+        shelf.setClipToPadding(false);
+        // The shelf starts one row above what is shown, so the row above the focused one stays laid out behind the
+        // stage and UP moves focus at once instead of after a scroll. Only the part from the focused row down is drawn.
+        int width = 1720 + 2 * SHELF_BLEED, height = TILE_ROW + SHELF_BLEED + SHELF_BOTTOM - SHELF_TOP;
+        // Gen Extensions needs Android 5; the check is only for the build's own minimum.
+        if (android.os.Build.VERSION.SDK_INT >= 18) {
+            shelf.setClipBounds(new android.graphics.Rect(0, px(TILE_ROW), px(width), px(height)));
         }
-    }
-
-    private void renderManagementRows() {
-        VerticalGridView grid = new VerticalGridView(page);
-        managementRows = grid;
-        grid.setNumColumns(1);
-        grid.setVerticalSpacing(px(ROW_SPACING));
-        grid.setWindowAlignment(BaseGridView.WINDOW_ALIGN_BOTH_EDGE);
-        grid.setWindowAlignmentOffsetPercent(BaseGridView.WINDOW_ALIGN_OFFSET_PERCENT_DISABLED);
-        grid.setWindowAlignmentOffset(px(540 - MANAGEMENT_TOP));
-        grid.setItemAlignmentOffsetPercent(50f);
-        grid.setItemAnimator(null);
-        grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        grid.setVerticalScrollBarEnabled(false);
-        grid.setAdapter(new RecyclerView.Adapter<ManagementRow>() {
-            @Override public ManagementRow onCreateViewHolder(android.view.ViewGroup parent, int type) {
-                FrameLayout card = newCard();
-                RecyclerView.LayoutParams params = grid.getLayoutManager().generateDefaultLayoutParams();
-                params.width = LayoutParams.MATCH_PARENT;
-                params.height = px(ROW_HEIGHT);
-                card.setLayoutParams(params);
-                return new ManagementRow(card);
-            }
-
-            @Override public void onBindViewHolder(ManagementRow holder, int position) {
-                StoreEntry entry = entries.get(position);
-                FrameLayout card = (FrameLayout) holder.itemView;
-                card.removeAllViews();
-                bindCard(card, entry);
-                row(card, entry);
-            }
-
-            @Override public int getItemCount() { return entries.size(); }
-        });
-        grid.addOnChildViewHolderSelectedListener(new OnChildViewHolderSelectedListener() {
-            @Override public void onChildViewHolderSelected(RecyclerView parent, RecyclerView.ViewHolder holder,
-                                                            int position, int subposition) {
-                if (managementRows != grid || position < 0 || position >= entries.size() || position == selected) return;
+        shelf.setWindowAlignment(BaseGridView.WINDOW_ALIGN_NO_EDGE);
+        shelf.setWindowAlignmentOffsetPercent(BaseGridView.WINDOW_ALIGN_OFFSET_PERCENT_DISABLED);
+        shelf.setWindowAlignmentOffset(px(TILE_ROW + SHELF_BLEED));
+        shelf.setItemAlignmentOffsetPercent(0f);
+        // Whatever a run of presses did on the way, the stage ends on the cover that holds the focus.
+        shelf.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrollStateChanged(RecyclerView view, int state) {
+                if (grid != shelf || state != RecyclerView.SCROLL_STATE_IDLE) return;
+                requested = -1;
+                int position = shelf.getSelectedPosition();
+                if (position < 0 || position >= entries.size() || position == selected) return;
                 selected = position;
                 updateSelection();
                 updateKeys();
             }
         });
-        grid.setSelectedPosition(selected);
-        put(grid, 100, MANAGEMENT_TOP, 1720, 4 * ROW_HEIGHT + 3 * ROW_SPACING);
-    }
-
-    private static final class ManagementRow extends RecyclerView.ViewHolder {
-        ManagementRow(FrameLayout card) { super(card); }
-    }
-
-    /** A remote repeat only needs one new cover. Keep the other views and their decoded art. */
-    private void slide(int step, int entering) {
-        removeView(cards.remove(step > 0 ? 0 : cards.size() - 1));
-        first += step;
-        for (int i = 0; i < cards.size(); i++) {
-            LayoutParams lp = (LayoutParams) cards.get(i).getLayoutParams();
-            int slot = step > 0 ? i : i + 1;
-            lp.leftMargin = px(100 + 290 * slot + 129 - 960);
-            cards.get(i).setLayoutParams(lp);
+        if (entries.size() > COLUMNS) {
+            // A RecyclerView that never overscrolls skips its own draw pass, and the edge with it.
+            shelf.setWillNotDraw(false);
+            shelf.setVerticalFadingEdgeEnabled(true);
+            shelf.setFadingEdgeLength(px(SHELF_BOTTOM - SHELF_TOP - TILE_ROW - 6));
         }
-        cards.add(entering - first, createCard(entering));
+        put(shelf, 100 - SHELF_BLEED, SHELF_TOP - SHELF_BLEED - TILE_ROW, width, height);
     }
 
-    private View createCard(int index) {
-        StoreEntry e = entries.get(index);
-        FrameLayout card = newCard();
-        bindCard(card, e);
-        tile(card, e, index - first);
-        OnFocusChangeListener decorate = card.getOnFocusChangeListener();
-        card.setOnFocusChangeListener((v, focused) -> {
-            decorate.onFocusChange(v, focused);
-            if (focused && !rebuilding) {
-                if (selected != index) {
-                    selected = index;
-                    updateSelection();
+    private void renderManagementRows() {
+        VerticalGridView list = new VerticalGridView(page);
+        cards(list, 1, LayoutParams.MATCH_PARENT, px(ROW_HEIGHT));
+        list.setVerticalSpacing(px(ROW_SPACING));
+        list.setWindowAlignment(BaseGridView.WINDOW_ALIGN_BOTH_EDGE);
+        list.setWindowAlignmentOffsetPercent(BaseGridView.WINDOW_ALIGN_OFFSET_PERCENT_DISABLED);
+        list.setWindowAlignmentOffset(px(540 - MANAGEMENT_TOP));
+        list.setItemAlignmentOffsetPercent(50f);
+        put(list, 100, MANAGEMENT_TOP, 1720, 4 * ROW_HEIGHT + 3 * ROW_SPACING);
+    }
+
+    /** Covers and management rows are the same recycled cards; only what is drawn in them differs. */
+    private void cards(VerticalGridView view, int columns, int width, int height) {
+        grid = view;
+        view.setNumColumns(columns);
+        view.setItemAnimator(null);
+        view.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        view.setVerticalScrollBarEnabled(false);
+        view.setAdapter(new RecyclerView.Adapter<Card>() {
+            @Override public Card onCreateViewHolder(android.view.ViewGroup parent, int type) {
+                FrameLayout card = newCard();
+                RecyclerView.LayoutParams params = view.getLayoutManager().generateDefaultLayoutParams();
+                params.width = width;
+                params.height = height;
+                card.setLayoutParams(params);
+                return new Card(card);
+            }
+
+            @Override public void onBindViewHolder(Card holder, int position) {
+                StoreEntry entry = entries.get(position);
+                FrameLayout card = (FrameLayout) holder.itemView;
+                card.removeAllViews();
+                bindCard(card, entry);
+                if (rows()) row(card, entry); else tile(card, entry);
+            }
+
+            @Override public int getItemCount() { return entries.size(); }
+        });
+        view.addOnChildViewHolderSelectedListener(new OnChildViewHolderSelectedListener() {
+            @Override public void onChildViewHolderSelected(RecyclerView parent, RecyclerView.ViewHolder holder,
+                                                            int position, int subposition) {
+                if (grid != view || position < 0 || position >= entries.size()) return;
+                // A scroll cut short by the next press still reports the cover it was heading for. Following it
+                // would move the selection back and lose that press.
+                if (requested >= 0) {
+                    if (position == requested) requested = -1;
+                    return;
                 }
+                if (position == selected) return;
+                selected = position;
+                updateSelection();
+                updateKeys();
             }
         });
-        return card;
+        view.setSelectedPosition(selected);
+    }
+
+    private static final class Card extends RecyclerView.ViewHolder {
+        Card(FrameLayout card) { super(card); }
     }
 
     private FrameLayout newCard() {
@@ -352,18 +392,16 @@ final class ExtensionGallery extends ExtensionScreen {
         return lp;
     }
 
-    private void tile(FrameLayout card, StoreEntry e, int k) {
-        put(card, 100 + 290 * k, 710, 258, 224);
+    private void tile(FrameLayout card, StoreEntry e) {
         View image = cover(e);
         CompatApi.roundClip(image, px(20));
-        card.addView(image, at(0, 0, 258, 154));
+        card.addView(image, at(0, 0, TILE_WIDTH, COVER_HEIGHT));
         View edge = new View(page);
         edge.setBackground(shape(0, 20, 0x24ffffff, 2));
-        card.addView(edge, at(0, 0, 258, 154));
+        card.addView(edge, at(0, 0, TILE_WIDTH, COVER_HEIGHT));
         View ring = new View(page);
         ring.setBackground(shape(0, 30, FOCUS, 4));
-        ring.setVisibility(INVISIBLE);
-        card.addView(ring, at(-10, -10, 278, 174));
+        card.addView(ring, at(-10, -10, TILE_WIDTH + 20, COVER_HEIGHT + 20));
         // Only marks that Android 5's own fonts have.
         String badge = e.installed == null ? "" : !page.displayOn() || page.blocked() ? "Ⅱ  "
                 : page.updatable(e) ? "↑  " : page.active(e) ? "✓  " : "○  ";
@@ -375,14 +413,17 @@ final class ExtensionGallery extends ExtensionScreen {
             label.setText(line);
         }
         label.setGravity(Gravity.CENTER);
-        fit(label, 27, 252);
-        card.addView(label, at(0, 182, 258, 40));
+        fit(label, 27, TILE_WIDTH - 6);
+        card.addView(label, at(0, TILE_HEIGHT - 40, TILE_WIDTH, 40));
         card.setOnFocusChangeListener((v, focused) -> {
             ring.setVisibility(focused ? VISIBLE : INVISIBLE);
             page.animateScale(card, focused ? 1.03f : 1f);
             label.setTextColor(focused ? WHITE : MUTED);
             bold(label, focused);
         });
+        // A cover bound again while it holds focus must not lose its ring.
+        if (card.isFocused()) card.getOnFocusChangeListener().onFocusChange(card, true);
+        else ring.setVisibility(INVISIBLE);
     }
 
     private void row(FrameLayout card, StoreEntry e) {
@@ -439,7 +480,7 @@ final class ExtensionGallery extends ExtensionScreen {
 
     private void updateKeys() {
         int mode = retry != null && retry.isFocused() ? 3 : inHeader() || entries.isEmpty() ? 0
-                : rows() && selected > 0 ? 2 : 1;
+                : selected < span() ? 1 : rows() || selected / COLUMNS < (entries.size() - 1) / COLUMNS ? 2 : 4;
         if (keyMode == mode) return;
         keyMode = mode;
         keys.removeAllViews();
@@ -453,18 +494,31 @@ final class ExtensionGallery extends ExtensionScreen {
             hint(keys, "↓", R.string.ext_browse);
         } else {
             hint(keys, "OK", mine() ? R.string.ext_manage : R.string.ext_details);
-            hint(keys, rows() ? "↑  ↓" : "←  →", R.string.ext_browse);
-            if (!rows() || selected == 0) hint(keys, "↑", retry == null ? R.string.ext_categories : R.string.ext_catalog_retry);
+            hint(keys, rows() ? "↑  ↓" : entries.size() <= COLUMNS ? "←  →" : mode == 1 ? "←  →  ↓"
+                    : mode == 4 ? "←  →  ↑" : "←  →  ↑  ↓", R.string.ext_browse);
+            if (mode == 1) hint(keys, "↑", retry == null ? R.string.ext_categories : R.string.ext_catalog_retry);
         }
     }
 
-    private void move(int step) {
-        int next = selected + step;
-        if (next < 0 || next >= entries.size()) return;
-        if (next < first || next >= first + COVER_WINDOW) {
-            slide(step, next);
-        }
-        cards.get(next - first).requestFocus();
+    /** How many cards one press of UP or DOWN passes. */
+    private int span() { return rows() ? 1 : COLUMNS; }
+
+    /** LEFT and RIGHT stay in their row. DOWN from above a short last row lands on its last cover. */
+    private void move(int key) {
+        int last = entries.size() - 1, column = selected % COLUMNS, next = selected;
+        if (key == KeyEvent.KEYCODE_DPAD_LEFT) next -= column > 0 ? 1 : 0;
+        else if (key == KeyEvent.KEYCODE_DPAD_RIGHT) next += column < COLUMNS - 1 && selected < last ? 1 : 0;
+        else if (key == KeyEvent.KEYCODE_DPAD_UP) next -= COLUMNS;
+        else if (selected / COLUMNS < last / COLUMNS) next = Math.min(selected + COLUMNS, last);
+        if (next == selected || next < 0) return;
+        // Count from the cover just asked for, not the one a running scroll has reached.
+        selected = next;
+        if (page.animateFocus()) {
+            requested = next;
+            grid.setSelectedPositionSmooth(next);
+        } else grid.setSelectedPosition(next);
+        updateSelection();
+        updateKeys();
     }
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
@@ -485,12 +539,14 @@ final class ExtensionGallery extends ExtensionScreen {
         } else if (settings.isFocused() || retry != null && retry.isFocused()) {
             if (down) focusContent();
             else if (settings.isFocused() ? key == KeyEvent.KEYCODE_DPAD_LEFT : up) tabs.focusSelected();
-        } else if (up && (!rows() || selected == 0)) {
+        } else if (up && selected < span()) {
             if (retry != null) retry.requestFocus();
             else tabs.focusSelected();
-        } else if (managementRows != null && (up || down)) {
+        } else if (grid != null && !rows()) {
+            move(key);
+        } else if (grid != null && (up || down)) {
             if (selected + step >= 0 && selected + step < entries.size()) return super.dispatchKeyEvent(event);
-        } else if (!rows() && !up && !down) move(step);
+        }
         return true;
     }
 
