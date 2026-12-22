@@ -1,6 +1,28 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">GenTV</string>
+    <string name="wallpaper_picker_title">選擇桌布檔案</string>
+    <string name="wallpaper_picker_roots">儲存裝置</string>
+    <string name="wallpaper_picker_empty">此資料夾沒有可顯示的圖片或影片</string>
+    <string name="wallpaper_picker_internal">內部儲存空間</string>
+    <string name="wallpaper_picker_disconnected">儲存裝置已退出，請選擇其他位置</string>
+    <string name="wallpaper_user_failed">無法將此檔案設為桌布</string>
+    <string name="wallpaper_picker_refresh">重新整理</string>
+    <string name="wallpaper_picker_system">系統檔案選擇器</string>
+    <string name="wallpaper_picker_allow">授權存取媒體</string>
+    <string name="wallpaper_picker_loading">正在檢查儲存裝置…</string>
+    <string name="wallpaper_picker_scan_failed">無法檢查儲存裝置。請重新整理後再試。</string>
+    <string name="wallpaper_picker_no_usb">找不到 USB 隨身碟。請插入後重新整理。</string>
+    <string name="wallpaper_picker_permission_prompt">授權後即可在這裡瀏覽圖片與影片。</string>
+    <string name="wallpaper_picker_permission_denied">未授權存取媒體。請再次授權，或改用系統檔案選擇器。</string>
+    <string name="wallpaper_picker_permission_limited">目前只能存取部分媒體。可授權存取更多檔案。</string>
+    <string name="wallpaper_picker_volume_denied">已找到儲存裝置。請授權存取媒體後查看檔案。</string>
+    <string name="wallpaper_picker_restricted">已找到儲存裝置，但系統限制直接讀取。請重新整理，或改用系統檔案選擇器。</string>
+    <string name="wallpaper_picker_system_unavailable">系統檔案選擇器無法使用。</string>
+    <string name="wallpaper_user_read_failed">無法讀取選取的檔案。請確認 USB 隨身碟仍然連接。</string>
+    <string name="wallpaper_user_image_too_large">請選擇不超過 20 MiB 的圖片。</string>
+    <string name="wallpaper_user_video_too_large">請選擇不超過 100 MiB 的影片。</string>
+    <string name="wallpaper_user_invalid_format">檔案格式不受支援，或圖片已損壞。</string>
     <string name="inputs">輸入來源</string>
     <string name="native_source_panel">原廠輸入來源</string>
     <string name="source_analog_tv">類比電視</string>

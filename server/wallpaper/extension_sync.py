@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 import extensions
 
 MIB = 1024 * 1024
-MAX_MIRROR_BYTES = 2560 * MIB
+MAX_MIRROR_BYTES = 4096 * MIB
 DISK_RESERVE = 2048 * MIB
 RETAIN_SECONDS = 7 * 86400
 MAX_METADATA = 512 * 1024

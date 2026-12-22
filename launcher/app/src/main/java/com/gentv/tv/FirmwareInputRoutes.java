@@ -25,10 +25,16 @@ import java.util.function.Predicate;
 
 /** Discovers source pickers exposed by older LeTV and MStar firmware without the TV input framework. */
 final class FirmwareInputRoutes {
+    static final String MSTAR_FOXCONN_PICKER =
+            "com.mstar.tvsetting/com.foxconn.etvg.inputsource.FxcInputSourceActitvity";
+    static final String MSTAR_SOURCE_LIST =
+            "com.mstar.tvsetting/com.mstar.tvsetting.hotkey.InputSourceListViewActivity";
+
     private static final String TAG = "GenTV.DeviceRoutes";
     private static final String LETV_SOURCE = "com.letv.action.source";
     private static final String LETV_NEXT_SOURCE = "eui.intent.action.NEXT_SOURCE";
     private static final String MSTAR_INPUT_SOURCE = "com.mstar.tv.tvplayer.ui.intent.action.INPUT_SOURCE";
+    private static final String MSTAR_SOURCE_INFO = "com.mstar.tv.tvplayer.ui.intent.action.SOURCE_INFO";
     private static final String LETV_MANAGER = "com.android.letvmanager";
     private static final String[] LETV_SOURCE_PACKAGES = {
         "com.stv.signalsourcemanager", "com.stv.signalsource", "com.letv.signalsource", "com.letv.signalsourcemanager"
@@ -82,35 +88,51 @@ final class FirmwareInputRoutes {
     }
 
     boolean openLetvActivities(Consumer<Intent> start) {
+        Predicate<Intent> launch = intent -> SystemSettings.trySystemActivity(context, intent, start);
         for (Intent action : Arrays.asList(new Intent(LETV_SOURCE), new Intent("com.letv.tv.action.SOURCE"),
                 new Intent("com.stv.action.SOURCE"), new Intent(Intent.ACTION_VIEW, Uri.parse("letv://signalsource")))) {
-            if (openAction(action, start, FirmwareInputRoutes::isLetvTarget)) return true;
+            if (tryAction(action, launch, FirmwareInputRoutes::isLetvTarget)) return true;
         }
         for (String name : LETV_SOURCE_PACKAGES) {
-            if (openSourcePackage(name, start)) return true;
+            if (trySourcePackage(name, launch)) return true;
         }
         return false;
     }
 
     boolean openDiscoveredActivities(Consumer<Intent> start) {
-        if (openAction(new Intent(MSTAR_INPUT_SOURCE), start, FirmwareInputRoutes::isMstarPackage)) return true;
+        return tryDiscoveredActivities(intent -> SystemSettings.trySystemActivity(context, intent, start), name -> true);
+    }
+
+    private boolean tryDiscoveredActivities(Predicate<Intent> target, Predicate<String> acceptedPackage) {
+        if (tryAction(new Intent(MSTAR_INPUT_SOURCE), target, FirmwareInputRoutes::isMstarPackage)) return true;
         for (String name : firmwarePackages()) {
-            if (hasSourceName(name, "") && openSourcePackage(name, start)) return true;
-            if (openNamedActivities(name, start)) return true;
+            if (!acceptedPackage.test(name)) continue;
+            if (hasSourceName(name, "") && trySourcePackage(name, target)) return true;
+            if (tryNamedActivities(name, target)) return true;
         }
         return false;
     }
 
     boolean openSourceInfo(Consumer<Intent> start) {
-        return openAction(new Intent("com.mstar.tv.tvplayer.ui.intent.action.SOURCE_INFO"), start, name -> true);
+        return tryAction(new Intent(MSTAR_SOURCE_INFO),
+                intent -> SystemSettings.trySystemActivity(context, intent, start), name -> true);
     }
 
-    private boolean openAction(Intent intent, Consumer<Intent> start, Predicate<String> acceptedPackage) {
+    /** The header probes the same MStar routes as the picker without starting an Activity. */
+    boolean hasMstarInputPicker() {
+        Predicate<Intent> available = intent -> SystemSettings.systemActivity(context, intent) != null;
+        return available.test(DeviceNativeRoutes.main(MSTAR_FOXCONN_PICKER))
+                || available.test(DeviceNativeRoutes.main(MSTAR_SOURCE_LIST))
+                || tryDiscoveredActivities(available, FirmwareInputRoutes::isMstarPackage)
+                || tryAction(new Intent(MSTAR_SOURCE_INFO), available, name -> true);
+    }
+
+    private boolean tryAction(Intent intent, Predicate<Intent> target, Predicate<String> acceptedPackage) {
         try {
             // The checked Activity is launched explicitly, so a vendor filter need not declare DEFAULT.
             for (ResolveInfo resolved : packages.queryIntentActivities(intent, 0)) {
                 ActivityInfo info = resolved.activityInfo;
-                if (info != null && acceptedPackage.test(info.packageName) && open(intent, info, start)) return true;
+                if (info != null && acceptedPackage.test(info.packageName) && tryActivity(intent, info, target)) return true;
             }
         } catch (RuntimeException unavailable) {
             Log.d(TAG, "Could not query source action " + intent.getAction(), unavailable);
@@ -118,42 +140,42 @@ final class FirmwareInputRoutes {
         return false;
     }
 
-    private boolean openSourcePackage(String name, Consumer<Intent> start) {
-        if (openPackageEntries(name, start)) return true;
+    private boolean trySourcePackage(String name, Predicate<Intent> target) {
+        if (tryPackageEntries(name, target)) return true;
         // Some signal managers expose their main Activity without advertising a launcher entry.
         return !"com.stv.signalsourcemanager".equals(name)
-                && openPackageEntry(new Intent().setClassName(name, name + ".MainActivity"), start);
+                && tryPackageEntry(new Intent().setClassName(name, name + ".MainActivity"), target);
     }
 
-    private boolean openPackageEntries(String name, Consumer<Intent> start) {
+    private boolean tryPackageEntries(String name, Predicate<Intent> target) {
         try {
             Intent leanback = CompatApi.leanbackLaunch(packages, name);
-            if (openPackageEntry(leanback, start)) return true;
+            if (tryPackageEntry(leanback, target)) return true;
             Intent regular = packages.getLaunchIntentForPackage(name);
             return regular != null && (leanback == null || !regular.filterEquals(leanback))
-                    && openPackageEntry(regular, start);
+                    && tryPackageEntry(regular, target);
         } catch (RuntimeException unavailable) {
             Log.d(TAG, "Could not query source launcher " + name, unavailable);
             return false;
         }
     }
 
-    private boolean openPackageEntry(Intent intent, Consumer<Intent> start) {
+    private boolean tryPackageEntry(Intent intent, Predicate<Intent> target) {
         if (intent == null || intent.getComponent() == null) return false;
         try {
-            return open(intent, packages.getActivityInfo(intent.getComponent(), 0), start);
+            return tryActivity(intent, packages.getActivityInfo(intent.getComponent(), 0), target);
         } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) {
             return false;
         }
     }
 
-    private boolean openNamedActivities(String packageName, Consumer<Intent> start) {
+    private boolean tryNamedActivities(String packageName, Predicate<Intent> target) {
         try {
             ActivityInfo[] activities = packages.getPackageInfo(packageName, PackageManager.GET_ACTIVITIES).activities;
             if (activities == null) return false;
             for (ActivityInfo info : activities) {
                 // A source package's launch entry was checked above. Its other classes still need a source name.
-                if (hasSourceActivityName(packageName, info.name) && open(new Intent(), info, start)) return true;
+                if (hasSourceActivityName(packageName, info.name) && tryActivity(new Intent(), info, target)) return true;
             }
         } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) {
             Log.d(TAG, "Could not inspect source package " + packageName, unavailable);
@@ -161,7 +183,7 @@ final class FirmwareInputRoutes {
         return false;
     }
 
-    private boolean open(Intent intent, ActivityInfo info, Consumer<Intent> start) {
+    private boolean tryActivity(Intent intent, ActivityInfo info, Predicate<Intent> target) {
         ComponentName component = new ComponentName(info.packageName, info.name);
         Set<ComponentName> homeEntries = homeComponents();
         if (homeEntries == null) return false;
@@ -170,7 +192,7 @@ final class FirmwareInputRoutes {
                 && homeEntries.contains(new ComponentName(info.packageName, info.targetActivity)));
         if (!eligible(info, home)) return false;
         discovered.add(component.flattenToShortString());
-        return SystemSettings.trySystemActivity(context, new Intent(intent).setComponent(component), start);
+        return target.test(new Intent(intent).setComponent(component));
     }
 
     private Set<ComponentName> homeComponents() {
