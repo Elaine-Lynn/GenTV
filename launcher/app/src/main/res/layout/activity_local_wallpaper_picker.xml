@@ -41,14 +41,70 @@
             android:textSize="16sp"
             android:singleLine="true"
             android:ellipsize="start" />
+        <LinearLayout
+            style="?android:attr/buttonBarStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:orientation="horizontal">
+            <Button
+                android:id="@+id/refreshStorage"
+                style="?android:attr/buttonBarButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/share_code_dialog_button"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/wallpaper_picker_refresh"
+                android:textAllCaps="false"
+                android:textColor="@color/pill_icon_online" />
+            <Button
+                android:id="@+id/systemPicker"
+                style="?android:attr/buttonBarButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/share_code_dialog_button"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/wallpaper_picker_system"
+                android:textAllCaps="false"
+                android:textColor="@color/pill_icon_online"
+                android:visibility="gone" />
+            <Button
+                android:id="@+id/allowStorage"
+                style="?android:attr/buttonBarButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="44dp"
+                android:layout_marginEnd="10dp"
+                android:background="@drawable/share_code_dialog_button"
+                android:paddingStart="16dp"
+                android:paddingEnd="16dp"
+                android:text="@string/wallpaper_picker_allow"
+                android:textAllCaps="false"
+                android:textColor="@color/pill_icon_online"
+                android:visibility="gone" />
+        </LinearLayout>
+        <TextView
+            android:id="@+id/storagePermissionStatus"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="#FFFFD199"
+            android:textSize="16sp"
+            android:visibility="gone" />
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/files"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1"
-            android:layout_marginTop="22dp"
+            android:layout_marginTop="12dp"
             android:clipChildren="false"
             android:clipToPadding="false"
+            android:descendantFocusability="afterDescendants"
+            android:focusable="false"
+            android:visibility="gone"
             android:overScrollMode="never" />
         <TextView
             android:id="@+id/empty"

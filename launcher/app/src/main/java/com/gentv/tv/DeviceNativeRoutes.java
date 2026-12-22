@@ -36,9 +36,9 @@ final class DeviceNativeRoutes {
             "com.skyworthdigital.settings/com.skyworthdigital.settings.activity.MainActivity";
     private static final String CHANGHONG_SETTINGS = "com.changhong.easysetting/com.changhong.easysetting.MainService";
     private static final String XGIMI_SETTINGS = "com.android.newsettings/com.xgimi.newsettings.SettingService";
-    private static final String XIAOMI_INPUT_PLAYER =
+    static final String XIAOMI_INPUT_PLAYER =
             "com.xiaomi.mitv.tvplayer/com.xiaomi.mitv.tvplayer.ExternalSourceActivity";
-    private static final String XIAOMI_INPUT_ACTION = "com.xiaomi.mitv.tvplayer.EXTSRC_PLAY";
+    static final String XIAOMI_INPUT_ACTION = "com.xiaomi.mitv.tvplayer.EXTSRC_PLAY";
 
     private DeviceNativeRoutes() {}
 
@@ -215,7 +215,7 @@ final class DeviceNativeRoutes {
                 || openActivity(context, start,
                         new Intent("com.dangbei.action.INPUTSOURCE_CHOOSER_ACTIVITY").setPackage("com.huanglong.tvui"))
                 || openActivity(context, start,
-                        main("com.mstar.tvsetting/com.foxconn.etvg.inputsource.FxcInputSourceActitvity"))
+                        main(FirmwareInputRoutes.MSTAR_FOXCONN_PICKER))
                 || sendSystemBroadcast(context, new Intent("com.android.sky.SendHotKey")
                         .putExtra("specialKey", KeyEvent.KEYCODE_TV_INPUT))
                 || sendSystemBroadcast(context, explicit("baofengtv.action.SOURCE_SWITCH",
@@ -228,7 +228,7 @@ final class DeviceNativeRoutes {
                 || openActivity(context, start,
                         main("com.cultraview.setting/com.cultraview.setting.SourceActivity"),
                         new Intent("com.cultraview.common.signalsource"),
-                        main("com.mstar.tvsetting/com.mstar.tvsetting.hotkey.InputSourceListViewActivity"));
+                        main(FirmwareInputRoutes.MSTAR_SOURCE_LIST));
     }
 
     private static Intent letvInputIntent(String port) {
@@ -350,17 +350,20 @@ final class DeviceNativeRoutes {
             if (SystemSettings.systemActivity(context, explicit(XIAOMI_INPUT_ACTION, XIAOMI_INPUT_PLAYER)) == null) {
                 return null;
             }
-            try {
-                Class<?> configuration = Class.forName("mitv.common.ConfigurationManager");
-                Object manager = configuration.getMethod("getInstance").invoke(null);
-                if (manager == null) return null;
-                Object order = configuration.getMethod("queryTvConfigByKey", String.class)
-                        .invoke(manager, "hdmi" + port + "_order");
-                return order instanceof String ? (String) order : null;
-            } catch (Exception | LinkageError unavailable) {
-                return null;
-            }
+            return xiaomiHdmiOrder("hdmi" + port + "_order");
         });
+    }
+
+    static String xiaomiHdmiOrder(String key) {
+        try {
+            Class<?> configuration = Class.forName("mitv.common.ConfigurationManager");
+            Object manager = configuration.getMethod("getInstance").invoke(null);
+            if (manager == null) return null;
+            Object order = configuration.getMethod("queryTvConfigByKey", String.class).invoke(manager, key);
+            return order instanceof String ? (String) order : null;
+        } catch (Exception | LinkageError unavailable) {
+            return null;
+        }
     }
 
     static boolean openXiaomiHdmi(Context context, int source, Consumer<Intent> start) {
@@ -415,7 +418,7 @@ final class DeviceNativeRoutes {
                 .putExtra("packageName", "com.xgimi.misckey").putExtra("unlocked", false);
     }
 
-    private static Intent main(String component) {
+    static Intent main(String component) {
         return explicit(Intent.ACTION_MAIN, component);
     }
 

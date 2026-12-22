@@ -1673,6 +1673,141 @@
       ],
       "repository": "aitvbee/tvbee-sender",
       "signingCertificateSha256": "d7ae4e0057c56bffc40ec260466347ab2f3abafacc778ab87d127c9e443426c1"
+    },
+    {
+      "id": "minikart-tv",
+      "package": "com.backrt.kidskart",
+      "source": "official",
+      "name": "萌宠卡丁车",
+      "nameEn": "Mini Kart TV",
+      "summary": "用 Android TV 遥控器跑卡丁车，开启儿童驾驶辅助，或扫右上角二维码把同一局域网的手机变成手柄。",
+      "summaryEn": "Race with your Android TV remote and kid-friendly driving assists. Scan the QR code to use your phone as a LAN gamepad.",
+      "description": "基于 SuperTuxKart 的 Android TV 卡丁车竞速游戏。用电视遥控器选车、选赛道并参赛，儿童驾驶辅助提供自动油门、转向纠偏和卡住时的自动救援。扫描游戏右上角的二维码，在同一局域网内用手机浏览器当手柄。把游戏添加到 GenTV 首页第一行并授权后，聚焦图标即可通过快捷卡片直达单人竞速、故事模式和游戏设置。",
+      "descriptionEn": "A kart racer for Android TV based on SuperTuxKart. Use your TV remote to pick a kart and track and start racing. Kids' driving assists include auto acceleration, steering correction and automatic rescue when stuck. Scan the onscreen QR code in the upper right to use a phone browser as a controller on the same local network. Add the game to the first row of GenTV Home and allow Home content to open Single Race, Story Mode or Settings from the shortcut cards.",
+      "author": "backrt",
+      "authorEn": "backrt",
+      "tags": [
+        "游戏",
+        "竞速",
+        "儿童辅助",
+        "电视遥控",
+        "手机手柄"
+      ],
+      "tagsEn": [
+        "Games",
+        "Racing",
+        "Kids' assists",
+        "TV remote",
+        "Phone gamepad"
+      ],
+      "homeShows": [
+        "单人竞速",
+        "故事模式",
+        "游戏设置"
+      ],
+      "homeShowsEn": [
+        "Single Race",
+        "Story Mode",
+        "Settings"
+      ],
+      "versionName": "1.5",
+      "screenshots": [
+        {
+          "file": "minikart-tv-main-menu.webp",
+          "caption": "应用内：主菜单和右上角手机手柄二维码",
+          "captionEn": "In the app: main menu and phone controller QR code"
+        },
+        {
+          "file": "minikart-tv-kart-select.webp",
+          "caption": "应用内：单人竞速选车和右上角扫码手柄入口",
+          "captionEn": "In the app: single race kart selection and controller QR code"
+        },
+        {
+          "file": "minikart-tv-tracks.webp",
+          "caption": "应用内：从 44 条赛道中选择比赛场地",
+          "captionEn": "In the app: choose from 44 tracks"
+        },
+        {
+          "file": "minikart-tv-race.webp",
+          "caption": "应用内：3D 赛道实机比赛与儿童辅助驾驶",
+          "captionEn": "In the app: live 3D racing with kids' driving assists"
+        },
+        {
+          "file": "minikart-tv-settings.webp",
+          "caption": "应用内：常规设置中的儿童驾驶辅助和手机手柄",
+          "captionEn": "In the app: General settings for kids' assists and the phone controller"
+        }
+      ],
+      "repository": "backrt/stk-code",
+      "signingCertificateSha256": "90f7ea0d97e74f482ca8da15c0844e717d4cc4b74ce04b135be5c3020376a122"
+    },
+    {
+      "id": "chinesepoetry",
+      "package": "com.chinesepoetry.tv",
+      "source": "community",
+      "name": "诗词 TV 定制版",
+      "nameEn": "ChinesePoetryTV Custom",
+      "summary": "大屏古诗词学习与飞花令互动 TV 客户端，桌面直达每日一诗、接龙与名家推荐。",
+      "summaryEn": "TV Chinese poetry reader and word game with GenTV Home cards for daily poems and authors.",
+      "description": "面向 Android TV 的中华古诗词定制应用，收录小学至高中必背及课外名篇，支持按主题与诗人浏览、全局搜索、大屏正文阅读、诗词日历、飞花令填诗与诗词接龙闯关。接入 GenTV 首页九卡后，可在桌面直达今日推荐与互动入口。",
+      "descriptionEn": "A TV-adapted Chinese poetry app featuring school curriculum and classic poems, browsing by theme and poet, search, clean large-screen reading, poetry calendar, and interactive fill-in-the-blank and chain games on GenTV Home.",
+      "author": "earthpanda",
+      "authorEn": "earthpanda",
+      "tags": [
+        "教育",
+        "诗词",
+        "阅读"
+      ],
+      "tagsEn": [
+        "Education",
+        "Poetry",
+        "Reader"
+      ],
+      "homeShows": [
+        "每日推荐",
+        "飞花令",
+        "诗词接龙"
+      ],
+      "homeShowsEn": [
+        "Daily poem",
+        "Poetry game",
+        "Verse chain"
+      ],
+      "versionName": "0.1.4",
+      "screenshots": [
+        {
+          "file": "chinesepoetry-screenshot-134328-217028.webp",
+          "caption": "GenTV 首页九卡：每日一诗、飞花令、诗词接龙与名家主题推荐",
+          "captionEn": "GenTV Home nine-card grid for daily poem, games and poets"
+        },
+        {
+          "file": "chinesepoetry-screenshot-133943-341404.webp",
+          "caption": "应用内：学段分类、主题标签与诗人名录浏览",
+          "captionEn": "In the app: school grades, themes and poet directory"
+        },
+        {
+          "file": "chinesepoetry-screenshot-134018-620786.webp",
+          "caption": "应用内：诗词日历与飞花令字库入口",
+          "captionEn": "In the app: poetry calendar and character game hub"
+        },
+        {
+          "file": "chinesepoetry-screenshot-134050-353790.webp",
+          "caption": "应用内：诗人及诗词全文搜索",
+          "captionEn": "In the app: search by poet name and poem title"
+        },
+        {
+          "file": "chinesepoetry-screenshot-134146-399274.webp",
+          "caption": "应用内：古诗词大屏典雅正文阅读界面",
+          "captionEn": "In the app: large-screen classic poetry reading view"
+        },
+        {
+          "file": "chinesepoetry-screenshot-134216-231500.webp",
+          "caption": "应用内：飞花令选字填诗互动闯关",
+          "captionEn": "In the app: interactive character-filling poetry game"
+        }
+      ],
+      "repository": "earthpanda/ChinesePoetryTV",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
     }
   ]
 }

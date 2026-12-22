@@ -55,8 +55,9 @@ class ExtensionsTest(unittest.TestCase):
                           'com.fredrikburmester.streamyfin.backrt', 'com.earthpanda.hotview',
                           'org.azahar_emu.azahar', 'com.amaze.filemanager', 'com.oriontv',
                           'org.supertuxkart.stk', 'com.limelight.noir', 'com.yexingyu.nuvio',
-                          'com.kuaishoutv.tv', 'com.earthpanda.newsnow', 'app.tvbee.send'])
-        self.assertEqual([e['source'] for e in result], ['official'] + ['community'] * (len(result) - 1))
+                          'com.kuaishoutv.tv', 'com.earthpanda.newsnow', 'app.tvbee.send', 'com.backrt.kidskart',
+                          'com.chinesepoetry.tv'])
+        self.assertEqual([e['id'] for e in result if e['source'] == 'official'], ['gen-weather', 'minikart-tv'])
         self.assertEqual(len(next(e for e in result if e['id'] == 'lantern-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'hongguo-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'smarttube')['screenshots']), 5)
@@ -82,6 +83,53 @@ class ExtensionsTest(unittest.TestCase):
             self.assertTrue(item['screenshots'])
             for shot in item['screenshots']:
                 self.assertRegex(shot['url'], r'^https://api\.gentv\.app/tv/extensions/[a-z0-9.-]+\.(?:jpg|png|webp)\?v=[0-9a-f]{16}$')
+
+    def test_minikart_tv_uses_game_screenshots_and_mirrored_apk_artwork(self):
+        raw = next(row for row in extensions.catalog_entries(SHIPPED) if row['id'] == 'minikart-tv')
+        self.assertNotIn('icon', raw)
+        self.assertNotIn('apk', raw)
+        identity = extensions.mirror_identity(raw)
+        self.assertEqual(identity['upstream'], 'backrt/stk-code')
+        self.assertEqual(identity['package'], 'com.backrt.kidskart')
+        self.assertEqual(identity['certificate'], '90f7ea0d97e74f482ca8da15c0844e717d4cc4b74ce04b135be5c3020376a122')
+        self.assertEqual(raw['versionName'], '1.5')
+
+        mirror = self.root / 'mirror'
+        (mirror / 'apks').mkdir(parents=True)
+        (mirror / 'icons').mkdir()
+        digest = 'a' * 64
+        apk, icon = f'gentv-ext-{digest}.apk', f'gentv-ext-icon-{digest}.png'
+        (mirror / 'apks' / apk).write_bytes(b'APK')
+        (mirror / 'icons' / icon).write_bytes(b'PNG')
+        extension_sync.write_snapshot(mirror, {'minikart-tv': {
+            'identity': identity, 'icon': icon, 'apk': {
+                'file': apk, 'versionName': '1.5', 'versionCode': 2, 'size': 3, 'sha256': digest, 'minSdk': 21,
+            },
+        }})
+
+        base = 'https://x/tv'
+        entries = extensions.manifest(base, SHIPPED, self.root, mirror)['extensions']
+        kart = next(entry for entry in entries if entry['id'] == 'minikart-tv')
+        self.assertEqual(kart['source'], 'official')
+        self.assertEqual(kart['homeShows'], ['单人竞速', '故事模式', '游戏设置'])
+        self.assertEqual(kart['homeShowsEn'], ['Single Race', 'Story Mode', 'Settings'])
+        self.assertEqual(kart['apk']['url'], f'{base}/releases/{apk}')
+        self.assertEqual(kart['apk']['signingCertificateSha256'], identity['certificate'])
+        self.assertTrue(kart['icon'].startswith(f'{base}/extensions/{icon}?v='))
+
+        filenames = ['minikart-tv-main-menu.webp', 'minikart-tv-kart-select.webp', 'minikart-tv-tracks.webp',
+                     'minikart-tv-race.webp', 'minikart-tv-settings.webp']
+        self.assertEqual([shot['file'] for shot in raw['screenshots']], filenames)
+        self.assertEqual(len(kart['screenshots']), len(filenames))
+        for filename, shot in zip(filenames, kart['screenshots']):
+            with self.subTest(filename=filename):
+                self.assertTrue(shot['url'].startswith(f'{base}/extensions/{filename}?v='))
+                self.assertTrue(shot['caption'].startswith('应用内：'))
+                self.assertTrue(shot['captionEn'].startswith('In the app:'))
+                with (SHIPPED / filename).open('rb') as image:
+                    header = image.read(12)
+                self.assertEqual((header[:4], header[8:]), (b'RIFF', b'WEBP'))
+                self.assertLess((SHIPPED / filename).stat().st_size, extensions.MAX_IMAGE_BYTES)
 
     def test_screenshot_urls_follow_content(self):
         self.write(entry())

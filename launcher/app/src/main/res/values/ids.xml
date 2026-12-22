@@ -5,4 +5,5 @@
     <item name="share_code_spring_y" type="id" />
     <!-- View tag holding a header button's update dot (UpdateDot). -->
     <item name="update_dot" type="id" />
+    <item name="wallpaper_backdrop_request" type="id" />
 </resources>

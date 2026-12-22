@@ -370,6 +370,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private int packageSequence;
     /** The Inputs or Module cards dropdown while one is open, so onPause can close it. */
     private PopupWindow openPopup;
+    private final DialogSlot<Dialog> legacyInputsDialog = new DialogSlot<>(Dialog::dismiss);
     /** Reorder mode is on (top-bar button). */
     private boolean reordering;
     /** Key of the tile being carried in reorder mode, or null. */
@@ -435,7 +436,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
-            if (homeContent != null) homeContent.stop(true);
+            // Only the app whose content is on screen ends it. Any other app's install or update leaves the
+            // content, and the focus inside it, where they are.
+            android.net.Uri changed = intent.getData();
+            if (homeContent != null && !HomeContentReload.survivesPackage(homeContent.sourceKey(),
+                    changed == null ? null : changed.getSchemeSpecificPart())) homeContent.stop(true);
             HomeContentRegistry.packageRemoved(context, intent);
             // Updates send REMOVED followed by ADDED; keep the tile until the new APK is ready.
             if (Intent.ACTION_PACKAGE_REMOVED.equals(intent.getAction())
@@ -1447,22 +1452,30 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void applyReloadApps(boolean animate, boolean rebuild, boolean entrance) {
         if (loadedApps == null) return;
-        if (homeContent != null) homeContent.stop(true);
+        // Extension content stays through a reload that leaves its app in the first row (HomeContentReload).
+        // Whether this one does is only known once the tiles are rebuilt, so it ends below, not here.
+        final String contentKey = homeContent == null ? null : homeContent.sourceKey();
+        final boolean contentFocused = contentKey != null && homeContent.inContent();
+        final int contentSlot = contentFocused ? adapter.positionOf(contentKey) : -1;
         cancelPendingFocusScroll();
         // Capture the app before rebinding can move focus and overwrite its key.
         final String returnKey = lastFocusedKey;
         final int returnSlot = lastFocused;
-        final boolean restoreFocus = appLibrary == null && (animate || grid.hasFocus());
-        if (restoreFocus) {
-            glassShown = false;
-            glass.setAlpha(0f);
-            heroShown = false;
-            hero.setAlpha(0f);
-            ambient.setAlpha(0f);
-            heroArt.animate().cancel();
-            heroArt.setAlpha(0f);
-        }
+        boolean restoreFocus = appLibrary == null && (animate || grid.hasFocus());
+        if (restoreFocus) clearTileHighlight();
         if (rebuild) reloadTiles();
+        if (homeContent != null && !HomeContentReload.survivesTiles(contentKey, adapter.positionOf(contentKey),
+                COLUMNS, singleRow)) {
+            homeContent.stop(true);
+            if (contentFocused && appLibrary == null) {
+                // Focus was inside the content that just ended: it goes to its app's tile, or stays in that place
+                // when the app is gone, as it did when every reload ended the content first.
+                lastFocusedKey = contentKey;
+                lastFocused = Math.max(0, contentSlot);
+                if (!restoreFocus) clearTileHighlight();
+                restoreFocus = true;
+            }
+        }
         if (animate && entrance && animations && !reducedMotion && !restoringWallpaperLayout && rebuildCover == null
                 && !settlingLayout) {
             if (grid.getLayoutAnimation() == null) grid.setLayoutAnimation(new LayoutAnimationController(
@@ -1486,6 +1499,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             startPendingTileFocus();
             showCardPrompt();
         }
+    }
+
+    /** Hides the glass and the top shelf before focus is put back; onTileFocused shows them again. */
+    private void clearTileHighlight() {
+        glassShown = false;
+        glass.setAlpha(0f);
+        heroShown = false;
+        hero.setAlpha(0f);
+        ambient.setAlpha(0f);
+        heroArt.animate().cancel();
+        heroArt.setAlpha(0f);
     }
 
     /** True when PackageManager reports apps changed since the last rebuild (one binder call). */
@@ -1549,7 +1573,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         desktopRevision = revision;
         DesktopExtras.clearImages();   // a reset or new tile image must not come back from the cache
         reloadApps(false);
-        restoreFocus();
+        // Focus inside extension content stays there; the reload moves it only if it ends that content.
+        if (homeContent == null || !homeContent.inContent()) restoreFocus();
     }
 
     /**
@@ -1593,6 +1618,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         handler.removeCallbacks(refreshTheme);
+        legacyInputsDialog.dismiss();
         settingsKeyResumed = false;
         SettingsKey.desktopFocused(this, false);
         if (waitingForUnlock) { super.onPause(); return; }
@@ -1746,6 +1772,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onDestroy() {
         handler.removeCallbacks(refreshTheme);
+        legacyInputsDialog.close();
         settingsKeyResumed = false;
         SettingsKey.desktopFocused(this, false);
         appLoads.close();
@@ -4595,8 +4622,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         boolean any = liveTvIntent() != null || !sourcePanelService.isEmpty()
                 || (coocaaSources && !CoocaaSources.list(this).isEmpty());
         boolean connected = false;
-        if (Build.VERSION.SDK_INT < 21) {
-            updateInputIndicator(any || (!compactHeaderIcons && !DeviceNativeRoutes.legacyLetvMenu(this).isEmpty()), false);
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
+            boolean legacyPicker = showInputsPill && (LegacyXiaomiInputs.available(this)
+                    || new FirmwareInputRoutes(this).hasMstarInputPicker());
+            updateInputIndicator(any || (!compactHeaderIcons && !DeviceNativeRoutes.legacyLetvMenu(this).isEmpty()),
+                    false, legacyPicker);
             return;
         }
         TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
@@ -4619,14 +4649,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             any |= states.length > 0;
             for (int state : states) connected |= state == TvInputManager.INPUT_STATE_CONNECTED;
         }
-        updateInputIndicator(any, connected);
+        updateInputIndicator(any, connected, false);
     }
 
-    /** The compact header is an HDMI connection reminder; Settings retains the full Inputs menu. */
-    private void updateInputIndicator(boolean any, boolean connected) {
-        boolean visible = compactHeaderIcons ? connected : any;
+    /** The compact header can expose a legacy picker even when port connection state is unavailable. */
+    private void updateInputIndicator(boolean any, boolean connected, boolean legacyPicker) {
+        boolean visible = InputSources.inputButtonVisible(compactHeaderIcons, any, connected, legacyPicker);
         btnInputs.setVisibility(showInputsPill && visible ? View.VISIBLE : View.GONE);
-        btnInputs.setContentDescription(getString(compactHeaderIcons ? R.string.hdmi_connected : R.string.inputs));
+        btnInputs.setContentDescription(getString(
+                compactHeaderIcons && !legacyPicker ? R.string.hdmi_connected : R.string.inputs));
         if (inputSignal != null) {
             if (showInputsPill && connected && headerResumed && !reducedMotion
                     && CompatApi.animatorsEnabled()) inputSignal.start();
@@ -4835,7 +4866,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Dropdown menu under the Inputs pill: HDMI ports (with connection state), AV and Live TV. */
     private void showInputs() {
         TvMetrics.action(this, "open_inputs");
-        if (Build.VERSION.SDK_INT < 21) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
             showLegacyInputs();
             return;
         }
@@ -4851,15 +4882,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 FirmwareInputRoutes.LetvSource source = letvSources.get(index);
                 labels[index] = source.labelRes == 0 ? source.label : getString(source.labelRes);
             }
-            new TvAlertDialogBuilder(this).setTitle(R.string.inputs).setItems(labels, (dialog, index) -> {
-                if (childLock.showIfLocked()) return;
-                String port = letvSources.get(index).port;
-                if (DeviceNativeRoutes.openLetvInputs(this, this::startExternalActivity, port)) {
-                    HisenseFirmware.inputOpened();
-                } else {
-                    openLegacyInputFallback(port != null);
-                }
-            }).show();
+            DialogSlot.show(this, legacyInputsDialog, new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
+                    .setItems(labels, (dialog, index) -> {
+                        if (childLock.showIfLocked()) return;
+                        String port = letvSources.get(index).port;
+                        if (DeviceNativeRoutes.openLetvInputs(this, this::startExternalActivity, port)) {
+                            HisenseFirmware.inputOpened();
+                        } else {
+                            openLegacyInputFallback(port != null);
+                        }
+                    }).create());
             return;
         }
         List<CoocaaSources.Source> olderSources = coocaaSources
@@ -4867,14 +4899,36 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!olderSources.isEmpty()) {
             String[] labels = new String[olderSources.size()];
             for (int index = 0; index < labels.length; index++) labels[index] = olderSources.get(index).label;
-            new TvAlertDialogBuilder(this).setTitle(R.string.inputs).setItems(labels, (dialog, index) -> {
-                if (!CoocaaSources.open(this, olderSources.get(index))) {
-                    Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
-                }
-            }).show();
-        } else if (sourcePanelService.isEmpty() || !launchConfiguredSourcePanel()) {
-            openLegacyInputFallback(false);
+            DialogSlot.show(this, legacyInputsDialog, new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
+                    .setItems(labels, (dialog, index) -> {
+                        if (!CoocaaSources.open(this, olderSources.get(index))) {
+                            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+                        }
+                    }).create());
+            return;
         }
+        if (!sourcePanelService.isEmpty() && launchConfiguredSourcePanel()) return;
+
+        List<LegacyXiaomiInputs.Source> xiaomiSources = LegacyXiaomiInputs.menu(this);
+        if (xiaomiSources.isEmpty()) {
+            openLegacyInputFallback(false);
+            return;
+        }
+        String[] labels = new String[xiaomiSources.size()];
+        for (int index = 0; index < labels.length; index++) {
+            LegacyXiaomiInputs.Source source = xiaomiSources.get(index);
+            labels[index] = source.labelRes == 0 ? source.label : getString(source.labelRes);
+        }
+        DialogSlot.show(this, legacyInputsDialog, new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
+                .setItems(labels, (dialog, index) -> {
+                    if (childLock.showIfLocked()) return;
+                    Intent target = xiaomiSources.get(index).intent();
+                    if (SystemSettings.trySystemActivity(this, target, this::startExternalActivity)) {
+                        HisenseFirmware.inputOpened();
+                    } else {
+                        openLegacyInputFallback(false);
+                    }
+                }).create());
     }
 
     private void openLegacyInputFallback(boolean tryLetvManager) {

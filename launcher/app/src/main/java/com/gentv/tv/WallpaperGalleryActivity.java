@@ -1,7 +1,6 @@
 package com.gentv.tv;
 
 import android.app.Activity;
-import android.content.ActivityNotFoundException;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -1356,23 +1355,8 @@ public final class WallpaperGalleryActivity extends Activity {
         });
     }
 
-    /** The system document picker on Android 13+, otherwise GenTV's remote-friendly file browser. */
     private void pickUserWallpaper() {
         if (applying) return;
-        if (android.os.Build.VERSION.SDK_INT >= 33) {
-            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT)
-                    .addCategory(Intent.CATEGORY_OPENABLE)
-                    .setType("*/*")
-                    .putExtra(Intent.EXTRA_MIME_TYPES,
-                            new String[]{"image/jpeg", "image/png", "image/webp", "video/mp4",
-                                    "video/webm", "video/x-matroska"});
-            try {
-                startActivityForResult(picker, PICK_WALLPAPER);
-                return;
-            } catch (ActivityNotFoundException ignored) {
-                // Some TVs ship no document provider; use the remote-friendly local browser.
-            }
-        }
         startActivityForResult(new Intent(this, LocalWallpaperPickerActivity.class), PICK_WALLPAPER);
     }
 
@@ -1380,20 +1364,27 @@ public final class WallpaperGalleryActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode != PICK_WALLPAPER || resultCode != RESULT_OK || data == null) return;
         Uri uri = data.getData();
-        if (uri == null) return;
+        String localPath = data.getStringExtra(LocalWallpaperPickerActivity.EXTRA_FILE_PATH);
+        if (uri == null && localPath == null) return;
         applying = true;
         showStatus(copy("正在添加壁纸…", "Adding wallpaper…"), false);
         worker.execute(() -> {
-            String id;
-            try { id = UserWallpaper.importFile(getApplicationContext(), uri); }
-            catch (Exception | OutOfMemoryError error) { id = null; }
+            String id = null;
+            int message = R.string.wallpaper_user_failed;
+            try {
+                Uri source = uri == null ? Uri.fromFile(new File(localPath)) : uri;
+                id = UserWallpaper.importFile(getApplicationContext(), source);
+            } catch (UserWallpaper.ImportFailure failure) {
+                message = importErrorMessage(failure.reason);
+            } catch (Exception | OutOfMemoryError error) { }
             String imported = id;
+            int errorMessage = message;
             postPage(() -> {
                 if (isDestroyed()) return;
                 applying = false;
                 ProductEvents.send(this, "wallpaper", "action", "import_local", "result", imported == null ? "fail" : "ok");
                 if (imported == null) {
-                    showStatus(getString(R.string.wallpaper_user_failed), true);
+                    showStatus(getString(errorMessage), true);
                     return;
                 }
                 // A wallpaper the user picked from storage is the one they want now.
@@ -1403,6 +1394,15 @@ public final class WallpaperGalleryActivity extends Activity {
                 finish();
             });
         });
+    }
+
+    static int importErrorMessage(UserWallpaper.ImportError error) {
+        return switch (error) {
+            case READ -> R.string.wallpaper_user_read_failed;
+            case IMAGE_SIZE -> R.string.wallpaper_user_image_too_large;
+            case VIDEO_SIZE -> R.string.wallpaper_user_video_too_large;
+            case FORMAT -> R.string.wallpaper_user_invalid_format;
+        };
     }
 
     /** Receives files over the LAN into the custom row without changing the current wallpaper. */
