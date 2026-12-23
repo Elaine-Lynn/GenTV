@@ -91,9 +91,6 @@
     <string name="ext_preview">Screenshot</string>
     <string name="ext_preview_failed">Preview unavailable</string>
     <string name="ext_options">Manage</string>
-    <string name="ext_lan_needs">Android 7+ with 32-bit ARM support</string>
-    <string name="ext_album_needs">Requires a Dangbei account</string>
-    <string name="ext_store_needs">Requires Android 8 or later</string>
     <string name="ext_more">About</string>
     <string name="ext_retry_download">Download again</string>
     <string name="ext_unavailable">Download unavailable</string>
@@ -103,6 +100,5 @@
     <string name="ext_discover">Browse extensions</string>
     <string name="ext_offline">Catalog offline · Local apps still available</string>
     <string name="ext_blocked">Child protection is on</string>
-    <string name="ext_music_needs">Android 8+ · Set GenTV as your default Home</string>
     <string name="ext_mine">My extensions</string>
 </resources>

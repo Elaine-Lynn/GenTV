@@ -4,8 +4,13 @@
       "id": "gen-weather",
       "package": "com.gentv.weather",
       "source": "official",
+      "category": "tools",
       "name": "Gen 天气",
       "nameEn": "Gen Weather",
+      "headline": "出门前，看一眼天气",
+      "headlineEn": "Before you head out",
+      "intro": "在首页选中天气图标，\n就能看到气温、空气质量和风速。",
+      "introEn": "Check the temperature, air quality and wind right on Home.",
       "summary": "聚焦图标即可在桌面看到实时气温、空气质量和风速。",
       "summaryEn": "Live temperature, air quality and wind on Home as soon as the icon is focused.",
       "description": "Open-Meteo 全球实时气象：搜索任意城市、收藏多个城市或 IP 自动定位，逐小时与 7 日预报、空气质量、风速和日落，°C / °F 可切换。加入首页第一行后，聚焦图标即在壁纸上显示气温、空气质量和风速。免费、无广告、无需登录。",
@@ -35,6 +40,7 @@
         "Wind and sunset"
       ],
       "versionName": "1.0.3",
+      "icon": "gen-weather-cover.jpg",
       "screenshots": [
         {
           "file": "gen-weather-home.jpg",
@@ -57,175 +63,566 @@
       }
     },
     {
-      "id": "lantern-tv",
-      "package": "com.example.lanterntv",
+      "id": "qishui-music-tv",
+      "package": "com.earthpanda.qishuimusictv",
       "source": "community",
-      "name": "灯塔 TV",
-      "nameEn": "Lantern TV",
-      "summary": "在电视上浏览短视频，并从桌面打开应用快捷入口。",
-      "summaryEn": "Browse short videos on TV and open app shortcuts from Home.",
-      "description": "非抖音官方的 Android TV 视频浏览与播放样机。提供推荐、直播、搜索等入口；加入首页第一行后，可通过 Gen 扩展内容打开应用内页面。项目仍在开发中，上游接口和内容可用性可能变化。",
-      "descriptionEn": "An unofficial Android TV video browsing and playback prototype. It offers recommendation, live and search entry points; Gen Home content can open pages in the app when it is placed on the first row. The project is still in development, and upstream availability may change.",
-      "author": "Lantern TV 开发者",
-      "authorEn": "Lantern TV developers",
+      "category": "entertainment",
+      "name": "汽水音乐 TV",
+      "nameEn": "Qishui Music TV",
+      "headline": "下一首，跟着唱",
+      "headlineEn": "Sing along on Home",
+      "intro": "歌词跟着音乐滚动。\n用遥控器就能在首页暂停、切歌。",
+      "introEn": "Follow the lyrics as they scroll. Pause or skip a track with your remote.",
+      "summary": "聚焦图标即可在桌面控制音乐，查看封面与歌词。",
+      "summaryEn": "Focus its icon to control music and see artwork and lyrics on Home.",
+      "description": "面向 Android TV 的非官方汽水音乐客户端，提供听歌模式、推荐歌单、排行榜和搜索。将 GenTV 设为系统默认桌面，加入首页第一行并允许桌面内容后，可在首页播放或暂停、切换歌曲、查看歌词与进度。需要 Android 8.0 及以上、GenTV 3.7.30 及以上；曲目与播放可用性取决于上游接口、网络和曲目权益。",
+      "descriptionEn": "An unofficial Qishui Music client for Android TV, with listening modes, playlists, charts and search. Set GenTV as the system default Home, add the app to its first row and allow Home content to play or pause, change tracks and see lyrics and progress. Requires Android 8.0+ and GenTV 3.7.30+. Tracks and playback depend on upstream services, network access and music rights.",
+      "notice": "需 Android 8.0 及以上，GenTV 须为默认桌面。",
+      "noticeEn": "Android 8+ · Set GenTV as your default Home",
+      "author": "QishuiMusicTV 开发者",
+      "authorEn": "QishuiMusicTV developers",
       "tags": [
-        "视频",
-        "电视遥控",
-        "开源"
+        "音乐",
+        "歌词",
+        "桌面播控",
+        "Android 8+"
       ],
       "tagsEn": [
-        "Video",
-        "TV remote",
-        "Open source"
+        "Music",
+        "Lyrics",
+        "Home controls",
+        "Android 8+"
       ],
       "homeShows": [
-        "推荐视频",
-        "直播入口",
-        "最近观看"
+        "桌面播放控制",
+        "同步歌词",
+        "专辑封面"
       ],
       "homeShowsEn": [
-        "Recommended videos",
-        "Live TV",
-        "Recently watched"
+        "Playback controls",
+        "Synced lyrics",
+        "Album artwork"
       ],
+      "versionName": "1.0.2",
+      "minHostVersion": "3.7.30",
+      "icon": "qishui-music-tv-cover.jpg",
       "screenshots": [
         {
-          "file": "lantern-tv-recommend.webp",
-          "caption": "应用内：推荐内容",
-          "captionEn": "In the app: recommendations"
+          "file": "qishui-music-home.webp",
+          "caption": "桌面内容：音乐控制、歌词与进度",
+          "captionEn": "On Home: music controls, lyrics and progress"
         },
         {
-          "file": "lantern-tv-live.webp",
-          "caption": "应用内：直播内容",
-          "captionEn": "In the app: live content"
+          "file": "qishui-music-app.webp",
+          "caption": "应用内：听歌模式与推荐入口",
+          "captionEn": "In the app: listening modes and recommendations"
         },
         {
-          "file": "lantern-tv-library.webp",
-          "caption": "应用内：我的与最近观看",
-          "captionEn": "In the app: My and recently watched"
-        },
-        {
-          "file": "lantern-tv-player.webp",
-          "caption": "应用内：视频播放与设置菜单",
-          "captionEn": "In the app: video playback and settings"
+          "file": "qishui-music-charts.webp",
+          "caption": "应用内：排行榜与歌曲",
+          "captionEn": "In the app: charts and tracks"
         }
       ],
-      "repository": "earthpanda/LanternTV",
-      "signingCertificateSha256": "5bdc5b65c2f5261bfd30e3bbb50f238be2dbda77140152681988ec3945648aad"
+      "repository": "earthpanda/QishuiMusicTV",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7",
+      "apk": {
+        "file": "qishui-music-tv-v1.0.2-code4.apk",
+        "versionName": "1.0.2",
+        "versionCode": 4,
+        "size": 69533011,
+        "sha256": "054dcec4f35b31c45f8dc30ec6933a4df635967731b4e915e7a784ca079c44e3"
+      }
     },
     {
-      "id": "hongguo-tv",
-      "package": "com.earthpanda.hongguotv",
+      "id": "yun-gallery",
+      "package": "com.dangbei.yungallery",
       "source": "community",
-      "name": "红果 TV",
-      "nameEn": "HongGuo TV",
-      "summary": "在电视上浏览短剧，查看剧集并接着看。",
-      "summaryEn": "Browse short dramas on TV, explore episodes and continue watching.",
-      "description": "面向 Android TV 的非官方短剧应用，提供推荐、真人剧、漫剧、AI 剧、榜单和搜索；本机可保存接着看和收藏。加入首页第一行后，可通过 Gen 扩展内容打开应用快捷入口。内容与播放可用性取决于上游服务。",
-      "descriptionEn": "An unofficial short-drama app for Android TV, with recommendations, live-action series, comics, AI series, rankings and search. Continue watching and favorites are saved locally. Gen Home content can open app shortcuts when it is placed on the first row. Content and playback depend on upstream availability.",
-      "author": "HongGuoTV 开发者",
-      "authorEn": "HongGuoTV developers",
+      "category": "tools",
+      "partner": true,
+      "name": "云相册",
+      "nameEn": "Cloud Album",
+      "headline": "全家的照片，一起看",
+      "headlineEn": "Family photos, on TV",
+      "intro": "家人用手机扫码传照片，\n电视把最近的回忆做成幻灯片。",
+      "introEn": "Scan to add photos from a phone. A slideshow of recent memories plays on Home.",
+      "summary": "家人用手机扫码上传，照片自动编成一段段回忆，在电视上轮播。",
+      "summaryEn": "Family members upload from their phones; photos become memories that play on TV.",
+      "description": "家庭共享的电视相册：家人用手机扫码即可把照片传到电视上，照片会按日子、家人和节日自动编成一段段「回忆」，以相框、缓慢推拉和配乐的幻灯片在大屏上播放。加入首页第一行后，聚焦图标即在桌面轮播最新的回忆；回忆不足三个时附上扫码上传卡，按确认键直接打开上传页。需要登录当贝账号。",
+      "descriptionEn": "A shared family album for TV: family members scan a code to send photos from their phones, and the photos are grouped by day, family member and holiday into memories that play as slideshows with photo frames, slow pans and music. On the first Home row, focusing its icon plays the newest memory over your wallpaper; with fewer than three memories it adds a scan-to-upload card, and OK opens the upload page. Requires a Dangbei account.",
+      "requirement": "需登录当贝账号。",
+      "requirementEn": "Requires a Dangbei account",
+      "author": "当贝",
+      "authorEn": "Dangbei",
       "tags": [
-        "短剧",
-        "接着看",
-        "收藏",
+        "家庭相册",
+        "回忆",
+        "扫码上传",
+        "需登录"
+      ],
+      "tagsEn": [
+        "Family album",
+        "Memories",
+        "Scan to upload",
+        "Sign-in required"
+      ],
+      "homeShows": [
+        "最新回忆轮播",
+        "回忆标题与日期",
+        "扫码上传卡"
+      ],
+      "homeShowsEn": [
+        "Latest memory slideshow",
+        "Memory title and date",
+        "Scan-to-upload card"
+      ],
+      "versionName": "2.3.0v1",
+      "icon": "yun-gallery-cover.jpg",
+      "screenshots": [
+        {
+          "file": "yungallery-home.webp",
+          "caption": "桌面内容：聚焦图标即轮播最新回忆",
+          "captionEn": "On Home: the newest memory plays when the icon is focused"
+        },
+        {
+          "file": "yungallery-memories.webp",
+          "caption": "应用内：回忆列表与扫码上传卡",
+          "captionEn": "In the app: memories and the scan-to-upload card"
+        },
+        {
+          "file": "yungallery-album.webp",
+          "caption": "应用内：家庭相册",
+          "captionEn": "In the app: the family album"
+        }
+      ],
+      "signingCertificateSha256": "ffc5f19a14f0cc09ce7b0568f67cd4041270e201731be6cfd52d500b59f76727",
+      "apk": {
+        "file": "yungallery-v2.3.0v1-code20301.apk",
+        "versionName": "2.3.0v1",
+        "versionCode": 20301,
+        "size": 26358173,
+        "sha256": "ef60b119832de76af7c81e1c7d28bc8b1b3a130a9bdbadf08ce726e1d4421db0"
+      }
+    },
+    {
+      "id": "bbll",
+      "package": "com.xx.blbl.backrt",
+      "source": "community",
+      "category": "entertainment",
+      "name": "BBLL",
+      "nameEn": "BBLL",
+      "headline": "B 站视频，接着看",
+      "headlineEn": "Back to Bilibili",
+      "intro": "首页会记住你上次看到哪儿。\n还没看过？先逛逛热门视频。",
+      "introEn": "Pick a recent video by its cover and progress bar, or start with what’s popular.",
+      "summary": "在电视上浏览哔哩哔哩，并把最近观看直接显示在 GenTV 首页。",
+      "summaryEn": "Browse Bilibili on TV and see recently watched videos directly on GenTV Home.",
+      "description": "面向 Android TV 的第三方哔哩哔哩客户端。此 GenTV 适配版使用 GHCP 1；加入首页第一行后，聚焦图标即可看到最多 9 条最近观看、播放进度和已缓存封面；暂无历史时显示热门推荐，按 OK 可打开对应视频。应用内自更新已移除，后续版本由 GenTV 插件中心或 GitHub 提供。",
+      "descriptionEn": "A third-party Bilibili client for Android TV. This GenTV build uses GHCP 1: place it on the first Home row to see up to nine recently watched videos with progress and cached covers; recommendations appear when history is empty, and OK opens the selected video. In-app self-update is removed; updates are provided through the GenTV extension centre or GitHub.",
+      "author": "BBLL 开发者 / backrt GenTV 适配",
+      "authorEn": "BBLL developers / GenTV port by backrt",
+      "tags": [
+        "哔哩哔哩",
+        "视频",
+        "电视",
+        "GHCP 1"
+      ],
+      "tagsEn": [
+        "Bilibili",
+        "Video",
+        "TV",
+        "GHCP 1"
+      ],
+      "homeShows": [
+        "最近观看或热门推荐",
+        "播放进度",
+        "最多 9 张封面"
+      ],
+      "homeShowsEn": [
+        "History/recommendations",
+        "Playback progress",
+        "Up to nine covers"
+      ],
+      "versionName": "1.4.9-gentv.6",
+      "icon": "bbll-cover.jpg",
+      "screenshots": [
+        {
+          "file": "bbll-gentv-home.jpg",
+          "caption": "桌面内容：最近观看或热门推荐、播放进度与 9 张封面",
+          "captionEn": "On Home: history or recommendations, progress and nine covers"
+        },
+        {
+          "file": "bbll-app-home.jpg",
+          "caption": "应用内：BBLL 热门首页",
+          "captionEn": "In the app: BBLL trending Home"
+        },
+        {
+          "file": "bbll-app-recommend.jpg",
+          "caption": "应用内：个性化推荐",
+          "captionEn": "In the app: personalized recommendations"
+        },
+        {
+          "file": "bbll-app-bangumi.jpg",
+          "caption": "应用内：番剧内容浏览",
+          "captionEn": "In the app: browse anime series"
+        },
+        {
+          "file": "bbll-app-detail.jpg",
+          "caption": "应用内：视频详情与选集",
+          "captionEn": "In the app: video details and episodes"
+        }
+      ],
+      "repository": "backrt/BBLL",
+      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
+    },
+    {
+      "id": "localsend",
+      "package": "org.localsend.localsend_app",
+      "source": "community",
+      "category": "tools",
+      "name": "LocalSend 定制版",
+      "nameEn": "LocalSend Custom",
+      "headline": "手机传，电视收",
+      "headlineEn": "From phone to TV",
+      "intro": "把手机和电视连到同一局域网，\n照片、视频和文件就能双向传送。",
+      "introEn": "Send photos, videos and files between devices on the same local network.",
+      "summary": "局域网收发文件。当前 APK 为 armeabi-v7a，需 Android 7.0 或以上。",
+      "summaryEn": "Send files over your local network. The APK requires armeabi-v7a and Android 7.0 or later.",
+      "description": "在同一局域网的设备之间发送和接收文件。GenTV 首页提供九张传输和设置快捷卡片。当前发布的 APK 面向支持 32 位 ARM（armeabi-v7a）的设备，最低要求 Android 7.0。",
+      "descriptionEn": "Send and receive files between devices on the same local network. GenTV Home provides nine cards for transfers and settings. This release is for devices that support 32-bit ARM (armeabi-v7a) and requires Android 7.0 or later.",
+      "requirement": "需 Android 7.0 及以上，支持 32 位 ARM 应用。",
+      "requirementEn": "Android 7+ with 32-bit ARM support",
+      "author": "LocalSend 贡献者 / earthpanda 适配",
+      "authorEn": "LocalSend contributors / GenTV port by earthpanda",
+      "tags": [
+        "局域网",
+        "文件传输",
         "开源"
       ],
       "tagsEn": [
-        "Short dramas",
-        "Continue watching",
-        "Favorites",
+        "Local network",
+        "File sharing",
         "Open source"
       ],
       "homeShows": [
-        "精选短剧",
-        "接着看",
-        "收藏剧集"
+        "发送文件",
+        "接收文件",
+        "传输设置"
       ],
       "homeShowsEn": [
-        "Featured dramas",
-        "Continue watching",
-        "Favorites"
+        "Send files",
+        "Receive files",
+        "Transfer settings"
       ],
+      "versionName": "1.19.1",
+      "icon": "localsend-cover.jpg",
       "screenshots": [
         {
-          "file": "hongguo-tv-comics.webp",
-          "caption": "应用内：漫剧列表",
-          "captionEn": "In the app: comics"
+          "file": "localsend-gentv-home.png",
+          "caption": "GenTV 首页九卡，含收发文件、接收记录和网络诊断",
+          "captionEn": "Nine GenTV Home cards for transfers, receive history and network diagnostics"
         },
         {
-          "file": "hongguo-tv-detail.webp",
-          "caption": "应用内：剧集详情与选集",
-          "captionEn": "In the app: details and episodes"
+          "file": "localsend-receive.png",
+          "caption": "接收页显示本机别名与网页接收入口",
+          "captionEn": "Receive page with the device alias and a receive-via-link option"
         },
         {
-          "file": "hongguo-tv-episodes.webp",
-          "caption": "应用内：播放时选集",
-          "captionEn": "In the app: episode selection during playback"
+          "file": "localsend-send.png",
+          "caption": "发送页的文件类型选项和附近设备区",
+          "captionEn": "Send page with file type options and nearby device discovery"
         },
         {
-          "file": "hongguo-tv-search.webp",
-          "caption": "应用内：搜索",
-          "captionEn": "In the app: search"
+          "file": "localsend-settings.png",
+          "caption": "主题、语言、快速保存和 PIN 设置",
+          "captionEn": "Settings for theme, language, quick save and PIN"
         }
       ],
-      "repository": "earthpanda/HongGuoTV",
+      "repository": "earthpanda/localsend-custom",
       "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
     },
     {
-      "id": "tivplay",
-      "package": "com.ai.playtv",
+      "id": "jellyfin",
+      "package": "org.jellyfin.androidtv.backrt",
       "source": "community",
-      "name": "Tivplay",
-      "nameEn": "Tivplay",
-      "summary": "继续观看、最近看过的直播和片库来源，直接放在桌面。",
-      "summaryEn": "Continue watching, recent live channels and your library sources, right on Home.",
-      "description": "电视播放器：添加 GitHub 仓库链接或连接 Emby，自动整理电影、剧集和直播频道，支持搜索、播放记录和分享码。有片库时，桌面显示没看完的视频、最近看过的直播和最近使用的来源，再接分享码、播放记录和搜索入口。",
-      "descriptionEn": "A TV player: add a GitHub repository link or connect Emby to sort movies, series and live channels, with search, history and share codes. With a library, Home shows your unfinished video, last live channel and latest source, then share code, history and search.",
-      "author": "Tivplay 开发者",
-      "authorEn": "Tivplay developers",
+      "category": "home-media",
+      "name": "Jellyfin",
+      "nameEn": "Jellyfin",
+      "headline": "今晚，接着看哪部？",
+      "headlineEn": "Your cinema at home",
+      "intro": "连上你的 Jellyfin 服务器，\n在首页选张海报，从上次停下的地方继续。",
+      "introEn": "Connect your Jellyfin server. Pick a poster on Home to resume a film or episode.",
+      "summary": "连接个人 Jellyfin 媒体服务器，在桌面直接续播最近影片。",
+      "summaryEn": "Connect to your Jellyfin server and resume recent movies and shows from Home.",
+      "description": "开源自由软件媒体系统的官方 Android TV 客户端适配版。支持连接自建 Jellyfin 服务端、浏览电影/剧集媒体库与直播电视；加入 GenTV 首页第一行后，聚焦应用图标即可在桌面展示最近观看与续播海报，遥控器点击直达对应影片。",
+      "descriptionEn": "Community TV build of the open-source Jellyfin media client. Stream movies, series and live TV from your own Jellyfin server. When placed on GenTV's first Home row, focusing the icon reveals your continue-watching artwork and opens playback in one click.",
+      "author": "Jellyfin Contributors",
+      "authorEn": "Jellyfin Contributors",
       "tags": [
-        "免费",
-        "直播",
-        "点播",
-        "分享码"
+        "媒体库",
+        "开源",
+        "自建影音"
       ],
       "tagsEn": [
-        "Free",
-        "Live TV",
-        "On demand",
-        "Share codes"
+        "Media server",
+        "Open source",
+        "Self-hosted"
       ],
       "homeShows": [
         "继续观看",
-        "最近直播",
-        "最近片源"
+        "媒体库海报",
+        "一键续播"
       ],
       "homeShowsEn": [
         "Continue watching",
-        "Recent channel",
-        "Latest source"
+        "Artwork cards",
+        "Quick resume"
       ],
+      "icon": "jellyfin-cover.jpg",
       "screenshots": [
         {
-          "file": "tivplay-home.jpg",
-          "caption": "桌面内容：最近直播、来源与快捷入口",
-          "captionEn": "On Home: recent channel, source and shortcuts"
+          "file": "jellyfin-gentv-home.jpg",
+          "caption": "桌面内容：聚焦显示最近观看海报与续播入口",
+          "captionEn": "On Home: continue watching posters when focused"
+        },
+        {
+          "file": "jellyfin-app-home.jpg",
+          "caption": "应用内：媒体库首页推荐与最新片单",
+          "captionEn": "In the app: home rows and latest media"
+        },
+        {
+          "file": "jellyfin-app-library.jpg",
+          "caption": "应用内：影片分类与海报墙浏览",
+          "captionEn": "In the app: library poster grid"
+        },
+        {
+          "file": "jellyfin-app-detail.jpg",
+          "caption": "应用内：影片详情、演职员与播放操作",
+          "captionEn": "In the app: item details and playback"
+        },
+        {
+          "file": "jellyfin-app-settings.jpg",
+          "caption": "设置：服务器账号与播放偏好配置",
+          "captionEn": "Settings: server account and playback options"
         }
       ],
-      "repository": "earthpanda/Tivplay",
-      "signingCertificateSha256": "20776ca326f6f330ee2197bec5dad235132a2d38ae4a954186f8bd6c2db4e989"
+      "repository": "backrt/jellyfin-androidtv",
+      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
     },
     {
-      "id": "xingxuan-tv",
+      "id": "smarttube",
+      "package": "org.smarttube.stable.backrt",
+      "source": "community",
+      "category": "entertainment",
+      "name": "SmartTube",
+      "nameEn": "SmartTube",
+      "headline": "把 YouTube 搬上大屏",
+      "headlineEn": "YouTube on the big screen",
+      "intro": "首页列出最近看过的九个视频，\n选中封面，按确认键继续播放。",
+      "introEn": "See up to nine recent videos with progress bars on Home. Press OK to resume.",
+      "summary": "无广告观看 YouTube，并把最近观看影片直接显示在 GenTV 首页。",
+      "summaryEn": "Watch YouTube without ads and see recently watched videos directly on GenTV Home.",
+      "description": "面向 Android TV 的开源 YouTube 客户端，支持 4K、HDR、遥控器操作、自动帧率、字幕、SponsorBlock 和 DeArrow，无需 Google 服务。此 GenTV 适配版使用 GHCP 1；加入首页第一行后，聚焦图标即可看到最多 9 个最近观看影片、播放进度和封面，按 OK 可继续播放。应用内自更新已移除，后续版本由 GenTV 插件中心或 GitHub 提供。",
+      "descriptionEn": "An open-source YouTube client for Android TV with 4K, HDR, remote navigation, automatic frame rate, captions, SponsorBlock and DeArrow, without requiring Google services. This GenTV build uses GHCP 1: place it on the first Home row to see up to nine recently watched videos with progress and covers, then press OK to resume. In-app self-update is removed; updates are provided through the GenTV extension centre or GitHub.",
+      "author": "SmartTube 开发者 / backrt GenTV 适配",
+      "authorEn": "SmartTube developers / GenTV port by backrt",
+      "tags": [
+        "YouTube",
+        "无广告",
+        "SponsorBlock",
+        "开源"
+      ],
+      "tagsEn": [
+        "YouTube",
+        "Ad-free",
+        "SponsorBlock",
+        "Open source"
+      ],
+      "homeShows": [
+        "最近观看",
+        "播放进度",
+        "最多 9 个封面"
+      ],
+      "homeShowsEn": [
+        "Recently watched",
+        "Playback progress",
+        "Up to nine covers"
+      ],
+      "icon": "smarttube-cover.jpg",
+      "screenshots": [
+        {
+          "file": "smarttube-gentv-home.jpg",
+          "caption": "桌面内容：最近观看、播放进度与 9 张封面",
+          "captionEn": "On Home: recently watched videos, progress and nine covers"
+        },
+        {
+          "file": "smarttube-home.jpg",
+          "caption": "应用内：首页推荐与时下流行",
+          "captionEn": "In the app: Home recommendations and trending videos"
+        },
+        {
+          "file": "smarttube-shorts.jpg",
+          "caption": "应用内：电视遥控器适配的短视频浏览",
+          "captionEn": "In the app: TV-remote-friendly Shorts browsing"
+        },
+        {
+          "file": "smarttube-kids.jpg",
+          "caption": "应用内：儿童内容与节目列表",
+          "captionEn": "In the app: kids content and programme lists"
+        },
+        {
+          "file": "smarttube-settings.jpg",
+          "caption": "设置：字幕、自动帧率、SponsorBlock 与备份",
+          "captionEn": "Settings: captions, auto frame rate, SponsorBlock and backup"
+        }
+      ],
+      "repository": "backrt/SmartTube",
+      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
+    },
+    {
+      "id": "tvbox",
+      "package": "com.github.tvbox.osc.jun",
+      "source": "community",
+      "category": "entertainment",
+      "name": "TVBox 定制版",
+      "nameEn": "TVBox Custom",
+      "headline": "搜片、看直播，少按几次",
+      "headlineEn": "Straight to live TV",
+      "intro": "配好片源后，从首页就能打开\n搜索、直播和观看记录。",
+      "introEn": "Set up your own sources, then jump to search, live TV or watch history from Home.",
+      "summary": "用 GenTV 首页的九张卡片直达搜索、直播、历史和文件传输。",
+      "summaryEn": "Open search, live TV, history and file transfers from nine cards on GenTV Home.",
+      "description": "面向 Android TV 的 TVBox 定制版。GenTV 首页按四列排列九张卡片，提供配置、导入、搜索、直播、观看历史、片源管理和文件传输等入口。视频与直播内容取决于用户配置的来源。",
+      "descriptionEn": "A TVBox build for Android TV. Its GenTV Home grid presents nine cards across four columns for setup, import, search, live TV, viewing history, source management and file transfers. Available video and live TV content depends on the sources you configure.",
+      "author": "TVBox 开源项目贡献者 / earthpanda 适配",
+      "authorEn": "TVBox contributors / GenTV port by earthpanda",
+      "tags": [
+        "电视",
+        "视频",
+        "直播"
+      ],
+      "tagsEn": [
+        "TV",
+        "Video",
+        "Live TV"
+      ],
+      "homeShows": [
+        "搜索与直播",
+        "观看历史",
+        "文件传输"
+      ],
+      "homeShowsEn": [
+        "Search and live TV",
+        "Viewing history",
+        "File transfers"
+      ],
+      "versionName": "1.0.1",
+      "icon": "tvbox-cover.jpg",
+      "screenshots": [
+        {
+          "file": "tvbox-gentv-home.png",
+          "caption": "GenTV 首页九卡，含片源配置、搜索、历史和文件传输",
+          "captionEn": "Nine GenTV Home cards for sources, search, history and file transfer"
+        },
+        {
+          "file": "tvbox-home.png",
+          "caption": "应用首页的功能导航与豆瓣热播海报",
+          "captionEn": "App home with feature shortcuts and popular titles from Douban"
+        },
+        {
+          "file": "tvbox-search.png",
+          "caption": "影视搜索、遥控器键盘、热门词和搜索历史",
+          "captionEn": "Video search with a remote-friendly keyboard, trending terms and history"
+        },
+        {
+          "file": "tvbox-settings.png",
+          "caption": "片源、播放器、解码和画面选项",
+          "captionEn": "Settings for sources, player, decoding and display"
+        }
+      ],
+      "repository": "earthpanda/tvbox-custom",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
+    },
+    {
+      "id": "materialfiles",
+      "package": "me.zhanghai.android.files.backrt",
+      "source": "community",
+      "category": "tools",
+      "name": "Material Files 文件管理器",
+      "nameEn": "Material Files",
+      "headline": "常用文件夹，随手打开",
+      "headlineEn": "Keep folders close",
+      "intro": "给常用文件夹加个书签，\n下次从首页打开，省去一层层翻找。",
+      "introEn": "Bookmark your favorite folders and open them from Home alongside Downloads and Pictures.",
+      "summary": "在电视上浏览文件，从 GenTV 首页快速打开收藏文件夹、内部存储和下载目录。",
+      "summaryEn": "Browse files on TV and open bookmarked folders, internal storage and Downloads from GenTV Home.",
+      "description": "适配 GenTV 的文件管理器，可浏览内部存储、搜索文件，并将常用文件夹加入书签。将图标放在 GenTV 首页第一行后，聚焦图标即可看到书签、存储位置和下载、图片等常用文件夹的快捷入口。",
+      "descriptionEn": "A file manager adapted for GenTV. Browse internal storage, search files and bookmark frequently used folders. Place its icon in the first GenTV Home row and focus it to see shortcuts to bookmarks, storage locations and common folders such as Downloads and Pictures.",
+      "author": "张海 / backrt GenTV 适配",
+      "authorEn": "Hai Zhang / GenTV port by backrt",
+      "tags": [
+        "文件管理",
+        "文件夹书签",
+        "GHCP 1"
+      ],
+      "tagsEn": [
+        "File management",
+        "Folder bookmarks",
+        "GHCP 1"
+      ],
+      "homeShows": [
+        "文件夹书签",
+        "存储位置",
+        "常用文件夹"
+      ],
+      "homeShowsEn": [
+        "Folder bookmarks",
+        "Storage locations",
+        "Common folders"
+      ],
+      "icon": "materialfiles-cover.jpg",
+      "screenshots": [
+        {
+          "file": "materialfiles-gentv-home.jpg",
+          "caption": "桌面内容：书签、存储位置和常用文件夹",
+          "captionEn": "On Home: bookmarks, storage locations and common folders"
+        },
+        {
+          "file": "materialfiles-files.jpg",
+          "caption": "应用内：内部存储与文件夹列表",
+          "captionEn": "In the app: internal storage and folder list"
+        },
+        {
+          "file": "materialfiles-downloads.jpg",
+          "caption": "应用内：下载目录",
+          "captionEn": "In the app: Downloads folder"
+        },
+        {
+          "file": "materialfiles-pictures.jpg",
+          "caption": "应用内：图片目录",
+          "captionEn": "In the app: Pictures folder"
+        },
+        {
+          "file": "materialfiles-settings.jpg",
+          "caption": "设置：界面语言、主题和默认文件夹",
+          "captionEn": "Settings: interface language, theme and default folder"
+        }
+      ],
+      "repository": "backrt/MaterialFiles",
+      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
+    },
+    {
+      "id": "tvbee-store",
       "package": "com.xingxuan.tv",
       "source": "community",
+      "category": "tools",
       "name": "TVBee市场",
       "nameEn": "TVBee Store",
       "summary": "数百款 TV 应用与 GitHub 开源精选，全新夜曜蜜金桌面卡片，聚焦图标直达专题、精选与热榜。",
       "summaryEn": "Curated TV apps and GitHub open-source picks with custom Bento Home cards for topics, picks and charts.",
       "description": "面向 Android TV 打造的免费开源大屏应用市场（零广告、免登录）。收录数百款热门电视应用与 GitHub 开源精选，覆盖影音播放、游戏串流、NAS 网盘、系统工具与第三方桌面，提供全站装机热榜、社区星选与场景专题；自动匹配 CPU 架构，国内高速下载并逐字节校验 SHA-256，已装应用有新版自动提醒。接入 GenTV 最新声明式桌面布局（兼容新旧版本 GenTV），加入首页第一行后聚焦图标即可查看当日精选专题、可更新应用提醒、编辑严选与热榜 TOP 3，按确认键直达详情或搜索。需要 Android 8.0 及以上。",
       "descriptionEn": "A free, ad-free, no-sign-in Android TV app store combining popular living-room apps with curated open-source GitHub picks across video, game streaming, NAS, utilities and launchers. Automatically picks the right CPU build, verifies SHA-256 on every download, and alerts when installed apps update. Built for GenTV's declarative Home layout (with automatic fallbacks for older GenTV versions): focusing its icon on the first row shows daily topics, update alerts, editorial picks and top charts. Requires Android 8.0 or later.",
+      "requirement": "需 Android 8.0 及以上。",
+      "requirementEn": "Requires Android 8 or later",
       "author": "TVBee",
       "authorEn": "TVBee",
       "tags": [
@@ -277,137 +674,258 @@
       "signingCertificateSha256": "da79be6cf798df6430df199d6924dd7c4cdd6acf3e01bc678a7e5178ca4595c7"
     },
     {
-      "id": "yun-gallery",
-      "package": "com.dangbei.yungallery",
+      "id": "lantern-tv",
+      "package": "com.example.lanterntv",
       "source": "community",
-      "partner": true,
-      "name": "云相册",
-      "nameEn": "Cloud Album",
-      "summary": "家人用手机扫码上传，照片自动编成一段段回忆，在电视上轮播。",
-      "summaryEn": "Family members upload from their phones; photos become memories that play on TV.",
-      "description": "家庭共享的电视相册：家人用手机扫码即可把照片传到电视上，照片会按日子、家人和节日自动编成一段段「回忆」，以相框、缓慢推拉和配乐的幻灯片在大屏上播放。加入首页第一行后，聚焦图标即在桌面轮播最新的回忆；回忆不足三个时附上扫码上传卡，按确认键直接打开上传页。需要登录当贝账号。",
-      "descriptionEn": "A shared family album for TV: family members scan a code to send photos from their phones, and the photos are grouped by day, family member and holiday into memories that play as slideshows with photo frames, slow pans and music. On the first Home row, focusing its icon plays the newest memory over your wallpaper; with fewer than three memories it adds a scan-to-upload card, and OK opens the upload page. Requires a Dangbei account.",
-      "author": "当贝",
-      "authorEn": "Dangbei",
+      "category": "entertainment",
+      "name": "灯塔 TV",
+      "nameEn": "Lantern TV",
+      "headline": "刷短视频，也能看直播",
+      "headlineEn": "Clips and live streams",
+      "intro": "从首页直达推荐和直播。\n想再看一遍？去最近观看里找。",
+      "introEn": "Jump from Home to recommended clips, live streams or videos you recently watched.",
+      "summary": "在电视上浏览短视频，并从桌面打开应用快捷入口。",
+      "summaryEn": "Browse short videos on TV and open app shortcuts from Home.",
+      "description": "非抖音官方的 Android TV 视频浏览与播放样机。提供推荐、直播、搜索等入口；加入首页第一行后，可通过 Gen 扩展内容打开应用内页面。项目仍在开发中，上游接口和内容可用性可能变化。",
+      "descriptionEn": "An unofficial Android TV video browsing and playback prototype. It offers recommendation, live and search entry points; Gen Home content can open pages in the app when it is placed on the first row. The project is still in development, and upstream availability may change.",
+      "author": "Lantern TV 开发者",
+      "authorEn": "Lantern TV developers",
       "tags": [
-        "家庭相册",
-        "回忆",
-        "扫码上传",
-        "需登录"
-      ],
-      "tagsEn": [
-        "Family album",
-        "Memories",
-        "Scan to upload",
-        "Sign-in required"
-      ],
-      "homeShows": [
-        "最新回忆轮播",
-        "回忆标题与日期",
-        "扫码上传卡"
-      ],
-      "homeShowsEn": [
-        "Latest memory slideshow",
-        "Memory title and date",
-        "Scan-to-upload card"
-      ],
-      "versionName": "2.3.0v1",
-      "screenshots": [
-        {
-          "file": "yungallery-home.webp",
-          "caption": "桌面内容：聚焦图标即轮播最新回忆",
-          "captionEn": "On Home: the newest memory plays when the icon is focused"
-        },
-        {
-          "file": "yungallery-memories.webp",
-          "caption": "应用内：回忆列表与扫码上传卡",
-          "captionEn": "In the app: memories and the scan-to-upload card"
-        },
-        {
-          "file": "yungallery-album.webp",
-          "caption": "应用内：家庭相册",
-          "captionEn": "In the app: the family album"
-        }
-      ],
-      "signingCertificateSha256": "ffc5f19a14f0cc09ce7b0568f67cd4041270e201731be6cfd52d500b59f76727",
-      "apk": {
-        "file": "yungallery-v2.3.0v1-code20301.apk",
-        "versionName": "2.3.0v1",
-        "versionCode": 20301,
-        "size": 26358173,
-        "sha256": "ef60b119832de76af7c81e1c7d28bc8b1b3a130a9bdbadf08ce726e1d4421db0"
-      }
-    },
-    {
-      "id": "smarttube",
-      "package": "org.smarttube.stable.backrt",
-      "source": "community",
-      "name": "SmartTube",
-      "nameEn": "SmartTube",
-      "summary": "无广告观看 YouTube，并把最近观看影片直接显示在 GenTV 首页。",
-      "summaryEn": "Watch YouTube without ads and see recently watched videos directly on GenTV Home.",
-      "description": "面向 Android TV 的开源 YouTube 客户端，支持 4K、HDR、遥控器操作、自动帧率、字幕、SponsorBlock 和 DeArrow，无需 Google 服务。此 GenTV 适配版使用 GHCP 1；加入首页第一行后，聚焦图标即可看到最多 9 个最近观看影片、播放进度和封面，按 OK 可继续播放。应用内自更新已移除，后续版本由 GenTV 插件中心或 GitHub 提供。",
-      "descriptionEn": "An open-source YouTube client for Android TV with 4K, HDR, remote navigation, automatic frame rate, captions, SponsorBlock and DeArrow, without requiring Google services. This GenTV build uses GHCP 1: place it on the first Home row to see up to nine recently watched videos with progress and covers, then press OK to resume. In-app self-update is removed; updates are provided through the GenTV extension centre or GitHub.",
-      "author": "SmartTube 开发者 / backrt GenTV 适配",
-      "authorEn": "SmartTube developers / GenTV port by backrt",
-      "tags": [
-        "YouTube",
-        "无广告",
-        "SponsorBlock",
+        "视频",
+        "电视遥控",
         "开源"
       ],
       "tagsEn": [
-        "YouTube",
-        "Ad-free",
-        "SponsorBlock",
+        "Video",
+        "TV remote",
         "Open source"
       ],
       "homeShows": [
-        "最近观看",
-        "播放进度",
-        "最多 9 个封面"
+        "推荐视频",
+        "直播入口",
+        "最近观看"
       ],
       "homeShowsEn": [
-        "Recently watched",
-        "Playback progress",
-        "Up to nine covers"
+        "Recommended videos",
+        "Live TV",
+        "Recently watched"
       ],
+      "icon": "lantern-tv-cover.jpg",
       "screenshots": [
         {
-          "file": "smarttube-gentv-home.jpg",
-          "caption": "桌面内容：最近观看、播放进度与 9 张封面",
-          "captionEn": "On Home: recently watched videos, progress and nine covers"
+          "file": "lantern-tv-recommend.webp",
+          "caption": "应用内：推荐内容",
+          "captionEn": "In the app: recommendations"
         },
         {
-          "file": "smarttube-home.jpg",
-          "caption": "应用内：首页推荐与时下流行",
-          "captionEn": "In the app: Home recommendations and trending videos"
+          "file": "lantern-tv-live.webp",
+          "caption": "应用内：直播内容",
+          "captionEn": "In the app: live content"
         },
         {
-          "file": "smarttube-shorts.jpg",
-          "caption": "应用内：电视遥控器适配的短视频浏览",
-          "captionEn": "In the app: TV-remote-friendly Shorts browsing"
+          "file": "lantern-tv-library.webp",
+          "caption": "应用内：我的与最近观看",
+          "captionEn": "In the app: My and recently watched"
         },
         {
-          "file": "smarttube-kids.jpg",
-          "caption": "应用内：儿童内容与节目列表",
-          "captionEn": "In the app: kids content and programme lists"
-        },
-        {
-          "file": "smarttube-settings.jpg",
-          "caption": "设置：字幕、自动帧率、SponsorBlock 与备份",
-          "captionEn": "Settings: captions, auto frame rate, SponsorBlock and backup"
+          "file": "lantern-tv-player.webp",
+          "caption": "应用内：视频播放与设置菜单",
+          "captionEn": "In the app: video playback and settings"
         }
       ],
-      "repository": "backrt/SmartTube",
-      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
+      "repository": "earthpanda/LanternTV",
+      "signingCertificateSha256": "5bdc5b65c2f5261bfd30e3bbb50f238be2dbda77140152681988ec3945648aad"
+    },
+    {
+      "id": "hongguo-tv",
+      "package": "com.earthpanda.hongguotv",
+      "source": "community",
+      "category": "entertainment",
+      "name": "红果 TV",
+      "nameEn": "HongGuo TV",
+      "headline": "上次的短剧，接着追",
+      "headlineEn": "One more episode",
+      "intro": "从首页回到没看完的那一集，\n或从收藏里挑一部慢慢看。",
+      "introEn": "Pick up a short drama where you left off or choose a favorite from your collection.",
+      "summary": "在电视上浏览短剧，查看剧集并接着看。",
+      "summaryEn": "Browse short dramas on TV, explore episodes and continue watching.",
+      "description": "面向 Android TV 的非官方短剧应用，提供推荐、真人剧、漫剧、AI 剧、榜单和搜索；本机可保存接着看和收藏。加入首页第一行后，可通过 Gen 扩展内容打开应用快捷入口。内容与播放可用性取决于上游服务。",
+      "descriptionEn": "An unofficial short-drama app for Android TV, with recommendations, live-action series, comics, AI series, rankings and search. Continue watching and favorites are saved locally. Gen Home content can open app shortcuts when it is placed on the first row. Content and playback depend on upstream availability.",
+      "author": "HongGuoTV 开发者",
+      "authorEn": "HongGuoTV developers",
+      "tags": [
+        "短剧",
+        "接着看",
+        "收藏",
+        "开源"
+      ],
+      "tagsEn": [
+        "Short dramas",
+        "Continue watching",
+        "Favorites",
+        "Open source"
+      ],
+      "homeShows": [
+        "精选短剧",
+        "接着看",
+        "收藏剧集"
+      ],
+      "homeShowsEn": [
+        "Featured dramas",
+        "Continue watching",
+        "Favorites"
+      ],
+      "icon": "hongguo-tv-cover.jpg",
+      "screenshots": [
+        {
+          "file": "hongguo-tv-comics.webp",
+          "caption": "应用内：漫剧列表",
+          "captionEn": "In the app: comics"
+        },
+        {
+          "file": "hongguo-tv-detail.webp",
+          "caption": "应用内：剧集详情与选集",
+          "captionEn": "In the app: details and episodes"
+        },
+        {
+          "file": "hongguo-tv-episodes.webp",
+          "caption": "应用内：播放时选集",
+          "captionEn": "In the app: episode selection during playback"
+        },
+        {
+          "file": "hongguo-tv-search.webp",
+          "caption": "应用内：搜索",
+          "captionEn": "In the app: search"
+        }
+      ],
+      "repository": "earthpanda/HongGuoTV",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
+    },
+    {
+      "id": "tivplay",
+      "package": "com.ai.playtv",
+      "source": "community",
+      "category": "home-media",
+      "name": "Tivplay",
+      "nameEn": "Tivplay",
+      "headline": "常看的频道，就在首页",
+      "headlineEn": "Back to your channels",
+      "intro": "添加片源或连接 Emby，\n从首页打开最近的直播和没看完的影片。",
+      "introEn": "Add a source or connect Emby to reach recent live channels and unfinished films from Home.",
+      "summary": "继续观看、最近看过的直播和片库来源，直接放在桌面。",
+      "summaryEn": "Continue watching, recent live channels and your library sources, right on Home.",
+      "description": "电视播放器：添加 GitHub 仓库链接或连接 Emby，自动整理电影、剧集和直播频道，支持搜索、播放记录和分享码。有片库时，桌面显示没看完的视频、最近看过的直播和最近使用的来源，再接分享码、播放记录和搜索入口。",
+      "descriptionEn": "A TV player: add a GitHub repository link or connect Emby to sort movies, series and live channels, with search, history and share codes. With a library, Home shows your unfinished video, last live channel and latest source, then share code, history and search.",
+      "author": "Tivplay 开发者",
+      "authorEn": "Tivplay developers",
+      "tags": [
+        "免费",
+        "直播",
+        "点播",
+        "分享码"
+      ],
+      "tagsEn": [
+        "Free",
+        "Live TV",
+        "On demand",
+        "Share codes"
+      ],
+      "homeShows": [
+        "继续观看",
+        "最近直播",
+        "最近片源"
+      ],
+      "homeShowsEn": [
+        "Continue watching",
+        "Recent channel",
+        "Latest source"
+      ],
+      "icon": "tivplay-cover.jpg",
+      "screenshots": [
+        {
+          "file": "tivplay-home.jpg",
+          "caption": "桌面内容：最近直播、来源与快捷入口",
+          "captionEn": "On Home: recent channel, source and shortcuts"
+        }
+      ],
+      "repository": "earthpanda/Tivplay",
+      "signingCertificateSha256": "20776ca326f6f330ee2197bec5dad235132a2d38ae4a954186f8bd6c2db4e989"
+    },
+    {
+      "id": "newpipe",
+      "package": "org.schabi.newpipe",
+      "source": "community",
+      "category": "entertainment",
+      "name": "NewPipe 定制版",
+      "nameEn": "NewPipe Custom",
+      "headline": "免登录，听歌看视频",
+      "headlineEn": "Just press play",
+      "intro": "从首页进入音乐或视频分类，\n挑一首歌，或看一段公开视频。",
+      "introEn": "Browse public videos and music from Home without signing in.",
+      "summary": "免登录浏览公开视频，从 GenTV 首页直达视频和音乐分类。",
+      "summaryEn": "Browse public videos without signing in and open video and music categories from GenTV Home.",
+      "description": "基于 NewPipe 的 Android 客户端。GenTV 适配版为游客提供视频和音乐分类入口，卡片封面未就绪时显示内置配图。将扩展加入 GenTV 首页并允许桌面内容后，聚焦应用图标即可查看可用入口。",
+      "descriptionEn": "An Android client based on NewPipe. This GenTV port provides guest shortcuts to video and music categories and uses bundled artwork while covers load. Add it to GenTV Home and allow Home content, then focus its icon to see the available shortcuts.",
+      "author": "NewPipe 团队 / earthpanda 适配",
+      "authorEn": "Team NewPipe / GenTV port by earthpanda",
+      "tags": [
+        "视频",
+        "音乐",
+        "开源"
+      ],
+      "tagsEn": [
+        "Video",
+        "Music",
+        "Open source"
+      ],
+      "homeShows": [
+        "游客视频入口",
+        "音乐分类",
+        "主题封面"
+      ],
+      "homeShowsEn": [
+        "Guest video shortcuts",
+        "Music categories",
+        "Cover artwork"
+      ],
+      "versionName": "0.29.4",
+      "icon": "newpipe-cover.jpg",
+      "screenshots": [
+        {
+          "file": "newpipe-gentv-home.webp",
+          "caption": "GenTV 首页的视频卡片及搜索、订阅和播放列表入口",
+          "captionEn": "Video cards and shortcuts to search, subscriptions and playlists on GenTV Home"
+        },
+        {
+          "file": "newpipe-search.png",
+          "caption": "YouTube 搜索框与电视屏幕键盘",
+          "captionEn": "YouTube search with the TV on-screen keyboard"
+        },
+        {
+          "file": "newpipe-bookmarks.png",
+          "caption": "收藏播放列表的空列表画面",
+          "captionEn": "Empty bookmarked playlists page"
+        },
+        {
+          "file": "newpipe-settings.png",
+          "caption": "影音、下载、外观和更新设置",
+          "captionEn": "Settings for video and audio, downloads, appearance and updates"
+        }
+      ],
+      "repository": "earthpanda/newpipe-custom",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
     },
     {
       "id": "cloudstream",
       "package": "com.lagradost.cloudstream3.backrt",
       "source": "community",
+      "category": "entertainment",
       "name": "CloudStream",
       "nameEn": "CloudStream",
+      "headline": "多个片源，一次搜索",
+      "headlineEn": "Search across sources",
+      "intro": "添加内容源后就能跨来源搜片，\n在首页查看最近观看的封面和进度。",
+      "introEn": "Add your own sources and search them together. Recent titles and progress appear on Home.",
       "summary": "在电视上浏览多个内容源，并把继续观看、封面和播放进度显示在 GenTV 首页。",
       "summaryEn": "Browse multiple content sources on TV and see Continue Watching, covers and progress on GenTV Home.",
       "description": "面向 Android TV 的开源媒体浏览与播放应用，通过可选内容源扩展提供搜索、影片详情、剧集选择、播放记录和下载。此 GenTV 适配版使用 GHCP 1；加入首页第一行后，聚焦图标即可看到最多 9 条继续观看内容、播放进度和封面，按 OK 打开对应影片并恢复播放。内容源由用户在应用内自行选择，内容与播放可用性取决于所安装的来源。应用内 APK 自更新已移除，后续版本由 GenTV 插件中心或 GitHub 提供。",
@@ -437,6 +955,7 @@
         "Up to nine covers"
       ],
       "versionName": "4.9.1-GenTV.4",
+      "icon": "cloudstream-cover.jpg",
       "screenshots": [
         {
           "file": "cloudstream-gentv-home.jpg",
@@ -468,194 +987,209 @@
       "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
     },
     {
-      "id": "bbll",
-      "package": "com.xx.blbl.backrt",
+      "id": "nova",
+      "package": "org.courville.nova.backrt",
       "source": "community",
-      "name": "BBLL",
-      "nameEn": "BBLL",
-      "summary": "在电视上浏览哔哩哔哩，并把最近观看直接显示在 GenTV 首页。",
-      "summaryEn": "Browse Bilibili on TV and see recently watched videos directly on GenTV Home.",
-      "description": "面向 Android TV 的第三方哔哩哔哩客户端。此 GenTV 适配版使用 GHCP 1；加入首页第一行后，聚焦图标即可看到最多 9 条最近观看、播放进度和已缓存封面；暂无历史时显示热门推荐，按 OK 可打开对应视频。应用内自更新已移除，后续版本由 GenTV 插件中心或 GitHub 提供。",
-      "descriptionEn": "A third-party Bilibili client for Android TV. This GenTV build uses GHCP 1: place it on the first Home row to see up to nine recently watched videos with progress and cached covers; recommendations appear when history is empty, and OK opens the selected video. In-app self-update is removed; updates are provided through the GenTV extension centre or GitHub.",
-      "author": "BBLL 开发者 / backrt GenTV 适配",
-      "authorEn": "BBLL developers / GenTV port by backrt",
+      "category": "home-media",
+      "name": "NOVA Video Player",
+      "nameEn": "NOVA Video Player",
+      "headline": "硬盘里的电影，排成海报墙",
+      "headlineEn": "A wall of movie posters",
+      "intro": "接上移动硬盘或连到共享文件夹，\n按电影、剧集浏览你的收藏。",
+      "introEn": "Turn videos on a drive or network share into a library of movie and series posters.",
+      "summary": "本地与 SMB/UPnP 局域网影音播放器，桌面直达媒体分类。",
+      "summaryEn": "Local and SMB/UPnP network video player with Home shortcuts to your library.",
+      "description": "开源全能本地/局域网视频播放器（原 Archos Video）。支持 SMB、FTP、SFTP、UPnP 与外置存储自动刮削海报墙，内置字幕下载与硬件解码；接入 GHCP 1 后可在 GenTV 桌面直接展示内部存储、网络共享、电影、剧集与搜索等快捷入口。",
+      "descriptionEn": "Open-source universal video player for local storage, USB drives and SMB/UPnP network shares with automatic metadata scraping. With GHCP 1 support, GenTV Home displays direct shortcuts to internal storage, network shares, movies, TV shows and search.",
+      "author": "Courville Software",
+      "authorEn": "Courville Software",
       "tags": [
-        "哔哩哔哩",
-        "视频",
-        "电视",
-        "GHCP 1"
+        "本地播放",
+        "SMB/NAS",
+        "开源播放器"
       ],
       "tagsEn": [
-        "Bilibili",
-        "Video",
-        "TV",
-        "GHCP 1"
+        "Local player",
+        "SMB/NAS",
+        "Open source"
       ],
       "homeShows": [
-        "最近观看或热门推荐",
+        "最近播放",
+        "局域网共享",
+        "媒体分类入口"
+      ],
+      "homeShowsEn": [
+        "Recent playback",
+        "Network shares",
+        "Library shortcuts"
+      ],
+      "icon": "nova-cover.jpg",
+      "screenshots": [
+        {
+          "file": "nova-gentv-home.jpg",
+          "caption": "桌面内容：存储位置与影音分类快捷卡片",
+          "captionEn": "On Home: storage and media category shortcuts"
+        },
+        {
+          "file": "nova-app-home.jpg",
+          "caption": "应用内：电视端主界面与分类导航",
+          "captionEn": "In the app: TV main menu and categories"
+        },
+        {
+          "file": "nova-app-movies.jpg",
+          "caption": "应用内：自动刮削的电影海报墙",
+          "captionEn": "In the app: scraped movie poster library"
+        },
+        {
+          "file": "nova-app-network.jpg",
+          "caption": "应用内：SMB / UPnP 局域网共享浏览",
+          "captionEn": "In the app: SMB and UPnP network browser"
+        },
+        {
+          "file": "nova-app-settings.jpg",
+          "caption": "设置：解码器、字幕与媒体库偏好",
+          "captionEn": "Settings: decoder, subtitles and library options"
+        }
+      ],
+      "repository": "backrt/aos-AVP",
+      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
+    },
+    {
+      "id": "streamyfin",
+      "package": "com.fredrikburmester.streamyfin.backrt",
+      "source": "community",
+      "category": "home-media",
+      "name": "Streamyfin",
+      "nameEn": "Streamyfin",
+      "summary": "现代跨平台 Jellyfin 客户端，桌面展示正在观看进度与海报。",
+      "summaryEn": "Modern Jellyfin client showing your in-progress movies and episodes on Home.",
+      "description": "基于 React Native / Expo 打造的现代化 Jellyfin 客户端，支持多服务器切换、精细化筛选、片库浏览与 Seerr 求片集成。加入 GenTV 首页第一行后，可在桌面以网格海报展示正在观看与近期内容及播放进度，点击直达详情或播放。",
+      "descriptionEn": "A modern cross-platform Jellyfin client built with Expo, featuring smooth library browsing, filtering and Seerr integration. When pinned to GenTV's first row, its Home grid highlights your in-progress titles with cover art and progress bars.",
+      "author": "Fredrik Burmester",
+      "authorEn": "Fredrik Burmester",
+      "tags": [
+        "Jellyfin",
+        "现代化 UI",
+        "开源"
+      ],
+      "tagsEn": [
+        "Jellyfin",
+        "Modern UI",
+        "Open source"
+      ],
+      "homeShows": [
         "播放进度",
-        "最多 9 张封面"
+        "封面网格",
+        "最近片单"
       ],
       "homeShowsEn": [
-        "History/recommendations",
-        "Playback progress",
-        "Up to nine covers"
+        "Watch progress",
+        "Poster grid",
+        "Recent titles"
       ],
-      "versionName": "1.4.9-gentv.6",
+      "icon": "streamyfin-cover.jpg",
       "screenshots": [
         {
-          "file": "bbll-gentv-home.jpg",
-          "caption": "桌面内容：最近观看或热门推荐、播放进度与 9 张封面",
-          "captionEn": "On Home: history or recommendations, progress and nine covers"
+          "file": "streamyfin-gentv-home.jpg",
+          "caption": "桌面内容：正在观看海报与播放进度条",
+          "captionEn": "On Home: in-progress posters and progress bar"
         },
         {
-          "file": "bbll-app-home.jpg",
-          "caption": "应用内：BBLL 热门首页",
-          "captionEn": "In the app: BBLL trending Home"
+          "file": "streamyfin-app-home.jpg",
+          "caption": "应用内：片库首页与继续观看",
+          "captionEn": "In the app: library home and continue watching"
         },
         {
-          "file": "bbll-app-recommend.jpg",
-          "caption": "应用内：个性化推荐",
-          "captionEn": "In the app: personalized recommendations"
+          "file": "streamyfin-app-library.jpg",
+          "caption": "应用内：媒体库筛选与海报浏览",
+          "captionEn": "In the app: library filters and poster view"
         },
         {
-          "file": "bbll-app-bangumi.jpg",
-          "caption": "应用内：番剧内容浏览",
-          "captionEn": "In the app: browse anime series"
+          "file": "streamyfin-app-search.jpg",
+          "caption": "应用内：全局片源搜索",
+          "captionEn": "In the app: global media search"
         },
         {
-          "file": "bbll-app-detail.jpg",
-          "caption": "应用内：视频详情与选集",
-          "captionEn": "In the app: video details and episodes"
+          "file": "streamyfin-app-settings.jpg",
+          "caption": "设置：服务器连接与播放器选项",
+          "captionEn": "Settings: server connection and player preferences"
         }
       ],
-      "repository": "backrt/BBLL",
+      "repository": "backrt/streamyfin",
       "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
     },
     {
-      "id": "materialfiles",
-      "package": "me.zhanghai.android.files.backrt",
-      "source": "community",
-      "name": "Material Files 文件管理器",
-      "nameEn": "Material Files",
-      "summary": "在电视上浏览文件，从 GenTV 首页快速打开收藏文件夹、内部存储和下载目录。",
-      "summaryEn": "Browse files on TV and open bookmarked folders, internal storage and Downloads from GenTV Home.",
-      "description": "适配 GenTV 的文件管理器，可浏览内部存储、搜索文件，并将常用文件夹加入书签。将图标放在 GenTV 首页第一行后，聚焦图标即可看到书签、存储位置和下载、图片等常用文件夹的快捷入口。",
-      "descriptionEn": "A file manager adapted for GenTV. Browse internal storage, search files and bookmark frequently used folders. Place its icon in the first GenTV Home row and focus it to see shortcuts to bookmarks, storage locations and common folders such as Downloads and Pictures.",
-      "author": "张海 / backrt GenTV 适配",
-      "authorEn": "Hai Zhang / GenTV port by backrt",
+      "id": "minikart-tv",
+      "package": "com.backrt.kidskart",
+      "source": "official",
+      "category": "entertainment",
+      "name": "萌宠卡丁车",
+      "nameEn": "Mini Kart TV",
+      "summary": "用 Android TV 遥控器跑卡丁车，开启儿童驾驶辅助，或扫右上角二维码把同一局域网的手机变成手柄。",
+      "summaryEn": "Race with your Android TV remote and kid-friendly driving assists. Scan the QR code to use your phone as a LAN gamepad.",
+      "description": "基于 SuperTuxKart 的 Android TV 卡丁车竞速游戏。用电视遥控器选车、选赛道并参赛，儿童驾驶辅助提供自动油门、转向纠偏和卡住时的自动救援。扫描游戏右上角的二维码，在同一局域网内用手机浏览器当手柄。把游戏添加到 GenTV 首页第一行并授权后，聚焦图标即可通过快捷卡片直达单人竞速、故事模式和游戏设置。",
+      "descriptionEn": "A kart racer for Android TV based on SuperTuxKart. Use your TV remote to pick a kart and track and start racing. Kids' driving assists include auto acceleration, steering correction and automatic rescue when stuck. Scan the onscreen QR code in the upper right to use a phone browser as a controller on the same local network. Add the game to the first row of GenTV Home and allow Home content to open Single Race, Story Mode or Settings from the shortcut cards.",
+      "author": "backrt",
+      "authorEn": "backrt",
       "tags": [
-        "文件管理",
-        "文件夹书签",
-        "GHCP 1"
+        "游戏",
+        "竞速",
+        "儿童辅助",
+        "电视遥控",
+        "手机手柄"
       ],
       "tagsEn": [
-        "File management",
-        "Folder bookmarks",
-        "GHCP 1"
+        "Games",
+        "Racing",
+        "Kids' assists",
+        "TV remote",
+        "Phone gamepad"
       ],
       "homeShows": [
-        "文件夹书签",
-        "存储位置",
-        "常用文件夹"
+        "单人竞速",
+        "故事模式",
+        "游戏设置"
       ],
       "homeShowsEn": [
-        "Folder bookmarks",
-        "Storage locations",
-        "Common folders"
+        "Single Race",
+        "Story Mode",
+        "Settings"
       ],
+      "versionName": "1.5",
       "screenshots": [
         {
-          "file": "materialfiles-gentv-home.jpg",
-          "caption": "桌面内容：书签、存储位置和常用文件夹",
-          "captionEn": "On Home: bookmarks, storage locations and common folders"
+          "file": "minikart-tv-gentv-home.webp",
+          "caption": "GenTV 桌面三卡：快速直达单人竞速、故事模式与游戏设置",
+          "captionEn": "GenTV Home three-card view: go straight to Single Race, Story Mode, or Settings"
         },
         {
-          "file": "materialfiles-files.jpg",
-          "caption": "应用内：内部存储与文件夹列表",
-          "captionEn": "In the app: internal storage and folder list"
+          "file": "minikart-tv-main-menu.webp",
+          "caption": "应用内：主菜单和右上角手机手柄二维码",
+          "captionEn": "In the app: main menu and phone controller QR code"
         },
         {
-          "file": "materialfiles-downloads.jpg",
-          "caption": "应用内：下载目录",
-          "captionEn": "In the app: Downloads folder"
+          "file": "minikart-tv-kart-select.webp",
+          "caption": "应用内：单人竞速选车和右上角扫码手柄入口",
+          "captionEn": "In the app: single race kart selection and controller QR code"
         },
         {
-          "file": "materialfiles-pictures.jpg",
-          "caption": "应用内：图片目录",
-          "captionEn": "In the app: Pictures folder"
+          "file": "minikart-tv-tracks.webp",
+          "caption": "应用内：从 44 条赛道中选择比赛场地",
+          "captionEn": "In the app: choose from 44 tracks"
         },
         {
-          "file": "materialfiles-settings.jpg",
-          "caption": "设置：界面语言、主题和默认文件夹",
-          "captionEn": "Settings: interface language, theme and default folder"
+          "file": "minikart-tv-race.webp",
+          "caption": "应用内：3D 赛道实机比赛与儿童辅助驾驶",
+          "captionEn": "In the app: live 3D racing with kids' driving assists"
+        },
+        {
+          "file": "minikart-tv-settings.webp",
+          "caption": "应用内：常规设置中的儿童驾驶辅助和手机手柄",
+          "captionEn": "In the app: General settings for kids' assists and the phone controller"
         }
       ],
-      "repository": "backrt/MaterialFiles",
-      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
-    },
-    {
-      "id": "qishui-music-tv",
-      "package": "com.earthpanda.qishuimusictv",
-      "source": "community",
-      "name": "汽水音乐 TV",
-      "nameEn": "Qishui Music TV",
-      "summary": "聚焦图标即可在桌面控制音乐，查看封面与歌词。",
-      "summaryEn": "Focus its icon to control music and see artwork and lyrics on Home.",
-      "description": "面向 Android TV 的非官方汽水音乐客户端，提供听歌模式、推荐歌单、排行榜和搜索。将 GenTV 设为系统默认桌面，加入首页第一行并允许桌面内容后，可在首页播放或暂停、切换歌曲、查看歌词与进度。需要 Android 8.0 及以上、GenTV 3.7.30 及以上；曲目与播放可用性取决于上游接口、网络和曲目权益。",
-      "descriptionEn": "An unofficial Qishui Music client for Android TV, with listening modes, playlists, charts and search. Set GenTV as the system default Home, add the app to its first row and allow Home content to play or pause, change tracks and see lyrics and progress. Requires Android 8.0+ and GenTV 3.7.30+. Tracks and playback depend on upstream services, network access and music rights.",
-      "author": "QishuiMusicTV 开发者",
-      "authorEn": "QishuiMusicTV developers",
-      "tags": [
-        "音乐",
-        "歌词",
-        "桌面播控",
-        "Android 8+"
-      ],
-      "tagsEn": [
-        "Music",
-        "Lyrics",
-        "Home controls",
-        "Android 8+"
-      ],
-      "homeShows": [
-        "桌面播放控制",
-        "同步歌词",
-        "专辑封面"
-      ],
-      "homeShowsEn": [
-        "Playback controls",
-        "Synced lyrics",
-        "Album artwork"
-      ],
-      "versionName": "1.0.2",
-      "minHostVersion": "3.7.30",
-      "screenshots": [
-        {
-          "file": "qishui-music-home.webp",
-          "caption": "桌面内容：音乐控制、歌词与进度",
-          "captionEn": "On Home: music controls, lyrics and progress"
-        },
-        {
-          "file": "qishui-music-app.webp",
-          "caption": "应用内：听歌模式与推荐入口",
-          "captionEn": "In the app: listening modes and recommendations"
-        },
-        {
-          "file": "qishui-music-charts.webp",
-          "caption": "应用内：排行榜与歌曲",
-          "captionEn": "In the app: charts and tracks"
-        }
-      ],
-      "repository": "earthpanda/QishuiMusicTV",
-      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7",
-      "apk": {
-        "file": "qishui-music-tv-v1.0.2-code4.apk",
-        "versionName": "1.0.2",
-        "versionCode": 4,
-        "size": 69533011,
-        "sha256": "054dcec4f35b31c45f8dc30ec6933a4df635967731b4e915e7a784ca079c44e3"
-      }
+      "repository": "backrt/stk-code",
+      "signingCertificateSha256": "90f7ea0d97e74f482ca8da15c0844e717d4cc4b74ce04b135be5c3020376a122"
     },
     {
       "id": "omnicast",
@@ -721,366 +1255,6 @@
         "size": 20011419,
         "sha256": "2752953efbf8c6c19792c6feb68368ad3ed037a1970a3f9c1e79ca1345b603b1"
       }
-    },
-    {
-      "id": "newpipe",
-      "package": "org.schabi.newpipe",
-      "source": "community",
-      "name": "NewPipe 定制版",
-      "nameEn": "NewPipe Custom",
-      "summary": "免登录浏览公开视频，从 GenTV 首页直达视频和音乐分类。",
-      "summaryEn": "Browse public videos without signing in and open video and music categories from GenTV Home.",
-      "description": "基于 NewPipe 的 Android 客户端。GenTV 适配版为游客提供视频和音乐分类入口，卡片封面未就绪时显示内置配图。将扩展加入 GenTV 首页并允许桌面内容后，聚焦应用图标即可查看可用入口。",
-      "descriptionEn": "An Android client based on NewPipe. This GenTV port provides guest shortcuts to video and music categories and uses bundled artwork while covers load. Add it to GenTV Home and allow Home content, then focus its icon to see the available shortcuts.",
-      "author": "NewPipe 团队 / earthpanda 适配",
-      "authorEn": "Team NewPipe / GenTV port by earthpanda",
-      "tags": [
-        "视频",
-        "音乐",
-        "开源"
-      ],
-      "tagsEn": [
-        "Video",
-        "Music",
-        "Open source"
-      ],
-      "homeShows": [
-        "游客视频入口",
-        "音乐分类",
-        "主题封面"
-      ],
-      "homeShowsEn": [
-        "Guest video shortcuts",
-        "Music categories",
-        "Cover artwork"
-      ],
-      "versionName": "0.29.4",
-      "screenshots": [
-        {
-          "file": "newpipe-gentv-home.webp",
-          "caption": "GenTV 首页的视频卡片及搜索、订阅和播放列表入口",
-          "captionEn": "Video cards and shortcuts to search, subscriptions and playlists on GenTV Home"
-        },
-        {
-          "file": "newpipe-search.png",
-          "caption": "YouTube 搜索框与电视屏幕键盘",
-          "captionEn": "YouTube search with the TV on-screen keyboard"
-        },
-        {
-          "file": "newpipe-bookmarks.png",
-          "caption": "收藏播放列表的空列表画面",
-          "captionEn": "Empty bookmarked playlists page"
-        },
-        {
-          "file": "newpipe-settings.png",
-          "caption": "影音、下载、外观和更新设置",
-          "captionEn": "Settings for video and audio, downloads, appearance and updates"
-        }
-      ],
-      "repository": "earthpanda/newpipe-custom",
-      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
-    },
-    {
-      "id": "tvbox",
-      "package": "com.github.tvbox.osc.jun",
-      "source": "community",
-      "name": "TVBox 定制版",
-      "nameEn": "TVBox Custom",
-      "summary": "用 GenTV 首页的九张卡片直达搜索、直播、历史和文件传输。",
-      "summaryEn": "Open search, live TV, history and file transfers from nine cards on GenTV Home.",
-      "description": "面向 Android TV 的 TVBox 定制版。GenTV 首页按四列排列九张卡片，提供配置、导入、搜索、直播、观看历史、片源管理和文件传输等入口。视频与直播内容取决于用户配置的来源。",
-      "descriptionEn": "A TVBox build for Android TV. Its GenTV Home grid presents nine cards across four columns for setup, import, search, live TV, viewing history, source management and file transfers. Available video and live TV content depends on the sources you configure.",
-      "author": "TVBox 开源项目贡献者 / earthpanda 适配",
-      "authorEn": "TVBox contributors / GenTV port by earthpanda",
-      "tags": [
-        "电视",
-        "视频",
-        "直播"
-      ],
-      "tagsEn": [
-        "TV",
-        "Video",
-        "Live TV"
-      ],
-      "homeShows": [
-        "搜索与直播",
-        "观看历史",
-        "文件传输"
-      ],
-      "homeShowsEn": [
-        "Search and live TV",
-        "Viewing history",
-        "File transfers"
-      ],
-      "versionName": "1.0.1",
-      "screenshots": [
-        {
-          "file": "tvbox-gentv-home.png",
-          "caption": "GenTV 首页九卡，含片源配置、搜索、历史和文件传输",
-          "captionEn": "Nine GenTV Home cards for sources, search, history and file transfer"
-        },
-        {
-          "file": "tvbox-home.png",
-          "caption": "应用首页的功能导航与豆瓣热播海报",
-          "captionEn": "App home with feature shortcuts and popular titles from Douban"
-        },
-        {
-          "file": "tvbox-search.png",
-          "caption": "影视搜索、遥控器键盘、热门词和搜索历史",
-          "captionEn": "Video search with a remote-friendly keyboard, trending terms and history"
-        },
-        {
-          "file": "tvbox-settings.png",
-          "caption": "片源、播放器、解码和画面选项",
-          "captionEn": "Settings for sources, player, decoding and display"
-        }
-      ],
-      "repository": "earthpanda/tvbox-custom",
-      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
-    },
-    {
-      "id": "localsend",
-      "package": "org.localsend.localsend_app",
-      "source": "community",
-      "name": "LocalSend 定制版",
-      "nameEn": "LocalSend Custom",
-      "summary": "局域网收发文件。当前 APK 为 armeabi-v7a，需 Android 7.0 或以上。",
-      "summaryEn": "Send files over your local network. The APK requires armeabi-v7a and Android 7.0 or later.",
-      "description": "在同一局域网的设备之间发送和接收文件。GenTV 首页提供九张传输和设置快捷卡片。当前发布的 APK 面向支持 32 位 ARM（armeabi-v7a）的设备，最低要求 Android 7.0。",
-      "descriptionEn": "Send and receive files between devices on the same local network. GenTV Home provides nine cards for transfers and settings. This release is for devices that support 32-bit ARM (armeabi-v7a) and requires Android 7.0 or later.",
-      "author": "LocalSend 贡献者 / earthpanda 适配",
-      "authorEn": "LocalSend contributors / GenTV port by earthpanda",
-      "tags": [
-        "局域网",
-        "文件传输",
-        "开源"
-      ],
-      "tagsEn": [
-        "Local network",
-        "File sharing",
-        "Open source"
-      ],
-      "homeShows": [
-        "发送文件",
-        "接收文件",
-        "传输设置"
-      ],
-      "homeShowsEn": [
-        "Send files",
-        "Receive files",
-        "Transfer settings"
-      ],
-      "versionName": "1.19.1",
-      "screenshots": [
-        {
-          "file": "localsend-gentv-home.png",
-          "caption": "GenTV 首页九卡，含收发文件、接收记录和网络诊断",
-          "captionEn": "Nine GenTV Home cards for transfers, receive history and network diagnostics"
-        },
-        {
-          "file": "localsend-receive.png",
-          "caption": "接收页显示本机别名与网页接收入口",
-          "captionEn": "Receive page with the device alias and a receive-via-link option"
-        },
-        {
-          "file": "localsend-send.png",
-          "caption": "发送页的文件类型选项和附近设备区",
-          "captionEn": "Send page with file type options and nearby device discovery"
-        },
-        {
-          "file": "localsend-settings.png",
-          "caption": "主题、语言、快速保存和 PIN 设置",
-          "captionEn": "Settings for theme, language, quick save and PIN"
-        }
-      ],
-      "repository": "earthpanda/localsend-custom",
-      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
-    },
-    {
-      "id": "jellyfin",
-      "package": "org.jellyfin.androidtv.backrt",
-      "source": "community",
-      "name": "Jellyfin",
-      "nameEn": "Jellyfin",
-      "summary": "连接个人 Jellyfin 媒体服务器，在桌面直接续播最近影片。",
-      "summaryEn": "Connect to your Jellyfin server and resume recent movies and shows from Home.",
-      "description": "开源自由软件媒体系统的官方 Android TV 客户端适配版。支持连接自建 Jellyfin 服务端、浏览电影/剧集媒体库与直播电视；加入 GenTV 首页第一行后，聚焦应用图标即可在桌面展示最近观看与续播海报，遥控器点击直达对应影片。",
-      "descriptionEn": "Community TV build of the open-source Jellyfin media client. Stream movies, series and live TV from your own Jellyfin server. When placed on GenTV's first Home row, focusing the icon reveals your continue-watching artwork and opens playback in one click.",
-      "author": "Jellyfin Contributors",
-      "authorEn": "Jellyfin Contributors",
-      "tags": [
-        "媒体库",
-        "开源",
-        "自建影音"
-      ],
-      "tagsEn": [
-        "Media server",
-        "Open source",
-        "Self-hosted"
-      ],
-      "homeShows": [
-        "继续观看",
-        "媒体库海报",
-        "一键续播"
-      ],
-      "homeShowsEn": [
-        "Continue watching",
-        "Artwork cards",
-        "Quick resume"
-      ],
-      "screenshots": [
-        {
-          "file": "jellyfin-gentv-home.jpg",
-          "caption": "桌面内容：聚焦显示最近观看海报与续播入口",
-          "captionEn": "On Home: continue watching posters when focused"
-        },
-        {
-          "file": "jellyfin-app-home.jpg",
-          "caption": "应用内：媒体库首页推荐与最新片单",
-          "captionEn": "In the app: home rows and latest media"
-        },
-        {
-          "file": "jellyfin-app-library.jpg",
-          "caption": "应用内：影片分类与海报墙浏览",
-          "captionEn": "In the app: library poster grid"
-        },
-        {
-          "file": "jellyfin-app-detail.jpg",
-          "caption": "应用内：影片详情、演职员与播放操作",
-          "captionEn": "In the app: item details and playback"
-        },
-        {
-          "file": "jellyfin-app-settings.jpg",
-          "caption": "设置：服务器账号与播放偏好配置",
-          "captionEn": "Settings: server account and playback options"
-        }
-      ],
-      "repository": "backrt/jellyfin-androidtv",
-      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
-    },
-    {
-      "id": "nova",
-      "package": "org.courville.nova.backrt",
-      "source": "community",
-      "name": "NOVA Video Player",
-      "nameEn": "NOVA Video Player",
-      "summary": "本地与 SMB/UPnP 局域网影音播放器，桌面直达媒体分类。",
-      "summaryEn": "Local and SMB/UPnP network video player with Home shortcuts to your library.",
-      "description": "开源全能本地/局域网视频播放器（原 Archos Video）。支持 SMB、FTP、SFTP、UPnP 与外置存储自动刮削海报墙，内置字幕下载与硬件解码；接入 GHCP 1 后可在 GenTV 桌面直接展示内部存储、网络共享、电影、剧集与搜索等快捷入口。",
-      "descriptionEn": "Open-source universal video player for local storage, USB drives and SMB/UPnP network shares with automatic metadata scraping. With GHCP 1 support, GenTV Home displays direct shortcuts to internal storage, network shares, movies, TV shows and search.",
-      "author": "Courville Software",
-      "authorEn": "Courville Software",
-      "tags": [
-        "本地播放",
-        "SMB/NAS",
-        "开源播放器"
-      ],
-      "tagsEn": [
-        "Local player",
-        "SMB/NAS",
-        "Open source"
-      ],
-      "homeShows": [
-        "最近播放",
-        "局域网共享",
-        "媒体分类入口"
-      ],
-      "homeShowsEn": [
-        "Recent playback",
-        "Network shares",
-        "Library shortcuts"
-      ],
-      "screenshots": [
-        {
-          "file": "nova-gentv-home.jpg",
-          "caption": "桌面内容：存储位置与影音分类快捷卡片",
-          "captionEn": "On Home: storage and media category shortcuts"
-        },
-        {
-          "file": "nova-app-home.jpg",
-          "caption": "应用内：电视端主界面与分类导航",
-          "captionEn": "In the app: TV main menu and categories"
-        },
-        {
-          "file": "nova-app-movies.jpg",
-          "caption": "应用内：自动刮削的电影海报墙",
-          "captionEn": "In the app: scraped movie poster library"
-        },
-        {
-          "file": "nova-app-network.jpg",
-          "caption": "应用内：SMB / UPnP 局域网共享浏览",
-          "captionEn": "In the app: SMB and UPnP network browser"
-        },
-        {
-          "file": "nova-app-settings.jpg",
-          "caption": "设置：解码器、字幕与媒体库偏好",
-          "captionEn": "Settings: decoder, subtitles and library options"
-        }
-      ],
-      "repository": "backrt/aos-AVP",
-      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
-    },
-    {
-      "id": "streamyfin",
-      "package": "com.fredrikburmester.streamyfin.backrt",
-      "source": "community",
-      "name": "Streamyfin",
-      "nameEn": "Streamyfin",
-      "summary": "现代跨平台 Jellyfin 客户端，桌面展示正在观看进度与海报。",
-      "summaryEn": "Modern Jellyfin client showing your in-progress movies and episodes on Home.",
-      "description": "基于 React Native / Expo 打造的现代化 Jellyfin 客户端，支持多服务器切换、精细化筛选、片库浏览与 Seerr 求片集成。加入 GenTV 首页第一行后，可在桌面以网格海报展示正在观看与近期内容及播放进度，点击直达详情或播放。",
-      "descriptionEn": "A modern cross-platform Jellyfin client built with Expo, featuring smooth library browsing, filtering and Seerr integration. When pinned to GenTV's first row, its Home grid highlights your in-progress titles with cover art and progress bars.",
-      "author": "Fredrik Burmester",
-      "authorEn": "Fredrik Burmester",
-      "tags": [
-        "Jellyfin",
-        "现代化 UI",
-        "开源"
-      ],
-      "tagsEn": [
-        "Jellyfin",
-        "Modern UI",
-        "Open source"
-      ],
-      "homeShows": [
-        "播放进度",
-        "封面网格",
-        "最近片单"
-      ],
-      "homeShowsEn": [
-        "Watch progress",
-        "Poster grid",
-        "Recent titles"
-      ],
-      "screenshots": [
-        {
-          "file": "streamyfin-gentv-home.jpg",
-          "caption": "桌面内容：正在观看海报与播放进度条",
-          "captionEn": "On Home: in-progress posters and progress bar"
-        },
-        {
-          "file": "streamyfin-app-home.jpg",
-          "caption": "应用内：片库首页与继续观看",
-          "captionEn": "In the app: library home and continue watching"
-        },
-        {
-          "file": "streamyfin-app-library.jpg",
-          "caption": "应用内：媒体库筛选与海报浏览",
-          "captionEn": "In the app: library filters and poster view"
-        },
-        {
-          "file": "streamyfin-app-search.jpg",
-          "caption": "应用内：全局片源搜索",
-          "captionEn": "In the app: global media search"
-        },
-        {
-          "file": "streamyfin-app-settings.jpg",
-          "caption": "设置：服务器连接与播放器选项",
-          "captionEn": "Settings: server connection and player preferences"
-        }
-      ],
-      "repository": "backrt/streamyfin",
-      "signingCertificateSha256": "e090824862d33b858fd57cff71da58a7c746b7452deba62513b9ffc9855ae2fb"
     },
     {
       "id": "hotview",
@@ -1673,78 +1847,6 @@
       ],
       "repository": "aitvbee/tvbee-sender",
       "signingCertificateSha256": "d7ae4e0057c56bffc40ec260466347ab2f3abafacc778ab87d127c9e443426c1"
-    },
-    {
-      "id": "minikart-tv",
-      "package": "com.backrt.kidskart",
-      "source": "official",
-      "name": "萌宠卡丁车",
-      "nameEn": "Mini Kart TV",
-      "summary": "用 Android TV 遥控器跑卡丁车，开启儿童驾驶辅助，或扫右上角二维码把同一局域网的手机变成手柄。",
-      "summaryEn": "Race with your Android TV remote and kid-friendly driving assists. Scan the QR code to use your phone as a LAN gamepad.",
-      "description": "基于 SuperTuxKart 的 Android TV 卡丁车竞速游戏。用电视遥控器选车、选赛道并参赛，儿童驾驶辅助提供自动油门、转向纠偏和卡住时的自动救援。扫描游戏右上角的二维码，在同一局域网内用手机浏览器当手柄。把游戏添加到 GenTV 首页第一行并授权后，聚焦图标即可通过快捷卡片直达单人竞速、故事模式和游戏设置。",
-      "descriptionEn": "A kart racer for Android TV based on SuperTuxKart. Use your TV remote to pick a kart and track and start racing. Kids' driving assists include auto acceleration, steering correction and automatic rescue when stuck. Scan the onscreen QR code in the upper right to use a phone browser as a controller on the same local network. Add the game to the first row of GenTV Home and allow Home content to open Single Race, Story Mode or Settings from the shortcut cards.",
-      "author": "backrt",
-      "authorEn": "backrt",
-      "tags": [
-        "游戏",
-        "竞速",
-        "儿童辅助",
-        "电视遥控",
-        "手机手柄"
-      ],
-      "tagsEn": [
-        "Games",
-        "Racing",
-        "Kids' assists",
-        "TV remote",
-        "Phone gamepad"
-      ],
-      "homeShows": [
-        "单人竞速",
-        "故事模式",
-        "游戏设置"
-      ],
-      "homeShowsEn": [
-        "Single Race",
-        "Story Mode",
-        "Settings"
-      ],
-      "versionName": "1.5",
-      "screenshots": [
-        {
-          "file": "minikart-tv-gentv-home.webp",
-          "caption": "GenTV 桌面三卡：快速直达单人竞速、故事模式与游戏设置",
-          "captionEn": "GenTV Home three-card view: go straight to Single Race, Story Mode, or Settings"
-        },
-        {
-          "file": "minikart-tv-main-menu.webp",
-          "caption": "应用内：主菜单和右上角手机手柄二维码",
-          "captionEn": "In the app: main menu and phone controller QR code"
-        },
-        {
-          "file": "minikart-tv-kart-select.webp",
-          "caption": "应用内：单人竞速选车和右上角扫码手柄入口",
-          "captionEn": "In the app: single race kart selection and controller QR code"
-        },
-        {
-          "file": "minikart-tv-tracks.webp",
-          "caption": "应用内：从 44 条赛道中选择比赛场地",
-          "captionEn": "In the app: choose from 44 tracks"
-        },
-        {
-          "file": "minikart-tv-race.webp",
-          "caption": "应用内：3D 赛道实机比赛与儿童辅助驾驶",
-          "captionEn": "In the app: live 3D racing with kids' driving assists"
-        },
-        {
-          "file": "minikart-tv-settings.webp",
-          "caption": "应用内：常规设置中的儿童驾驶辅助和手机手柄",
-          "captionEn": "In the app: General settings for kids' assists and the phone controller"
-        }
-      ],
-      "repository": "backrt/stk-code",
-      "signingCertificateSha256": "90f7ea0d97e74f482ca8da15c0844e717d4cc4b74ce04b135be5c3020376a122"
     },
     {
       "id": "chinesepoetry",

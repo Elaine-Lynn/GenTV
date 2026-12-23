@@ -91,9 +91,6 @@
     <string name="ext_preview">扩展截图</string>
     <string name="ext_preview_failed">暂时无法加载截图</string>
     <string name="ext_options">管理</string>
-    <string name="ext_lan_needs">需 Android 7.0 及以上，支持 32 位 ARM 应用。</string>
-    <string name="ext_album_needs">需登录当贝账号。</string>
-    <string name="ext_store_needs">需 Android 8.0 及以上。</string>
     <string name="ext_more">关于</string>
     <string name="ext_retry_download">重新下载</string>
     <string name="ext_unavailable">暂无可用安装包</string>
@@ -103,6 +100,5 @@
     <string name="ext_discover">去发现扩展</string>
     <string name="ext_offline">目录连接失败，本机扩展仍可用</string>
     <string name="ext_blocked">儿童保护已开启</string>
-    <string name="ext_music_needs">需 Android 8.0 及以上，GenTV 须为默认桌面。</string>
     <string name="ext_mine">我的扩展</string>
 </resources>

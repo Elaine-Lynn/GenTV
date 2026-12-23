@@ -113,25 +113,17 @@ class ExtensionScreen extends FrameLayout {
     ImageView cover(StoreEntry entry) {
         ImageView image = new ImageView(page);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        if (entry.art.cover != 0) {
-            image.setImageResource(entry.art.cover);
-        } else {
-            Drawable art = page.installedBanner(entry);
-            if (art == null) {
-                art = page.installedIcon(entry);
-                image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                image.setPadding(0, px(15), 0, px(15));
-            }
-            image.setBackgroundColor(0xff324766);
-            if (art != null) {
-                image.setImageDrawable(art);
-            } else {
-                image.setImageResource(R.drawable.ic_qs_extensions);
-                if (!entry.iconUrl.isEmpty()) {
-                    page.loadCover(entry.iconUrl, 258, image, px(15));
-                }
-            }
+        image.setBackgroundColor(0xff324766);
+        // The installed app's own art stands in until the catalogue's cover is there, and when there is none.
+        Drawable art = page.installedBanner(entry);
+        if (art == null) {
+            art = page.installedIcon(entry);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            image.setPadding(0, px(15), 0, px(15));
         }
+        if (art != null) image.setImageDrawable(art);
+        else image.setImageResource(R.drawable.ic_qs_extensions);
+        page.loadCover(entry.iconUrl, 258, image, px(15));
         return image;
     }
 
@@ -155,7 +147,7 @@ class ExtensionScreen extends FrameLayout {
     }
 
     String intro(StoreEntry entry) {
-        if (entry.art.intro != 0) return str(entry.art.intro);
+        if (!entry.presentation.intro.isEmpty()) return entry.presentation.intro;
         return entry.listed && !entry.subtitle.isEmpty() ? entry.subtitle : entry.description;
     }
 

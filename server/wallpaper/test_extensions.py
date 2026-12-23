@@ -44,18 +44,17 @@ class ExtensionsTest(unittest.TestCase):
     def test_shipped_catalog_lists_only_the_released_extensions(self):
         result = extensions.manifest('https://api.gentv.app/tv', SHIPPED, self.root, self.root / 'mirror',
                                      user_agent='GenTV/3.7.33')['extensions']
+        # The TV shows entries in this order.
         self.assertEqual([e['package'] for e in result],
-                         ['com.gentv.weather', 'com.example.lanterntv',
-                          'com.earthpanda.hongguotv', 'com.ai.playtv', 'com.xingxuan.tv',
-                          'com.dangbei.yungallery', 'org.smarttube.stable.backrt',
-                          'com.lagradost.cloudstream3.backrt', 'com.xx.blbl.backrt', 'me.zhanghai.android.files.backrt',
-                          'com.earthpanda.qishuimusictv', 'com.backrt.screencast.tv',
-                          'org.schabi.newpipe', 'com.github.tvbox.osc.jun', 'org.localsend.localsend_app',
-                          'org.jellyfin.androidtv.backrt', 'org.courville.nova.backrt',
-                          'com.fredrikburmester.streamyfin.backrt', 'com.earthpanda.hotview',
-                          'org.azahar_emu.azahar', 'com.amaze.filemanager', 'com.oriontv',
+                         ['com.gentv.weather', 'com.earthpanda.qishuimusictv', 'com.dangbei.yungallery',
+                          'com.xx.blbl.backrt', 'org.localsend.localsend_app', 'org.jellyfin.androidtv.backrt',
+                          'org.smarttube.stable.backrt', 'com.github.tvbox.osc.jun', 'me.zhanghai.android.files.backrt',
+                          'com.xingxuan.tv', 'com.example.lanterntv', 'com.earthpanda.hongguotv', 'com.ai.playtv',
+                          'org.schabi.newpipe', 'com.lagradost.cloudstream3.backrt', 'org.courville.nova.backrt',
+                          'com.fredrikburmester.streamyfin.backrt', 'com.backrt.kidskart', 'com.backrt.screencast.tv',
+                          'com.earthpanda.hotview', 'org.azahar_emu.azahar', 'com.amaze.filemanager', 'com.oriontv',
                           'org.supertuxkart.stk', 'com.limelight.noir', 'com.yexingyu.nuvio',
-                          'com.kuaishoutv.tv', 'com.earthpanda.newsnow', 'app.tvbee.send', 'com.backrt.kidskart',
+                          'com.kuaishoutv.tv', 'com.earthpanda.newsnow', 'app.tvbee.send',
                           'com.chinesepoetry.tv', 'com.backrt.gameontv'])
         self.assertEqual([e['id'] for e in result if e['source'] == 'official'],
                          ['gen-weather', 'minikart-tv', 'game-on-tv'])
@@ -141,6 +140,34 @@ class ExtensionsTest(unittest.TestCase):
                 self.assertEqual((header[:4], header[8:]), (b'RIFF', b'WEBP'))
                 self.assertLess((SHIPPED / filename).stat().st_size, extensions.MAX_IMAGE_BYTES)
 
+    def test_catalogue_carries_the_presentation_tvs_no_longer_bundle(self):
+        items = {e['id']: e for e in extensions.manifest('https://x/tv', SHIPPED, self.root, self.root / 'mirror',
+                                                         user_agent='GenTV/3.7.38')['extensions']}
+        self.assertEqual({e.get('category') for e in items.values()}, {None, *extensions.CATEGORIES})
+        weather = items['gen-weather']
+        self.assertEqual((weather['category'], weather['headline'], weather['headlineEn']),
+                         ('tools', '出门前，看一眼天气', 'Before you head out'))
+        self.assertTrue(weather['icon'].startswith('https://x/tv/extensions/gen-weather-cover.jpg?v='))
+        self.assertIn('notice', items['qishui-music-tv'])
+        self.assertEqual({i for i, e in items.items() if 'requirement' in e}, {'yun-gallery', 'localsend', 'tvbee-store'})
+        # Released TVs draw their bundled star cover for the old ID; under this one they use the app's own banner.
+        self.assertNotIn('xingxuan-tv', items)
+        self.assertEqual(items['tvbee-store']['category'], 'tools')
+        self.assertNotIn('icon', next(r for r in extensions.catalog_entries(SHIPPED) if r['id'] == 'tvbee-store'))
+
+    def test_presentation_fields_are_checked(self):
+        pair = {'headline': '标题', 'headlineEn': 'Title', 'intro': '第一行\n第二行', 'introEn': 'Intro'}
+        self.write(entry(**pair, category='tools', notice='提示', noticeEn='Note'))
+        item = extensions.manifest('https://x/tv', self.root)['extensions'][0]
+        self.assertEqual({k: item[k] for k in pair}, pair)
+        self.assertEqual(item['notice'], '提示')
+        self.assertNotIn('requirement', item)
+        for bad in ({'category': 'games'}, {'category': None}, {'headline': '标题', 'headlineEn': 'Title'},
+                    {'notice': '提示'}, {'noticeEn': 'Note'}, dict(pair, headline='长' * 41), dict(pair, introEn=' ')):
+            with self.subTest(bad=bad):
+                self.write(entry(**bad))
+                self.assertEqual(extensions.manifest('https://x/tv', self.root)['extensions'], [])
+
     def test_screenshot_urls_follow_content(self):
         self.write(entry())
         first = extensions.manifest('https://x/tv/', self.root)['extensions'][0]['screenshots'][0]['url']
@@ -168,25 +195,25 @@ class ExtensionsTest(unittest.TestCase):
                 self.assertEqual(item['apk']['url'], 'https://x/tv/releases/' + apk)
                 self.assertEqual(item['apk']['signingCertificateSha256'], identity['certificate'])
 
-    def test_xingxuan_mirrors_from_tvbee_store_repository(self):
-        row = next(e for e in extensions.catalog_entries(SHIPPED) if e['id'] == 'xingxuan-tv')
+    def test_tvbee_store_mirrors_from_tvbee_store_repository(self):
+        row = next(e for e in extensions.catalog_entries(SHIPPED) if e['id'] == 'tvbee-store')
         self.assertEqual(row['repository'], 'aitvbee/tvbee-store')
         self.assertEqual(row['versionName'], '1.5.0')
         mirror = self.root / 'mirror'
         (mirror / 'apks').mkdir(parents=True)
         apk = 'gentv-ext-' + 'b' * 64 + '.apk'
         (mirror / 'apks' / apk).write_bytes(b'apk')
-        snapshot = {'xingxuan-tv': {'identity': extensions.mirror_identity(row),
+        snapshot = {'tvbee-store': {'identity': extensions.mirror_identity(row),
                                     'repository': {'stars': 10, 'forks': 1},
                                     'apk': {'file': apk, 'versionName': 'v1.5.0', 'versionCode': 8,
                                             'size': 3, 'sha256': 'b' * 64}}}
         extension_sync.write_snapshot(mirror, snapshot)
         with patch('urllib.request.urlopen', side_effect=AssertionError('API must not use the network')):
             items = extensions.manifest('https://x/tv', SHIPPED, self.root, mirror)['extensions']
-        xingxuan = next(e for e in items if e['id'] == 'xingxuan-tv')
-        self.assertEqual(xingxuan['repository']['fullName'], 'aitvbee/tvbee-store')
-        self.assertEqual(xingxuan['apk']['url'], 'https://x/tv/releases/' + apk)
-        self.assertEqual(xingxuan['apk']['signingCertificateSha256'], row['signingCertificateSha256'])
+        store = next(e for e in items if e['id'] == 'tvbee-store')
+        self.assertEqual(store['repository']['fullName'], 'aitvbee/tvbee-store')
+        self.assertEqual(store['apk']['url'], 'https://x/tv/releases/' + apk)
+        self.assertEqual(store['apk']['signingCertificateSha256'], row['signingCertificateSha256'])
 
     def test_omnicast_serves_the_pinned_tv_apk_without_a_host_version_gate(self):
         base = 'https://api.gentv.app/tv'

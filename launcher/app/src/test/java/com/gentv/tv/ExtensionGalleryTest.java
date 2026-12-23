@@ -6,8 +6,6 @@ import org.junit.Test;
 
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashSet;
-import java.util.Set;
 
 import static org.junit.Assert.*;
 
@@ -35,37 +33,12 @@ public class ExtensionGalleryTest {
                 new Shot("b", "", Shot.Surface.UNKNOWN))));
     }
 
-    @Test public void bundledCoversAreUniqueAndEditorialCopyIsPaired() {
-        Set<Integer> covers = new HashSet<>();
-        for (ExtensionArt art : ExtensionArt.values()) {
-            if (art.cover != 0) assertTrue(art.id, covers.add(art.cover));
-            if (art.cover == 0 || art == ExtensionArt.STREAMYFIN) {
-                assertEquals(0, art.headline);
-                assertEquals(0, art.intro);
-            } else {
-                assertNotEquals(0, art.headline);
-                assertNotEquals(0, art.intro);
-            }
+    @Test public void theCatalogueDecidesTheTab() {
+        assertSame(ExtensionGroup.VIDEO, ExtensionGroup.forCategory("entertainment"));
+        assertSame(ExtensionGroup.LIBRARY, ExtensionGroup.forCategory("home-media"));
+        assertSame(ExtensionGroup.TOOLS, ExtensionGroup.forCategory("tools"));
+        for (String unknown : new String[]{"", "games", "ALL", "MINE"}) {
+            assertSame(unknown, ExtensionGroup.ALL, ExtensionGroup.forCategory(unknown));
         }
-    }
-
-    @Test public void miniKartTvUsesEntertainmentAndRemoteArtwork() {
-        ExtensionArt art = ExtensionArt.forId("minikart-tv");
-        assertSame(ExtensionArt.MINIKART_TV, art);
-        assertSame(ExtensionArt.Group.VIDEO, art.group);
-        assertEquals(0, art.cover);
-    }
-
-    @Test public void knownArtworkHasUniqueIdsAndUnknownAppsStayDiscoverable() {
-        Set<String> ids = new HashSet<>();
-        for (ExtensionArt art : ExtensionArt.values()) {
-            assertTrue(ids.add(art.id));
-            assertSame(art, ExtensionArt.forId(art.id));
-            if (art != ExtensionArt.OTHER) assertNotEquals(ExtensionArt.Group.ALL, art.group);
-        }
-        assertSame(ExtensionArt.Group.ALL, ExtensionArt.forId("new-extension").group);
-        assertSame(ExtensionArt.Group.TOOLS, ExtensionArt.forId("gen-weather").group);
-        assertSame(ExtensionArt.Group.LIBRARY, ExtensionArt.forId("jellyfin").group);
-        assertSame(ExtensionArt.Group.VIDEO, ExtensionArt.forId("qishui-music-tv").group);
     }
 }
