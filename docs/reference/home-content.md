@@ -130,9 +130,9 @@ One app package serves every GenTV version. Read the capability fields of each r
 | `mediaGrid` (Boolean) | `media_grid` | 3.7.22 | Return `media_row` |
 | `musicPlayer`, `musicSeek` (integer) | `music_player` | 3.7.30 | Return a base template or `items: []`; also absent when the content area is too small |
 | `castPreview`, `castState` (Boolean) | Cast preview; its fields are not published yet | 3.7.34 | Do not use |
-| `layout` (integer) | `layout` | First release after 3.7.36 | Return `media_grid` or a base template |
+| `layout` (integer) | `layout` | 3.7.37 | Return `media_grid` or a base template |
 
-These have no capability field; older hosts ignore them and still show the content: `showCaption` (3.7.29), `imageAsBackground` and the `DEFAULT_GRID` declaration (3.7.30), and wallpaper showing through translucent `media_grid` pictures (first release after 3.7.36; older hosts draw a dark surface behind them).
+These have no capability field; older hosts ignore them and still show the content: `showCaption` (3.7.29), `imageAsBackground` and the `DEFAULT_GRID` declaration (3.7.30), and wallpaper showing through translucent `media_grid` pictures (first release from 3.7.37; older hosts draw a dark surface behind them).
 
 Choose from new to old: `layout` when advertised at the level you need, else `media_grid` when advertised and suitable, else a base template. Every provider **must** implement a base template. Keep the same `id`, `activity` and `actionId` for the same thing in every template, and cut the list to each template's own maximum. Keep `PROTOCOL_MAJOR` at 1; no current host finds an app that declares another value. A level 1 layout stays valid on hosts that advertise a higher level.
 
