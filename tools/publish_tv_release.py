@@ -35,6 +35,12 @@ EXTRA_CHANNELS = (
     ('emotnstore', 'EmotnStore'),
 )
 LICENSE_BUNDLE = 'launcher/app/build/outputs/distribution/GenTV-TV-release.zip'
+ENGLISH_SUMMARY_HEADING = re.compile(r'^##[^\S\n]+English[^\S\n]+summary[^\S\n]*$', re.IGNORECASE | re.MULTILINE)
+INLINE_RELEASE_MARKDOWN = re.compile(
+    r'(?<!`)(?P<ticks>`+)(?P<code>[^`]+)(?P=ticks)(?!`)'
+    r'|\[(?P<label>[^\[\]]+)\]\((?:[^()]|\([^()]*\))*\)'
+    r'|(?P<strong>\*\*|__)(?P<bold>.+?)(?P=strong)'
+)
 
 
 def _find_build_tool(sdk: Path, tool: str) -> Path:
@@ -169,6 +175,10 @@ def unique_json_keys(pairs):
     return obj
 
 
+def normalize_release_note_newlines(text):
+    return re.sub(r'\r\n|[\r\x85\u2028\u2029]', '\n', text)
+
+
 def load_release_notes(path):
     if path is None:
         return None
@@ -176,10 +186,53 @@ def load_release_notes(path):
     validate_release_notes(notes)
     normalized = {}
     for language, text in notes.items():
-        text = re.sub(r'\r\n|[\r\x85\u2028\u2029]', '\n', text).strip()
+        text = normalize_release_note_newlines(text).strip()
         if text:
             normalized[language] = text
     return normalized
+
+
+def plain_release_note_line(line):
+    def plain(match):
+        code = match.group('code')
+        if code is not None:
+            return code
+        return plain_release_note_line(match.group('label') or match.group('bold'))
+
+    return INLINE_RELEASE_MARKDOWN.sub(plain, line)
+
+
+def clean_release_notes_section(section):
+    section = re.sub(r'\A#[ \t]+[^\n]*(?:\n|$)', '', section.strip()).lstrip()
+    first, _, remainder = section.partition('\n')
+    metadata = plain_release_note_line(first)
+    package_metadata = 'com.gentv.tv' in metadata and re.search(r'code\d+', metadata, re.IGNORECASE)
+    if metadata.startswith('电视版') or package_metadata:
+        section = remainder
+
+    # Match the TV's plain-text release layout: headings sit directly above their bullet list.
+    section = re.sub(r'^(#{2,3}[ \t]+[^\n]+)\n(?:[ \t]*\n)+(?=[ \t]*[-*][ \t]+)', r'\1\n', section, flags=re.MULTILINE)
+    lines = []
+    for line in section.split('\n'):
+        line = line.strip()
+        line = re.sub(r'^#{2,3}[ \t]+(.*?)(?:[ \t]+#+)?$', r'\1', line)
+        line = re.sub(r'^[-*][ \t]+', '• ', line)
+        lines.append(plain_release_note_line(line).strip())
+    return re.sub(r'\n{3,}', '\n\n', '\n'.join(lines)).strip()
+
+
+def load_markdown_release_notes(path):
+    source = normalize_release_note_newlines(path.read_text(encoding='utf-8-sig'))
+    sections = ENGLISH_SUMMARY_HEADING.split(source, maxsplit=1)
+    if len(sections) == 2:
+        notes = {language: clean_release_notes_section(section) for language, section in zip(('zh', 'en'), sections)}
+    else:
+        text = clean_release_notes_section(sections[0])
+        language = 'zh' if re.search(r'[\u3400-\u4dbf\u4e00-\u9fff\U00020000-\U0002fa1f]', text) else 'en'
+        notes = {language: text}
+    notes = {language: text for language, text in notes.items() if text}
+    validate_release_notes(notes)
+    return notes
 
 
 def matching_release_notes(previous, metadata):
@@ -235,7 +288,9 @@ def main() -> None:
         help='How TVs offer this release: badge (red dot only), standard (default: dismissible, can skip this version), '
              'persistent (dismissible, no skip, again every boot) or force (cannot be dismissed)',
     )
-    p.add_argument('--release-notes-file', type=Path, help='Optional UTF-8 JSON file with zh and/or en release notes')
+    notes_input = p.add_mutually_exclusive_group()
+    notes_input.add_argument('--release-notes-file', type=Path, help='Optional UTF-8 JSON file with zh and/or en release notes')
+    notes_input.add_argument('--release-notes-md', type=Path, help='Optional UTF-8 GitHub Release Markdown with an English summary heading')
     p.add_argument('--prepare-only', action='store_true', help='Prepare all 3 channel APKs/manifests without publishing')
     p.add_argument('--github-only', action='store_true', help='Publish GitHub backup without changing the primary server')
     p.add_argument('--server-only', action='store_true', help='Explicit recovery option: publish primary server & channel directories only')
@@ -243,9 +298,11 @@ def main() -> None:
     a = p.parse_args()
     root = Path(__file__).resolve().parents[1]
     try:
-        release_notes = load_release_notes(a.release_notes_file)
+        release_notes = (load_markdown_release_notes(a.release_notes_md) if a.release_notes_md is not None
+                         else load_release_notes(a.release_notes_file))
     except (OSError, ValueError) as error:
-        p.error(f'--release-notes-file: {error}')
+        option = '--release-notes-md' if a.release_notes_md is not None else '--release-notes-file'
+        p.error(f'{option}: {error}')
 
     if not a.prepare_only and not a.github_only and not a.host:
         p.error('--host is required for primary publication')

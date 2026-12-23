@@ -30,7 +30,9 @@ GENTV_API_BASE_URL=https://your-api.example/tv/ \
 
 `work/tv-release-github/<versionName>/` 输出正式 APK、`config.json`、`SHA256SUMS.txt` 和含许可证的分发 ZIP。流程如下：
 
-使用 `--release-notes-file <文件>` 读取 UTF-8 JSON，文件根对象直接包含 `zh` 和／或 `en` 字符串。发布工具统一换行、去掉首尾空白，并把同一份 `releaseNotes` 放进主备清单。主接口响应和备用文件各自最多 65,536 UTF-8 字节，包含 JSON 转义和格式化开销。
+用 `--release-notes-md <文件>` 可直接读取 UTF-8 的 GitHub Release Markdown。工具以独立的 `## English summary` 标题分隔中英文（忽略大小写），移除文首标题和版本元信息，将小标题、列表及常用行内格式转成纯文本。没有英文分隔标题时，清洗后含汉字的正文归入 `zh`，否则归入 `en`。至少须有一门非空正文。
+
+也可使用 `--release-notes-file <文件>` 读取根对象包含 `zh` 和／或 `en` 字符串的 UTF-8 JSON。这两个参数互斥。常规发布省略两者时不写入 `releaseNotes`。指定文件后，同一份 `releaseNotes` 会写入主备清单。主接口响应和备用文件各自最多 65,536 UTF-8 字节，包含 JSON 转义和格式化开销。
 
 1. 验证正式 APK 和签名，用实际大小、摘要和版本生成独立 GitHub 配置。
 2. 上传附件到对应 `v<versionName>` Release，新 Release 先建草稿再公开；拒绝覆盖内容不同的已发布附件。
@@ -39,7 +41,7 @@ GENTV_API_BASE_URL=https://your-api.example/tv/ \
 
 主服务器另放两个渠道包：官网（`UMENG_CHANNEL=homepage`，`<API 地址>homepage/`）和 EmotnStore（`UMENG_CHANNEL=EmotnStore`，`<API 地址>emotnstore/`）。每个目录有版本化 APK、`latest.apk` 和 `latest.json`，不进入应用内更新清单。脚本从当前提交构建这两个包，做与主包相同的检查并核对渠道名，保存在 `work/tv-release-channels/<versionName>-<提交>/`；同一提交重试时复用，不重新编译。主包仍是事先构建并测试过的 `app-release.apk`，渠道构建后会恢复原文件。`--skip-channel-builds` 不处理这两个渠道。
 
-`--github-only` 只发布 GitHub，不构建渠道包；`--server-only` 用于明确的主服务器恢复操作。省略 `--release-notes-file` 时，优先沿用当前主清单的更新日志，再查找仓库发布目录的主备清单，两者均须匹配 `versionCode` 和 APK 的 `sha256`。新发布不能用本地重编译的同版本 APK 替换已经发布的正式附件；下一版应递增版本号。重试发布时使用同一批产物。
+`--github-only` 只发布 GitHub，不构建渠道包。`--server-only` 用于明确的主服务器恢复操作。恢复时省略两个更新日志参数，优先沿用当前主清单的更新日志，再查找仓库发布目录的主备清单，两者均须匹配 `versionCode` 和 APK 的 `sha256`。新发布不能用本地重编译的同版本 APK 替换已经发布的正式附件；下一版应递增版本号。重试发布时使用同一批产物。
 
 早期的 `server/wallpaper/update-fallback.json` 仍保留给旧客户端，新客户端改用根目录 `config.json`。旧 APK 需要升级一次包含新主备逻辑的主包；修改服务器不能给旧 APK 添加备用代码。
 

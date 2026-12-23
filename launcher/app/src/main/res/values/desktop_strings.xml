@@ -35,6 +35,8 @@
     <string name="update_available_detail">The package is verified after it downloads; then confirm the install on your TV.</string>
     <string name="update_new_version">New %1$s</string>
     <string name="update_release_notes">What’s New</string>
+    <string name="update_notes_scroll_hint">Press → to scroll</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Scroll · ← Back</string>
     <string name="update_downloading_title">Downloading %1$s</string>
     <string name="update_downloading_detail">%1$d%% downloaded. The package is verified when it finishes.</string>
     <string name="update_verifying">Verifying the package…</string>
