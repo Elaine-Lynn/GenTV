@@ -44,6 +44,7 @@ public final class RebuildCurtain extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
+        CompatApi.releaseOrientation(this);
         super.onCreate(state);
         Bitmap shown = frame;
         if (shown == null || shown.isRecycled() || state != null) {

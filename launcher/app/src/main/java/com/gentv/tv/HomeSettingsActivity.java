@@ -27,6 +27,7 @@ public class HomeSettingsActivity extends Activity implements HomeSetupFlow.Plat
     }
 
     @Override protected void onCreate(Bundle state) {
+        CompatApi.releaseOrientation(this);
         super.onCreate(state);
         FrameLayout backdrop = new FrameLayout(this);
         setContentView(backdrop);

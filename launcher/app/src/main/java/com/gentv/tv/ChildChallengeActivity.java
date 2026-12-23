@@ -11,6 +11,7 @@ public final class ChildChallengeActivity extends Activity {
     void resumePlayerAfterFinish(String pkg) { resumePlayer = pkg; }
 
     @Override protected void onCreate(Bundle state) {
+        CompatApi.releaseOrientation(this);
         super.onCreate(state);
         lock = new ChildLock(this);
     }

@@ -351,8 +351,9 @@ final class AppLibraryDialog {
         PackageManager pm = activity.getPackageManager();
         LOADER.execute(() -> {
             Drawable loaded;
-            try { loaded = app.loadIcon(pm); }
-            catch (RuntimeException unavailable) { loaded = null; }
+            try { loaded = AppIcons.fit(app.loadIcon(pm)); }
+            // An icon can be too large for this TV's memory (8000 x 8000 was seen).
+            catch (RuntimeException | LinkageError | OutOfMemoryError unavailable) { loaded = null; }
             Drawable result = loaded;
             main.post(() -> {
                 iconsLoading.remove(pkg);

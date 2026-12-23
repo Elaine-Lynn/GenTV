@@ -607,7 +607,7 @@ final class ShareCodeApkRepository {
             icon.setBounds(0, 0, size, size);
             icon.draw(new Canvas(preview));
             return preview;
-        } catch (PackageManager.NameNotFoundException | RuntimeException error) {
+        } catch (PackageManager.NameNotFoundException | RuntimeException | OutOfMemoryError error) {
             Log.w(TAG, "Could not read the downloaded APK icon", error);
             return null;
         }

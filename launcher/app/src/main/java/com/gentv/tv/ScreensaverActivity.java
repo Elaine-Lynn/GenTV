@@ -40,6 +40,7 @@ abstract class ScreensaverActivity extends Activity {
     }
 
     @Override protected void onCreate(Bundle state) {
+        CompatApi.releaseOrientation(this);
         super.onCreate(state);
         KEYS_FOR_HOME.clear();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);

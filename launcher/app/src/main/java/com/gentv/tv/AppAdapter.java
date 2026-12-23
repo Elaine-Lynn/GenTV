@@ -336,7 +336,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             catch (RuntimeException | LinkageError unreadable) { /* The package may have been removed mid-scan. */ }
             try { if (!icons) banner = loadBanner(pm, ri); }
             catch (RuntimeException | LinkageError | OutOfMemoryError unreadable) { /* Use the icon. */ }
-            try { if (icons || banner == null || folderIcon) icon = ri.loadIcon(pm); }
+            try { if (icons || banner == null || folderIcon) icon = AppIcons.fit(ri.loadIcon(pm)); }
             catch (RuntimeException | LinkageError | OutOfMemoryError unreadable) { /* Keep a text tile. */ }
             loaded.add(new LoadedApp(ri, label, banner, icon));
         }
@@ -539,14 +539,14 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             banner = bannerResource(pm, ri, appId);
             if (usableBanner(banner)) return banner;
         }
-        banner = ri.activityInfo.loadBanner(pm);
+        banner = AppIcons.fit(ri.activityInfo.loadBanner(pm));
         if (usableBanner(banner)) return banner;
-        banner = ri.activityInfo.applicationInfo.loadBanner(pm);
+        banner = AppIcons.fit(ri.activityInfo.applicationInfo.loadBanner(pm));
         return usableBanner(banner) ? banner : null;
     }
 
     private Drawable bannerResource(PackageManager pm, ResolveInfo ri, int id) {
-        return bannerCache.resource(ri, id);
+        return AppIcons.fit(bannerCache.resource(ri, id));
     }
 
     @Override public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {

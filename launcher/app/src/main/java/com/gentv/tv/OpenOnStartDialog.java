@@ -245,8 +245,8 @@ final class OpenOnStartDialog {
                 if (closed) return;
                 Drawable icon;
                 try {
-                    icon = pm.getApplicationIcon(pkg);
-                } catch (PackageManager.NameNotFoundException e) {
+                    icon = AppIcons.fit(pm.getApplicationIcon(pkg));
+                } catch (PackageManager.NameNotFoundException | RuntimeException | OutOfMemoryError unavailable) {
                     continue;
                 }
                 activity.runOnUiThread(() -> {

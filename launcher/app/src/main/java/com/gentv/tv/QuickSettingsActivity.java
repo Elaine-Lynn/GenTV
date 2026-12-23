@@ -74,6 +74,7 @@ public final class QuickSettingsActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle state) {
+        CompatApi.releaseOrientation(this);
         super.onCreate(state);
         final Bundle restoredState = state != null ? state : getIntent().getBundleExtra(EXTRA_RESTORE_STATE);
         wallpaperSelection = BundledWallpapers.selected(this);

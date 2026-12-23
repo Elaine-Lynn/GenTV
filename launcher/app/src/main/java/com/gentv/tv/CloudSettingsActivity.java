@@ -135,6 +135,7 @@ public final class CloudSettingsActivity extends Activity {
     @Override protected void attachBaseContext(Context base) { super.attachBaseContext(LauncherLocale.wrap(base)); }
 
     @Override public void onCreate(Bundle state) {
+        CompatApi.releaseOrientation(this);
         super.onCreate(state);
         Config appearance = Config.load(this);
         motion = appearance.animations && !appearance.reducedMotion;

@@ -151,8 +151,8 @@ final class DesktopFolders {
     }
 
     private static Drawable icon(PackageManager pm,String key) {
-        try { ComponentName c=ComponentName.unflattenFromString(key);return c==null?null:pm.getActivityIcon(c); }
-        catch(PackageManager.NameNotFoundException | RuntimeException missing) { return null; }
+        try { ComponentName c=ComponentName.unflattenFromString(key);return c==null?null:AppIcons.fit(pm.getActivityIcon(c)); }
+        catch(PackageManager.NameNotFoundException | RuntimeException | OutOfMemoryError missing) { return null; }
     }
 
     private static String label(JSONObject snap,String app) {
