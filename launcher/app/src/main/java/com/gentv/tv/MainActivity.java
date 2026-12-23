@@ -2876,7 +2876,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         rememberWallpaperModeView(glass);
         wallpaperModeClock = new TextClock(this);
         wallpaperModeClock.setFormat12Hour("h:mm");
-        wallpaperModeClock.setFormat24Hour("HH:mm");
+        wallpaperModeClock.setFormat24Hour(getString(R.string.clock_24_hour));
         wallpaperModeClock.setTextColor(Color.WHITE);
         wallpaperModeClock.setTextSize(TypedValue.COMPLEX_UNIT_SP, 28);
         wallpaperModeClock.setShadowLayer(3 * density, 0, density, 0x99000000);

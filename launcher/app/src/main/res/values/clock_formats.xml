@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- android.text.format.DateFormat pattern. Android 4.2 has no H and shows it as text; its k is 00-23, not 01-24. -->
+    <string name="clock_24_hour" translatable="false">kk:mm</string>
+</resources>

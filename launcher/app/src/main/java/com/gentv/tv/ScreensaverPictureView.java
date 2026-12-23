@@ -156,7 +156,7 @@ final class ScreensaverPictureView extends View {
         text.setTypeface(thin);
         text.setTextSize(h * .125f);
         text.setShadowLayer(h * .012f, 0, h * .003f, 0x80000000);
-        canvas.drawText(now("HH:mm"), x, h * .835f, text);
+        canvas.drawText(now(getResources().getString(R.string.clock_24_hour)), x, h * .835f, text);
         text.setTypeface(light);
         text.setTextSize(h * .04f);
         canvas.drawText(place, x, h * .915f, text);
@@ -167,7 +167,8 @@ final class ScreensaverPictureView extends View {
         text.setTypeface(Typeface.DEFAULT);
         text.setTextSize(h * .052f);
         text.setShadowLayer(h * .012f, 0, h * .003f, 0x99000000);
-        canvas.drawText(now(android.text.format.DateFormat.is24HourFormat(getContext()) ? "HH:mm" : "h:mm"),
+        canvas.drawText(now(android.text.format.DateFormat.is24HourFormat(getContext())
+                        ? getResources().getString(R.string.clock_24_hour) : "h:mm"),
                 getWidth() * .052f, h * .105f, text);
     }
 

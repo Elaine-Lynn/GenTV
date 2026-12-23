@@ -36,6 +36,9 @@ final class DeviceNativeRoutes {
             "com.skyworthdigital.settings/com.skyworthdigital.settings.activity.MainActivity";
     private static final String CHANGHONG_SETTINGS = "com.changhong.easysetting/com.changhong.easysetting.MainService";
     private static final String XGIMI_SETTINGS = "com.android.newsettings/com.xgimi.newsettings.SettingService";
+    private static final String DANGBEI_SETTINGS =
+            "com.dangbei.leard.settings/com.dangbei.lerad.settings.ui.main.SettingsActivity";
+    private static final String HAQU_SETTINGS = "com.dangbei.haqusetting/com.dangbei.haqusetting.ui.HomeActivity";
     static final String XIAOMI_INPUT_PLAYER =
             "com.xiaomi.mitv.tvplayer/com.xiaomi.mitv.tvplayer.ExternalSourceActivity";
     static final String XIAOMI_INPUT_ACTION = "com.xiaomi.mitv.tvplayer.EXTSRC_PLAY";
@@ -46,6 +49,9 @@ final class DeviceNativeRoutes {
         switch (action) {
             case Settings.ACTION_SETTINGS:
                 boolean haierYunOs = HaierYunOs.matches(context);
+                // Dangbei B3 and Haqu K3 Ultra Max answer no standard settings action. Newer Dangbei firmware does,
+                // with a different page, so its own handler keeps priority there.
+                boolean noStandardPage = !SystemSettings.canOpen(context, new Intent(Settings.ACTION_SETTINGS));
                 return (haierYunOs && showService(context, HaierYunOs.settingsPanel(), true))
                         || showService(context, changhong(null), false)
                         || showService(context, xgimi("Settings://com.xgimi.misckey.main/mainPage"), false)
@@ -73,7 +79,9 @@ final class DeviceNativeRoutes {
                                 new Intent(Intent.ACTION_VIEW, Uri.parse("Settings://com.xgimi.misckey.main/mainPage")),
                                 main("com.android.newsettings/com.xgimi.newsettings.mock.MockActivity"),
                                 new Intent(Intent.ACTION_VIEW, Uri.parse("tvsetting://com.huawei.homevision.settings/main")),
-                                main(WHALEY_SETTINGS));
+                                main(WHALEY_SETTINGS),
+                                noStandardPage ? main(DANGBEI_SETTINGS) : null,
+                                noStandardPage ? main(HAQU_SETTINGS) : null);
             case Settings.ACTION_WIFI_SETTINGS:
                 return openNetwork(context, start);
             case Settings.ACTION_DISPLAY_SETTINGS:

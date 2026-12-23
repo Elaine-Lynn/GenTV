@@ -123,6 +123,8 @@
         <package android:name="com.android.systemui" />
         <package android:name="cn.formovie.fengos.settings" />
         <package android:name="com.android.newsettings" />
+        <package android:name="com.dangbei.leard.settings" />
+        <package android:name="com.dangbei.haqusetting" />
         <package android:name="com.changhong.easysetting" />
         <package android:name="com.changhong.SourceMenu" />
         <package android:name="com.haier.tv.menusetting" />
