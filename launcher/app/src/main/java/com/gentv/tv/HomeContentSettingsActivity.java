@@ -65,7 +65,8 @@ public final class HomeContentSettingsActivity extends Activity {
     /** One card: a catalogue entry (possibly installed) or an installed GHCP 1 app the catalogue does not list. */
     static final class StoreEntry {
         final String name;
-        final ExtensionArt art;
+        final ExtensionCatalog.Presentation presentation;
+        final ExtensionGroup group;
         final String subtitle;
         final String description;
         final String author;
@@ -95,12 +96,12 @@ public final class HomeContentSettingsActivity extends Activity {
         StoreEntry(String name, String subtitle, String description, String author, String tags,
                    String versionName, boolean official, boolean listed,
                    List<ExtensionCatalog.Shot> screenshots, HomeContentRegistry.Extension installed) {
-            this(ExtensionArt.OTHER, name, subtitle, description, author, tags, versionName, "", official, listed,
+            this(ExtensionCatalog.Presentation.NONE, name, subtitle, description, author, tags, versionName, "", official, listed,
                     screenshots, java.util.Collections.<String>emptyList(), installed,
                     installed == null ? "" : installed.activity.getPackageName(), null, null, null, false);
         }
 
-        StoreEntry(ExtensionArt art, String name, String subtitle, String description, String author, String tags,
+        StoreEntry(ExtensionCatalog.Presentation presentation, String name, String subtitle, String description, String author, String tags,
                    String versionName, String iconUrl, boolean official, boolean listed,
                    List<ExtensionCatalog.Shot> screenshots, List<String> homeShows,
                    HomeContentRegistry.Extension installed,
@@ -108,7 +109,8 @@ public final class HomeContentSettingsActivity extends Activity {
                    ExtensionUpdates.Build build, boolean update) {
             this.build = build;
             this.update = update;
-            this.art = art;
+            this.presentation = presentation;
+            this.group = ExtensionGroup.forCategory(presentation.category);
             this.iconUrl = iconUrl;
             this.homeShows = homeShows;
             this.packageName = packageName;
@@ -419,7 +421,7 @@ public final class HomeContentSettingsActivity extends Activity {
             ExtensionUpdates.State state = installed == null ? ExtensionUpdates.State.CURRENT : ExtensionUpdates.state(
                     entry.apk, installed.signer, build, ExtensionUpdates.savedHash(this, build));
             if (state == ExtensionUpdates.State.UNKNOWN && hashedBuilds.add(entry.packageName)) unknown.add(build);
-            catalog.add(new StoreEntry(ExtensionArt.forId(entry.id), entry.name, entry.summary, entry.description, entry.author,
+            catalog.add(new StoreEntry(entry.presentation, entry.name, entry.summary, entry.description, entry.author,
                     TextUtils.join(" · ", entry.tags), entry.versionName, entry.iconUrl, entry.official, true,
                     entry.screenshots, entry.homeShows, installed, entry.packageName,
                     entry.repository, entry.apk, build, state == ExtensionUpdates.State.UPDATE));
@@ -997,12 +999,10 @@ public final class HomeContentSettingsActivity extends Activity {
         fileName.setTypeface(fontMedium);
         fileName.setText(entry.name);
         ImageView icon = content.findViewById(R.id.share_download_icon);
-        int cover = entry.art.cover;
-        icon.setImageResource(cover != 0 ? cover : R.drawable.ic_qs_extensions);
-        if (cover != 0 || !entry.iconUrl.isEmpty()) {
+        icon.setImageResource(R.drawable.ic_qs_extensions);
+        if (!entry.iconUrl.isEmpty()) {
             icon.getLayoutParams().width = dp(96);
-            if (cover != 0) icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            else loadCover(entry.iconUrl, 258, icon, 0);
+            loadCover(entry.iconUrl, 258, icon, 0);
             CompatApi.roundClip(icon, dp(9));
         }
         ProgressBar progress = content.findViewById(R.id.share_download_progress);

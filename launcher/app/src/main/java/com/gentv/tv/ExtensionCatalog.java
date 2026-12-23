@@ -93,8 +93,21 @@ final class ExtensionCatalog {
         boolean supportsSdk(int deviceSdk) { return minSdk <= deviceSdk; }
     }
 
+    /** How the catalogue presents an entry. Every part is optional and the TV has no text or art of its own for it. */
+    static final class Presentation {
+        static final Presentation NONE = new Presentation("", "", "", "", "");
+        /** A headline and intro for the preview, a requirement to show until installation, a notice to always show. */
+        final String category, headline, intro, requirement, notice;
+
+        Presentation(String category, String headline, String intro, String requirement, String notice) {
+            this.category = category; this.headline = headline; this.intro = intro;
+            this.requirement = requirement; this.notice = notice;
+        }
+    }
+
     static final class Entry {
         final String id, packageName, name, summary, description, author, versionName, iconUrl;
+        final Presentation presentation;
         final boolean official;
         final List<String> tags;
         /** What the app shows on Home while its icon is focused, as short phrases; may be empty. */
@@ -104,15 +117,9 @@ final class ExtensionCatalog {
         final Apk apk;
 
         Entry(String id, String packageName, boolean official, String name, String summary, String description,
-              String author, String versionName, List<String> tags, List<String> homeShows, List<Shot> screenshots,
-              Repository repository, Apk apk) {
-            this(id, packageName, official, name, summary, description, author, versionName, "",
-                    tags, homeShows, screenshots, repository, apk);
-        }
-
-        Entry(String id, String packageName, boolean official, String name, String summary, String description,
               String author, String versionName, String iconUrl, List<String> tags, List<String> homeShows,
-              List<Shot> screenshots, Repository repository, Apk apk) {
+              List<Shot> screenshots, Repository repository, Apk apk, Presentation presentation) {
+            this.presentation = presentation;
             this.id = id; this.packageName = packageName; this.official = official; this.name = name;
             this.summary = summary; this.description = description; this.author = author;
             this.versionName = versionName; this.iconUrl = iconUrl; this.tags = tags; this.homeShows = homeShows;
@@ -210,7 +217,10 @@ final class ExtensionCatalog {
             entries.add(new Entry(id, pkg, "official".equals(source), name,
                     text(item, "summary", chinese, 120), text(item, "description", chinese, 600),
                     text(item, "author", chinese, 60), version.length() > 32 ? "" : version, iconUrl,
-                    Collections.unmodifiableList(tags), shows, Collections.unmodifiableList(shots), repository, apk));
+                    Collections.unmodifiableList(tags), shows, Collections.unmodifiableList(shots), repository, apk,
+                    new Presentation(item.optString("category", ""), text(item, "headline", chinese, 40),
+                            text(item, "intro", chinese, 120), text(item, "requirement", chinese, 80),
+                            text(item, "notice", chinese, 80))));
         }
         return entries;
     }

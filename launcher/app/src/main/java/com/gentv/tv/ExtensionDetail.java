@@ -97,11 +97,9 @@ final class ExtensionDetail extends ExtensionScreen {
             if (incompatible) notices.add(page.getString(R.string.ext_update_android_requirement, requirement));
             if (update) notices.add(page.getString(R.string.ext_update_notice, page.versions(entry),
                     Formatter.formatShortFileSize(page, entry.apk.size)));
-            if (entry.art == ExtensionArt.QISHUI_MUSIC_TV) notices.add(str(R.string.ext_music_needs));
+            if (!entry.presentation.notice.isEmpty()) notices.add(entry.presentation.notice);
             if (entry.installed == null) {
-                if (entry.art == ExtensionArt.LOCALSEND) notices.add(str(R.string.ext_lan_needs));
-                if (entry.art == ExtensionArt.YUN_GALLERY) notices.add(str(R.string.ext_album_needs));
-                if (entry.art == ExtensionArt.XINGXUAN_TV) notices.add(str(R.string.ext_store_needs));
+                if (!entry.presentation.requirement.isEmpty()) notices.add(entry.presentation.requirement);
                 notices.add(str(R.string.ext_add_disclosure));
             } else if (!page.allowed(entry)) notices.add(str(R.string.ext_enable_disclosure));
             else if (!page.onFirstRow(entry)) notices.add(str(page.afterAddNote(false)));

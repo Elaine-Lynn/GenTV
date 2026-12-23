@@ -32,6 +32,25 @@ public class ExtensionCatalogTest {
         assertEquals(SHOT, en.screenshots.get(0).url);
     }
 
+    @Test public void presentationComesFromTheCatalogueAndIsOptional() throws Exception {
+        String json = catalog("").replace("\"tags\":", "\"category\":\"tools\",\"headline\":\"出门前\","
+                + "\"headlineEn\":\"Before you go\",\"intro\":\"第一行\\n第二行\",\"introEn\":\"Intro\","
+                + "\"requirement\":\"需登录\",\"requirementEn\":\"Sign in\",\"notice\":\"提示\",\"noticeEn\":\"Note\",\"tags\":");
+        ExtensionCatalog.Presentation zh = ExtensionCatalog.parse(json, BASE, true).get(0).presentation;
+        assertEquals("tools", zh.category);
+        assertEquals("出门前", zh.headline);
+        assertEquals("第一行\n第二行", zh.intro);
+        assertEquals("需登录", zh.requirement);
+        assertEquals("提示", zh.notice);
+        ExtensionCatalog.Presentation en = ExtensionCatalog.parse(json, BASE, false).get(0).presentation;
+        assertEquals("Before you go", en.headline);
+        assertEquals("Intro", en.intro);
+        assertEquals("Sign in", en.requirement);
+        assertEquals("Note", en.notice);
+        ExtensionCatalog.Presentation none = ExtensionCatalog.parse(catalog(""), BASE, true).get(0).presentation;
+        assertEquals("", none.category + none.headline + none.intro + none.requirement + none.notice);
+    }
+
     @Test public void apkSdkRequirementIsOptionalAndAllowsTheExactApiLevel() throws Exception {
         org.json.JSONObject raw = new org.json.JSONObject()
                 .put("url", BASE + "releases/demo.apk").put("size", 4096)

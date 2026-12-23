@@ -16,6 +16,13 @@
 ## Gen 扩展目录
 
 - `GET /tv/extensions`：电视「Gen 扩展」页的目录，只列出已上线、经过审核的 GHCP 1 应用。字段为 `id`、`package`、`source`（`official` / `community`）、中英文 `name`、`summary`、`description`、`author`、`tags`，可选 `versionName`，以及 `screenshots`（`url` 带内容版本 `?v=`、`caption`）。
+- 展示信息也由目录提供，电视端不内置任何应用的封面、文案、分类或顺序。条目按 `catalog.json` 中的顺序显示。可选字段：
+  - `icon`：封面图，建议 16:9。不填时使用镜像从 APK 中提取的横幅或图标。
+  - `category`：`entertainment`（影音娱乐）、`home-media`（家庭媒体）或 `tools`（生活工具）。不填时只出现在“全部”中。
+  - `headline` 与 `intro`：预览区的标题（最多 40 字）和介绍（最多 120 字，可换行），两者须同时提供。不填时显示 `name` 和 `summary`。
+  - `requirement`：安装前显示的使用要求；`notice`：始终显示的提示。各最多 80 字。
+  - 上述文案都须同时提供英文 `…En`，否则条目不合规。
+- 3.7.33 至 3.7.37 按 `id` 使用内置的封面、文案和分类，不读取这些字段。TVBee市场 因此从 `xingxuan-tv` 改用 `tvbee-store`，以免这些版本继续显示旧封面；不要改回旧 ID。
 - `GET /tv/extensions/<文件名>`：目录截图，只读，单张不超过 2 MiB。
 - 服务从 `EXTENSIONS_DIR` 指定的目录读取 `catalog.json` 和同目录中的截图。未设置时读取服务目录下的 `extensions/`。缺少截图或字段不合规的条目不会出现在接口中。
 - 电视端保存最后一次成功的目录供离线显示，没有内置的示例列表；目录不可用时只显示“暂时无法连接”。

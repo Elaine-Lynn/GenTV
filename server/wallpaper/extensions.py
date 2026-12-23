@@ -26,7 +26,11 @@ FILE_NAME = re.compile(r'[a-z0-9][a-z0-9._-]{0,94}\.(?:jpg|jpeg|png|webp)')
 ID = re.compile(r'[a-z0-9][a-z0-9-]{0,63}')
 PACKAGE = re.compile(r'[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+')
 SOURCES = ('official', 'community')
+CATEGORIES = ('entertainment', 'home-media', 'tools')
 TEXT_LIMITS = {'name': 40, 'summary': 120, 'description': 600, 'author': 60}
+# Shown by TVs that keep no per-app text of their own. A headline and intro replace the name and summary on the
+# preview; a requirement is shown until the app is installed, a notice always.
+OPTIONAL_TEXT_LIMITS = {'headline': 40, 'intro': 120, 'requirement': 80, 'notice': 80}
 STATE = Path(os.environ.get('GENTV_STATE_DIR', '/var/lib/gentv-tv'))
 RELEASES = STATE / 'releases'
 MIRROR = STATE / 'extension-mirror'
@@ -122,7 +126,8 @@ def content_type(name):
 
 def _text(entry, key, limit_key=None):
     value = entry.get(key)
-    if not isinstance(value, str) or not value.strip() or len(value) > TEXT_LIMITS[limit_key or key]:
+    limit = {**TEXT_LIMITS, **OPTIONAL_TEXT_LIMITS}[limit_key or key]
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
         raise ValueError(key)
     return value.strip()
 
@@ -141,6 +146,16 @@ def _entry(raw, base, root, releases, mirror, snapshot):
     for key in TEXT_LIMITS:
         result[key] = _text(raw, key)
         result[key + 'En'] = _text(raw, key + 'En', key) if key + 'En' in raw else result[key]
+    if 'category' in raw:
+        if raw['category'] not in CATEGORIES:
+            raise ValueError('category')
+        result['category'] = raw['category']
+    for key in OPTIONAL_TEXT_LIMITS:
+        if key in raw or key + 'En' in raw:
+            # Both languages are required, so no TV shows text in the wrong one.
+            result[key], result[key + 'En'] = _text(raw, key), _text(raw, key + 'En', key)
+    if ('headline' in result) != ('intro' in result):
+        raise ValueError('headline and intro belong together')
     tags = raw.get('tags', [])
     if not isinstance(tags, list) or len(tags) > 6 or not all(isinstance(t, str) and 0 < len(t) <= 16 for t in tags):
         raise ValueError('tags')

@@ -410,9 +410,6 @@
     <string name="ext_preview">Captura</string>
     <string name="ext_preview_failed">Prévia indisponível</string>
     <string name="ext_options">Gerenciar</string>
-    <string name="ext_lan_needs">Android 7+ com suporte a ARM de 32 bits</string>
-    <string name="ext_album_needs">Requer uma conta Dangbei</string>
-    <string name="ext_store_needs">Requer Android 8 ou superior</string>
     <string name="ext_more">Sobre</string>
     <string name="ext_retry_download">Baixar novamente</string>
     <string name="ext_unavailable">Download indisponível</string>
@@ -422,6 +419,5 @@
     <string name="ext_discover">Explorar extensões</string>
     <string name="ext_offline">Catálogo indisponível · Apps locais disponíveis</string>
     <string name="ext_blocked">Modo infantil ativo</string>
-    <string name="ext_music_needs">Android 8+ · Use o GenTV como tela inicial padrão</string>
     <string name="ext_mine">Minhas extensões</string>
 </resources>

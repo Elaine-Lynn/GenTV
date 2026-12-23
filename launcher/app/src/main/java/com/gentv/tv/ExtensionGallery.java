@@ -15,11 +15,9 @@ import androidx.leanback.widget.OnChildViewHolderSelectedListener;
 import androidx.leanback.widget.VerticalGridView;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.gentv.tv.ExtensionArt.Group;
 import com.gentv.tv.HomeContentSettingsActivity.StoreEntry;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -39,12 +37,12 @@ final class ExtensionGallery extends ExtensionScreen {
     private static final int SHELF_BLEED = 16;
 
     private final List<StoreEntry> all = new ArrayList<>(), entries = new ArrayList<>();
-    private final List<Group> groups = new ArrayList<>();
+    private final List<ExtensionGroup> groups = new ArrayList<>();
     private GalleryTabs tabs;
     /** The covers to discover or the rows to manage; null while the group has nothing to show. */
     private VerticalGridView grid;
     private TextView settings, retry, emptyAction;
-    private Group group = Group.ALL;
+    private ExtensionGroup group = ExtensionGroup.ALL;
     private int selected;
     /** The cover a key press asked for and the shelf has not reported yet, or -1. */
     private int requested = -1;
@@ -74,10 +72,9 @@ final class ExtensionGallery extends ExtensionScreen {
         String key = !interacted || entries.isEmpty() ? null : entries.get(selected).focusKey();
         all.clear();
         all.addAll(items);
-        Collections.sort(all, (a, b) -> a.art.compareTo(b.art));
         groups.clear();
-        for (Group g : Group.values()) if (available(g)) groups.add(g);
-        if (!groups.contains(group)) group = Group.ALL;
+        for (ExtensionGroup g : ExtensionGroup.values()) if (available(g)) groups.add(g);
+        if (!groups.contains(group)) group = ExtensionGroup.ALL;
         rebuilding = true;
         grid = null;
         removeAllViews();
@@ -89,9 +86,9 @@ final class ExtensionGallery extends ExtensionScreen {
         updateKeys();
     }
 
-    private boolean available(Group g) {
-        if (g == Group.ALL || g == Group.MINE) return true;
-        for (StoreEntry e : all) if (g == Group.UPDATES ? page.updatable(e) : e.art.group == g) return true;
+    private boolean available(ExtensionGroup g) {
+        if (g == ExtensionGroup.ALL || g == ExtensionGroup.MINE) return true;
+        for (StoreEntry e : all) if (g == ExtensionGroup.UPDATES ? page.updatable(e) : e.group == g) return true;
         return false;
     }
 
@@ -101,9 +98,9 @@ final class ExtensionGallery extends ExtensionScreen {
         for (StoreEntry e : all) {
             if (mine()) {
                 if (e.installed != null) (page.active(e) ? enabled : entries).add(e);
-            } else if (group == Group.UPDATES) {
+            } else if (group == ExtensionGroup.UPDATES) {
                 if (page.updatable(e)) entries.add(e);
-            } else if (group == Group.ALL || group == e.art.group) entries.add(e);
+            } else if (group == ExtensionGroup.ALL || group == e.group) entries.add(e);
         }
         entries.addAll(enabled);
         selected = 0;
@@ -113,9 +110,9 @@ final class ExtensionGallery extends ExtensionScreen {
         rebuild();
     }
 
-    private boolean mine() { return group == Group.MINE; }
+    private boolean mine() { return group == ExtensionGroup.MINE; }
     /** Installed apps are managed in rows; everything to discover is a shelf of covers. */
-    private boolean rows() { return mine() || group == Group.UPDATES; }
+    private boolean rows() { return mine() || group == ExtensionGroup.UPDATES; }
     private void rebuild() {
         rebuilding = true;
         if (preview != null) preview.cancel();
@@ -156,9 +153,9 @@ final class ExtensionGallery extends ExtensionScreen {
         String[] labels = new String[groups.size()];
         int[] icons = new int[groups.size()];
         for (int i = 0; i < groups.size(); i++) {
-            Group g = groups.get(i);
-            labels[i] = g == Group.MINE ? page.getString(g.label, count)
-                    : g == Group.UPDATES ? page.getString(g.label, updates) : str(g.label);
+            ExtensionGroup g = groups.get(i);
+            labels[i] = g == ExtensionGroup.MINE ? page.getString(g.label, count)
+                    : g == ExtensionGroup.UPDATES ? page.getString(g.label, updates) : str(g.label);
             icons[i] = g.icon;
         }
         FrameLayout bar = put(new FrameLayout(page), 100, GalleryTabs.TOP * 2, 1720,
@@ -461,11 +458,11 @@ final class ExtensionGallery extends ExtensionScreen {
         String state = page.blocked() ? str(R.string.ext_blocked)
                 : page.updatable(e) ? str(R.string.ext_update_available) : e.installed != null ? page.status(e)
                 : page.requiresNewerAndroid(e) ? str(R.string.ext_incompatible_android)
-                : e.art.group == Group.ALL ? "" : str(e.art.group.label);
-        boolean editorial = e.art.headline != 0;
+                : e.group == ExtensionGroup.ALL ? "" : str(e.group.label);
+        boolean editorial = !e.presentation.headline.isEmpty();
         String identity = editorial ? e.name : source(e);
         eyebrow.setText(state.isEmpty() ? identity : identity + "   ·   " + state);
-        name.setText(editorial ? str(e.art.headline) : e.name);
+        name.setText(editorial ? e.presentation.headline : e.name);
         fit(name, titleSize, 830);
         summary.setText(page.unavailable() ? str(R.string.ext_offline) : intro(e));
         int index = ExtensionCatalog.Shot.preferred(e.screenshots);
