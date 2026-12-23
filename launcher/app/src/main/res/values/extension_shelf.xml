@@ -17,8 +17,6 @@
     <string name="ext_tvbox_intro">Set up your own sources, then jump to search, live TV or watch history from Home.</string>
     <string name="ext_materialfiles_headline">Keep folders close</string>
     <string name="ext_materialfiles_intro">Bookmark your favorite folders and open them from Home alongside Downloads and Pictures.</string>
-    <string name="ext_xingxuan_tv_headline">Discover TV apps</string>
-    <string name="ext_xingxuan_tv_intro">Find open-source TV apps in curated collections, editor picks and GitHub star rankings.</string>
     <string name="ext_lantern_tv_headline">Clips and live streams</string>
     <string name="ext_lantern_tv_intro">Jump from Home to recommended clips, live streams or videos you recently watched.</string>
     <string name="ext_hongguo_tv_headline">One more episode</string>

@@ -17,8 +17,6 @@
     <string name="ext_tvbox_intro">配好片源后，从首页就能打开\n搜索、直播和观看记录。</string>
     <string name="ext_materialfiles_headline">常用文件夹，随手打开</string>
     <string name="ext_materialfiles_intro">给常用文件夹加个书签，\n下次从首页打开，省去一层层翻找。</string>
-    <string name="ext_xingxuan_tv_headline">发现好用的电视应用</string>
-    <string name="ext_xingxuan_tv_intro">看看今天的编辑精选，\n或从 GitHub 星标榜挑一款开源应用。</string>
     <string name="ext_lantern_tv_headline">刷短视频，也能看直播</string>
     <string name="ext_lantern_tv_intro">从首页直达推荐和直播。\n想再看一遍？去最近观看里找。</string>
     <string name="ext_hongguo_tv_headline">上次的短剧，接着追</string>

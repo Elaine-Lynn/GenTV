@@ -999,9 +999,10 @@ public final class HomeContentSettingsActivity extends Activity {
         ImageView icon = content.findViewById(R.id.share_download_icon);
         int cover = entry.art.cover;
         icon.setImageResource(cover != 0 ? cover : R.drawable.ic_qs_extensions);
-        if (cover != 0) {
+        if (cover != 0 || !entry.iconUrl.isEmpty()) {
             icon.getLayoutParams().width = dp(96);
-            icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            if (cover != 0) icon.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            else loadCover(entry.iconUrl, 258, icon, 0);
             CompatApi.roundClip(icon, dp(9));
         }
         ProgressBar progress = content.findViewById(R.id.share_download_progress);

@@ -56,6 +56,13 @@ public class ExtensionGalleryTest {
         assertEquals(0, art.cover);
     }
 
+    @Test public void tvBeeStoreShowsItsOwnArtworkAndCatalogueText() {
+        ExtensionArt art = ExtensionArt.forId("xingxuan-tv");
+        assertSame(ExtensionArt.XINGXUAN_TV, art);
+        assertSame(ExtensionArt.Group.TOOLS, art.group);
+        assertEquals(0, art.cover);
+    }
+
     @Test public void knownArtworkHasUniqueIdsAndUnknownAppsStayDiscoverable() {
         Set<String> ids = new HashSet<>();
         for (ExtensionArt art : ExtensionArt.values()) {
