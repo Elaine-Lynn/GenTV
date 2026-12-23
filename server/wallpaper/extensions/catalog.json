@@ -1850,7 +1850,7 @@
         "3D racing",
         "Instant play"
       ],
-      "versionName": "1.0.15",
+      "versionName": "1.0.16",
       "icon": "gameontv-icon.webp",
       "screenshots": [
         {
@@ -1887,11 +1887,11 @@
       "repository": "backrt-dotcom/game_on_tv",
       "signingCertificateSha256": "f1fdefbecd440a9a197f23e5632b0cb4769878d5adb99c0a2f4c09c1c1dbc0ac",
       "apk": {
-        "file": "gameontv-v1.0.15-code16.apk",
-        "versionName": "1.0.15",
-        "versionCode": 16,
-        "size": 8749886,
-        "sha256": "8e413cfa0c5fa08f2131655dca2c655082a8b8d903c22550bdd77aaed37a35ec",
+        "file": "gameontv-v1.0.16-code17.apk",
+        "versionName": "1.0.16",
+        "versionCode": 17,
+        "size": 8750701,
+        "sha256": "12bea01ae2ad6a4f7ae0cca4d35ab5a285a64c8433cda9c298ee8e2b83ad625a",
         "minSdk": 21
       }
     }
