@@ -6,6 +6,8 @@ https://raw.githubusercontent.com/Elaine-Lynn/GenTV/update-manifest/config.json
 
 主备 JSON 格式相同，均包含版本、包名、下载 URL、SHA-256、正式证书摘要、最低系统版本、文件大小和更新策略。备用的下载地址必须是本仓库的 GitHub Release 附件，不能指回主服务器。
 
+可选字段 `releaseNotes` 是给电视更新弹窗显示的纯文本对象，例如 `{"zh":"修复壁纸\n改善焦点","en":"Fixed wallpaper\nImproved focus"}`，至少提供一种语言。电视按 GenTV 当前界面语言优先选中文或英文，缺少首选语言时显示另一种。主备清单都可以省略此字段。
+
 备用清单的 `minSdk` 不低于 24（发布脚本自动抬高，主清单仍是 APK 自己的最低版本）。备用是所有版本共用的静态文件，而 3.7.28 之前的版本在 Android 7.0 以下无法完成应用内更新、在 5.0 及以下还会在更新页崩溃；主服务器按 User-Agent 区分，见 `server/wallpaper/README.md`“按系统版本选择性推送”。3.7.28 及以后的电视在 Android 7.0 以下只是暂时收不到备用通道的更新，主通道恢复后照常收到。
 
 支持 `gentv-tv-v<versionName>-code<versionCode>.apk`，兼容早期 `gentv-tv-<versionName>.apk`。路径必须与清单的版本一致；只接受本仓库 HTTPS 地址，以及 GitHub 官方附件存储域名的受控跳转。包名、版本、SHA-256 和签名验证均保留，不绕过 TLS。
@@ -28,6 +30,8 @@ GENTV_API_BASE_URL=https://your-api.example/tv/ \
 
 `work/tv-release-github/<versionName>/` 输出正式 APK、`config.json`、`SHA256SUMS.txt` 和含许可证的分发 ZIP。流程如下：
 
+使用 `--release-notes-file <文件>` 读取 UTF-8 JSON，文件根对象直接包含 `zh` 和／或 `en` 字符串。发布工具统一换行、去掉首尾空白，并把同一份 `releaseNotes` 放进主备清单。主接口响应和备用文件各自最多 65,536 UTF-8 字节，包含 JSON 转义和格式化开销。
+
 1. 验证正式 APK 和签名，用实际大小、摘要和版本生成独立 GitHub 配置。
 2. 上传附件到对应 `v<versionName>` Release，新 Release 先建草稿再公开；拒绝覆盖内容不同的已发布附件。
 3. 匿名下载核对 GitHub APK，成功后更新 `update-manifest` 分支根目录的 `config.json`。
@@ -35,7 +39,7 @@ GENTV_API_BASE_URL=https://your-api.example/tv/ \
 
 主服务器另放两个渠道包：官网（`UMENG_CHANNEL=homepage`，`<API 地址>homepage/`）和 EmotnStore（`UMENG_CHANNEL=EmotnStore`，`<API 地址>emotnstore/`）。每个目录有版本化 APK、`latest.apk` 和 `latest.json`，不进入应用内更新清单。脚本从当前提交构建这两个包，做与主包相同的检查并核对渠道名，保存在 `work/tv-release-channels/<versionName>-<提交>/`；同一提交重试时复用，不重新编译。主包仍是事先构建并测试过的 `app-release.apk`，渠道构建后会恢复原文件。`--skip-channel-builds` 不处理这两个渠道。
 
-`--github-only` 只发布 GitHub，不构建渠道包；`--server-only` 用于明确的主服务器恢复操作。新发布不能用本地重编译的同版本 APK 替换已经发布的正式附件；下一版应递增版本号。重试发布时使用同一批产物。
+`--github-only` 只发布 GitHub，不构建渠道包；`--server-only` 用于明确的主服务器恢复操作。省略 `--release-notes-file` 时，优先沿用当前主清单的更新日志，再查找仓库发布目录的主备清单，两者均须匹配 `versionCode` 和 APK 的 `sha256`。新发布不能用本地重编译的同版本 APK 替换已经发布的正式附件；下一版应递增版本号。重试发布时使用同一批产物。
 
 早期的 `server/wallpaper/update-fallback.json` 仍保留给旧客户端，新客户端改用根目录 `config.json`。旧 APK 需要升级一次包含新主备逻辑的主包；修改服务器不能给旧 APK 添加备用代码。
 

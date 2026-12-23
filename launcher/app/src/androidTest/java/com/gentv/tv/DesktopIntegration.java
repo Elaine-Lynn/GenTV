@@ -2,6 +2,10 @@ package com.gentv.tv;
 
 import android.app.Instrumentation;
 import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.View;
+import android.widget.ScrollView;
+import android.widget.TextView;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.util.ArrayList;
@@ -357,6 +361,8 @@ public final class DesktopIntegration extends Instrumentation {
             setInTouchMode(true);
             CloudSettingsActivity screen = (CloudSettingsActivity)startActivitySync(
                     new android.content.Intent(getTargetContext(), CloudSettingsActivity.class)
+                            .putExtra(CloudSettingsActivity.EXTRA_FOCUS_TEST, true)
+                            .putExtra("check", true)
                             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
             opened = screen;
             java.lang.reflect.Field mainField = CloudSettingsActivity.class.getDeclaredField("primary");
@@ -394,12 +400,136 @@ public final class DesktopIntegration extends Instrumentation {
                             "statistics control absent");
                 } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
             });
+            checkCloudReleaseNotes(screen, primary, later, working);
             result.putString("result", "PASS " + checks + " update focus checks"); finish(-1, result);
         } catch (Throwable error) {
             result.putString("error", error.toString()); finish(0, result);
         } finally {
             if (opened != null) { android.app.Activity screen = opened; runCloudUi(screen::finish); }
         }
+    }
+
+    private void checkCloudReleaseNotes(CloudSettingsActivity screen, View primary, View later,
+                                        java.lang.reflect.Method working) throws Exception {
+        java.lang.reflect.Method available = CloudSettingsActivity.class.getDeclaredMethod("showAvailable",
+                long.class, String.class, int.class, String.class, Runnable.class);
+        available.setAccessible(true);
+        java.lang.reflect.Field scrollField = CloudSettingsActivity.class.getDeclaredField("releaseNotesScroll");
+        java.lang.reflect.Field skipField = CloudSettingsActivity.class.getDeclaredField("skip");
+        scrollField.setAccessible(true);
+        skipField.setAccessible(true);
+        ScrollView notes = (ScrollView) scrollField.get(screen);
+        TextView body = (TextView) notes.getChildAt(0);
+        View skip = (View) skipField.get(screen);
+
+        setInTouchMode(false);
+        showCloudOffer(screen, available, UpdatePolicy.STANDARD, "");
+        runCloudUi(() -> check(!notes.isShown() && !notes.isFocusable() && primary.hasFocus(),
+                "a release with no notes focuses Upgrade and hides the notes"));
+
+        showCloudOffer(screen, available, UpdatePolicy.STANDARD, "One short note.");
+        runCloudUi(() -> check(notes.isShown() && notes.getHeight() > 0 && !notes.canScrollVertically(1)
+                && !notes.isFocusable() && primary.hasFocus(), "short notes are visible and skipped in focus navigation"));
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+        runCloudUi(() -> check(skip.hasFocus(), "Down from Upgrade still reaches Skip with short notes"));
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+        runCloudUi(() -> check(primary.hasFocus(), "Up from Skip still returns to Upgrade"));
+
+        runCloudUi(() -> {
+            android.view.ViewGroup.LayoutParams layout = notes.getLayoutParams();
+            layout.height = notes.getHeight() - 1;
+            notes.setLayoutParams(layout);
+        });
+        waitForIdleSync();
+        runCloudUi(() -> check(primary.hasFocus() && notes.isFocusable() && body.getHeight() == notes.getHeight() + 1,
+                "notes overflowing by only one pixel enter the focus chain"));
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+        runCloudUi(() -> check(notes.hasFocus() && notes.getScrollY() == 1, "Down scrolls the single remaining pixel"));
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+        runCloudUi(() -> {
+            check(primary.hasFocus(), "the next Down at the exact bottom returns to Upgrade");
+            android.view.ViewGroup.LayoutParams layout = notes.getLayoutParams();
+            layout.height = android.view.ViewGroup.LayoutParams.WRAP_CONTENT;
+            notes.setLayoutParams(layout);
+        });
+
+        StringBuilder longNotes = new StringBuilder();
+        for (int line = 1; line <= 25; line++) longNotes.append("Release note ").append(line).append('\n');
+        showCloudOffer(screen, available, UpdatePolicy.STANDARD, longNotes.toString());
+        runCloudUi(() -> check(primary.hasFocus() && notes.isFocusable(), "long notes still open on Upgrade"));
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+        runCloudUi(() -> check(notes.hasFocus(), "Up from Upgrade enters long notes"));
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+        runCloudUi(() -> check(notes.hasFocus() && notes.getScrollY() == 0, "Up at the top retains focus"));
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+        runCloudUi(() -> {
+            check(notes.hasFocus() && notes.getScrollY() > 0, "Down first scrolls the notes without moving focus");
+            screen.onWindowFocusChanged(false);
+            screen.onWindowFocusChanged(true);
+            check(notes.hasFocus(), "regaining window focus preserves the notes focus");
+        });
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+        runCloudUi(() -> check(notes.hasFocus() && notes.getScrollY() == 0, "Up scrolls back toward the top"));
+        int[] bottom = {0};
+        runCloudUi(() -> {
+            bottom[0] = body.getHeight() - notes.getHeight() + notes.getPaddingTop() + notes.getPaddingBottom();
+            notes.scrollTo(0, bottom[0] - 1);
+            check(notes.hasFocus() && notes.getScrollY() > 0 && notes.getScrollY() == bottom[0] - 1,
+                    "long notes have one pixel left to scroll");
+        });
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+        runCloudUi(() -> check(notes.hasFocus() && notes.getScrollY() == bottom[0], "last scroll reaches the exact bottom"));
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+        runCloudUi(() -> check(primary.hasFocus() && notes.getScrollY() > 0,
+                "Down at the bottom returns to Upgrade before Skip, leaving the notes scrolled"));
+        showCloudOffer(screen, available, UpdatePolicy.STANDARD, longNotes.toString());
+        runCloudUi(() -> check(notes.getScrollY() == 0 && primary.hasFocus(), "reoffering long notes resets the scroll"));
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT);
+        runCloudUi(() -> check(later.hasFocus(), "Left from Upgrade reaches Later"));
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+        runCloudUi(() -> check(skip.hasFocus(), "Down from Later reaches Skip"));
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_LEFT);
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+        runCloudUi(() -> check(notes.hasFocus(), "Up from Later enters long notes"));
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_RIGHT);
+        runCloudUi(() -> check(primary.hasFocus(), "Right from the notes returns to Upgrade"));
+
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+        runCloudUi(() -> check(notes.hasFocus() && notes.getScrollY() > 0, "long notes are focused and scrolled before showing short notes"));
+        showCloudOffer(screen, available, UpdatePolicy.STANDARD, "Short again.");
+        runCloudUi(() -> check(notes.isShown() && notes.getScrollY() == 0 && !notes.isFocusable() && primary.hasFocus()
+                && primary.getNextFocusUpId() == View.NO_ID && later.getNextFocusUpId() == View.NO_ID,
+                "short notes reset the scroll and leave Upgrade focused without an Up link"));
+
+        showCloudOffer(screen, available, UpdatePolicy.FORCE, longNotes.toString());
+        runCloudUi(() -> check(primary.hasFocus() && !later.isShown() && !skip.isShown(),
+                "forced updates open on Upgrade with no dismissal actions"));
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_UP);
+        sendKeyDownUpSync(KeyEvent.KEYCODE_DPAD_DOWN);
+        runCloudUi(() -> check(notes.hasFocus() && notes.getScrollY() > 0, "long notes can scroll before clearing a forced update"));
+        runCloudUi(() -> {
+            try {
+                working.invoke(screen, "Downloading", "");
+            } catch (ReflectiveOperationException error) {
+                throw new AssertionError(error);
+            }
+            check(!notes.isShown() && !notes.isFocusable() && body.length() == 0 && notes.getScrollY() == 0,
+                    "working states clear and hide notes and remove them from focus navigation");
+        });
+    }
+
+    private void showCloudOffer(CloudSettingsActivity screen, java.lang.reflect.Method available, int level, String notes) {
+        runCloudUi(() -> {
+            try {
+                available.invoke(screen, (long) BuildConfig.VERSION_CODE + 1, "9.9.9", level, notes, (Runnable) () -> {});
+            } catch (ReflectiveOperationException error) {
+                throw new AssertionError(error);
+            }
+        });
+        waitForIdleSync();
     }
 
     @Override public void onStart() {

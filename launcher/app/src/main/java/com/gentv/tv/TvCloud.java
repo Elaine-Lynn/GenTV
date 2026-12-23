@@ -7,11 +7,13 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URI;
 import java.io.*;
+import java.util.Locale;
 
 /** Small foreground-only client for the GenTV API; optional Umeng metrics are separate. */
 final class TvCloud {
     /** Empty in builds without a configured GenTV API; every cloud feature is then off. */
     static final String BASE = BuildConfig.API_BASE_URL;
+    private static final int MAX_RELEASE_NOTES_LENGTH = 8192;
     static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor();
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("gentv-cloud", Context.MODE_PRIVATE); }
     static boolean enabled() { return !BASE.isEmpty(); }
@@ -169,6 +171,33 @@ final class TvCloud {
         return UpdatePolicy.level(update.optString("updatePrompt", ""), BuildConfig.VERSION_CODE,
                 update.getLong("versionCode"), update.optLong("minSupportedVersionCode", 0), update.optBoolean("forceUpdate", false));
     }
+
+    /** Optional display text from whichever manifest passed validation. */
+    static String releaseNotes(JSONObject update, Locale locale) {
+        JSONObject notes = update.optJSONObject("releaseNotes");
+        if (notes == null) return "";
+        boolean chinese = locale != null && "zh".equals(locale.getLanguage());
+        String preferred = noteText(notes.opt(chinese ? "zh" : "en"));
+        return preferred.isEmpty() ? noteText(notes.opt(chinese ? "en" : "zh")) : preferred;
+    }
+
+    private static String noteText(Object value) {
+        if (!(value instanceof String)) return "";
+        String text = ((String) value).replace("\r\n", "\n").replace('\r', '\n')
+                .replace('\u0085', '\n').replace('\u2028', '\n').replace('\u2029', '\n');
+        int start = 0, end = text.length();
+        while (start < end && noteWhitespace(text.charAt(start))) start++;
+        while (end > start && noteWhitespace(text.charAt(end - 1))) end--;
+        if (end - start <= MAX_RELEASE_NOTES_LENGTH) return text.substring(start, end);
+        int cutoff = start + MAX_RELEASE_NOTES_LENGTH - 1;
+        if (Character.isHighSurrogate(text.charAt(cutoff - 1))) cutoff--;
+        return text.substring(start, cutoff) + "…";
+    }
+
+    private static boolean noteWhitespace(char c) {
+        return Character.isWhitespace(c) || Character.isSpaceChar(c);
+    }
+
     static boolean required(Context context) {
         // A mandatory policy is a bounded lease: a broken/revoked release cannot lock an offline TV forever.
         return prefs(context).getLong("requiredUntil",0)>System.currentTimeMillis()

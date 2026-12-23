@@ -21,6 +21,7 @@ DEFAULT_UPDATE_PROMPT = 'standard'
 # builds before 3.7.28 crash on their update page on Android 5.0 and older and cannot install an in-app update
 # below Android 7.0 (server/wallpaper/app.py: sdk_floor). A TV below it skips the offer on this channel only.
 BACKUP_MIN_SDK = 24
+MAX_MANIFEST_BYTES = 65536
 
 
 def release_policy(prompt=DEFAULT_UPDATE_PROMPT):
@@ -36,6 +37,32 @@ def digest(file):
         for block in iter(lambda: source.read(65536), b''):
             value.update(block)
     return value.hexdigest()
+
+
+def validate_release_notes(notes):
+    if not isinstance(notes, dict) or notes.keys() - {'zh', 'en'}:
+        raise ValueError('Release notes must be a JSON object with only zh and en keys')
+    for text in notes.values():
+        if not isinstance(text, str):
+            raise ValueError('Release notes values must be strings')
+        try:
+            text.encode('utf-8', errors='strict')
+        except UnicodeEncodeError as error:
+            raise ValueError('Release notes values must be valid UTF-8 without unpaired surrogates') from error
+    if not any(text.strip() for text in notes.values()):
+        raise ValueError('Release notes must include nonblank text in at least one language')
+
+
+def serialize_manifest(metadata, *, backup=False):
+    if 'releaseNotes' in metadata:
+        validate_release_notes(metadata['releaseNotes'])
+    # Keep the primary representation in sync with the compact, ASCII-escaped API response.
+    payload = json.dumps(metadata, indent=2) + '\n' if backup else json.dumps(metadata, separators=(',', ':'))
+    size = len(payload.encode('utf-8'))
+    if size > MAX_MANIFEST_BYTES:
+        name = 'Backup config.json' if backup else 'Primary update.json'
+        raise ValueError(f'{name} is {size} UTF-8 bytes, exceeding the {MAX_MANIFEST_BYTES}-byte limit')
+    return payload
 
 
 def backup_manifest(metadata):
@@ -61,6 +88,7 @@ def backup_manifest(metadata):
 
 def prepare(apk, metadata, output, license_bundle=None):
     data = backup_manifest(metadata)
+    config_text = serialize_manifest(data, backup=True)
     if digest(apk) != data['sha256'] or Path(apk).stat().st_size != data['sizeBytes']:
         raise ValueError('APK differs from verified release metadata')
     output = Path(output)
@@ -71,7 +99,7 @@ def prepare(apk, metadata, output, license_bundle=None):
     if not target.exists():
         shutil.copyfile(apk, target)
     config = output / 'config.json'
-    config.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
+    config.write_text(config_text, encoding='utf-8', newline='\n')
     assets = [target, config]
     if license_bundle is not None:
         source = Path(license_bundle)
