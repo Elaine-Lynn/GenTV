@@ -553,7 +553,7 @@ if (callerPackage != null) {
 | 单次图片准备 | 约 2 秒，超时结果不显示 |
 | 会话图片持有预算 | 12 MiB；不包含全部瞬时解码和渲染开销，不是 App 可自由占满的配额 |
 
-推荐提供与最终用途相近的 JPEG/PNG 位图；协议不保证动画图片播放、HDR、矢量资源或任意图片格式支持。透明通道只在 `layout` 图片节点（`alpha: true`）和 3.7.36 之后版本的 `media_grid` 图片上透出壁纸；图片在深色底板上也应当能看清。大图主体应留裁切余量，不要将关键文字烘焙到图片边缘。
+推荐提供与最终用途相近的 JPEG/PNG 位图；协议不保证动画图片播放、HDR、矢量资源或任意图片格式支持。透明通道只在 `layout` 图片节点（`alpha: true`）和 3.7.37 起版本的 `media_grid` 图片上透出壁纸；图片在深色底板上也应当能看清。大图主体应留裁切余量，不要将关键文字烘焙到图片边缘。
 
 相同会话内相同背景 URI 被视为同一资源；内容变更应使用新路径，如 `/background/scene-42/v2`，不能用 `?v=2`。不可读、跨包或超限的可选图片不应妨碍合法文字显示；但字段类型错误或非法 URI scheme 会使快照校验失败。所有图片均为尽力展示，不保证每项一定显示。
 
@@ -712,7 +712,7 @@ REQUEST Bundle 中的能力字段：
 | `mediaGrid` | Boolean | `media_grid`（[5.7](#57-可选宫格)） | 3.7.22 | 返回 `media_row` |
 | `musicPlayer`、`musicSeek` | int | `music_player`（[英文契约](home-content.md#optional-music-player-musicplayer--1)） | 3.7.30 | 返回基础模板或 `items: []` |
 | `castPreview`、`castState` | Boolean | 投屏预览，本文尚未公开其字段 | 3.7.34 | 不要使用 |
-| `layout` | int | `layout`（[5.9](#59-可选声明式布局)） | 3.7.36 之后的首个版本 | 返回 `media_grid` 或基础模板 |
+| `layout` | int | `layout`（[5.9](#59-可选声明式布局)） | 3.7.37 | 返回 `media_grid` 或基础模板 |
 
 内容区太小时，支持音乐播放器的宿主也不会声明 `musicPlayer`。所以每次请求都要重新读取能力字段，不要缓存上一次的结果。
 
@@ -723,7 +723,7 @@ REQUEST Bundle 中的能力字段：
 | 条目 `showCaption` | 3.7.29 | 宫格小卡只显示封面，不显示标题。封面本身应当能看懂 |
 | 条目 `imageAsBackground` | 3.7.30 | 图片显示为行首小缩略图 |
 | Manifest `DEFAULT_GRID` | 3.7.30 | 没有默认宫格，等快照到了才显示 |
-| `media_grid` 图片透出壁纸 | 3.7.36 之后的首个版本 | 图片后面有深色底板 |
+| `media_grid` 图片透出壁纸 | 3.7.37 | 图片后面有深色底板 |
 
 起始版本用于确定测试范围，不要写进代码判断。其他桌面也可以实现 GHCP，它们的版本号与 GenTV 无关。
 
