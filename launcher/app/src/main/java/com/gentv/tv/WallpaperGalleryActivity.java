@@ -87,6 +87,8 @@ public final class WallpaperGalleryActivity extends Activity {
     private static final int EMERALD = 0xFF4CD98B;
 
     private final ExecutorService worker = Executors.newFixedThreadPool(2);
+    /** Covers that ship with the app; on a thread of their own so that a slow download never holds them back. */
+    private final ExecutorService bundledCovers = Executors.newSingleThreadExecutor();
     private final android.os.Handler pageUi = new android.os.Handler(android.os.Looper.getMainLooper());
     private final WallpaperLoad<UserWallpaper.Staged> localImport = new WallpaperLoad<>(pageUi::post);
     private ImportRequest importRequest;
@@ -889,10 +891,10 @@ public final class WallpaperGalleryActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         if (isDefault) {
-            image.setImageBitmap(BitmapFactory.decodeResource(getResources(), R.raw.wallpaper_default_preview));
+            loadBundledCover(R.raw.wallpaper_default_preview, image);
         } else if (isShuffle) {
             // Covers are rendered ahead of time (tools/make_shuffle_covers.py) and ship with the app.
-            image.setImageResource(shuffleCover(item.optString("scope", "all")));
+            loadBundledCover(shuffleCover(item.optString("scope", "all")), image);
         }
 
         // An online wallpaper not on the TV yet sits under a light charcoal veil; a downloaded one shows clear.
@@ -1213,6 +1215,35 @@ public final class WallpaperGalleryActivity extends Activity {
         });
         tile.setOnClickListener(v -> action.run());
         return tile;
+    }
+
+    /**
+     * A cover that ships with the app: from memory at once, else decoded off the main thread. On a TV with a slow
+     * JPEG decoder and full storage, decoding it while the row was laid out stopped the page responding.
+     */
+    private void loadBundledCover(int resource, ImageView image) {
+        String key = "bundled:" + resource;
+        Bitmap ready = WallpaperPreviewCache.remembered(key);
+        if (ready != null) { image.setImageBitmap(ready); return; }
+        if (pageClosed) return;
+        long ticket = WallpaperPreviewCache.ticket();
+        bundledCovers.execute(() -> {
+            Bitmap bitmap;
+            try {
+                BitmapFactory.Options options = new BitmapFactory.Options();
+                options.inScaled = false;   // The card crops it to fit; density has no say.
+                bitmap = BitmapFactory.decodeResource(getResources(), resource, options);
+            } catch (RuntimeException | OutOfMemoryError unavailable) {
+                return;   // The card keeps its plain surface.
+            }
+            if (bitmap == null) return;
+            WallpaperPreviewCache.remember(key, bitmap, ticket);
+            postPage(() -> {
+                image.setImageBitmap(bitmap);
+                // Focus may have settled on this card before its picture came: light the page from it now.
+                if (image == lightSource) lightFrom(image);
+            });
+        });
     }
 
     /**
@@ -1862,6 +1893,7 @@ public final class WallpaperGalleryActivity extends Activity {
         callbacks.close();
         previewRequests.close();
         worker.shutdownNow();
+        bundledCovers.shutdownNow();
         pageUi.removeCallbacksAndMessages(null);
     }
 

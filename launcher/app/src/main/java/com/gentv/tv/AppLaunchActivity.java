@@ -10,6 +10,7 @@ import android.os.Bundle;
 public class AppLaunchActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
+        CompatApi.releaseOrientation(this);
         super.onCreate(state);
         try {
             if (ChildLock.locked(this)) {

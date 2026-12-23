@@ -2,7 +2,6 @@ package com.gentv.tv;
 
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
-import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.ComponentName;
 import android.content.Context;
@@ -539,7 +538,7 @@ public class HomeKeyService extends AccessibilityService {
         try {
             startActivity(new Intent(this, ProbeActivity.class)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-        } catch (ActivityNotFoundException | SecurityException ignored) {
+        } catch (RuntimeException ignored) {   // As in openHome.
         }
     }
 
@@ -593,12 +592,14 @@ public class HomeKeyService extends AccessibilityService {
         int flags = Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED;
         try {
             startActivity(open.addFlags(flags));
-        } catch (ActivityNotFoundException | SecurityException refused) {
+        } catch (RuntimeException refused) {
+            // Not only a missing Activity or permission: a fault inside the system's own launch code is rethrown
+            // here (a Letv with Android 5.0 gives a NullPointerException), and it must not end this service.
             rejectedHomeLaunches++;
             // Resolution and launch can disagree after a firmware/Home-role change. Retry only the explicit Activity.
             if (open.getComponent() == null) {
                 try { startActivity(direct.addFlags(flags)); }
-                catch (ActivityNotFoundException | SecurityException unavailable) {
+                catch (RuntimeException unavailable) {
                     android.util.Log.w("GenTV.Guard", "System declined the explicit Home Activity", unavailable);
                 }
             } else android.util.Log.w("GenTV.Guard", "System declined the explicit Home Activity", refused);

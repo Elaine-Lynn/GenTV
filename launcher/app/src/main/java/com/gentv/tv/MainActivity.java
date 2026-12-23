@@ -4252,8 +4252,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             CharSequence label;
             try {
                 ApplicationInfo info = pm.getApplicationInfo(pkg, 0);
-                logo = info.loadIcon(pm);
                 label = info.loadLabel(pm);
+                Drawable own;
+                try { own = AppIcons.fit(info.loadIcon(pm)); }
+                catch (RuntimeException | OutOfMemoryError unreadable) { own = pm.getDefaultActivityIcon(); }
+                logo = own;
             } catch (PackageManager.NameNotFoundException e) {
                 continue;
             }
@@ -5677,8 +5680,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         for (AppAdapter.Entry e : apps) {
             String key = e.component.flattenToShortString();
             Drawable icon;
-            try { icon = pm.getActivityIcon(e.component); }
-            catch (PackageManager.NameNotFoundException | RuntimeException missing) { icon = e.icon; }
+            try { icon = AppIcons.fit(pm.getActivityIcon(e.component)); }
+            catch (PackageManager.NameNotFoundException | RuntimeException | OutOfMemoryError missing) { icon = e.icon; }
             FolderSheet.Row row = new FolderSheet.Row(icon, false, e.label, null, false);
             row.checked = adapter.inSystemFolder(key);
             rows.add(row);

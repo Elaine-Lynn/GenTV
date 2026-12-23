@@ -496,8 +496,9 @@ public final class HomeContentSettingsActivity extends Activity {
         PackageManager pm = getPackageManager();
         try {
             Drawable banner = pm.getActivityBanner(entry.installed.activity);
-            return banner != null ? banner : pm.getApplicationBanner(entry.installed.activity.getPackageName());
-        } catch (Exception | LinkageError missing) {
+            return AppIcons.fit(banner != null ? banner
+                    : pm.getApplicationBanner(entry.installed.activity.getPackageName()));
+        } catch (Exception | LinkageError | OutOfMemoryError missing) {
             return null;
         }
     }
@@ -505,8 +506,8 @@ public final class HomeContentSettingsActivity extends Activity {
     Drawable installedIcon(StoreEntry entry) {
         if (entry.installed == null) return null;
         try {
-            return getPackageManager().getActivityIcon(entry.installed.activity);
-        } catch (Exception | LinkageError missing) {
+            return AppIcons.fit(getPackageManager().getActivityIcon(entry.installed.activity));
+        } catch (Exception | LinkageError | OutOfMemoryError missing) {
             return null;
         }
     }

@@ -11,6 +11,7 @@ import android.os.Bundle;
 public class ProbeActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        CompatApi.releaseOrientation(this);
         super.onCreate(savedInstanceState);
         getWindow().getDecorView().post(this::close);
     }

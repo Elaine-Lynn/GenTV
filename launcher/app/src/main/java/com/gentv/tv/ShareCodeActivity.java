@@ -145,6 +145,7 @@ public final class ShareCodeActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        CompatApi.releaseOrientation(this);
         super.onCreate(savedInstanceState);
         scrim = new FrameLayout(this);
         scrim.setBackgroundColor(0x6605070C);
@@ -1259,7 +1260,10 @@ public final class ShareCodeActivity extends Activity {
             boolean downloaded = installableApk(apk) != null;
             Bitmap icon = downloaded ? downloadedIcons.get(apk.cacheKey) : null;
             if (installed != null) {
-                appIcon.setImageDrawable(installed.loadIcon(getPackageManager()));
+                try { appIcon.setImageDrawable(AppIcons.fit(installed.loadIcon(getPackageManager()))); }
+                catch (RuntimeException | OutOfMemoryError unreadable) {
+                    appIcon.setImageResource(placeholderIcon(apk.fileName));
+                }
             } else if (icon != null) {
                 appIcon.setImageBitmap(icon);
             } else {

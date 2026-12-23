@@ -18,6 +18,7 @@ public class InputsRequestActivity extends Activity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        CompatApi.releaseOrientation(this);
         super.onCreate(savedInstanceState);
         startActivity(new Intent(this, MainActivity.class)
                 .setAction(MainActivity.ACTION_VIEW_INPUTS)

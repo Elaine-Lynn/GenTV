@@ -436,8 +436,9 @@ public final class ChildSettingsActivity extends Activity {
                 row.setMinHeight(dp(66));
                 row.setCompoundDrawablePadding(dp(18));
                 android.graphics.drawable.Drawable icon;
-                try { icon = getPackageManager().getApplicationIcon(app.getKey()); }
-                catch (android.content.pm.PackageManager.NameNotFoundException missing) {
+                try { icon = AppIcons.fit(getPackageManager().getApplicationIcon(app.getKey())); }
+                catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException
+                       | OutOfMemoryError unavailable) {
                     icon = CompatApi.drawable(ChildSettingsActivity.this, android.R.drawable.sym_def_app_icon);
                 }
                 icon.setBounds(0, 0, dp(42), dp(42));

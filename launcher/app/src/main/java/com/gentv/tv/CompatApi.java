@@ -2,11 +2,14 @@ package com.gentv.tv;
 
 import android.animation.TimeInterpolator;
 import android.animation.ValueAnimator;
+import android.annotation.SuppressLint;
+import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.admin.DevicePolicyManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
 import android.content.res.Configuration;
@@ -137,6 +140,33 @@ final class CompatApi {
 
     static void forceOverlappingRendering(View view, boolean overlapping) {
         if (Build.VERSION.SDK_INT >= 24) view.forceHasOverlappingRendering(overlapping);
+    }
+
+    /**
+     * Call before super.onCreate in every activity with a translucent theme.
+     *
+     * Android 8.0 refuses to create such an activity when its orientation is fixed ("Only fullscreen opaque
+     * activities can request orientation"). The manifest fixes none, but some TV firmware (a Skyworth with
+     * Android 8.0.0) fixes one for every app, and the control centre then crashed each time it was opened.
+     * The check reads this process's copy of the activity's description, so the orientation is cleared there.
+     */
+    static void releaseOrientation(Activity activity) {
+        if (Build.VERSION.SDK_INT == 26) releaseOrientation(activity, Activity.class);
+    }
+
+    /** True when the activity's description was found and no longer fixes an orientation. */
+    @SuppressLint("DiscouragedPrivateApi")   // Android 8.0 only, which has no limits on platform fields.
+    static boolean releaseOrientation(Object activity, Class<?> declaring) {
+        try {
+            java.lang.reflect.Field field = declaring.getDeclaredField("mActivityInfo");
+            field.setAccessible(true);
+            ActivityInfo info = (ActivityInfo) field.get(activity);
+            if (info == null) return false;
+            info.screenOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
+            return true;
+        } catch (NoSuchFieldException | IllegalAccessException | RuntimeException unavailable) {
+            return false;   // The firmware's own check decides, as before.
+        }
     }
 
     static boolean laidOut(View view) {
