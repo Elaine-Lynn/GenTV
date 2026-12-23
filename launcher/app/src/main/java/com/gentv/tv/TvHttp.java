@@ -14,6 +14,7 @@ import java.security.GeneralSecurityException;
 import java.security.cert.Certificate;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
@@ -21,6 +22,8 @@ import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLPeerUnverifiedException;
 import javax.net.ssl.SSLSession;
 import javax.net.ssl.X509TrustManager;
+import okhttp3.CipherSuite;
+import okhttp3.ConnectionSpec;
 import okhttp3.Dns;
 import okhttp3.HttpUrl;
 import okhttp3.MediaType;
@@ -107,8 +110,24 @@ final class TvHttp {
         }
     }
 
+    /**
+     * The GenTV API has only an ECDSA certificate. Before Android 5.0 the platform offers no AES-GCM suites, and
+     * OkHttp leaves out the ECDSA suites with CBC, so the two had nothing in common and every handshake failed.
+     */
+    static List<ConnectionSpec> connectionSpecs(int sdk) {
+        ConnectionSpec modern = ConnectionSpec.MODERN_TLS;
+        if (sdk < 21) {
+            List<CipherSuite> suites = new ArrayList<>(modern.cipherSuites());
+            suites.add(CipherSuite.TLS_ECDHE_ECDSA_WITH_AES_128_CBC_SHA);
+            suites.add(CipherSuite.TLS_ECDHE_ECDSA_WITH_AES_256_CBC_SHA);
+            modern = new ConnectionSpec.Builder(modern).cipherSuites(suites.toArray(new CipherSuite[0])).build();
+        }
+        return Arrays.asList(modern, ConnectionSpec.CLEARTEXT);
+    }
+
     private static OkHttpClient.Builder clientBuilder() {
-        OkHttpClient.Builder builder = new OkHttpClient.Builder().hostnameVerifier(TvHttp::verifyHostname);
+        OkHttpClient.Builder builder = new OkHttpClient.Builder().hostnameVerifier(TvHttp::verifyHostname)
+                .connectionSpecs(connectionSpecs(Build.VERSION.SDK_INT));
         X509TrustManager manager = LegacyTrust.installedManager();
         try {
             if (manager == null && Build.VERSION.SDK_INT < 20) manager = LegacyTrust.trustManager(null);

@@ -23,7 +23,8 @@ final class ScreensaverInfo extends View implements AerialPlayer.Listener {
     private final Runnable hide = this::hideInfo;
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            clock = android.text.format.DateFormat.format("HH:mm", System.currentTimeMillis()).toString();
+            clock = android.text.format.DateFormat.format(
+                    getResources().getString(R.string.clock_24_hour), System.currentTimeMillis()).toString();
             updateDescription(); invalidate();
             postDelayed(this, 1000);
         }
