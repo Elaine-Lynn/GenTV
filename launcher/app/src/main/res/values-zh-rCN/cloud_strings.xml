@@ -9,9 +9,11 @@
     <string name="update_latest_title">已是最新版本</string>
     <string name="update_latest_detail">GenTV %1$s 就是目前最新的版本。</string>
     <string name="update_available_title">发现新版本 %1$s</string>
-    <string name="update_available_detail">下载后会先校验安装包，再在电视上确认安装。</string>
+    <string name="update_available_detail">下载后先校验安装包，再在电视上确认安装。</string>
     <string name="update_new_version">新版本 %1$s</string>
     <string name="update_release_notes">更新内容</string>
+    <string name="update_notes_scroll_hint">按 → 浏览</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ 滚动 · ← 返回</string>
     <string name="update_downloading_title">正在下载 %1$s</string>
     <string name="update_downloading_detail">已下载 %1$d%%，完成后自动校验安装包。</string>
     <string name="update_verifying">正在校验安装包…</string>

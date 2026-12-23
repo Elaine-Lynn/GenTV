@@ -11,7 +11,7 @@ from unittest import mock
 import zipfile
 
 import publish_tv_release as release
-from tv_update_backup import CERT
+from tv_update_backup import CERT, MAX_MANIFEST_BYTES, backup_manifest
 
 KEY = b'0123456789abcdef01234567'
 BADGING = "package: name='com.gentv.tv' versionCode='59' versionName='3.7.37' platform\nsdkVersion:'17'\n"
@@ -133,6 +133,85 @@ class PublishTvReleaseTest(unittest.TestCase):
         path.write_text(r'{"zh":"修复 🔧","en":"Fixed \ud83d\udcfa"}', encoding='utf-8')
         self.assertEqual(release.load_release_notes(path), {'zh': '修复 🔧', 'en': 'Fixed 📺'})
 
+    def test_markdown_extracts_the_v3737_release_body(self):
+        groups = (
+            ('首页与 Gen 扩展', (
+                'Gen 扩展改为每行六个应用、向下翻页，并露出下一行的一部分。上方预览区位置固定，始终显示当前选中的应用。',
+                '扩展应用可以自己定义首页布局，旧扩展不受影响。半透明图片后面会直接显示壁纸。',
+                '其他应用在后台更新时，正在显示的扩展内容不再消失，焦点也不会跳走。',
+                '从首页移除的应用，可以在「GenTV 设置 › 更多应用」里加回来。「替换为其他应用」现在可以选择任意应用。',
+            )),
+            ('设备兼容', (
+                '当贝盒子 B3、哈趣 K3 Ultra Max 可以打开电视系统设置。',
+                '修复 Android 4.2–4.4 无法连接服务器的问题，在线壁纸、在线图标和更新检查恢复可用。Android 4.2 的时钟不再把小时显示成“HH”。',
+                'Android 5.0 以下的小米电视增加信号源菜单。',
+                '改善 Android 12 及以上系统从 U 盘选择壁纸的功能。',
+            )),
+            ('稳定性', ('修复在首页按主页键时可能出现的崩溃，并减少打开应用时的等待。',)),
+        )
+        english = (
+            'Gen Extensions is now a six-column grid that pages downwards, with a fixed preview of the focused app. '
+            'Extensions can define their own Home layout, and translucent pictures show the wallpaper behind them. '
+            'Extension content stays on screen while unrelated apps update. Apps removed from Home can be added back '
+            'from GenTV settings › More apps, and any app can replace a Home tile.\n\n'
+            'TV settings opens on Dangbei B3 and Haqu K3 Ultra Max. Online wallpapers, icons and update checks work on '
+            'Android 4.2–4.4, and the Android 4.2 clock shows the hour. Xiaomi TVs below Android 5.0 get an input menu, '
+            'and choosing wallpapers from USB storage works better on Android 12 and later. This release also fixes '
+            'a possible crash when pressing Home on the home screen.'
+        )
+        path = self.root / 'release.md'
+        sections = ['## ' + title + '\n\n' + '\n'.join('- ' + item for item in items) for title, items in groups]
+        path.write_text('\n\n'.join([
+            '# GenTV TV v3.7.37 更新日志', '电视版 `com.gentv.tv` · 3.7.37 / code59 · 标准可选更新。',
+            *sections, '## English summary', english,
+        ]) + '\n', encoding='utf-8')
+        expected_chinese = '\n\n'.join('\n'.join([title, *('• ' + item for item in items)]) for title, items in groups)
+        self.assertEqual(release.load_markdown_release_notes(path), {'zh': expected_chinese, 'en': english})
+
+    def test_markdown_extracts_v3736_top_level_list_and_subsection(self):
+        path = Path(__file__).resolve().parents[1] / 'docs/release-notes-v3.7.36.md'
+        notes = release.load_markdown_release_notes(path)
+        self.assertTrue(notes['zh'].startswith('• 改善部分乐视／MStar、康佳、TCL、海尔、小米与酷开设备'))
+        self.assertIn('\n\nGen 天气 1.0.3\n• 快速切换城市时', notes['zh'])
+        self.assertEqual(sum(line.startswith('• ') for line in notes['zh'].splitlines()), 5)
+        self.assertNotIn('code58', notes['zh'])
+        self.assertNotIn('English summary', notes['zh'])
+        self.assertTrue(notes['en'].startswith('GenTV improves input, settings, network and backlight controls'))
+        self.assertIn('\n\nGen Weather 1.0.3 fixes stale forecasts', notes['en'])
+
+    def test_markdown_cleans_inline_formatting_and_omits_empty_languages(self):
+        path = self.root / 'release.md'
+        cases = (
+            ('# 新版\r\n\r\n`com.gentv.tv` / code59\r\n\r\n### 修复 ###\r\n\r\n'
+             '* **调整** `__title__` 与 [__首页__](https://example.test/home_(tv))\r\n\r\n \r\n完成',
+             {'zh': '修复\n• 调整 __title__ 与 首页\n\n完成'}),
+            ('# Release\n\n## eNgLiSh\tSuMmArY  \n\n- **Fixed** [focus](https://example.test/focus)'
+             '\u2028\u2028\u2028Second paragraph.', {'en': '• Fixed focus\n\nSecond paragraph.'}),
+            ('# Release\n\n- **Improved** `Home`', {'en': '• Improved Home'}),
+            ('# 更新\n\n电视版 3.7.37\n\n只保留正文\n\n## English summary\n', {'zh': '只保留正文'}),
+        )
+        for source, expected in cases:
+            with self.subTest(source=source):
+                path.write_text(source, encoding='utf-8-sig')
+                self.assertEqual(release.load_markdown_release_notes(path), expected)
+
+    def test_markdown_rejects_metadata_only_and_invalid_utf8(self):
+        path = self.root / 'release.md'
+        path.write_text('# 更新日志\n\n电视版 `com.gentv.tv` · 3.7.37 / code59\n\n## English summary\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'nonblank text'):
+            release.load_markdown_release_notes(path)
+        path.write_bytes(b'# Release\n\n- invalid \xff')
+        with self.assertRaises(UnicodeDecodeError):
+            release.load_markdown_release_notes(path)
+
+    def test_cli_rejects_combined_json_and_markdown_options(self):
+        error = io.StringIO()
+        argv = ['publish_tv_release.py', '--release-notes-file', 'notes.json', '--release-notes-md', 'notes.md']
+        with mock.patch('sys.argv', argv), contextlib.redirect_stderr(error), self.assertRaises(SystemExit) as failed:
+            release.main()
+        self.assertEqual(failed.exception.code, 2)
+        self.assertIn('--release-notes-md: not allowed with argument --release-notes-file', error.getvalue())
+
     def test_cli_copies_notes_into_prepared_config_and_rejects_oversize_primary(self):
         path = self.root / 'notes.json'
         path.write_text('{"zh":"更新", "en":"Fixed\\r\\nDetails"}', encoding='utf-8')
@@ -167,6 +246,44 @@ class PublishTvReleaseTest(unittest.TestCase):
                 self.assertIn('65536-byte limit', error.getvalue())
                 self.assertEqual(config.read_bytes(), published)
 
+    def test_cli_enforces_each_markdown_manifest_size_limit(self):
+        path = self.root / 'notes.md'
+        argv = ['publish_tv_release.py', '--prepare-only', '--skip-channel-builds',
+                '--api-base-url', 'https://primary.example/tv/', '--release-notes-md', str(path)]
+        info = dict(versionName='3.7.37', versionCode=59, minSdk=17, signingCertificateSha256=CERT,
+                    sha256=hashlib.sha256(self.apk.read_bytes()).hexdigest(), sizeBytes=self.apk.stat().st_size)
+        config = self.root / 'work' / 'tv-release-github' / '3.7.37' / 'config.json'
+        metadata = dict(**info, packageName='com.gentv.tv', url='https://primary.example/tv/releases/gentv-tv-3.7.37.apk',
+                        **release.release_policy(release.DEFAULT_UPDATE_PROMPT), releaseNotes={'en': 'x'})
+        base_size = len(release.serialize_manifest(backup_manifest(metadata), backup=True).encode('utf-8'))
+        exact_backup_limit = 'x' * (MAX_MANIFEST_BYTES - base_size + 1)
+        error = io.StringIO()
+        with mock.patch.object(release, '__file__', str(self.root / 'tools' / 'publish_tv_release.py')), \
+                mock.patch.dict(os.environ, {'ANDROID_HOME': str(self.root)}), mock.patch('sys.argv', argv), \
+                mock.patch.object(release.subprocess, 'check_output', return_value=f'GENTV_RELEASE_CERT={CERT}\nGENTV_UMENG_KEY_SHA256={CERT}'), \
+                mock.patch.object(release, '_verify_apk', return_value=info), \
+                contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(error):
+            path.write_text('## English summary\n' + exact_backup_limit, encoding='utf-8')
+            with self.assertRaises(SystemExit) as done:
+                release.main()
+            self.assertEqual(done.exception.code, 0)
+            prepared = config.read_bytes()
+            self.assertEqual(len(prepared), MAX_MANIFEST_BYTES)
+            self.assertEqual(json.loads(prepared)['releaseNotes'], {'en': exact_backup_limit})
+
+            for source, manifest in (('## English summary\n' + exact_backup_limit + 'x', 'Backup config.json'),
+                                     ('汉' * 11000, 'Primary update.json')):
+                with self.subTest(manifest=manifest):
+                    error.truncate(0)
+                    error.seek(0)
+                    path.write_text(source, encoding='utf-8')
+                    with self.assertRaises(SystemExit) as failed:
+                        release.main()
+                    self.assertEqual(failed.exception.code, 2)
+                    self.assertIn(manifest, error.getvalue())
+                    self.assertIn('65536-byte limit', error.getvalue())
+                    self.assertEqual(config.read_bytes(), prepared)
+
     def test_server_only_preserves_matching_notes_in_primary_and_staged_backup(self):
         argv = ['publish_tv_release.py', '--server-only', '--skip-channel-builds',
                 '--host', 'example.test', '--api-base-url', 'https://primary.example/tv/']
@@ -180,12 +297,16 @@ class PublishTvReleaseTest(unittest.TestCase):
         archived_notes = {'zh': '发布记录', 'en': 'Archived notes'}
         explicit = self.root / 'explicit.json'
         explicit.write_text('{"en":"Explicit notes"}', encoding='utf-8')
+        markdown = self.root / 'release.md'
+        markdown.write_text('## 更新\n\n- 恢复焦点\n\n## English summary\n\n**Fixed** focus.', encoding='utf-8')
 
         for live, archived, extra, expected in (
             (dict(matching, releaseNotes=live_notes), matching, [], live_notes),
             (dict(matching, versionCode=58, releaseNotes=live_notes), matching, [], archived_notes),
             (dict(matching, sha256='0' * 64, releaseNotes=live_notes), dict(matching, versionCode=58), [], None),
             (dict(matching, releaseNotes=live_notes), matching, ['--release-notes-file', str(explicit)], {'en': 'Explicit notes'}),
+            (dict(matching, releaseNotes=live_notes), matching, ['--release-notes-md', str(markdown)],
+             {'zh': '更新\n• 恢复焦点', 'en': 'Fixed focus.'}),
         ):
             with self.subTest(live=live, archived=archived, extra=extra):
                 (archive / 'github-config.json').write_text(json.dumps(dict(archived, releaseNotes=archived_notes)), encoding='utf-8')

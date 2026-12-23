@@ -62,6 +62,19 @@ class ToolboxTranslationsTest(unittest.TestCase):
                     self.assertEqual(placeholders("".join(self.base[key].itertext())),
                                      placeholders("".join(local[key].itertext())))
 
+    def test_update_notes_remote_hints_cover_english_and_chinese(self):
+        hints = {
+            "values": ("Press → to scroll", "↑↓ Scroll · ← Back"),
+            "values-zh-rCN": ("按 → 浏览", "↑↓ 滚动 · ← 返回"),
+            "values-zh-rTW": ("按 → 瀏覽", "↑↓ 捲動 · ← 返回"),
+        }
+        for locale, (enter, focused) in hints.items():
+            local = strings(RES / locale)
+            with self.subTest(locale=locale):
+                self.assertTrue("".join(local["update_release_notes"].itertext()).strip())
+                self.assertEqual(enter, "".join(local["update_notes_scroll_hint"].itertext()))
+                self.assertEqual(focused, "".join(local["update_notes_scroll_focused_hint"].itertext()))
+
 
 if __name__ == "__main__":
     unittest.main()

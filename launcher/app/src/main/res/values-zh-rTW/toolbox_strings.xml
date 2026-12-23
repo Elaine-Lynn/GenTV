@@ -46,4 +46,6 @@
     <string name="quick_wallpaper">桌布與螢幕保護程式</string>
     <string name="update_skip_version">此版本不再提示</string>
     <string name="update_release_notes">更新內容</string>
+    <string name="update_notes_scroll_hint">按 → 瀏覽</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ 捲動 · ← 返回</string>
 </resources>

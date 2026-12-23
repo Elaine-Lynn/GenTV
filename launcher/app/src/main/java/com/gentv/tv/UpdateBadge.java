@@ -32,12 +32,12 @@ final class UpdateBadge extends FrameLayout {
     UpdateBadge(Context context) {
         super(context);
         float density = getResources().getDisplayMetrics().density;
-        stroke = 3 * density;
+        stroke = 2 * density;
         setWillNotDraw(false);
         disc.setShape(GradientDrawable.OVAL);
         glyph = new ImageView(context);
         glyph.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        addView(glyph, new LayoutParams(Math.round(30 * density), Math.round(30 * density), Gravity.CENTER));
+        addView(glyph, new LayoutParams(Math.round(29 * density), Math.round(29 * density), Gravity.CENTER));
         for (Paint paint : new Paint[]{track, arc}) {
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(stroke);
@@ -50,13 +50,13 @@ final class UpdateBadge extends FrameLayout {
     void show(int glyphRes, int accent) {
         progress = Float.NaN;
         stopSpin();
-        paint(glyphRes, accent);
+        paint(glyphRes, accent, false);
         invalidate();
     }
 
     /** Checking or verifying: the arc turns. */
     void busy(int glyphRes, int accent) {
-        paint(glyphRes, accent);
+        paint(glyphRes, accent, true);
         progress = -1;
         startSpin();
         invalidate();
@@ -64,20 +64,19 @@ final class UpdateBadge extends FrameLayout {
 
     /** Downloading: the arc shows how much has arrived. */
     void progress(int glyphRes, int accent, float fraction) {
-        paint(glyphRes, accent);
+        paint(glyphRes, accent, true);
         progress = Math.max(0f, Math.min(1f, fraction));
         stopSpin();
         invalidate();
     }
 
-    private void paint(int glyphRes, int accent) {
+    private void paint(int glyphRes, int accent, boolean withRing) {
         glyph.setImageResource(glyphRes);
         CompatApi.imageTint(glyph, ColorStateList.valueOf(accent));
         // A disc tinted by the state's accent, lifted from the sheet by a fine rim.
         disc.setColor((accent & 0x00FFFFFF) | 0x24000000);
-        disc.setStroke(Math.max(1, Math.round(stroke / 3)), (accent & 0x00FFFFFF) | 0x33000000);
-        // The disc sits inside the ring with a little air between them.
-        setBackground(new InsetDrawable(disc, Math.round(stroke * 2.4f)));
+        disc.setStroke(Math.max(1, Math.round(stroke / 2)), (accent & 0x00FFFFFF) | 0x80000000);
+        setBackground(new InsetDrawable(disc, withRing ? Math.round(stroke * 2) : 0));
         arc.setColor(accent);
     }
 
