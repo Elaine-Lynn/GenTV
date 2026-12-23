@@ -60,7 +60,7 @@ class ExtensionsTest(unittest.TestCase):
         self.assertEqual([e['id'] for e in result if e['source'] == 'official'],
                          ['gen-weather', 'minikart-tv', 'game-on-tv'])
         game_on_tv = next(e for e in result if e['id'] == 'game-on-tv')
-        self.assertEqual(game_on_tv['versionName'], '1.0.16')
+        self.assertEqual(game_on_tv['versionName'], '1.0.17')
         self.assertRegex(game_on_tv['icon'],
                          r'^https://api\.gentv\.app/tv/extensions/gameontv-icon\.webp\?v=[0-9a-f]{16}$')
         self.assertEqual(len(game_on_tv['screenshots']), 6)
