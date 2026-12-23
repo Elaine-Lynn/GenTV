@@ -10,10 +10,11 @@ class WallpaperApiTest(unittest.TestCase):
         self.tmp=tempfile.TemporaryDirectory();self.old=app.MEDIA;self.oldstate=app.STATE;app.MEDIA=Path(self.tmp.name);app.STATE=app.MEDIA/"state"
     def tearDown(self):
         app.MEDIA=self.old;app.STATE=self.oldstate;self.tmp.cleanup()
-    def get(self,path='/tv/wallpaper',method='GET',etag='',query='platform=tv'):
+    def get(self,path='/tv/wallpaper',method='GET',etag='',query='platform=tv',agent=''):
         result={}
         def start(status,headers):result.update(status=status,headers=dict(headers))
-        body=b''.join(app.app({'PATH_INFO':path,'QUERY_STRING':query,'REQUEST_METHOD':method,'HTTP_IF_NONE_MATCH':etag},start))
+        body=b''.join(app.app({'PATH_INFO':path,'QUERY_STRING':query,'REQUEST_METHOD':method,
+                               'HTTP_IF_NONE_MATCH':etag,'HTTP_USER_AGENT':agent},start))
         return result,body
     def test_old_routes_are_not_exposed(self):
         self.assertEqual(self.get("/wallpaper")[0]["status"], "404 Not Found")
@@ -22,6 +23,39 @@ class WallpaperApiTest(unittest.TestCase):
         self.assertEqual(self.get('/tv/update')[0]['status'], '503 Service Unavailable')
         app.STATE.mkdir();(app.STATE/'update.json').write_text('{"versionCode":13}')
         self.assertEqual(json.loads(self.get('/tv/update')[1])['versionCode'],13)
+    def test_tv_release_notes_are_preserved_with_or_without_the_sdk_floor(self):
+        notes = {'zh':'修复壁纸\n改善焦点','en':'Fixed wallpaper\nImproved focus'}
+        manifest = {'versionCode':58,'versionName':'3.7.36','minSdk':17,'releaseNotes':notes}
+        app.STATE.mkdir()
+        (app.STATE/'update.json').write_text(json.dumps(manifest, ensure_ascii=False), encoding='utf-8')
+        for agent, minimum in (('GenTV/3.7.35',17),('GenTV/3.7.27',24)):
+            with self.subTest(agent=agent):
+                response, body = self.get('/tv/update', agent=agent)
+                self.assertEqual(response['status'], '200 OK')
+                self.assertEqual(json.loads(body), dict(manifest, minSdk=minimum))
+    def test_tv_update_keeps_notes_at_65536_bytes(self):
+        self.check_tv_update_notes_size(65536, keep_notes=True)
+    def test_tv_update_omits_notes_at_65537_bytes(self):
+        self.check_tv_update_notes_size(65537, keep_notes=False)
+    def check_tv_update_notes_size(self, size, *, keep_notes):
+        metadata = {'versionCode':58,'minSdk':17,'sha256':'a'*64}
+        notes = {'zh':'更新','en':''}
+        manifest = dict(metadata, releaseNotes=notes)
+        overhead = len(json.dumps(manifest, separators=(',', ':')).encode('utf-8'))
+        notes['en'] = 'x' * (size - overhead)
+        app.STATE.mkdir()
+        (app.STATE/'update.json').write_text(json.dumps(manifest, ensure_ascii=False), encoding='utf-8')
+        for agent, minimum in (('GenTV/3.7.35',17),('GenTV/3.7.27',24)):
+            with self.subTest(agent=agent):
+                response, body = self.get('/tv/update', agent=agent)
+                self.assertEqual(response['status'], '200 OK')
+                self.assertEqual(int(response['headers']['Content-Length']), len(body))
+                if keep_notes:
+                    self.assertEqual(len(body), size)
+                    self.assertEqual(json.loads(body), dict(manifest, minSdk=minimum))
+                else:
+                    self.assertLess(len(body), 65536)
+                    self.assertEqual(json.loads(body), dict(metadata, minSdk=minimum))
     def test_statistics_aggregate_and_reject_identifiers(self):
         def post(payload):
             raw=json.dumps(payload).encode();result={}

@@ -26,7 +26,9 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from tv_update_backup import DEFAULT_UPDATE_PROMPT, UPDATE_PROMPTS, prepare, publish, release_policy
+from tv_update_backup import (
+    DEFAULT_UPDATE_PROMPT, UPDATE_PROMPTS, prepare, publish, release_policy, serialize_manifest, validate_release_notes,
+)
 
 EXTRA_CHANNELS = (
     ('homepage', 'homepage'),
@@ -158,6 +160,69 @@ def _verify_apk(
     }
 
 
+def unique_json_keys(pairs):
+    obj = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f'Duplicate JSON key: {key!r}')
+        obj[key] = value
+    return obj
+
+
+def load_release_notes(path):
+    if path is None:
+        return None
+    notes = json.loads(path.read_text(encoding='utf-8'), object_pairs_hook=unique_json_keys)
+    validate_release_notes(notes)
+    normalized = {}
+    for language, text in notes.items():
+        text = re.sub(r'\r\n|[\r\x85\u2028\u2029]', '\n', text).strip()
+        if text:
+            normalized[language] = text
+    return normalized
+
+
+def matching_release_notes(previous, metadata):
+    if not isinstance(previous, dict) or type(previous.get('versionCode')) is not int:
+        return None
+    digest = previous.get('sha256')
+    if previous['versionCode'] != metadata['versionCode'] or not isinstance(digest, str) or digest.lower() != metadata['sha256']:
+        return None
+    notes = previous.get('releaseNotes')
+    if notes is not None:
+        validate_release_notes(notes)
+    return notes
+
+
+def recover_release_notes(root, metadata, host, ssh_options):
+    read_error = None
+    if host:
+        path = '/var/lib/gentv-tv/update.json'
+        read_manifest = 'sudo -n sh -c ' + shlex.quote(f'if [ -e {path} ]; then cat {path}; fi')
+        try:
+            current = subprocess.check_output(['ssh', *ssh_options, host, read_manifest], encoding='utf-8')
+            previous = json.loads(current) if current.strip() else None
+        except (OSError, subprocess.CalledProcessError, ValueError) as error:
+            read_error = error
+        else:
+            notes = matching_release_notes(previous, metadata)
+            if notes is not None:
+                return notes
+
+    folder = root / 'docs' / 'releases' / ('v' + metadata['versionName'])
+    for name in ('config.json', 'github-config.json'):
+        try:
+            archived = (folder / name).read_text(encoding='utf-8')
+        except FileNotFoundError:
+            continue
+        notes = matching_release_notes(json.loads(archived), metadata)
+        if notes is not None:
+            return notes
+    if read_error is not None:
+        raise ValueError('Cannot inspect the current update.json or find matching archived release notes') from read_error
+    return None
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--host')
@@ -170,12 +235,17 @@ def main() -> None:
         help='How TVs offer this release: badge (red dot only), standard (default: dismissible, can skip this version), '
              'persistent (dismissible, no skip, again every boot) or force (cannot be dismissed)',
     )
+    p.add_argument('--release-notes-file', type=Path, help='Optional UTF-8 JSON file with zh and/or en release notes')
     p.add_argument('--prepare-only', action='store_true', help='Prepare all 3 channel APKs/manifests without publishing')
     p.add_argument('--github-only', action='store_true', help='Publish GitHub backup without changing the primary server')
     p.add_argument('--server-only', action='store_true', help='Explicit recovery option: publish primary server & channel directories only')
     p.add_argument('--skip-channel-builds', action='store_true', help='Leave out the homepage & emotnstore channels')
     a = p.parse_args()
     root = Path(__file__).resolve().parents[1]
+    try:
+        release_notes = load_release_notes(a.release_notes_file)
+    except (OSError, ValueError) as error:
+        p.error(f'--release-notes-file: {error}')
 
     if not a.prepare_only and not a.github_only and not a.host:
         p.error('--host is required for primary publication')
@@ -191,6 +261,10 @@ def main() -> None:
         p.error('Channel downloads need --api-base-url or GENTV_API_BASE_URL; use --skip-channel-builds to leave them out')
     if not a.prepare_only and subprocess.check_output(['git', 'status', '--porcelain'], cwd=root, text=True).strip():
         p.error('Commit release source changes before publishing; private keys and build output must remain ignored')
+
+    options = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15']
+    for option in a.ssh_option:
+        options += ['-o', option]
 
     sdk = Path(os.environ['ANDROID_HOME'])
     gradlew = root / ('launcher/gradlew.bat' if os.name == 'nt' else 'launcher/gradlew')
@@ -248,13 +322,21 @@ def main() -> None:
         sizeBytes=primary_info['sizeBytes'],
         **release_policy(a.update_prompt),
     )
+    try:
+        if a.server_only and release_notes is None:
+            release_notes = recover_release_notes(root, metadata, None if a.prepare_only else a.host, options)
+        if release_notes is not None:
+            metadata['releaseNotes'] = release_notes
+        primary_manifest = serialize_manifest(metadata)
+        backup, assets = prepare(
+            default_apk,
+            metadata,
+            root / 'work' / 'tv-release-github' / version,
+            root / LICENSE_BUNDLE,
+        )
+    except (OSError, ValueError) as error:
+        p.error(str(error))
     print('Update prompt level: ' + a.update_prompt)
-    backup, assets = prepare(
-        default_apk,
-        metadata,
-        root / 'work' / 'tv-release-github' / version,
-        root / LICENSE_BUNDLE,
-    )
     print('Prepared GitHub APK and config.json: ' + str(assets[1].parent))
     if channel_artifacts:
         print('Prepared channel APKs: ' + ', '.join(f"{x['slug']} -> {x['apk'].parent}" for x in channel_artifacts))
@@ -264,10 +346,6 @@ def main() -> None:
         publish(backup, assets)
     if a.github_only:
         sys.exit(0)
-
-    options = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15']
-    for option in a.ssh_option:
-        options += ['-o', option]
 
     # Upload primary GitHub/in-app APK
     subprocess.run(['scp', *options, str(default_apk), a.host + ':/var/tmp/' + name], check=True)
@@ -316,7 +394,7 @@ printf %s MANIFEST | sudo -n tee /var/lib/gentv-tv/update.json.next >/dev/null
 sudo -n mv /var/lib/gentv-tv/update.json.next /var/lib/gentv-tv/update.json
 rm -f "$src"
 '''.replace('NAME', name).replace('SHA', shlex.quote(primary_info['sha256'])).replace(
-        'MANIFEST', shlex.quote(json.dumps(metadata, separators=(',', ':')))
+        'MANIFEST', shlex.quote(primary_manifest)
     ) + '\n'.join(channel_blocks)
 
     subprocess.run(['ssh', *options, a.host, 'sh -s'], input=script, text=True, check=True)

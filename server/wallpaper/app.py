@@ -20,6 +20,7 @@ from urllib.parse import quote, parse_qs
 MEDIA = Path(os.environ.get('WALLPAPER_DIR', Path(__file__).parent / 'media')).resolve()
 BASE = os.environ.get('PUBLIC_BASE_URL', 'https://api.gentv.app/tv').rstrip('/')
 STATE = Path(os.environ.get('GENTV_STATE_DIR', '/var/lib/gentv-tv'))
+MAX_TV_UPDATE_BYTES = 65536
 
 
 def held_release(agent):
@@ -270,6 +271,9 @@ def app(environ, start_response):
             agent = environ.get('HTTP_USER_AGENT', '')
             release = held_release(agent) or sdk_floor(agent, release)
         body = json.dumps(release, separators=(',', ':')).encode()
+        if platform == ['tv'] and len(body) > MAX_TV_UPDATE_BYTES and isinstance(release, dict) and 'releaseNotes' in release:
+            del release['releaseNotes']
+            body = json.dumps(release, separators=(',', ':')).encode()
         kind = 'application/json; charset=utf-8'; cache = 'no-cache'
     elif path == '/tv/wallpaper':
         if parse_qs(environ.get('QUERY_STRING', '')).get('view') == ['catalog']:

@@ -33,6 +33,42 @@ class TvUpdateBackupTest(unittest.TestCase):
         for invalid in (None, '17', 0):
             with self.assertRaises(ValueError): backup_manifest(dict(self.metadata(), minSdk=invalid))
 
+    def test_release_notes_survive_backup_serialization(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            apk = root / 'app.apk'
+            apk.write_bytes(b'apk')
+            for notes in ({'zh': '修复\n细节', 'en': 'Fix\nDetails'}, {'en': 'Fix'}, None):
+                with self.subTest(notes=notes):
+                    source = self.metadata()
+                    if notes is not None:
+                        source['releaseNotes'] = notes
+                    result, files = prepare(apk, source, root / 'out')
+                    self.assertEqual(json.loads(files[1].read_bytes()), result)
+                    self.assertEqual(result.get('releaseNotes'), notes)
+                    if notes is None:
+                        self.assertNotIn('releaseNotes', result)
+
+    def test_backup_rejects_config_over_limit_before_staging_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            apk = root / 'app.apk'
+            apk.write_bytes(b'apk')
+            source = dict(self.metadata(), releaseNotes={'en': 'x'})
+            minimum = len(tv_update_backup.serialize_manifest(backup_manifest(source), backup=True).encode('utf-8'))
+            source['releaseNotes']['en'] += 'x' * (65536 - minimum)
+            _, files = prepare(apk, source, root / 'allowed')
+            self.assertEqual(files[1].stat().st_size, 65536)
+            source['releaseNotes']['en'] += 'x'
+            with self.assertRaisesRegex(ValueError, r'Backup config\.json is 65537 UTF-8 bytes.*65536-byte limit'):
+                prepare(apk, source, root / 'denied')
+            self.assertFalse((root / 'denied').exists())
+
+    def test_backup_serializer_rejects_unpaired_surrogates(self):
+        source = dict(self.metadata(), releaseNotes={'en': 'Fixed \ud800'})
+        with self.assertRaisesRegex(ValueError, 'unpaired surrogates'):
+            tv_update_backup.serialize_manifest(backup_manifest(source), backup=True)
+
     def test_prepare_refuses_mismatched_bytes_and_different_versioned_file(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

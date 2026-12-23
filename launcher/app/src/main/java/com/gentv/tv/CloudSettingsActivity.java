@@ -14,10 +14,10 @@ import java.security.MessageDigest;
 import org.json.JSONObject;
 
 /**
- * Software update, in the Control Center's glass: one status mark, a headline and a line of detail,
- * and the one or two actions that state allows. Opening it checks for an update straight away.
+ * Software update, in the Control Center's glass. Opening it checks for an update straight away.
  */
 public final class CloudSettingsActivity extends Activity {
+    static final String EXTRA_FOCUS_TEST = "com.gentv.tv.updateFocusTest";
     private static final int BLUE = 0xFF69B9F0;
     private static final int GREEN = 0xFF4CD98B;
     private static final int AMBER = 0xFFF5B85A;
@@ -27,6 +27,9 @@ public final class CloudSettingsActivity extends Activity {
     private TextView headline;
     private TextView detail;
     private TextView newVersion;
+    private LinearLayout releaseNotesPanel;
+    private ScrollView releaseNotesScroll;
+    private TextView releaseNotesBody;
     private Button primary;
     private Button later;
     /** "Don't remind me about this version": offered by an automatic standard-level prompt only. */
@@ -149,6 +152,8 @@ public final class CloudSettingsActivity extends Activity {
         versions.addView(newVersion, newParams);
         newVersion.setVisibility(View.GONE);
 
+        addReleaseNotes(sheet);
+
         LinearLayout actions = new LinearLayout(this);
         actions.setGravity(Gravity.CENTER);
         actions.setClipChildren(false);
@@ -185,7 +190,8 @@ public final class CloudSettingsActivity extends Activity {
         WallpaperBackdrop.applyOverlay(this, findViewById(android.R.id.content));
         mandatory(TvCloud.required(this));
         if (state == null) DialogMotion.enter(sheet);
-        if (!TvCloud.enabled()) {
+        boolean focusTest = BuildConfig.DEBUG && getIntent().getBooleanExtra(EXTRA_FOCUS_TEST, false);
+        if (focusTest || !TvCloud.enabled()) {
             settle(R.drawable.ic_qs_info, ShareCodeEntryView.INK_SOFT, getString(R.string.update_unconfigured_title),
                     getString(R.string.cloud_unconfigured));
             offer(R.string.update_done, this::finish);
@@ -198,6 +204,89 @@ public final class CloudSettingsActivity extends Activity {
         }
     }
 
+    private void addReleaseNotes(LinearLayout sheet) {
+        releaseNotesPanel = new LinearLayout(this);
+        releaseNotesPanel.setOrientation(LinearLayout.VERTICAL);
+        releaseNotesPanel.setVisibility(View.GONE);
+        sheet.addView(releaseNotesPanel, spaced(-1, 18));
+
+        TextView heading = text(14, ShareCodeEntryView.INK_LIGHT, true);
+        heading.setText(R.string.update_release_notes);
+        heading.setGravity(Gravity.START);
+        releaseNotesPanel.addView(heading);
+
+        releaseNotesScroll = new ScrollView(this) {
+            @Override protected void onMeasure(int width, int height) {
+                int limit = Math.min(dp(156), getResources().getDisplayMetrics().heightPixels / 4);
+                if (View.MeasureSpec.getMode(height) != View.MeasureSpec.UNSPECIFIED) {
+                    limit = Math.min(limit, View.MeasureSpec.getSize(height));
+                }
+                super.onMeasure(width, View.MeasureSpec.makeMeasureSpec(limit, View.MeasureSpec.AT_MOST));
+            }
+
+            @Override protected void onLayout(boolean changed, int left, int top, int right, int bottom) {
+                super.onLayout(changed, left, top, right, bottom);
+                setReleaseNotesFocusable(maxReleaseNotesScroll() > 0);
+            }
+        };
+        releaseNotesScroll.setId(View.generateViewId());
+        releaseNotesScroll.setFocusable(false);
+        releaseNotesScroll.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        releaseNotesScroll.setVerticalScrollBarEnabled(true);
+        releaseNotesScroll.setScrollbarFadingEnabled(false);
+        CompatApi.disableDefaultFocusHighlight(releaseNotesScroll);
+        StateListDrawable background = new StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_focused}, ShareCodeEntryView.surface(dp(12), 0x3069B9F0, dp(2), BLUE));
+        background.addState(new int[]{}, ShareCodeEntryView.surface(dp(12), 0x18FFFFFF, dp(1), 0x30FFFFFF));
+        releaseNotesScroll.setBackground(background);
+        releaseNotesScroll.setOnKeyListener((view, key, event) -> {
+            if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+            switch (key) {
+                case KeyEvent.KEYCODE_DPAD_UP:
+                    if (view.getScrollY() > 0) view.scrollBy(0, -dp(56));
+                    return true;
+                case KeyEvent.KEYCODE_DPAD_DOWN:
+                    if (view.getScrollY() < maxReleaseNotesScroll()) view.scrollBy(0, dp(56));
+                    else primary.requestFocus();
+                    return true;
+                case KeyEvent.KEYCODE_DPAD_RIGHT:
+                    primary.requestFocus();
+                    return true;
+                default:
+                    return false;
+            }
+        });
+
+        releaseNotesBody = text(14, ShareCodeEntryView.INK_SOFT, false);
+        releaseNotesBody.setGravity(Gravity.START);
+        releaseNotesBody.setLineSpacing(dp(4), 1f);
+        releaseNotesBody.setPadding(dp(12), dp(8), dp(12), dp(8));
+        releaseNotesScroll.addView(releaseNotesBody, new ScrollView.LayoutParams(-1, -2));
+        releaseNotesPanel.addView(releaseNotesScroll, spaced(-1, 7));
+    }
+
+    private int maxReleaseNotesScroll() {
+        int viewport = releaseNotesScroll.getHeight() - releaseNotesScroll.getPaddingTop() - releaseNotesScroll.getPaddingBottom();
+        return Math.max(0, releaseNotesScroll.getChildAt(0).getHeight() - viewport);
+    }
+
+    private void setReleaseNotesFocusable(boolean scrollable) {
+        if (!scrollable && releaseNotesScroll.hasFocus()) primary.requestFocus();
+        releaseNotesScroll.setFocusableInTouchMode(scrollable);
+        releaseNotesScroll.setFocusable(scrollable);
+        int up = scrollable ? releaseNotesScroll.getId() : View.NO_ID;
+        primary.setNextFocusUpId(up);
+        later.setNextFocusUpId(up);
+    }
+
+    private void clearReleaseNotes() {
+        if (releaseNotesPanel.getVisibility() == View.GONE) return;
+        setReleaseNotesFocusable(false);
+        releaseNotesBody.setText("");
+        releaseNotesScroll.scrollTo(0, 0);
+        releaseNotesPanel.setVisibility(View.GONE);
+    }
+
     private LinearLayout.LayoutParams spaced(int width, int top) {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 width == -1 ? ViewGroup.LayoutParams.MATCH_PARENT : ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -208,18 +297,20 @@ public final class CloudSettingsActivity extends Activity {
 
     private void settle(int glyph, int accent, String title, String body) {
         if (isFinishing() || isDestroyed()) return;
+        clearReleaseNotes();
         badge.show(glyph, accent);
         headline.setText(title);
         detail.setText(body);
     }
 
     private void working(String title, String body) {
+        clearReleaseNotes();
         badge.busy(R.drawable.ic_qs_update, BLUE);
         headline.setText(title);
         detail.setText(body);
         primary.setVisibility(View.GONE);
         skip.setVisibility(View.GONE);
-        if (later.getVisibility() == View.VISIBLE) later.requestFocus();
+        if (later.getVisibility() == View.VISIBLE) later.requestFocusFromTouch();
     }
 
     /** The state's main action; "later" stays beside it unless the update is required. */
@@ -228,14 +319,15 @@ public final class CloudSettingsActivity extends Activity {
         primary.setText(label);
         primary.setOnClickListener(v -> run.run());
         primary.setVisibility(View.VISIBLE);
-        primary.requestFocus();
+        primary.requestFocusFromTouch();
     }
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (!focused || primary == null || primary.hasFocus() || later.hasFocus() || skip.hasFocus()) return;
-        if (primary.getVisibility() == View.VISIBLE) primary.requestFocus();
-        else if (later.getVisibility() == View.VISIBLE) later.requestFocus();
+        if (!focused || primary == null || primary.hasFocus() || later.hasFocus() || skip.hasFocus()
+                || releaseNotesScroll.hasFocus()) return;
+        if (primary.getVisibility() == View.VISIBLE) primary.requestFocusFromTouch();
+        else if (later.getVisibility() == View.VISIBLE) later.requestFocusFromTouch();
     }
 
     private void failed(boolean downloading, Runnable retry) {
@@ -285,26 +377,13 @@ public final class CloudSettingsActivity extends Activity {
                 String url = update.getString("url"), hash = update.getString("sha256");
                 if(!TvCloud.allowedUpdateUrl(url) || !hash.matches("[a-fA-F0-9]{64}")) throw new IOException("Invalid update");
                 String name = update.optString("versionName", Long.toString(version));
+                String notes = TvCloud.releaseNotes(update, CompatApi.locale(getResources().getConfiguration()));
                 ProductEvents.send(this, "update", "step", "check", "result", "available", "trigger", trigger(), "required", required ? 1 : 0,
                         "level", UpdatePolicy.name(level));
                 runOnUiThread(()->{
                     if(isFinishing() || isDestroyed()) return;
                     TvCloud.prefs(this).edit().putLong("requiredVersion",required?version:0).apply();
-                    mandatory(required);
-                    settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_available_title, name),
-                            (required ? getString(R.string.cloud_required) + "\n" : "") + getString(R.string.update_available_detail));
-                    newVersion.setText(getString(R.string.update_new_version, name));
-                    newVersion.setVisibility(View.VISIBLE);
-                    offer(R.string.cloud_upgrade_now, () -> download(url, hash, version, name));
-                    // Only the prompt Home opened offers silencing it, and only at the standard level.
-                    if (UpdatePolicy.skippable(level) && getIntent().getBooleanExtra("check", false)) {
-                        skip.setOnClickListener(v -> {
-                            TvCloud.skip(this, version);
-                            ProductEvents.send(this, "update", "step", "skip", "result", "ok");
-                            finish();
-                        });
-                        skip.setVisibility(View.VISIBLE);
-                    }
+                    showAvailable(version, name, level, notes, () -> download(url, hash, version, name));
                 });
             } catch(Exception e) {
                 android.util.Log.w("GenTV.Update", "Update check failed", e);
@@ -317,6 +396,31 @@ public final class CloudSettingsActivity extends Activity {
             }
         });
     }
+
+    private void showAvailable(long version, String name, int level, String notes, Runnable upgrade) {
+        boolean required = level == UpdatePolicy.FORCE;
+        mandatory(required);
+        settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_available_title, name),
+                (required ? getString(R.string.cloud_required) + "\n" : "") + getString(R.string.update_available_detail));
+        newVersion.setText(getString(R.string.update_new_version, name));
+        newVersion.setVisibility(View.VISIBLE);
+        if (!notes.isEmpty()) {
+            releaseNotesBody.setText(notes);
+            releaseNotesPanel.setVisibility(View.VISIBLE);
+        }
+        offer(R.string.cloud_upgrade_now, upgrade);
+        // Only the prompt Home opened offers silencing it, and only at the standard level.
+        boolean skippable = UpdatePolicy.skippable(level) && getIntent().getBooleanExtra("check", false);
+        skip.setVisibility(skippable ? View.VISIBLE : View.GONE);
+        if (skippable) {
+            skip.setOnClickListener(v -> {
+                TvCloud.skip(this, version);
+                ProductEvents.send(this, "update", "step", "skip", "result", "ok");
+                finish();
+            });
+        }
+    }
+
     private void download(String url,String hash,long version,String name) { download(url, hash, version, name, true); }
     private void download(String url,String hash,long version,String name,boolean tryBackup) {
         working(getString(R.string.update_downloading_title, name), getString(R.string.update_downloading_detail, 0));
