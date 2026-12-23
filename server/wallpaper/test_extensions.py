@@ -168,18 +168,24 @@ class ExtensionsTest(unittest.TestCase):
                 self.assertEqual(item['apk']['url'], 'https://x/tv/releases/' + apk)
                 self.assertEqual(item['apk']['signingCertificateSha256'], identity['certificate'])
 
-    def test_xingxuan_serves_the_pinned_original_without_github(self):
+    def test_xingxuan_mirrors_from_tvbee_store_repository(self):
         row = next(e for e in extensions.catalog_entries(SHIPPED) if e['id'] == 'xingxuan-tv')
-        pinned = row['apk']
-        file = self.root / pinned['file']
-        with file.open('wb') as output:
-            output.truncate(pinned['size'])
+        self.assertEqual(row['repository'], 'aitvbee/tvbee-store')
+        self.assertEqual(row['versionName'], '1.5.0')
+        mirror = self.root / 'mirror'
+        (mirror / 'apks').mkdir(parents=True)
+        apk = 'gentv-ext-' + 'b' * 64 + '.apk'
+        (mirror / 'apks' / apk).write_bytes(b'apk')
+        snapshot = {'xingxuan-tv': {'identity': extensions.mirror_identity(row),
+                                    'repository': {'stars': 10, 'forks': 1},
+                                    'apk': {'file': apk, 'versionName': 'v1.5.0', 'versionCode': 8,
+                                            'size': 3, 'sha256': 'b' * 64}}}
+        extension_sync.write_snapshot(mirror, snapshot)
         with patch('urllib.request.urlopen', side_effect=AssertionError('API must not use the network')):
-            items = extensions.manifest('https://x/tv', SHIPPED, self.root, self.root / 'mirror')['extensions']
+            items = extensions.manifest('https://x/tv', SHIPPED, self.root, mirror)['extensions']
         xingxuan = next(e for e in items if e['id'] == 'xingxuan-tv')
-        self.assertEqual(xingxuan['apk']['url'], 'https://x/tv/releases/' + pinned['file'])
-        self.assertEqual(xingxuan['apk']['sha256'], pinned['sha256'])
-        self.assertNotIn('repository', xingxuan, 'its GitHub repository is gone')
+        self.assertEqual(xingxuan['repository']['fullName'], 'aitvbee/tvbee-store')
+        self.assertEqual(xingxuan['apk']['url'], 'https://x/tv/releases/' + apk)
         self.assertEqual(xingxuan['apk']['signingCertificateSha256'], row['signingCertificateSha256'])
 
     def test_omnicast_serves_the_pinned_tv_apk_without_a_host_version_gate(self):
