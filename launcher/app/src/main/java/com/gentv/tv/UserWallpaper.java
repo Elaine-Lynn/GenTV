@@ -2,6 +2,7 @@ package com.gentv.tv;
 
 import android.content.Context;
 import android.content.ContentResolver;
+import android.content.res.AssetFileDescriptor;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
@@ -10,12 +11,17 @@ import android.media.MediaFormat;
 import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
+import android.os.CancellationSignal;
+import android.os.OperationCanceledException;
+import android.os.SystemClock;
 import android.provider.OpenableColumns;
+import android.provider.MediaStore;
 import android.util.Log;
 
 import java.io.File;
 import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
+import java.io.Closeable;
 import java.io.DataInput;
 import java.io.DataInputStream;
 import java.io.EOFException;
@@ -24,6 +30,7 @@ import java.io.FileOutputStream;
 import java.io.FileInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.RandomAccessFile;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -31,11 +38,30 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.Executor;
+import java.util.concurrent.Executors;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 
 /** User-picked wallpapers live in private storage; the two original filenames remain readable. */
 final class UserWallpaper {
     static final String IMAGE_ID = "user_image";
     static final String VIDEO_ID = "user_video";
+    private static final Object COVER_LOCK = new Object();
+    private static long coverRevision;
+    private static final ScheduledThreadPoolExecutor COVER_TIMER = new ScheduledThreadPoolExecutor(1);
+    private static final AtomicBoolean CLEANED_STAGING = new AtomicBoolean();
+    private static final PageWorker PREVIEWS = PageWorker.bounded(2);
+    private static final PageWorker INPUT_CLOSES = PageWorker.bounded(4);
+    private static final Executor TEMP_CLEANUP =
+            Executors.newSingleThreadExecutor(PageWorker.daemonThreads("gentv-wallpaper-cleanup"));
+    private static final long PREVIEW_TIMEOUT_MS = 8_000;
     private static final long IMAGE_LIMIT = 20L * 1024 * 1024;
     private static final long VIDEO_LIMIT = 100L * 1024 * 1024;
     private static final int HEADER_LIMIT = 512;
@@ -125,26 +151,126 @@ final class UserWallpaper {
         return ids;
     }
 
-    static String importFile(Context context, Uri uri) throws IOException {
-        ContentResolver resolver = context.getContentResolver();
-        String mime = null;
-        try { mime = resolver.getType(uri); }
-        catch (RuntimeException unavailable) { }
-        String name = uri.getLastPathSegment();
-        if (ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
-            try (Cursor cursor = resolver.query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-                if (cursor != null && cursor.moveToFirst() && cursor.getString(0) != null) name = cursor.getString(0);
-            } catch (RuntimeException unavailable) { }
+    static Staged stageFile(Context context, String path, String root, Uri uri, CancellationSignal signal,
+                            Runnable check, TempOutput temp, AtomicReference<InputStream> inputRef) throws IOException {
+        File filesDir = context.getFilesDir();
+        check.run();
+        cleanAbandonedStages(filesDir);
+        SourceOpen local = path == null || root == null ? null : () -> {
+            File selected = new File(path);
+            try { return new Source(openLocal(new File(root), selected), selected.getName(), null); }
+            catch (IOException | SecurityException unavailable) {
+                throw new ImportFailure(ImportError.READ, "Cannot open selected file", unavailable);
+            }
+        };
+        SourceOpen backup = uri != null && ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())
+                ? () -> openContent(context.getContentResolver(), uri, signal, check) : null;
+        return stageSources(filesDir, local, backup, file -> verifyImage(file, check),
+                file -> verifyVideo(file, check), check, temp, inputRef);
+    }
+
+    record Source(InputStream input, String name, String mime) { }
+    interface SourceOpen { Source open() throws IOException; }
+
+    static Staged stageSources(File filesDir, SourceOpen local, SourceOpen backup, MediaCheck imageCheck,
+                               MediaCheck videoCheck, Runnable check, TempOutput temp,
+                               AtomicReference<InputStream> inputRef) throws IOException {
+        if (local != null) {
+            try {
+                return stageSource(filesDir, local, imageCheck, videoCheck, check, temp, inputRef);
+            } catch (ImportFailure failure) {
+                Throwable cause = failure.getCause();
+                if (backup == null || failure.reason != ImportError.READ
+                        || !(cause instanceof IOException || cause instanceof SecurityException)) throw failure;
+            }
         }
-        try (BufferedInputStream input = new BufferedInputStream(openSelected(resolver, uri))) {
-            return importStream(context, input, pickedMime(input, name, mime), true);
+        check.run();
+        if (backup == null) throw new ImportFailure(ImportError.READ, "Missing selected file", null);
+        return stageSource(filesDir, backup, imageCheck, videoCheck, check, temp, inputRef);
+    }
+
+    private static Staged stageSource(File filesDir, SourceOpen source, MediaCheck imageCheck, MediaCheck videoCheck,
+                                      Runnable check, TempOutput temp, AtomicReference<InputStream> inputRef) throws IOException {
+        check.run();
+        Source selected = source.open();
+        inputRef.set(selected.input());
+        try (Closeable close = () -> closeInput(inputRef)) {
+            check.run();
+            BufferedInputStream buffered = new BufferedInputStream(selected.input());
+            String detected = pickedMime(buffered, selected.name(), selected.mime(), check);
+            return stageLocalStream(filesDir, buffered, detected, imageCheck, videoCheck, check, temp);
+        } catch (Throwable failure) {
+            temp.clearAttempt();
+            throw failure;
         }
     }
 
-    private static InputStream openSelected(ContentResolver resolver, Uri uri) throws ImportFailure {
+    private static Source openContent(ContentResolver resolver, Uri uri, CancellationSignal signal, Runnable check)
+            throws ImportFailure {
+        String name = uri.getLastPathSegment();
+        String mime = null;
+        check.run();
+        try (Cursor cursor = resolver.query(uri, new String[]{OpenableColumns.DISPLAY_NAME,
+                MediaStore.MediaColumns.MIME_TYPE}, null, null, null, signal)) {
+            if (cursor != null && cursor.moveToFirst()) {
+                if (cursor.getString(0) != null) name = cursor.getString(0);
+                if (cursor.getColumnCount() > 1) mime = cursor.getString(1);
+            }
+        } catch (OperationCanceledException canceled) {
+            throw canceled;
+        } catch (RuntimeException unavailable) { check.run(); }
+        check.run();
+        return new Source(openSelected(resolver, uri, signal), name, mime);
+    }
+
+    static InputStream openLocal(File root, File selected) throws IOException {
+        File canonical = WallpaperVolumes.checkedChild(root, selected);
+        if (!canonical.isFile()) throw new IOException("Selected path is not a regular file");
+        FileInputStream input = new FileInputStream(canonical);
         try {
-            InputStream input = resolver.openInputStream(uri);
-            if (input != null) return input;
+            if (!canonical.equals(WallpaperVolumes.checkedChild(root, selected)))
+                throw new IOException("Selected path changed while opening");
+            return input;
+        } catch (IOException | RuntimeException error) {
+            try { input.close(); } catch (IOException ignored) { }
+            throw error;
+        }
+    }
+
+    static void closeInput(AtomicReference<InputStream> inputRef) throws IOException {
+        InputStream input = inputRef.getAndSet(null);
+        if (input != null) input.close();
+    }
+
+    static void closeInputAsync(AtomicReference<InputStream> inputRef) {
+        if (inputRef.get() == null) return;
+        try {
+            INPUT_CLOSES.execute(() -> {
+                try { closeInput(inputRef); }
+                catch (IOException ignored) { }
+            });
+        } catch (RejectedExecutionException busy) {
+            // The import worker still closes its source in finally if the read returns.
+        }
+    }
+
+    private static InputStream openSelected(ContentResolver resolver, Uri uri, CancellationSignal signal) throws ImportFailure {
+        try {
+            if (Build.VERSION.SDK_INT >= 19 && ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
+                AssetFileDescriptor asset = resolver.openTypedAssetFileDescriptor(uri, "*/*", null, signal);
+                if (asset != null) {
+                    try { return asset.createInputStream(); }
+                    catch (IOException | RuntimeException error) {
+                        try { asset.close(); } catch (IOException ignored) { }
+                        throw error;
+                    }
+                }
+            } else {
+                InputStream input = resolver.openInputStream(uri);
+                if (input != null) return input;
+            }
+        } catch (OperationCanceledException canceled) {
+            throw canceled;
         } catch (IOException | RuntimeException unavailable) {
             throw new ImportFailure(ImportError.READ, "Cannot open selected file", unavailable);
         }
@@ -187,15 +313,23 @@ final class UserWallpaper {
     }
 
     static String pickedMime(BufferedInputStream input, String name, String reported) throws ImportFailure {
+        return pickedMime(input, name, reported, () -> { });
+    }
+
+    private static String pickedMime(BufferedInputStream input, String name, String reported, Runnable check) throws ImportFailure {
         byte[] header = new byte[HEADER_LIMIT];
         int length = 0;
         input.mark(HEADER_LIMIT);
         try {
-            int count;
-            while (length < header.length && (count = input.read(header, length, header.length - length)) > 0) {
+            while (length < header.length) {
+                check.run();
+                int count = input.read(header, length, header.length - length);
+                if (count <= 0) break;
                 length += count;
             }
             input.reset();
+        } catch (OperationCanceledException canceled) {
+            throw canceled;
         } catch (IOException | RuntimeException unavailable) {
             throw new ImportFailure(ImportError.READ, "Cannot read selected file", unavailable);
         }
@@ -284,14 +418,14 @@ final class UserWallpaper {
 
     static String importStaged(Context context, File file, String mime) throws IOException {
         try (InputStream input = new FileInputStream(file)) {
-            return importStream(context, input, mime, false);
+            return importStream(context, input, mime);
         }
     }
 
     /** A downloaded wallpaper (the wallpaper gallery): an MP4 video or a still image. */
     static String importDownload(Context context, InputStream input, boolean video) throws IOException {
         try (InputStream source = input) {
-            return importStream(context, source, video ? "video/mp4" : "image/*", false);
+            return importStream(context, source, video ? "video/mp4" : "image/*");
         }
     }
 
@@ -304,72 +438,188 @@ final class UserWallpaper {
         boolean hasSample(int track);
     }
 
-    private static String importStream(Context context, InputStream input, String mime, boolean local) throws IOException {
-        MediaCheck imageCheck = source -> {
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            BitmapFactory.decodeFile(source.getAbsolutePath(), bounds);
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0)
-                throw new IOException("Cannot decode selected image");
-            BitmapFactory.Options sample = new BitmapFactory.Options();
-            int longestEdge = Math.max(bounds.outWidth, bounds.outHeight);
-            sample.inSampleSize = Integer.highestOneBit(Math.max(1, longestEdge / 256));
-            Bitmap decoded = BitmapFactory.decodeFile(source.getAbsolutePath(), sample);
-            if (decoded == null) throw new IOException("Cannot decode selected image");
-            decoded.recycle();
-        };
-        VideoPreview preview = (source, still) -> {
-            try { saveVideoPreview(source, still); }
-            catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
-                Log.w("GenTV.Wallpaper", "Video preview unavailable; keeping the downloaded video", unavailable);
-                throw new IOException("Video preview unavailable", unavailable);
-            }
-        };
-        File files = context.getFilesDir();
-        return local ? importLocalStream(files, input, mime, imageCheck, UserWallpaper::verifyVideo, preview)
-                : importStream(files, input, mime, imageCheck, preview);
+    private static void verifyImage(File source, Runnable check) throws IOException {
+        check.run();
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(source.getAbsolutePath(), bounds);
+        check.run();
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw new IOException("Cannot decode selected image");
+        BitmapFactory.Options sample = new BitmapFactory.Options();
+        int longestEdge = Math.max(bounds.outWidth, bounds.outHeight);
+        sample.inSampleSize = Integer.highestOneBit(Math.max(1, longestEdge / 256));
+        Bitmap decoded = BitmapFactory.decodeFile(source.getAbsolutePath(), sample);
+        if (decoded == null) throw new IOException("Cannot decode selected image");
+        decoded.recycle();
     }
 
-    /** Preview extraction is optional; incomplete bytes, invalid images and failed saves remain fatal. */
+    private static String importStream(Context context, InputStream input, String mime) throws IOException {
+        return importStream(context.getFilesDir(), input, mime, source -> verifyImage(source, () -> { }),
+                (source, still) -> {
+                    try { saveVideoPreview(source, () -> new FileOutputStream(still), () -> { }); }
+                    catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
+                        Log.w("GenTV.Wallpaper", "Video preview unavailable; keeping the downloaded video", unavailable);
+                        throw new IOException("Video preview unavailable", unavailable);
+                    }
+                });
+    }
+
     static String importStream(File filesDir, InputStream input, String mime,
                                MediaCheck imageCheck, VideoPreview videoPreview) throws IOException {
-        return store(filesDir, input, mime, imageCheck, null, videoPreview);
+        TempOutput temp = new TempOutput();
+        File preview = null;
+        boolean saved = false;
+        try {
+            Staged staged = stageStream(filesDir, input, mime, imageCheck, null, () -> { }, temp, "wallpaper-");
+            if (isVideo(staged.id()) && videoPreview != null) {
+                preview = new File(staged.target().getParentFile(), staged.id() + ".preview.jpg");
+                try { videoPreview.save(temp.file(), preview); }
+                catch (IOException unavailable) { preview.delete(); }
+            }
+            String id = staged.commit(() -> { });
+            saved = true;
+            return id;
+        } finally {
+            if (!saved && preview != null) preview.delete();
+            temp.clearAttempt();
+        }
     }
 
-    static String importLocalStream(File filesDir, InputStream input, String mime,
-                                    MediaCheck imageCheck, MediaCheck videoCheck, VideoPreview preview) throws IOException {
+    record Staged(String id, File target, TempOutput temp) {
+        String commit(Runnable check) throws IOException {
+            temp.commit(target, check);
+            return id;
+        }
+        void discard() { temp.discard(); }
+    }
+
+    /** Cancellation detaches a private file atomically, without waiting for any file operation. */
+    static final class TempOutput {
+        private enum State { DISCARDED, COMMITTING }
+
+        private final AtomicReference<Object> owned = new AtomicReference<>();
+        private final Executor cleanup;
+
+        TempOutput() { this(TEMP_CLEANUP); }
+        TempOutput(Executor cleanup) { this.cleanup = cleanup; }
+
+        File create(File folder, String prefix) throws IOException {
+            check();
+            File created = File.createTempFile(prefix, ".tmp", folder);
+            if (owned.compareAndSet(null, created)) return created;
+            created.delete();
+            throw new InterruptedIOException("Wallpaper request ended");
+        }
+
+        void check() throws InterruptedIOException {
+            if (owned.get() == State.DISCARDED) throw new InterruptedIOException("Wallpaper request ended");
+        }
+
+        File file() { return owned.get() instanceof File file ? file : null; }
+
+        FileOutputStream open() throws IOException { return open(FileOutputStream::new); }
+
+        interface OpenOutput { FileOutputStream open(File file) throws IOException; }
+
+        FileOutputStream open(OpenOutput opener) throws IOException {
+            File file = file();
+            if (file == null) throw new InterruptedIOException("Wallpaper request ended");
+            try {
+                FileOutputStream stream = opener.open(file);
+                if (owned.get() == file) return stream;
+                file.delete();
+                stream.close();
+                throw new InterruptedIOException("Wallpaper request ended");
+            } finally {
+                // A late open can recreate the pathname after the cleanup thread has unlinked it.
+                if (owned.get() == State.DISCARDED) file.delete();
+            }
+        }
+
+        void commit(File target, Runnable guard) throws IOException {
+            File file = file();
+            guard.run();
+            if (file == null || !owned.compareAndSet(file, State.COMMITTING))
+                throw new InterruptedIOException("Wallpaper request ended");
+            boolean saved = false;
+            try {
+                // The same private directory makes rename atomic on all supported Android versions.
+                if (!file.renameTo(target)) throw new IOException("Cannot save wallpaper");
+                saved = true;
+            } finally {
+                owned.compareAndSet(State.COMMITTING, null);
+                if (!saved) cleanup.execute(file::delete);
+            }
+        }
+
+        void clearAttempt() {
+            File file = file();
+            if (file != null && owned.compareAndSet(file, null)) file.delete();
+        }
+
+        void deleteIfDiscarded(File file) {
+            if (file != null && owned.get() == State.DISCARDED) file.delete();
+        }
+
+        void discard() {
+            Object previous = owned.getAndSet(State.DISCARDED);
+            if (previous instanceof File file) cleanup.execute(file::delete);
+        }
+    }
+
+    private static void cleanAbandonedStages(File filesDir) {
+        if (!CLEANED_STAGING.compareAndSet(false, true)) return;
+        long cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1_000L;
+        File[] stale = directory(filesDir).listFiles(file -> file.getName().endsWith(".tmp")
+                && (file.getName().startsWith("local-wallpaper-") || file.getName().startsWith("wallpaper-cover-"))
+                && file.lastModified() < cutoff);
+        if (stale != null) for (File file : stale) file.delete();
+    }
+
+    static Staged stageLocalStream(File filesDir, InputStream input, String mime, MediaCheck imageCheck,
+                                   MediaCheck videoCheck, Runnable check, TempOutput temp) throws IOException {
         InputStream selected = new FilterInputStream(input) {
             @Override public int read(byte[] bytes, int offset, int count) throws IOException {
                 try { return super.read(bytes, offset, count); }
+                catch (OperationCanceledException canceled) { throw canceled; }
                 catch (IOException | RuntimeException unavailable) {
                     throw new ImportFailure(ImportError.READ, "Cannot read selected file", unavailable);
                 }
             }
         };
-        return store(filesDir, selected, mime, imageCheck, videoCheck, preview);
+        try {
+            return stageStream(filesDir, selected, mime, imageCheck, videoCheck, check, temp, "local-wallpaper-");
+        } catch (Throwable failure) {
+            temp.clearAttempt();
+            throw failure;
+        }
     }
 
-    private static String store(File filesDir, InputStream input, String mime, MediaCheck imageCheck,
-                                MediaCheck videoCheck, VideoPreview videoPreview) throws IOException {
+    private static Staged stageStream(File filesDir, InputStream input, String mime, MediaCheck imageCheck,
+                                      MediaCheck videoCheck, Runnable check, TempOutput temp, String prefix) throws IOException {
+        check.run();
         boolean image = mime != null && mime.startsWith("image/");
         boolean video = mime != null && mime.startsWith("video/");
         if (!image && !video) throw new ImportFailure(ImportError.FORMAT, "Unsupported wallpaper format", null);
         File folder = directory(filesDir);
-        if (!folder.isDirectory() && !folder.mkdirs()) throw new IOException("Cannot create wallpaper folder");
+        if (!folder.isDirectory() && !folder.mkdirs() && !folder.isDirectory())
+            throw new IOException("Cannot create wallpaper folder");
         String id = (image ? IMAGE_ID : VIDEO_ID) + "_" + UUID.randomUUID().toString().replace("-", "");
         String extension = "video/webm".equals(mime) ? ".webm"
                 : "video/x-matroska".equals(mime) ? ".mkv" : ".mp4";
         File target = new File(folder, id + (image ? ".image" : extension));
-        File preview = video ? new File(folder, id + ".preview.jpg") : null;
-        File temporary = File.createTempFile("wallpaper-", ".tmp", folder);
-        boolean saved = false;
+        File temporary = temp.create(folder, prefix);
         try {
-            try (FileOutputStream output = new FileOutputStream(temporary)) {
+            try (FileOutputStream output = temp.open()) {
                 if (input == null) throw new ImportFailure(ImportError.READ, "Cannot open selected file", null);
                 byte[] buffer = new byte[64 * 1024];
                 long total = 0;
-                int count;
-                while ((count = input.read(buffer)) != -1) {
+                while (true) {
+                    check.run();
+                    int count = input.read(buffer);
+                    check.run();
+                    if (count < 0) break;
+                    if (count == 0) throw new IOException("Selected stream made no progress");
                     total += count;
                     if (total > (image ? IMAGE_LIMIT : VIDEO_LIMIT)) {
                         throw new ImportFailure(image ? ImportError.IMAGE_SIZE : ImportError.VIDEO_SIZE,
@@ -379,28 +629,20 @@ final class UserWallpaper {
                 }
                 if (total == 0) throw new ImportFailure(ImportError.FORMAT, "Selected file is empty", null);
             }
-            if (image) {
-                try { imageCheck.check(temporary); }
+            check.run();
+            MediaCheck validator = image ? imageCheck : videoCheck;
+            if (validator != null) {
+                try { validator.check(temporary); }
+                catch (OperationCanceledException canceled) { throw canceled; }
                 catch (IOException | RuntimeException invalid) {
-                    throw new ImportFailure(ImportError.FORMAT, "Cannot decode selected image", invalid);
+                    throw new ImportFailure(ImportError.FORMAT,
+                            image ? "Cannot decode selected image" : "Cannot read a video track from selected file", invalid);
                 }
-            } else {
-                if (videoCheck != null) {
-                    try { videoCheck.check(temporary); }
-                    catch (IOException | RuntimeException invalid) {
-                        throw new ImportFailure(ImportError.FORMAT, "Cannot read a video track from selected file", invalid);
-                    }
-                }
-                try { videoPreview.save(temporary, preview); }
-                catch (IOException unavailable) { preview.delete(); }
             }
-            // Same private directory: rename is atomic and works on Android 4.2 (API 17).
-            if (!temporary.renameTo(target)) throw new IOException("Cannot save wallpaper");
-            saved = true;
-            return id;
+            check.run();
+            return new Staged(id, target, temp);
         } finally {
-            if (!saved && preview != null) preview.delete();
-            if (temporary.exists()) temporary.delete();
+            temp.deleteIfDiscarded(temporary);
         }
     }
 
@@ -412,23 +654,28 @@ final class UserWallpaper {
         throw new IOException("No readable video samples");
     }
 
-    private static void verifyVideo(File file) throws IOException {
-        checkMp4BoxBounds(file);
+    private static void verifyVideo(File file, Runnable check) throws IOException {
+        checkMp4BoxBounds(file, check);
+        check.run();
         MediaExtractor extractor = new MediaExtractor();
         try (FileInputStream input = new FileInputStream(file)) {
             long size = file.length();
             extractor.setDataSource(input.getFD(), 0, size);
+            check.run();
             requireVideoSample(new VideoTracks() {
                 @Override public int count() { return extractor.getTrackCount(); }
                 @Override public String mime(int track) {
+                    check.run();
                     return extractor.getTrackFormat(track).getString(MediaFormat.KEY_MIME);
                 }
                 @Override public boolean hasSample(int track) {
+                    check.run();
                     extractor.selectTrack(track);
                     try {
                         extractor.seekTo(0, MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
                         while (extractor.getSampleTrackIndex() == track) {
-                            if (readableSample(extractor, track, (int) size)) return true;
+                            check.run();
+                            if (readableSample(extractor, track, (int) size, check)) return true;
                             if (!extractor.advance()) break;
                         }
                         return false;
@@ -442,6 +689,10 @@ final class UserWallpaper {
     }
 
     static void checkMp4BoxBounds(File file) throws IOException {
+        checkMp4BoxBounds(file, () -> { });
+    }
+
+    private static void checkMp4BoxBounds(File file, Runnable check) throws IOException {
         try (RandomAccessFile input = new RandomAccessFile(file, "r")) {
             long length = input.length();
             if (length < 8) return;
@@ -451,6 +702,7 @@ final class UserWallpaper {
             long offset = 0;
             boolean foundType = false;
             while (offset < length) {
+                check.run();
                 input.seek(offset);
                 IsoBox box = readIsoBox(input);
                 long size = box.length(length - offset);
@@ -465,7 +717,7 @@ final class UserWallpaper {
         }
     }
 
-    private static boolean readableSample(MediaExtractor extractor, int track, int size) {
+    private static boolean readableSample(MediaExtractor extractor, int track, int size, Runnable check) {
         if (extractor.getSampleTrackIndex() != track) return false;
         if (Build.VERSION.SDK_INT >= 28) {
             long length = extractor.getSampleSize();
@@ -476,6 +728,7 @@ final class UserWallpaper {
         int hint = format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE) ? format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) : 0;
         int capacity = Math.min(size, Math.max(hint, 256 * 1024));
         while (capacity > 0) {
+            check.run();
             try {
                 int read = extractor.readSampleData(ByteBuffer.allocate(capacity), 0);
                 if (read > 0 && read <= capacity) return true;
@@ -491,51 +744,133 @@ final class UserWallpaper {
 
     /** Removes a user wallpaper's file and, for a video, its still. True when nothing of it remains. */
     static boolean delete(Context context, String id) {
-        File[] files = isVideo(id) ? new File[]{video(context, id), videoPreview(context, id)}
-                : isImage(id) ? new File[]{image(context, id)} : new File[0];
-        if (files.length == 0) return false;
-        boolean removed = true;
-        for (File file : files) if (file.exists() && !file.delete()) removed = false;
-        return removed;
+        if (isVideo(id)) return deleteFiles(video(context, id), videoPreview(context, id));
+        return isImage(id) && deleteFiles(image(context, id), null);
+    }
+
+    static boolean deleteFiles(File source, File still) {
+        synchronized (COVER_LOCK) {
+            if (source.exists() && !source.delete()) return false;
+            coverRevision++;
+            return still == null || !still.exists() || still.delete();
+        }
     }
 
     /** Whether a video's saved still is a real picture: present, decodable and not one flat colour. */
     static boolean previewUsable(File preview) {
+        try { return coverUsable(preview); }
+        catch (RuntimeException | OutOfMemoryError unavailable) { return false; }
+    }
+
+    private static boolean coverUsable(File preview) {
         if (preview == null || !preview.isFile() || preview.length() == 0) return false;
-        try {
-            BitmapFactory.Options options = new BitmapFactory.Options();
-            options.inSampleSize = 4;
-            options.inPreferredConfig = Bitmap.Config.RGB_565;
-            Bitmap still = BitmapFactory.decodeFile(preview.getAbsolutePath(), options);
-            if (still == null) return false;
-            try { return !WallpaperThumbnail.flat(still); }
-            finally { still.recycle(); }
-        } catch (RuntimeException | OutOfMemoryError failure) {
-            return false;
-        }
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = 4;
+        options.inPreferredConfig = Bitmap.Config.RGB_565;
+        Bitmap still = BitmapFactory.decodeFile(preview.getAbsolutePath(), options);
+        if (still == null) return false;
+        try { return !WallpaperThumbnail.flat(still); }
+        finally { still.recycle(); }
     }
 
     /** Replaces a video's still with a frame of it playing on screen; false when the frame is blank too. */
-    static boolean replacePreview(File preview, Bitmap frame) {
-        if (preview == null || frame == null || WallpaperThumbnail.flat(frame)) return false;
-        File folder = preview.getParentFile();
-        File temporary = null;
+    static boolean replacePreview(File video, File preview, Bitmap frame) {
+        if (video == null || preview == null || frame == null || WallpaperThumbnail.flat(frame)) return false;
         try {
-            temporary = File.createTempFile("preview-", ".tmp", folder);
-            try (FileOutputStream output = new FileOutputStream(temporary)) {
-                if (!frame.compress(Bitmap.CompressFormat.JPEG, 86, output)) return false;
-            }
-            if (!temporary.renameTo(preview)) return false;
-            temporary = null;
-            return true;
-        } catch (IOException | RuntimeException failure) {
+            return publishPreview(video, preview, (source, output, check) -> {
+                try (FileOutputStream stream = output.open()) {
+                    if (!frame.compress(Bitmap.CompressFormat.JPEG, 86, stream)) throw new IOException("Cannot save video frame");
+                }
+            }, () -> { }, new TempOutput(), UserWallpaper::coverUsable);
+        } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
             return false;
-        } finally {
-            if (temporary != null) temporary.delete();
         }
     }
 
-    private static void saveVideoPreview(File source, File preview) throws IOException {
+    static void prepareImportedPreview(Context context, String id) {
+        if (!isVideo(id)) return;
+        Context app = context.getApplicationContext();
+        long deadline = SystemClock.elapsedRealtime() + PREVIEW_TIMEOUT_MS;
+        Runnable check = () -> {
+            if (SystemClock.elapsedRealtime() >= deadline || Thread.currentThread().isInterrupted())
+                throw new OperationCanceledException();
+        };
+        TempOutput temporary = new TempOutput();
+        try {
+            runPreviewTask(PREVIEWS, COVER_TIMER, PREVIEW_TIMEOUT_MS, temporary, () -> {
+                try {
+                    if (publishPreview(video(app, id), videoPreview(app, id), UserWallpaper::saveVideoPreview,
+                            check, temporary, UserWallpaper::coverUsable)) {
+                        WallpaperThumbnail.prepare(app);
+                        WallpaperBackdrop.prepare(app);
+                    }
+                } catch (IOException | RuntimeException | OutOfMemoryError unavailable) {
+                    Log.d("GenTV.Wallpaper", "Imported video cover unavailable", unavailable);
+                }
+            });
+        } catch (RejectedExecutionException busy) {
+            // Keep the placeholder. Home can still capture a frame from playback.
+        }
+    }
+
+    static void runPreviewTask(PageWorker worker, ScheduledThreadPoolExecutor timer, long timeoutMs,
+                               TempOutput temporary, Runnable render) {
+        FutureTask<Void> task = new FutureTask<>(render, null);
+        ScheduledFuture<?> deadline = timer.schedule(() -> {
+            temporary.discard();
+            task.cancel(true);
+        }, timeoutMs, TimeUnit.MILLISECONDS);
+        try {
+            worker.execute(() -> {
+                try { task.run(); }
+                finally {
+                    deadline.cancel(false);
+                    timer.purge();
+                    temporary.discard();
+                }
+            });
+        } catch (RejectedExecutionException busy) {
+            deadline.cancel(false);
+            timer.purge();
+            temporary.discard();
+            throw busy;
+        }
+    }
+
+    interface PreviewOutput { FileOutputStream open() throws IOException; }
+    interface PreviewRender { void save(File source, PreviewOutput output, Runnable check) throws IOException; }
+
+    static boolean publishPreview(File video, File preview, PreviewRender render, Runnable check,
+                                  TempOutput temporary, Predicate<File> usable) throws IOException {
+        File stagedFile = null;
+        try {
+            check.run();
+            if (!video.isFile() || usable.test(preview)) return false;
+            stagedFile = temporary.create(preview.getParentFile(), "wallpaper-cover-");
+            render.save(video, temporary::open, check);
+            while (true) {
+                long observed;
+                synchronized (COVER_LOCK) { observed = coverRevision; }
+                check.run();
+                if (usable.test(preview)) return false;
+                synchronized (COVER_LOCK) {
+                    check.run();
+                    temporary.check();
+                    if (observed != coverRevision) continue;
+                    File output = temporary.file();
+                    if (!video.isFile() || output == null || output.length() == 0) return false;
+                    temporary.commit(preview, check);
+                    coverRevision++;
+                    return true;
+                }
+            }
+        } finally {
+            temporary.clearAttempt();
+            temporary.deleteIfDiscarded(stagedFile);
+        }
+    }
+
+    private static void saveVideoPreview(File source, PreviewOutput preview, Runnable check) throws IOException {
         MediaMetadataRetriever retriever = new MediaMetadataRetriever();
         Bitmap frame = null;
         try {
@@ -549,6 +884,7 @@ final class UserWallpaper {
             int[] options = {MediaMetadataRetriever.OPTION_CLOSEST_SYNC, MediaMetadataRetriever.OPTION_CLOSEST_SYNC,
                     MediaMetadataRetriever.OPTION_CLOSEST};
             for (int i = 0; i < times.length; i++) {
+                check.run();
                 Bitmap candidate = Build.VERSION.SDK_INT >= 27
                         ? retriever.getScaledFrameAtTime(times[i], options[i], 400, 225)
                         : retriever.getFrameAtTime(times[i], options[i]);
@@ -557,9 +893,10 @@ final class UserWallpaper {
                 frame = candidate;
                 if (!WallpaperThumbnail.flat(frame)) break;
             }
+            check.run();
             if (frame == null) throw new IOException("Cannot preview selected video");
             Bitmap small = Bitmap.createScaledBitmap(frame, 400, 225, true);
-            try (FileOutputStream output = new FileOutputStream(preview)) {
+            try (FileOutputStream output = preview.open()) {
                 if (!small.compress(Bitmap.CompressFormat.JPEG, 82, output))
                     throw new IOException("Cannot save video preview");
             } finally { if (small != frame) small.recycle(); }

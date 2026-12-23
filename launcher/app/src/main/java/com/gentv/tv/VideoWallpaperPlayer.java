@@ -6,6 +6,8 @@ import android.graphics.Bitmap;
 import android.graphics.Matrix;
 import android.graphics.SurfaceTexture;
 import android.net.Uri;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.Surface;
@@ -16,6 +18,8 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 
 import java.io.File;
+import java.lang.ref.WeakReference;
+import java.util.concurrent.RejectedExecutionException;
 
 import com.google.android.exoplayer2.ExoPlayer;
 import com.google.android.exoplayer2.DefaultLoadControl;
@@ -35,8 +39,8 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     private final File file;
     /** The selected user video's saved still, repaired from playback when it is blank; null otherwise. */
     private final File preview;
-    private static final java.util.concurrent.ExecutorService PREVIEW_WORKER =
-            java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final PageWorker PREVIEW_WORKER = PageWorker.bounded(2);
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private final Runnable repairPreview = this::repairPreview;
     private final TextureView video;
     private final ImageView heldFrame;
@@ -175,29 +179,44 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
      * screen, so Home, its blurred backdrop and the Control Center no longer flash or show green.
      */
     private void repairPreview() {
-        if (closed || !active || preview == null) return;
-        File still = preview;
-        Context app = context.getApplicationContext();
-        PREVIEW_WORKER.execute(() -> {
+        if (closed || !active || preview == null || player == null) return;
+        try {
+            PREVIEW_WORKER.execute(checkPlaybackPreview(new WeakReference<>(this), new WeakReference<>(player),
+                    file, preview, context.getApplicationContext()));
+        } catch (RejectedExecutionException busy) {
+            // The currently displayed wallpaper does not depend on saving a cover.
+        }
+    }
+
+    private static Runnable checkPlaybackPreview(WeakReference<VideoWallpaperPlayer> owner,
+                                                 WeakReference<ExoPlayer> expected, File source, File still, Context app) {
+        return () -> {
             if (UserWallpaper.previewUsable(still)) return;
-            video.post(() -> {
-                if (closed || !active || !video.isAvailable() || video.getAlpha() < 1f) return;
+            MAIN.post(() -> {
+                VideoWallpaperPlayer page = owner.get();
+                ExoPlayer current = expected.get();
+                if (page == null || current == null || page.player != current || page.closed || !page.active || page.paused
+                        || page.video.getWindowToken() == null || !page.video.isAvailable() || page.video.getAlpha() < 1f) return;
                 Bitmap frame;
-                try { frame = video.getBitmap(960, 540); }
+                try { frame = page.video.getBitmap(960, 540); }
                 catch (RuntimeException | OutOfMemoryError failure) { return; }
                 if (frame == null) return;
-                PREVIEW_WORKER.execute(() -> {
-                    try {
-                        if (UserWallpaper.replacePreview(still, frame)) {
-                            Log.i("GenTV.VideoWallpaper", "Replaced a blank video still from playback");
-                            WallpaperBackdrop.prepare(app);
+                try {
+                    PREVIEW_WORKER.execute(() -> {
+                        try {
+                            if (UserWallpaper.replacePreview(source, still, frame)) {
+                                Log.i("GenTV.VideoWallpaper", "Replaced a blank video still from playback");
+                                WallpaperBackdrop.prepare(app);
+                            }
+                        } finally {
+                            frame.recycle();
                         }
-                    } finally {
-                        frame.recycle();
-                    }
-                });
+                    });
+                } catch (RejectedExecutionException busy) {
+                    frame.recycle();
+                }
             });
-        });
+        };
     }
 
     boolean isActive() { return active; }

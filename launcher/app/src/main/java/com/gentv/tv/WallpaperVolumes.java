@@ -9,6 +9,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** Volume identity and path matching shared by discovery, navigation and media broadcasts. */
 final class WallpaperVolumes {
@@ -49,12 +50,8 @@ final class WallpaperVolumes {
 
     static List<File> oemMounts(File mounts, Runnable check) {
         List<File> result = new ArrayList<>();
-        for (File disk : directories(mounts, check)) {
-            if (!oemDisk(disk.getName())) continue;
-            List<File> partitions = new ArrayList<>();
-            for (File child : directories(disk, check)) {
-                if (oemPartition(disk.getName(), child.getName())) partitions.add(child);
-            }
+        for (File disk : directories(mounts, check, file -> oemDisk(file.getName()))) {
+            List<File> partitions = directories(disk, check, file -> oemPartition(disk.getName(), file.getName()));
             if (partitions.isEmpty()) result.add(disk);
             else result.addAll(partitions);
         }
@@ -63,11 +60,15 @@ final class WallpaperVolumes {
     }
 
     static List<File> directories(File parent, Runnable check) {
+        return directories(parent, check, file -> true);
+    }
+
+    private static List<File> directories(File parent, Runnable check, Predicate<File> candidate) {
         try {
             // Keep children the directory listing exposed even if the app cannot stat them.
             File[] children = parent.listFiles(file -> {
                 check.run();
-                return file.isDirectory() || !file.exists();
+                return candidate.test(file) && (file.isDirectory() || !file.exists());
             });
             if (children != null) return Arrays.asList(children);
         } catch (SecurityException unavailable) { }
@@ -87,6 +88,13 @@ final class WallpaperVolumes {
 
     static boolean contains(String root, String path) {
         return path != null && (root.equals(path) || path.startsWith(root.endsWith("/") ? root : root + "/"));
+    }
+
+    static File checkedChild(File canonicalRoot, File child) throws IOException {
+        File canonicalChild = child.getCanonicalFile();
+        if (canonicalRoot.equals(canonicalChild) || !contains(canonicalRoot.getPath(), canonicalChild.getPath()))
+            throw new IOException("Selected path is outside the storage volume");
+        return canonicalChild;
     }
 
     static boolean same(Volume first, Volume second) {

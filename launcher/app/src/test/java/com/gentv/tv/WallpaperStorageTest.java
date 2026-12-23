@@ -13,7 +13,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.FutureTask;
 
 import static org.junit.Assert.*;
 
@@ -26,6 +25,103 @@ public class WallpaperStorageTest {
         assertFalse(WallpaperVolumes.mounted("checking"));
         assertFalse(WallpaperVolumes.mounted("unmounted"));
         assertFalse(WallpaperVolumes.mounted(null));
+    }
+
+    @Test public void indexBudgetStopsAcrossCollectionsAndKeepsCompletedPages() {
+        WallpaperStorage.PageBudget budget = new WallpaperStorage.PageBudget(2, 100, () -> 0);
+        List<Long> loaded = new ArrayList<>();
+        assertNull(WallpaperStorage.readPages(budget, (after, first) -> {
+            loaded.add(1L);
+            return new WallpaperStorage.Page(1, 1);
+        }));
+        assertEquals(WallpaperStorage.State.INDEX_LIMIT, WallpaperStorage.readPages(budget, (after, first) -> {
+            loaded.add(256L);
+            return new WallpaperStorage.Page(256, 256);
+        }));
+        assertEquals(List.of(1L, 256L), loaded);
+    }
+
+    @Test public void indexBudgetKeepsRowsReadBeforeTimeExpires() {
+        long[] time = {0};
+        WallpaperStorage.PageBudget budget = new WallpaperStorage.PageBudget(4, 100, () -> time[0]);
+        List<Long> loaded = new ArrayList<>();
+        assertEquals(WallpaperStorage.State.INDEX_TIMEOUT, WallpaperStorage.readPages(budget, (after, first) -> {
+            loaded.add(after + 1);
+            time[0] += 50;
+            return new WallpaperStorage.Page(256, after + 256);
+        }));
+        assertEquals(List.of(0L, 256L), loaded);
+    }
+
+    @Test public void repeatedFullPageWithNoNewIdEndsTheQuery() {
+        WallpaperStorage.PageBudget budget = new WallpaperStorage.PageBudget(4, 100, () -> 0);
+        List<Long> queriedAfter = new ArrayList<>();
+        assertEquals(WallpaperStorage.State.INDEX_REPEATED, WallpaperStorage.readPages(budget, (after, first) -> {
+            queriedAfter.add(after);
+            return new WallpaperStorage.Page(256, 256);
+        }));
+        assertEquals(List.of(-1L, 256L), queriedAfter);
+    }
+
+    @Test public void largeImageCollectionStillAlternatesWithTheVideoCursor() {
+        WallpaperStorage.PageBudget budget = new WallpaperStorage.PageBudget(5, 100, () -> 0);
+        List<String> queries = new ArrayList<>();
+        WallpaperStorage.ReadPage images = (after, first) -> {
+            queries.add("images:" + after);
+            return new WallpaperStorage.Page(256, after + 256);
+        };
+        WallpaperStorage.ReadPage videos = (after, first) -> {
+            queries.add("videos:" + after);
+            return after == -1 ? new WallpaperStorage.Page(256, 900) : new WallpaperStorage.Page(1, 901);
+        };
+        assertEquals(WallpaperStorage.State.INDEX_LIMIT, WallpaperStorage.readPages(budget, videos, images));
+        assertEquals(List.of("videos:-1", "images:-1", "videos:900", "images:255", "images:511"), queries);
+    }
+
+    @Test public void imageStillGetsItsFirstPageAfterVideoUsesTheSharedTimeBudget() {
+        long[] time = {0};
+        WallpaperStorage.PageBudget budget = new WallpaperStorage.PageBudget(64, 2_500, () -> time[0]);
+        List<String> loaded = new ArrayList<>();
+        WallpaperStorage.ReadPage videos = (after, first) -> {
+            assertTrue(first);
+            assertEquals(-1, after);
+            time[0] = 2_600;
+            loaded.add("video");
+            return new WallpaperStorage.Page(256, 256);
+        };
+        WallpaperStorage.ReadPage images = (after, first) -> {
+            assertTrue(first);
+            assertEquals(-1, after);
+            loaded.add("image");
+            return new WallpaperStorage.Page(256, 256);
+        };
+        assertEquals(WallpaperStorage.State.INDEX_TIMEOUT, WallpaperStorage.readPages(budget, videos, images));
+        assertEquals(List.of("video", "image"), loaded);
+    }
+
+    @Test public void symlinkOutsideVolumeCannotBeOpenedAndAnInsideTargetCan() throws Exception {
+        File root = temporary.newFolder("usb");
+        File outside = temporary.newFile("outside.jpg");
+        File inside = new File(root, "inside.jpg");
+        Files.write(inside.toPath(), new byte[]{1});
+        File link = new File(root, "link.jpg");
+        Files.createSymbolicLink(link.toPath(), outside.toPath());
+        assertThrows(java.io.IOException.class, () -> UserWallpaper.openLocal(root.getCanonicalFile(), link));
+        Files.delete(link.toPath());
+        Files.createSymbolicLink(link.toPath(), inside.toPath());
+        try (java.io.InputStream input = UserWallpaper.openLocal(root.getCanonicalFile(), link)) {
+            assertEquals(1, input.read());
+        }
+    }
+
+    @Test public void mediaStoreRowKeepsTheReadableFile() throws Exception {
+        File file = temporary.newFile("photo.jpg");
+        WallpaperStorage.Entry direct = new WallpaperStorage.Entry(file.getName(), file.getName(),
+                WallpaperStorage.Kind.IMAGE, null, file, null);
+        Map<String, WallpaperStorage.Entry> entries = new LinkedHashMap<>();
+        entries.put(direct.key(), direct);
+        WallpaperStorage.mergeIndexed(entries, "", "/", file.getName(), "image/jpeg", WallpaperStorage.Kind.IMAGE, null);
+        assertSame(direct, entries.get(direct.key()));
     }
 
     @Test public void discoversOemDiskRootsAndPartitions() throws Exception {
@@ -143,7 +239,7 @@ public class WallpaperStorageTest {
         WallpaperStorage.mergeIndexed(entries, "Photos", "Photos2/", "other.jpg", "image/jpeg", WallpaperStorage.Kind.IMAGE, null);
         assertEquals(Set.of("Photos/Kids", "Photos/view.jpg", "Photos/beach.JPE"), entries.keySet());
         assertNotNull(entries.get("Photos/Kids").file());
-        assertNull(entries.get("Photos/view.jpg").file());
+        assertEquals(new File("Photos/view.jpg"), entries.get("Photos/view.jpg").file());
     }
 
     @Test public void indexedOnlyVolumesExposeLogicalFoldersOneLevelAtATime() {
@@ -208,17 +304,6 @@ public class WallpaperStorageTest {
         assertEquals("limit", WallpaperStorage.legacyLimitParameter(29));
         assertNull(WallpaperStorage.legacyLimitParameter(30));
         assertNull(WallpaperStorage.legacyLimitParameter(34));
-    }
-
-    @Test public void cancelsProviderSynchronouslyBeforeInterruptingTheWorker() {
-        FutureTask<Void> task = new FutureTask<>(() -> null);
-        List<String> notified = new ArrayList<>();
-        LocalWallpaperPickerActivity.cancelRequest(() -> {
-            assertFalse(task.isCancelled());
-            notified.add("provider");
-        }, task);
-        assertEquals(List.of("provider"), notified);
-        assertTrue(task.isCancelled());
     }
 
     @Test public void emptyGridTargetsAuthorizationThenPickerThenRefresh() {

@@ -1,5 +1,7 @@
 package com.gentv.tv;
 
+import android.os.OperationCanceledException;
+
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
@@ -15,6 +17,14 @@ import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.net.SocketTimeoutException;
 import java.util.List;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.Assert.*;
 
@@ -252,14 +262,237 @@ public class UserWallpaperTest {
     }
 
     @Test public void acceptsReadableVideoTrackAfterAnEmptyVideoTrack() throws Exception {
-        String id = UserWallpaper.importLocalStream(temporary.getRoot(), new ByteArrayInputStream(box("mp42")),
+        UserWallpaper.Staged staged = UserWallpaper.stageLocalStream(temporary.getRoot(), new ByteArrayInputStream(box("mp42")),
                 "video/mp4", image -> fail("unexpected image"), file ->
                         UserWallpaper.requireVideoSample(new UserWallpaper.VideoTracks() {
                             @Override public int count() { return 2; }
                             @Override public String mime(int track) { return "video/avc"; }
                             @Override public boolean hasSample(int track) { return track == 1; }
-                        }), (file, preview) -> write(preview));
+                        }), () -> { }, new UserWallpaper.TempOutput());
+        String id = staged.commit(() -> { });
         assertEquals(List.of(id), UserWallpaper.ids(temporary.getRoot()));
+    }
+
+    @Test public void localVideoCommitsBeforeIndependentCoverAndKeepsPlaceholderOnTimeout() throws Exception {
+        File files = temporary.getRoot();
+        UserWallpaper.Staged staged = UserWallpaper.stageLocalStream(files, new ByteArrayInputStream(box("mp42")),
+                "video/mp4", image -> fail("unexpected image"), video -> { }, () -> { }, new UserWallpaper.TempOutput());
+        assertTrue(UserWallpaper.ids(files).isEmpty());
+        String id = staged.commit(() -> { });
+        File folder = new File(files, "user_wallpapers");
+        File video = new File(folder, id + ".mp4");
+        File preview = new File(folder, id + ".preview.jpg");
+        assertTrue(video.isFile());
+        assertFalse(preview.exists());
+
+        boolean[] timedOut = {false};
+        assertThrows(IllegalStateException.class, () -> UserWallpaper.publishPreview(video, preview, (source, still, check) -> {
+            assertEquals(video, source);
+            write(still);
+            timedOut[0] = true;
+        }, () -> { if (timedOut[0]) throw new IllegalStateException("expired"); }, new UserWallpaper.TempOutput(), File::isFile));
+        assertTrue(video.isFile());
+        assertFalse(preview.exists());
+        assertArrayEquals(new String[]{video.getName()}, folder.list());
+
+        assertTrue(UserWallpaper.publishPreview(video, preview, (source, still, check) -> write(still), () -> { },
+                new UserWallpaper.TempOutput(), File::isFile));
+        assertTrue(preview.isFile());
+    }
+
+    @Test public void canceledAfterVideoVerificationDoesNotCommit() {
+        File files = temporary.getRoot();
+        boolean[] canceled = {false};
+        assertThrows(IllegalStateException.class, () -> UserWallpaper.stageLocalStream(files,
+                new ByteArrayInputStream(box("mp42")), "video/mp4", image -> fail("unexpected image"),
+                video -> canceled[0] = true, () -> {
+                    if (canceled[0]) throw new IllegalStateException("canceled");
+                }, new UserWallpaper.TempOutput()));
+        assertArrayEquals(new String[0], new File(files, "user_wallpapers").list());
+    }
+
+    @Test public void canceledStagingCannotBeRenamedEvenWhenValidationReturnsLate() throws Exception {
+        File files = temporary.getRoot();
+        BlockingQueue<Runnable> cleanup = new LinkedBlockingQueue<>();
+        UserWallpaper.TempOutput temp = new UserWallpaper.TempOutput(cleanup::add);
+        CountDownLatch verifying = new CountDownLatch(1);
+        CountDownLatch resume = new CountDownLatch(1);
+        FutureTask<UserWallpaper.Staged> stage = new FutureTask<>(() ->
+                UserWallpaper.stageLocalStream(files, new ByteArrayInputStream(box("mp42")),
+                        "video/mp4", image -> fail(), video -> {
+                            verifying.countDown();
+                            await(resume);
+                        }, () -> { }, temp));
+        new Thread(stage).start();
+        try {
+            assertTrue(verifying.await(5, TimeUnit.SECONDS));
+            assertTrue(temp.file().isFile());
+            temp.discard();
+            assertNotNull(cleanup.peek());
+            assertNull(temp.file());
+        } finally { resume.countDown(); }
+        UserWallpaper.Staged finished = stage.get(5, TimeUnit.SECONDS);
+        assertThrows(IOException.class, () -> finished.commit(() -> { }));
+        assertArrayEquals(new String[0], new File(files, "user_wallpapers").list());
+    }
+
+    @Test public void deletingVideoDuringPlaybackCoverRenderingLeavesNoOrphan() throws Exception {
+        File video = temporary.newFile("wallpaper.mp4");
+        File cover = new File(temporary.getRoot(), "wallpaper.jpg");
+        CountDownLatch written = new CountDownLatch(1);
+        CountDownLatch deleted = new CountDownLatch(1);
+        FutureTask<Boolean> repair = new FutureTask<>(() ->
+                UserWallpaper.publishPreview(video, cover, (source, output, check) -> {
+                    write(output);
+                    written.countDown();
+                    await(deleted);
+                }, () -> { }, new UserWallpaper.TempOutput(), File::isFile));
+        new Thread(repair).start();
+        try {
+            assertTrue(written.await(5, TimeUnit.SECONDS));
+            assertTrue(UserWallpaper.deleteFiles(video, cover));
+        } finally { deleted.countDown(); }
+        assertFalse(repair.get(5, TimeUnit.SECONDS));
+        assertArrayEquals(new String[0], temporary.getRoot().list());
+    }
+
+    @Test public void latePlaybackFrameDoesNotReplaceCoverPublishedInTheMeantime() throws Exception {
+        File video = temporary.newFile("wallpaper.mp4");
+        File cover = new File(temporary.getRoot(), "wallpaper.jpg");
+        CountDownLatch written = new CountDownLatch(1);
+        CountDownLatch otherCoverAdded = new CountDownLatch(1);
+        FutureTask<Boolean> repair = new FutureTask<>(() ->
+                UserWallpaper.publishPreview(video, cover, (source, output, check) -> {
+                    write(output);
+                    written.countDown();
+                    await(otherCoverAdded);
+                }, () -> { }, new UserWallpaper.TempOutput(), File::isFile));
+        new Thread(repair).start();
+        try {
+            assertTrue(written.await(5, TimeUnit.SECONDS));
+            assertTrue(UserWallpaper.publishPreview(video, cover, (source, output, check) -> {
+                try (FileOutputStream stream = output.open()) { stream.write(2); }
+            }, () -> { }, new UserWallpaper.TempOutput(), File::isFile));
+        } finally { otherCoverAdded.countDown(); }
+        assertFalse(repair.get(5, TimeUnit.SECONDS));
+        assertArrayEquals(new byte[]{2}, Files.readAllBytes(cover.toPath()));
+    }
+
+    @Test public void coverTimerInterruptsBlockedDecoderAndUnlinksItsOutput() throws Exception {
+        PageWorker worker = PageWorker.bounded(1);
+        ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1);
+        BlockingQueue<Runnable> cleanup = new LinkedBlockingQueue<>();
+        UserWallpaper.TempOutput temp = new UserWallpaper.TempOutput(cleanup::add);
+        File path = temp.create(temporary.getRoot(), "preview-");
+        CountDownLatch interrupted = new CountDownLatch(1);
+        CountDownLatch stalled = new CountDownLatch(1);
+        try {
+            UserWallpaper.runPreviewTask(worker, timer, 1_000, temp, () -> {
+                try { stalled.await(); }
+                catch (InterruptedException stopped) { interrupted.countDown(); }
+            });
+            assertTrue(interrupted.await(5, TimeUnit.SECONDS));
+            Runnable delete = cleanup.poll(5, TimeUnit.SECONDS);
+            assertNotNull(delete);
+            delete.run();
+            assertFalse(path.exists());
+            assertThrows(IOException.class, temp::open);
+        } finally {
+            stalled.countDown();
+            worker.close();
+            timer.shutdownNow();
+        }
+    }
+
+    @Test public void discardReturnsWhileOpenIsBlockedAndDefersDeletion() throws Exception {
+        BlockingQueue<Runnable> cleanup = new LinkedBlockingQueue<>();
+        UserWallpaper.TempOutput temp = new UserWallpaper.TempOutput(cleanup::add);
+        File path = temp.create(temporary.getRoot(), "pending-");
+        CountDownLatch opening = new CountDownLatch(1);
+        CountDownLatch resumeOpen = new CountDownLatch(1);
+        FutureTask<FileOutputStream> open = new FutureTask<>(() -> temp.open(file -> {
+            opening.countDown();
+            await(resumeOpen);
+            return new FileOutputStream(file);
+        }));
+        new Thread(open).start();
+        try {
+            assertTrue(opening.await(5, TimeUnit.SECONDS));
+            FutureTask<Void> discard = new FutureTask<>(temp::discard, null);
+            new Thread(discard).start();
+            discard.get(1, TimeUnit.SECONDS);
+            assertNull(temp.file());
+            assertTrue(path.exists());
+            Runnable delete = cleanup.poll(5, TimeUnit.SECONDS);
+            assertNotNull(delete);
+            delete.run();
+            assertFalse(path.exists());
+        } finally { resumeOpen.countDown(); }
+        assertTrue(assertThrows(ExecutionException.class, () -> open.get(5, TimeUnit.SECONDS))
+                .getCause() instanceof IOException);
+        assertFalse("a late open must not leave the recreated path behind", path.exists());
+    }
+
+    @Test public void localSourceReadFailureClearsPartialCopyAndRetriesContentOnce() throws Exception {
+        File files = temporary.getRoot();
+        File folder = new File(files, "user_wallpapers");
+        UserWallpaper.TempOutput temp = new UserWallpaper.TempOutput();
+        byte[] header = box("mp42");
+        byte[] complete = java.util.Arrays.copyOf(header, header.length + 3);
+        complete[complete.length - 1] = 42;
+        boolean[] closed = {false};
+        int[] retries = {0};
+        InputStream brokenFile = new InputStream() {
+            boolean first = true;
+            @Override public int read() throws IOException { throw new IOException("USB read failed"); }
+            @Override public int read(byte[] bytes, int offset, int count) throws IOException {
+                if (!first) {
+                    assertTrue(temp.file().length() > 0);
+                    throw new IOException("USB read failed after the first chunk");
+                }
+                first = false;
+                int length = Math.min(count, 8_192);
+                System.arraycopy(header, 0, bytes, offset, header.length);
+                return length;
+            }
+            @Override public void close() { closed[0] = true; }
+        };
+        UserWallpaper.Staged staged = UserWallpaper.stageSources(files,
+                () -> new UserWallpaper.Source(brokenFile, "usb.mp4", null),
+                () -> {
+                    retries[0]++;
+                    assertTrue(closed[0]);
+                    assertArrayEquals(new String[0], folder.list());
+                    return new UserWallpaper.Source(new ByteArrayInputStream(complete), "indexed.mp4", null);
+                }, file -> fail("unexpected image"), file -> assertArrayEquals(complete, Files.readAllBytes(file.toPath())),
+                () -> { }, temp, new AtomicReference<>());
+        assertEquals(1, retries[0]);
+        assertFalse(staged.target().exists());
+        staged.commit(() -> { });
+        assertArrayEquals(complete, Files.readAllBytes(staged.target().toPath()));
+    }
+
+    @Test public void canceledLocalReadDoesNotRetryContent() {
+        InputStream canceled = new InputStream() {
+            @Override public int read() { throw new OperationCanceledException(); }
+        };
+        assertThrows(OperationCanceledException.class, () -> UserWallpaper.stageSources(temporary.getRoot(),
+                () -> new UserWallpaper.Source(canceled, "usb.mp4", null),
+                () -> { fail("canceled read retried"); return null; }, file -> fail(), file -> fail(),
+                () -> { }, new UserWallpaper.TempOutput(), new AtomicReference<>()));
+    }
+
+    private static void write(UserWallpaper.PreviewOutput output) throws IOException {
+        try (FileOutputStream stream = output.open()) { stream.write(1); }
+    }
+
+    private static void await(CountDownLatch latch) throws IOException {
+        try {
+            if (!latch.await(5, TimeUnit.SECONDS)) throw new IOException("Timed out waiting for test");
+        } catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+            throw new IOException(stopped);
+        }
     }
 
     @Test public void preservesOnlineSocketTimeoutAndWrapsTheSameFailureOnlyForLocalReads() {
@@ -270,16 +503,16 @@ public class UserWallpaperTest {
         assertSame(timeout, assertThrows(SocketTimeoutException.class, () -> UserWallpaper.importStream(
                 temporary.getRoot(), source, "video/mp4", image -> fail(), (video, preview) -> fail())));
         UserWallpaper.ImportFailure local = assertThrows(UserWallpaper.ImportFailure.class,
-                () -> UserWallpaper.importLocalStream(temporary.getRoot(), source, "video/mp4",
-                        image -> fail(), video -> fail(), (video, preview) -> fail()));
+                () -> UserWallpaper.stageLocalStream(temporary.getRoot(), source, "video/mp4",
+                        image -> fail(), video -> fail(), () -> { }, new UserWallpaper.TempOutput()));
         assertEquals(UserWallpaper.ImportError.READ, local.reason);
         assertSame(timeout, local.getCause());
     }
 
     private void expectInvalidLocalVideo(UserWallpaper.MediaCheck check) {
         UserWallpaper.ImportFailure failure = assertThrows(UserWallpaper.ImportFailure.class,
-                () -> UserWallpaper.importLocalStream(temporary.getRoot(), new ByteArrayInputStream(box("mp42")),
-                        "video/mp4", image -> fail("unexpected image"), check, (video, preview) -> fail("preview before validation")));
+                () -> UserWallpaper.stageLocalStream(temporary.getRoot(), new ByteArrayInputStream(box("mp42")),
+                        "video/mp4", image -> fail("unexpected image"), check, () -> { }, new UserWallpaper.TempOutput()));
         assertEquals(UserWallpaper.ImportError.FORMAT, failure.reason);
         assertArrayEquals(new String[0], new File(temporary.getRoot(), "user_wallpapers").list());
     }

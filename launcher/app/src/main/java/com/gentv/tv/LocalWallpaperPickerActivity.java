@@ -15,8 +15,8 @@ import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.OperationCanceledException;
 import android.provider.Settings;
+import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -32,23 +32,28 @@ import androidx.annotation.RequiresApi;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Future;
 
 /** Remote-friendly browser for shared storage, removable volumes and the system document picker. */
 public final class LocalWallpaperPickerActivity extends Activity {
     static final String EXTRA_FILE_PATH = "com.gentv.tv.wallpaper.FILE_PATH";
+    static final String EXTRA_FILE_ROOT = "com.gentv.tv.wallpaper.FILE_ROOT";
     private static final int STORAGE_PERMISSION = 12;
     private static final int OPEN_DOCUMENT = 13;
     private static final int POLL_MS = 4000;
+    private static final long SCAN_TIMEOUT_MS = 8_000;
+    private static final PageWorker SCANS = PageWorker.bounded(4);
+    private static final PageWorker MOUNT_PROBES = PageWorker.bounded(4);
     private static final int RECENT_MOUNTS = 16;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private final PageWorker worker = new PageWorker(Executors.newSingleThreadExecutor());
+    private final WallpaperLoad<WallpaperStorage.Result> load = new WallpaperLoad<>(handler::post);
     private final LinkedHashMap<String, WallpaperVolumes.MountEvent> mountEvents = new LinkedHashMap<>();
     private List<WallpaperStorage.Entry> entries = Collections.emptyList();
     private WallpaperStorage storage;
@@ -59,9 +64,12 @@ public final class LocalWallpaperPickerActivity extends Activity {
     private View refresh, permission, systemPicker;
     private Future<?> pending;
     private CancellationSignal scanSignal;
+    private Future<?> probe;
+    private CancellationSignal probeSignal;
+    private Runnable scanTimeout;
     private WallpaperStorage.Stamp mountStamp;
     private ViewTreeObserver.OnPreDrawListener focusRestore;
-    private volatile int seq;
+    private long seq;
     private boolean active, asked, refused;
     private String requestedFocus;
     private boolean navigating;
@@ -69,7 +77,7 @@ public final class LocalWallpaperPickerActivity extends Activity {
     private final Runnable storageCheck = new Runnable() {
         @Override public void run() {
             if (!active) return;
-            if (pending == null || pending.isDone()) probeMounts();
+            if (pending == null && (probe == null || probe.isDone())) probeMounts();
             handler.postDelayed(this, POLL_MS);
         }
     };
@@ -112,6 +120,7 @@ public final class LocalWallpaperPickerActivity extends Activity {
         permission = findViewById(R.id.allowStorage);
         permission.setOnClickListener(view -> requestStorage());
         systemPicker = findViewById(R.id.systemPicker);
+        systemPicker.setVisibility(Build.VERSION.SDK_INT >= 19 ? View.VISIBLE : View.GONE);
         systemPicker.setOnClickListener(view -> openSystemPicker());
         asked = state != null && state.getBoolean("storageAsked");
         refused = state != null && state.getBoolean("storageRefused");
@@ -142,8 +151,8 @@ public final class LocalWallpaperPickerActivity extends Activity {
 
     @Override protected void onPause() {
         active = false;
-        seq++;
         cancelScan();
+        cancelProbe();
         clearFocusRestore();
         handler.removeCallbacks(storageCheck);
         super.onPause();
@@ -156,7 +165,7 @@ public final class LocalWallpaperPickerActivity extends Activity {
 
     @Override protected void onDestroy() {
         cancelScan();
-        worker.close();
+        cancelProbe();
         handler.removeCallbacksAndMessages(null);
         super.onDestroy();
     }
@@ -221,11 +230,6 @@ public final class LocalWallpaperPickerActivity extends Activity {
         return new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
     }
 
-    private boolean hasSystemPicker() {
-        try { return Build.VERSION.SDK_INT >= 19 && systemPickerIntent().resolveActivity(getPackageManager()) != null; }
-        catch (RuntimeException unavailable) { return false; }
-    }
-
     private void openSystemPicker() {
         if (Build.VERSION.SDK_INT < 19) return;
         try {
@@ -247,76 +251,114 @@ public final class LocalWallpaperPickerActivity extends Activity {
     private void refresh() {
         if (!active || isFinishing()) return;
         cancelScan();
+        cancelProbe();
+        long request = load.begin();
+        seq = request;
         CancellationSignal signal = new CancellationSignal();
         scanSignal = signal;
-        int request = ++seq;
         WallpaperVolumes.Volume target = volume;
         String relative = folder;
-        WallpaperStorage.Access access = storageAccess();
-        updatePermissionUi(access);
-        List<WallpaperVolumes.MountEvent> events = new ArrayList<>(mountEvents.values());
-        pending = worker.submit(() -> {
-            if (request != seq) return;
-            boolean picker = hasSystemPicker();
-            handler.post(() -> {
-                if (request == seq && active && !isFinishing()) {
-                    boolean lostFocus = !picker && systemPicker.hasFocus();
-                    systemPicker.setVisibility(picker ? View.VISIBLE : View.GONE);
-                    if (lostFocus) focusEmptyAction();
-                }
-            });
-            try {
-                WallpaperStorage.Result result = storage.scan(target, relative, access, events, signal);
-                handler.post(() -> {
-                    if (request != seq || !active || isFinishing()) return;
-                    mountStamp = result.stamp();
-                    render(result);
+        scanTimeout = () -> {
+            if (!load.finish(request)) return;
+            cancelScan();
+            endScan(R.string.wallpaper_picker_timeout);
+        };
+        handler.postDelayed(scanTimeout, SCAN_TIMEOUT_MS);
+        try {
+            if (entries.isEmpty()) showStatus(R.string.wallpaper_picker_loading);
+            WallpaperStorage.Access access = storageAccess();
+            updatePermissionUi(access);
+            List<WallpaperVolumes.MountEvent> events = new ArrayList<>(mountEvents.values());
+            pending = SCANS.submit(scanJob(new WeakReference<>(this), load, request, storage,
+                    target, relative, access, events, signal));
+        } catch (RejectedExecutionException busy) {
+            load.finish(request);
+            clearScan();
+            endScan(R.string.wallpaper_picker_busy);
+        } catch (Throwable error) {
+            cancelScan();
+            failScan(error);
+        }
+    }
+
+    private static Runnable scanJob(WeakReference<LocalWallpaperPickerActivity> owner, WallpaperLoad<WallpaperStorage.Result> load,
+                                    long request, WallpaperStorage storage, WallpaperVolumes.Volume target, String relative,
+                                    WallpaperStorage.Access access, List<WallpaperVolumes.MountEvent> events, CancellationSignal signal) {
+        return () -> load.run(request, () -> storage.scan(target, relative, access, events, signal,
+                part -> load.publish(request, () -> {
+                    LocalWallpaperPickerActivity page = owner.get();
+                    if (page != null) page.render(part, false);
+                })), (result, error) -> {
+                    LocalWallpaperPickerActivity page = owner.get();
+                    if (page == null) return;
+                    page.clearScan();
+                    if (error == null) {
+                        page.mountStamp = result.stamp();
+                        page.render(result, true);
+                    } else page.failScan(error);
                 });
-            } catch (OperationCanceledException canceled) {
-                // The next request owns the page.
-            } catch (RuntimeException unavailable) {
-                handler.post(() -> {
-                    if (request != seq || !active || isFinishing()) return;
-                    navigating = false;
-                    showStatus(R.string.wallpaper_picker_scan_failed);
-                    showEntries(Collections.emptyList());
-                });
-            }
-        });
+    }
+
+    private void failScan(Throwable error) {
+        endScan(R.string.wallpaper_picker_scan_failed);
+        android.util.Log.w("GenTV.Wallpaper", "Storage listing failed", error);
+    }
+
+    private void endScan(int message) {
+        navigating = false;
+        requestedFocus = null;
+        clearFocusRestore();
+        showStatus(entries.isEmpty() ? message : 0);
+        if (getCurrentFocus() == null) focusEmptyAction();
     }
 
     private void probeMounts() {
         WallpaperStorage.Stamp baseline = mountStamp;
         if (baseline == null) return;
-        int request = seq;
+        long request = seq;
         WallpaperVolumes.Volume current = volume;
         List<WallpaperVolumes.MountEvent> events = new ArrayList<>(mountEvents.values());
         CancellationSignal signal = new CancellationSignal();
-        scanSignal = signal;
-        pending = worker.submit(() -> {
-            try {
-                if (storage.mountsChanged(baseline, current, events, signal)) handler.post(() -> {
-                    if (request == seq && signal == scanSignal && active) refresh();
-                });
-            } catch (RuntimeException unavailable) {
-                // Keep the rendered list if a presence-only check cannot complete.
-            }
-        });
+        try {
+            probe = MOUNT_PROBES.submit(probeJob(new WeakReference<>(this), handler, storage, request,
+                    baseline, current, events, signal));
+            probeSignal = signal;
+        } catch (RejectedExecutionException busy) {
+            // A previous probe is still blocked. Broadcasts and manual refresh can still scan.
+        }
     }
 
-    private void cancelScan() {
-        CancellationSignal signal = scanSignal;
+    private static Runnable probeJob(WeakReference<LocalWallpaperPickerActivity> owner, Handler ui,
+                                     WallpaperStorage storage, long request, WallpaperStorage.Stamp baseline,
+                                     WallpaperVolumes.Volume current, List<WallpaperVolumes.MountEvent> events,
+                                     CancellationSignal signal) {
+        return () -> {
+            if (storage.mountsChanged(baseline, current, events, signal)) ui.post(() -> {
+                LocalWallpaperPickerActivity page = owner.get();
+                if (page != null && page.seq == request && page.active && page.probeSignal == signal) page.refresh();
+            });
+        };
+    }
+
+    private void cancelProbe() {
+        CancellationSignal signal = probeSignal;
+        probeSignal = null;
+        PageWorker.cancel(probe, signal == null || probe == null || probe.isDone() ? null : signal::cancel);
+        probe = null;
+    }
+
+    private void clearScan() {
+        if (scanTimeout != null) handler.removeCallbacks(scanTimeout);
+        scanTimeout = null;
         scanSignal = null;
-        cancelRequest(signal == null ? null : signal::cancel, pending);
         pending = null;
     }
 
-    static void cancelRequest(Runnable cancelProvider, Future<?> task) {
-        try {
-            if (cancelProvider != null) cancelProvider.run();
-        } finally {
-            if (task != null) task.cancel(true);
-        }
+    private void cancelScan() {
+        load.invalidate();
+        CancellationSignal signal = scanSignal;
+        PageWorker.cancel(pending, signal == null || pending == null || pending.isDone() ? null : signal::cancel);
+        clearScan();
     }
 
     private void updatePermissionUi(WallpaperStorage.Access access) {
@@ -336,6 +378,7 @@ public final class LocalWallpaperPickerActivity extends Activity {
         volume = target;
         folder = relative;
         updatePath();
+        showEntries(Collections.emptyList());
         showStatus(R.string.wallpaper_picker_loading);
         refresh();
     }
@@ -351,45 +394,70 @@ public final class LocalWallpaperPickerActivity extends Activity {
         return disk.paths().isEmpty() ? disk.id() : new java.io.File(disk.paths().get(0)).getName();
     }
 
-    private void render(WallpaperStorage.Result result) {
+    private void render(WallpaperStorage.Result result, boolean terminal) {
         View focused = grid.getFocusedChild();
         int old = focused == null ? RecyclerView.NO_POSITION : grid.getChildAdapterPosition(focused);
         String key = requestedFocus;
         if (!navigating && key == null && old >= 0 && old < entries.size()) key = entries.get(old).key();
-        boolean restore = focused != null || navigating && key != null;
+        boolean restore = focused != null || navigating || focusRestore != null || requestedFocus != null;
         boolean changedFolder = navigating;
-        requestedFocus = null;
         navigating = false;
         volume = result.volume();
         if (volume == null) folder = "";
         updatePath();
-        showStatus(switch (result.status()) {
+        showStatus(result.entries().isEmpty() ? switch (result.status()) {
             case NO_USB -> R.string.wallpaper_picker_no_usb;
             case EMPTY -> R.string.wallpaper_picker_empty;
             case DENIED -> R.string.wallpaper_picker_volume_denied;
             case RESTRICTED -> R.string.wallpaper_picker_restricted;
+            case VOLUME_FAILED -> R.string.wallpaper_picker_scan_failed;
+            case INDEX_TIMEOUT -> R.string.wallpaper_picker_index_timeout;
+            case INDEX_LIMIT -> R.string.wallpaper_picker_index_limit;
+            case INDEX_REPEATED -> R.string.wallpaper_picker_index_repeated;
+            case INDEX_FAILED -> R.string.wallpaper_picker_index_failed;
             case READY -> 0;
-        });
+        } : 0);
         if (result.removed()) Toast.makeText(this, R.string.wallpaper_picker_disconnected, Toast.LENGTH_SHORT).show();
-        if (!changedFolder && !entries.isEmpty() && entries.equals(result.entries())) return;
+        if (!changedFolder && requestedFocus == null && !entries.isEmpty() && entries.equals(result.entries())) return;
         showEntries(result.entries());
+        int target = positionOf(entries, key);
+        if (terminal && target < 0) requestedFocus = null;
         if (entries.isEmpty() || !restore) return;
-        int position = changedFolder ? 0 : Math.max(0, Math.min(old, entries.size() - 1));
-        for (int index = 0; key != null && index < entries.size(); index++) {
-            if (key.equals(entries.get(index).key())) { position = index; break; }
-        }
-        int next = position;
-        int request = seq;
+        int next = target >= 0 ? target : changedFolder ? 0 : Math.max(0, Math.min(old, entries.size() - 1));
+        String targetKey = target < 0 ? null : key;
+        long request = seq;
         focusRestore = () -> {
             clearFocusRestore();
             if (request == seq && active) {
                 RecyclerView.ViewHolder entry = grid.findViewHolderForAdapterPosition(next);
-                if (entry != null) entry.itemView.findViewById(R.id.fileCard).requestFocus();
+                if (entry != null && entry.itemView.findViewById(R.id.fileCard).requestFocus()
+                        && targetKey != null && targetKey.equals(requestedFocus)) requestedFocus = null;
+                if (terminal) requestedFocus = null;
             }
             return true;
         };
         grid.getViewTreeObserver().addOnPreDrawListener(focusRestore);
         grid.scrollToPosition(next);
+    }
+
+    static int positionOf(List<WallpaperStorage.Entry> entries, String key) {
+        for (int index = 0; key != null && index < entries.size(); index++) {
+            if (key.equals(entries.get(index).key())) return index;
+        }
+        return -1;
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN && requestedFocus != null) {
+            switch (event.getKeyCode()) {
+                case KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN,
+                        KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT -> {
+                    requestedFocus = null;
+                    clearFocusRestore();
+                }
+            }
+        }
+        return super.dispatchKeyEvent(event);
     }
 
     private void showEntries(List<WallpaperStorage.Entry> updated) {
@@ -447,8 +515,11 @@ public final class LocalWallpaperPickerActivity extends Activity {
             case FOLDER -> navigate(volume, entry.key(), null);
             case IMAGE, VIDEO -> {
                 Intent result = new Intent();
+                if (entry.file() != null && entry.root() != null) {
+                    result.putExtra(EXTRA_FILE_PATH, entry.file().getPath());
+                    result.putExtra(EXTRA_FILE_ROOT, entry.root().getPath());
+                }
                 if (entry.uri() != null) result.setData(entry.uri());
-                else result.putExtra(EXTRA_FILE_PATH, entry.file().getPath());
                 setResult(RESULT_OK, result);
                 finish();
             }
