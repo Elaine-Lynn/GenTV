@@ -4058,14 +4058,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /**
      * The user is unlocked. Before it Android could only start a direct-boot-aware Home, so it may have started this
      * one although another app is the default Home (GenTV only previewed): then Home goes and Android starts the
-     * default one, as its own FallbackHome does. As the default Home, it builds itself now.
+     * default one, as its own FallbackHome does. As the default Home, it builds itself now. So it does with the guard
+     * set up: that would bring Home back a second later, after a flash of the other launcher.
      */
     private void unlocked() {
         if (unlockReceiver == null || isFinishing() || isDestroyed()
                 || !CompatApi.userUnlocked(CompatApi.service(this, android.os.UserManager.class))) return;
         unregisterReceiver(unlockReceiver);
         unlockReceiver = null;
-        if (HomeSettingsActivity.isDefaultHome(this)) recreate();
+        if (HomeSettingsActivity.isDefaultHome(this)
+                || DesktopGuard.enabled(this) && DesktopGuard.homeKeyEnabled(this)) recreate();
         else finish();
     }
 

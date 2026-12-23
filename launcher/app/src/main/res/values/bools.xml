@@ -9,4 +9,6 @@
          take the screen at boot. Off before Android 10: there the package manager drops the default Home when a
          direct-boot-aware Home is the default, and asks again at every boot. -->
     <bool name="home_direct_boot">false</bool>
+    <!-- BootThaw: Android 11 and later can freeze background processes. -->
+    <bool name="boot_thaw">false</bool>
 </resources>

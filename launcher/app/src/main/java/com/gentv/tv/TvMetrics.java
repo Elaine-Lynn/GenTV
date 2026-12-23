@@ -41,6 +41,7 @@ public final class TvMetrics extends Application implements Application.Activity
     }
     @Override public void onCreate() {
         super.onCreate();
+        if (Build.VERSION.SDK_INT >= 30 && BootThaw.isCurrentProcess()) return;
         TvScreen.initialize(this);
         instance = this;
         // One crash handler at a time (Umeng's advice): U-APM takes over where it runs.
