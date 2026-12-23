@@ -14,6 +14,9 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.CancellationSignal;
+import android.os.OperationCanceledException;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -37,6 +40,8 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.IOException;
+import java.io.InputStream;
+import java.lang.ref.WeakReference;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.nio.charset.Charset;
@@ -50,6 +55,9 @@ import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Wallpaper and Screensaver, as two tabs over one backdrop that takes its light from the picture in focus.
@@ -64,6 +72,8 @@ public final class WallpaperGalleryActivity extends Activity {
     /** How long focus rests on a poster before the page takes its colours. */
     private static final long LIGHT_DELAY_MS = 170;
     private static final int PICK_WALLPAPER = 41;
+    private static final long IMPORT_TIMEOUT_MS = 30_000;
+    private static final PageWorker LOCAL_IMPORTS = PageWorker.bounded(4);
     /** The first slot of the custom row: compact LAN transfer and add-from-storage buttons. */
     private static final String KIND_ACTIONS = "custom_actions";
     private static final String KIND_USER_IMAGE = "user_image";
@@ -78,6 +88,21 @@ public final class WallpaperGalleryActivity extends Activity {
 
     private final ExecutorService worker = Executors.newFixedThreadPool(2);
     private final android.os.Handler pageUi = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final WallpaperLoad<UserWallpaper.Staged> localImport = new WallpaperLoad<>(pageUi::post);
+    private ImportRequest importRequest;
+
+    private record ImportRequest(long deadline, CancellationSignal signal, UserWallpaper.TempOutput temp,
+                                 AtomicReference<InputStream> input) {
+        ImportRequest() {
+            this(SystemClock.elapsedRealtime() + IMPORT_TIMEOUT_MS, new CancellationSignal(),
+                    new UserWallpaper.TempOutput(), new AtomicReference<>());
+        }
+
+        boolean expired() { return SystemClock.elapsedRealtime() >= deadline; }
+    }
+
+    private Future<?> importTask;
+    private Runnable importTimeout;
     private volatile boolean pageClosed;
     private final PageCallbacks<WallpaperGalleryActivity> callbacks = new PageCallbacks<>(this);
     private final PageConnections previewRequests = new PageConnections(TvCloud::open);
@@ -338,7 +363,7 @@ public final class WallpaperGalleryActivity extends Activity {
             final JSONArray cached = saved;
             if (cached != null) ui.post(page -> {
                 page.render(cached);
-                page.showStatus(page.copy("已显示缓存 · 正在更新…", "Cached wallpapers · Updating…"), false);
+                page.updateCatalogStatus(page.copy("已显示缓存 · 正在更新…", "Cached wallpapers · Updating…"), false);
             });
             try {
                 if (jobs.isShutdown()) return;
@@ -355,16 +380,16 @@ public final class WallpaperGalleryActivity extends Activity {
                 }
                 ui.post(page -> {
                     if (cached == null || !cached.toString().equals(groups.toString())) page.render(groups);
-                    page.statusPill.setVisibility(View.GONE);
+                    page.updateCatalogStatus(null, false);
                 });
             } catch (Exception error) {
                 if (jobs.isShutdown()) return;
                 android.util.Log.w("GenTV.Wallpaper", "Catalog refresh failed", error);
                 ui.post(page -> {
                     if (cached != null) {
-                        page.showStatus(page.copy("网络不可用 · 显示上次内容", "Offline · Showing cached wallpapers"), true);
+                        page.updateCatalogStatus(page.copy("网络不可用 · 显示上次内容", "Offline · Showing cached wallpapers"), true);
                     } else {
-                        page.showStatus(page.copy("离线模式 · 仅显示本地默认壁纸", "Offline · Default wallpaper only"), true);
+                        page.updateCatalogStatus(page.copy("离线模式 · 仅显示本地默认壁纸", "Offline · Default wallpaper only"), true);
                         page.renderOfflineFallback();
                     }
                 });
@@ -407,9 +432,7 @@ public final class WallpaperGalleryActivity extends Activity {
         int priorPosition = shelvesGrid.getSelectedPosition();
         String priorShelfId = priorPosition >= 0 && priorPosition < shelfModels.size()
                 ? shelfModels.get(priorPosition).id : null;
-        if (rawGroups.length() > 1) {
-            statusPill.setVisibility(View.GONE);
-        }
+        if (rawGroups.length() > 1) updateCatalogStatus(null, false);
         lastGroups = rawGroups;
         downloadedState.clear();
         if (animateFocus && shelfModels.isEmpty())
@@ -1227,6 +1250,7 @@ public final class WallpaperGalleryActivity extends Activity {
     }
 
     private void useUserWallpaper(String id) {
+        if (importRequest != null) return;
         ProductEvents.send(this, "wallpaper", "action", "use_local");
         WallpaperShuffle.stop(this);
         saveActiveCatalogId("");
@@ -1365,35 +1389,106 @@ public final class WallpaperGalleryActivity extends Activity {
         if (requestCode != PICK_WALLPAPER || resultCode != RESULT_OK || data == null) return;
         Uri uri = data.getData();
         String localPath = data.getStringExtra(LocalWallpaperPickerActivity.EXTRA_FILE_PATH);
-        if (uri == null && localPath == null) return;
+        String root = data.getStringExtra(LocalWallpaperPickerActivity.EXTRA_FILE_ROOT);
+        if (pageClosed || isFinishing() || applying || uri == null && localPath == null) return;
         applying = true;
         showStatus(copy("正在添加壁纸…", "Adding wallpaper…"), false);
-        worker.execute(() -> {
-            String id = null;
-            int message = R.string.wallpaper_user_failed;
+        long request = localImport.begin();
+        ImportRequest work = new ImportRequest();
+        importRequest = work;
+        importTimeout = () -> {
+            if (localImport.finish(request)) endLocalImport(R.string.wallpaper_user_import_timeout);
+        };
+        pageUi.postDelayed(importTimeout, IMPORT_TIMEOUT_MS);
+        try {
+            importTask = LOCAL_IMPORTS.submit(importJob(new WeakReference<>(this), localImport, request,
+                    getApplicationContext(), localPath, root, uri, work));
+        } catch (RejectedExecutionException busy) {
+            endLocalImport(R.string.wallpaper_user_import_busy);
+        }
+    }
+
+    private static Runnable importJob(WeakReference<WallpaperGalleryActivity> owner, WallpaperLoad<UserWallpaper.Staged> load,
+                                      long request, Context app, String path, String root, Uri uri, ImportRequest work) {
+        return () -> load.run(request, () -> {
             try {
-                Uri source = uri == null ? Uri.fromFile(new File(localPath)) : uri;
-                id = UserWallpaper.importFile(getApplicationContext(), source);
-            } catch (UserWallpaper.ImportFailure failure) {
-                message = importErrorMessage(failure.reason);
-            } catch (Exception | OutOfMemoryError error) { }
-            String imported = id;
-            int errorMessage = message;
-            postPage(() -> {
-                if (isDestroyed()) return;
-                applying = false;
-                ProductEvents.send(this, "wallpaper", "action", "import_local", "result", imported == null ? "fail" : "ok");
-                if (imported == null) {
-                    showStatus(getString(errorMessage), true);
-                    return;
-                }
-                // A wallpaper the user picked from storage is the one they want now.
-                WallpaperShuffle.stop(this);
-                saveActiveCatalogId("");
-                BundledWallpapers.select(this, imported);
-                finish();
+                return UserWallpaper.stageFile(app, path, root, uri, work.signal(), () -> {
+                    if (!load.current(request) || work.expired() || Thread.currentThread().isInterrupted())
+                        throw new OperationCanceledException();
+                    work.signal().throwIfCanceled();
+                }, work.temp(), work.input());
+            } catch (Throwable failure) {
+                work.temp().discard();
+                throw failure;
+            }
+        }, (staged, error) -> {
+            WallpaperGalleryActivity page = owner.get();
+            if (page != null) page.finishLocalImport(work, staged, error);
+            else work.temp().discard();
+        }, UserWallpaper.Staged::discard);
+    }
+
+    private void finishLocalImport(ImportRequest work, UserWallpaper.Staged staged, Throwable error) {
+        if (importRequest != work || pageClosed || isFinishing() || isDestroyed()) {
+            work.temp().discard();
+            return;
+        }
+        if (work.expired()) {
+            endLocalImport(R.string.wallpaper_user_import_timeout);
+            return;
+        }
+
+        // Completion, cancellation and timeout are serialized on this looper. Before this point the worker
+        // has no finished file to publish, even if its I/O outlives the page or the deadline.
+        String imported = null;
+        try {
+            if (staged != null) imported = staged.commit(() -> {
+                if (work.expired()) throw new OperationCanceledException();
             });
-        });
+        } catch (IOException | RuntimeException failure) {
+            error = failure;
+        } finally {
+            work.temp().discard();
+            clearLocalImport();
+        }
+        ProductEvents.send(this, "wallpaper", "action", "import_local", "result", imported == null ? "fail" : "ok");
+        if (imported == null) {
+            int message = work.expired() ? R.string.wallpaper_user_import_timeout
+                    : error instanceof UserWallpaper.ImportFailure failure ? importErrorMessage(failure.reason)
+                    : R.string.wallpaper_user_failed;
+            android.util.Log.w("GenTV.Wallpaper", "Local wallpaper import failed", error);
+            showStatus(getString(message), true);
+            return;
+        }
+        WallpaperShuffle.stop(this);
+        saveActiveCatalogId("");
+        BundledWallpapers.select(this, imported);
+        finish();
+        UserWallpaper.prepareImportedPreview(getApplicationContext(), imported);
+    }
+
+    private void clearLocalImport() {
+        if (importTimeout != null) pageUi.removeCallbacks(importTimeout);
+        importTimeout = null;
+        importRequest = null;
+        importTask = null;
+        applying = false;
+    }
+
+    private void endLocalImport(int message) {
+        ImportRequest work = importRequest;
+        if (work == null) return;
+        localImport.invalidate();
+        work.temp().discard();
+        PageWorker.cancel(importTask, importTask == null || importTask.isDone() ? null : work.signal()::cancel);
+        UserWallpaper.closeInputAsync(work.input());
+        clearLocalImport();
+        if (message != 0) showStatus(getString(message), true);
+    }
+
+    @Override public void onBackPressed() {
+        if (importRequest != null) endLocalImport(R.string.wallpaper_user_import_cancelled);
+        else super.onBackPressed();
     }
 
     static int importErrorMessage(UserWallpaper.ImportError error) {
@@ -1432,6 +1527,7 @@ public final class WallpaperGalleryActivity extends Activity {
     }
 
     @Override protected void onPause() {
+        endLocalImport(R.string.wallpaper_user_import_cancelled);
         if (lanSheet != null) lanSheet.dismiss();
         lanSheet = null;
         super.onPause();
@@ -1617,6 +1713,12 @@ public final class WallpaperGalleryActivity extends Activity {
         settingsPrefs().edit().putString(KEY_ACTIVE_CATALOG_ID, activeCatalogId).apply();
     }
 
+    private void updateCatalogStatus(String message, boolean error) {
+        if (importRequest != null) return;
+        if (message == null) statusPill.setVisibility(View.GONE);
+        else showStatus(message, error);
+    }
+
     private void showStatus(String message, boolean error) {
         statusPill.setVisibility(View.VISIBLE);
         statusPill.setText(message);
@@ -1756,6 +1858,7 @@ public final class WallpaperGalleryActivity extends Activity {
     private void closePage() {
         if (pageClosed) return;
         pageClosed = true;
+        endLocalImport(0);
         callbacks.close();
         previewRequests.close();
         worker.shutdownNow();
