@@ -76,8 +76,10 @@ public class HomeKeyService extends AccessibilityService {
     /** Waits for the user to unlock when Android binds this service at boot; null once the config is read. */
     private BroadcastReceiver unlockReceiver;
     private BroadcastReceiver homeDialogs;
+    private long homeBroadcastAt;
     private int homeKeyEvents, homeBroadcasts, homeWindows, homeLaunches, rejectedHomeLaunches;
     private final Runnable returnHome = this::openHome;
+    private final Runnable lookAgain = this::lookAgain;
     /** The stock launcher's HOME activities (stock_home_redirect), disabled ones included. */
     private final Set<String> stockHome = new HashSet<>();
     /** stock_home_redirect, the stock launcher's package. */
@@ -103,9 +105,15 @@ public class HomeKeyService extends AccessibilityService {
     private boolean steppingOut;
     /** The bound helper, so the opt-in broadcast can arm it without waiting for a new connection. */
     private static volatile HomeKeyService running;
-    private final Set<ComponentName> watchdogHomes = new HashSet<>();
+    private DesktopGuardTargets guardTargets = DesktopGuardTargets.NONE;
+    /** The last window reported, and the package guardTargets was last looked up for. */
+    private ComponentName latestWindow;
+    private String targetsFor = "";
+    private long targetsAt, latestWindowAt;
+    /** A key was pressed since boot: from then on the owner chose what is on screen. */
+    private boolean touched;
     private final DesktopGuardHomeGesture homeGesture = new DesktopGuardHomeGesture();
-    private boolean directHomeKeys, doubleHomeRecents;
+    private boolean ownsHomeGesture, homeHidden, doubleHomeRecents;
     private DesktopGuardUsageProbe usageProbe;
 
     static boolean isRunning() { return running != null; }
@@ -222,12 +230,13 @@ public class HomeKeyService extends AccessibilityService {
         userMappingRevision = RemoteKeyMappings.revision(this);
         RemoteKeys.applyKeyFilter(this, config.keyFilter || DesktopGuard.enabled(this));
         watchHomeDialogs(DesktopGuard.enabled(this));
-        watchdogHomes.clear();
-        if (DesktopGuard.enabled(this)) watchdogHomes.addAll(DesktopGuard.stockHomes(this));
+        guardTargets = DesktopGuard.enabled(this) ? DesktopGuard.homeTargets(this) : DesktopGuardTargets.NONE;
         if (Build.VERSION.SDK_INT >= 21 && DesktopGuard.enabled(this) && usageProbe == null) {
             usageProbe = new DesktopGuardUsageProbe(this, (component, eventAt) -> {
                 if (observeSonyTvInput(component.getPackageName())) return;
-                if (DesktopGuard.onHomeComponent(this, component, watchdogHomes, eventAt)) { homeWindows++; openHome(); }
+                latestWindow = component;
+                latestWindowAt = eventAt;
+                returnFrom(component, eventAt);
             });
         } else if (!DesktopGuard.enabled(this) && usageProbe != null) { usageProbe.stop(); usageProbe = null; }
         int longHome = homeBehavior("config_longPressOnHomeBehavior");
@@ -235,8 +244,8 @@ public class HomeKeyService extends AccessibilityService {
         doubleHomeRecents = doubleHome == 1;
         // Native Home can force-stop this app on firmware that excludes third-party HOME handlers.
         // Unknown/voice-assistant/quick-settings gestures retain their existing system handling.
-        directHomeKeys = DesktopGuard.enabled(this) && DesktopGuardHomeGesture.supported(longHome, doubleHome)
-                && new Intent(Intent.ACTION_MAIN).setPackage(getPackageName()).addCategory(Intent.CATEGORY_HOME)
+        ownsHomeGesture = DesktopGuard.enabled(this) && DesktopGuardHomeGesture.supported(longHome, doubleHome);
+        homeHidden = new Intent(Intent.ACTION_MAIN).setPackage(getPackageName()).addCategory(Intent.CATEGORY_HOME)
                 .resolveActivity(getPackageManager()) == null;
         homeLongPressHome = config.homeLongPressHome;
         frontAppKeys = RemoteKeys.parseFrontAppKeys(config.appKeys);
@@ -290,6 +299,56 @@ public class HomeKeyService extends AccessibilityService {
         configReady = true;
     }
 
+    /** The guard's answer to a screen that came to the front: back to GenTV when it is another app's Home. */
+    private boolean returnFrom(ComponentName window, long eventAt) {
+        handler.removeCallbacks(lookAgain);
+        if (!DesktopGuard.enabled(this)) return false;
+        boolean own = window.getPackageName().equals(getPackageName());
+        long now = SystemClock.elapsedRealtime();
+        // Launchers are installed, removed and chosen as the default while this service stays bound for weeks. Right
+        // after the unlock Android may not list all of them yet, so at boot the list is not kept for long either.
+        if (!own && (!window.getPackageName().equals(targetsFor)
+                || now < BOOT_WINDOW_MS && now - targetsAt >= LOOK_AGAIN_MS)) {
+            targetsFor = window.getPackageName();
+            targetsAt = now;
+            guardTargets = DesktopGuard.homeTargets(this, targetsFor);
+        }
+        boolean untouchedBoot = !touched && now < BOOT_WINDOW_MS;
+        if (DesktopGuard.onHomeComponent(this, window, guardTargets, eventAt, untouchedBoot)) {
+            homeWindows++;
+            openHome();
+            // The other launcher may open itself once more, over a GenTV that is still loading.
+            if (untouchedBoot) handler.postDelayed(lookAgain, LOOK_AGAIN_MS);
+            return true;
+        }
+        long retry = DesktopGuard.retryAfter();
+        if (retry > 0) handler.postDelayed(lookAgain, retry);
+        else if (untouchedBoot && !own) handler.postDelayed(lookAgain, LOOK_AGAIN_MS);
+        return false;
+    }
+
+    /** How long until the same screen is looked at again, at boot. */
+    private static final long LOOK_AGAIN_MS = 2000;
+
+    /** The last window reported may still be in front although nothing new was reported about it. */
+    private void lookAgain() {
+        ComponentName window = latestWindow;
+        if (!configurationAvailable() || window == null || window.getPackageName().equals(getPackageName())) return;
+        if (!DesktopGuard.homeVisibleThisBoot(this)) returnFrom(window, latestWindowAt);
+        else if (SystemClock.elapsedRealtime() < BOOT_WINDOW_MS) handler.postDelayed(lookAgain, LOOK_AGAIN_MS);
+    }
+
+    /**
+     * Whether this service answers a Home press itself. Only where the firmware has no other use for the key, and
+     * where letting Android have it is no good: it can't find GenTV, or it would show its chooser first.
+     */
+    private boolean takesHomeKey(KeyEvent event) {
+        if (!ownsHomeGesture || event.getAction() != KeyEvent.ACTION_DOWN || !DesktopGuard.enabled(this)
+                || !DesktopGuard.interactive(this)) return false;
+        if (event.getRepeatCount() == 0) guardTargets = DesktopGuard.homeTargets(this);
+        return homeHidden || guardTargets.choosing();
+    }
+
     /** A tap's target: the "front:" entry while the button's own app is already in front, else the usual one. */
     private String inFront(Map<Integer, String> keys, Map<Integer, String> front, int code) {
         String target = keys.get(code);
@@ -302,6 +361,8 @@ public class HomeKeyService extends AccessibilityService {
         // Direct Boot can deliver keys before the unlock broadcast/config load. Let Android handle them.
         if (!configurationAvailable()) return false;
         if (event.getKeyCode() == KeyEvent.KEYCODE_HOME && event.getAction() == KeyEvent.ACTION_UP) homeKeyEvents++;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() != KeyEvent.KEYCODE_POWER
+                && event.getKeyCode() != KeyEvent.KEYCODE_WAKEUP) touched = true;
         if (RemoteKeyCapture.handle(event)) return true;
         if (userMappingRevision != RemoteKeyMappings.revision(this)) {
             Config updated = Config.load(this);
@@ -340,7 +401,7 @@ public class HomeKeyService extends AccessibilityService {
             return true;
         }
         if (event.getKeyCode() == KeyEvent.KEYCODE_HOME
-                && (homeGesture.held() || directHomeKeys && DesktopGuard.enabled(this) && DesktopGuard.interactive(this))) {
+                && (homeGesture.held() || takesHomeKey(event))) {
             if (event.getAction() == KeyEvent.ACTION_DOWN) {
                 homeGesture.down(event.getEventTime(), doubleHomeRecents, ViewConfiguration.getDoubleTapTimeout());
             } else if (event.getAction() == KeyEvent.ACTION_UP) {
@@ -377,10 +438,10 @@ public class HomeKeyService extends AccessibilityService {
         if (!configurationAvailable()) return;
         if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return;
         boolean sonyInput = observeSonyTvInput(event.getPackageName());
-        if (DesktopGuard.onWindow(this, event, watchdogHomes)) {
-            homeWindows++;
-            openHome();
-            return;
+        if (event.getPackageName() != null && event.getClassName() != null) {
+            latestWindow = new ComponentName(event.getPackageName().toString(), event.getClassName().toString());
+            latestWindowAt = event.getEventTime();
+            if (returnFrom(latestWindow, latestWindowAt)) return;
         }
         // app_keys "front:" entries: only activities count, so a toast or the volume bar doesn't change the app in front.
         if ((!frontAppKeys.isEmpty() || !frontAppScancodes.isEmpty())
@@ -471,6 +532,7 @@ public class HomeKeyService extends AccessibilityService {
     private void probeAtBoot(String marker) {
         if (!DesktopGuard.interactive(this) || !DesktopGuard.unlocked(this)) return;
         int boot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        if (boot < 0) boot = DesktopGuard.bootNumber(this);   // Android 6 and earlier keep no count
         SharedPreferences prefs = getSharedPreferences("boot", MODE_PRIVATE);
         if (!firstBindAfterBoot(boot, prefs.getInt(marker, -1), SystemClock.elapsedRealtime())) return;
         prefs.edit().putInt(marker, boot).apply();
@@ -490,7 +552,7 @@ public class HomeKeyService extends AccessibilityService {
         HomeKeyService service = running;
         if (service == null || !service.configurationAvailable()) return;
         service.handler.postDelayed(() -> {
-            if (!service.configurationAvailable() || !DesktopGuard.enabled(service) || service.watchdogHomes.isEmpty()
+            if (!service.configurationAvailable() || !DesktopGuard.enabled(service) || service.guardTargets.isEmpty()
                     || DesktopGuard.homeVisibleThisBoot(service)) return;
             service.probeAtBoot("guard_complete_probe_boot");
         }, 1500);
@@ -500,8 +562,6 @@ public class HomeKeyService extends AccessibilityService {
         return boot >= 0 && boot != lastBoot && uptimeMs < BOOT_WINDOW_MS;
     }
 
-    /** Lets the system see the key, so a long press still does what the firmware gives it. */
-    private static final long HOME_KEY_DELAY_MS = 250;
     private final Handler handler = new Handler(Looper.getMainLooper());
 
     /** stock_home_redirect on the Home key: when the stock home is already on screen (it came up at boot, before
@@ -512,7 +572,7 @@ public class HomeKeyService extends AccessibilityService {
     private void redirectHomeKey(KeyEvent event) {
         if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()
                 && isShortPress(event.getDownTime(), event.getEventTime(), ViewConfiguration.getLongPressTimeout())) {
-            scheduleHomeReturn();
+            scheduleHomeReturn(DesktopGuardPolicy.HOME_DELAY_MS);
         }
     }
 
@@ -571,11 +631,11 @@ public class HomeKeyService extends AccessibilityService {
         }
     }
 
-    private void scheduleHomeReturn() {
+    private void scheduleHomeReturn(long delay) {
         // Persist before returning the key to Android: some TV Home handlers kill this process immediately.
         DesktopGuard.requestHomeReturn(this);
         handler.removeCallbacks(returnHome);
-        handler.postDelayed(returnHome, HOME_KEY_DELAY_MS);
+        handler.postDelayed(returnHome, delay);
     }
 
     private void watchHomeDialogs(boolean watch) {
@@ -589,7 +649,10 @@ public class HomeKeyService extends AccessibilityService {
                             || !isHomeDialogReason(intent.getStringExtra("reason"))) return;
                     homeBroadcasts++;
                     DesktopGuard.homePressed(context);
-                    scheduleHomeReturn();
+                    long now = SystemClock.elapsedRealtime();
+                    scheduleHomeReturn(DesktopGuardPolicy.homeDelay(homeBroadcastAt == 0 ? -1 : now - homeBroadcastAt,
+                            guardTargets.contested()));
+                    homeBroadcastAt = now;
                 }
             };
             try {
@@ -613,7 +676,7 @@ public class HomeKeyService extends AccessibilityService {
         AccessibilityServiceInfo info = getServiceInfo();
         writer.println("GenTV home helper: guard=" + DesktopGuard.enabled(this)
                 + " keyFilter=" + (info != null && (info.flags & AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS) != 0)
-                + " directHome=" + directHomeKeys + " doubleHomeRecents=" + doubleHomeRecents
+                + " directHome=" + (ownsHomeGesture && (homeHidden || guardTargets.choosing())) + " doubleHomeRecents=" + doubleHomeRecents
                 + " usageFallback=" + (usageProbe != null && DesktopGuardUsageProbe.allowed(this))
                 + " homeKeys=" + homeKeyEvents + " homeBroadcasts=" + homeBroadcasts + " homeWindows=" + homeWindows
                 + " launches=" + homeLaunches + " rejected=" + rejectedHomeLaunches);

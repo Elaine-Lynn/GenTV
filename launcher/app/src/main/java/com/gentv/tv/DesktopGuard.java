@@ -13,17 +13,19 @@ import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.UserManager;
 import android.provider.Settings;
-import android.view.accessibility.AccessibilityEvent;
 import java.io.BufferedReader;
 import java.io.FileReader;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 
 /** User-enabled Home takeover and recovery, sharing the existing accessibility helper. */
 final class DesktopGuard {
     private static final String PREFS = "desktop_watchdog";
     private static String bootId;
-    private static long previousReturn;
+    private static long previousReturn, retryAfter, homeSeenAt;
+    private static String homeSeen = "";
+    private static final DesktopGuardPatience patience = new DesktopGuardPatience();
     private DesktopGuard() { }
 
     private static SharedPreferences prefs(Context context) { return context.getSharedPreferences(PREFS, 0); }
@@ -116,33 +118,72 @@ final class DesktopGuard {
         } catch (RuntimeException refused) { return false; }
     }
 
-    static Set<ComponentName> stockHomes(Context context) {
-        Set<ComponentName> targets = new HashSet<>();
+    /** Every other app's Home, sorted by when the guard returns from it. Asks the package manager each time. */
+    static DesktopGuardTargets homeTargets(Context context) { return homeTargets(context, ""); }
+
+    /** front: the app on screen right now, looked at by itself in case the firmware keeps it off the list of Homes. */
+    static DesktopGuardTargets homeTargets(Context context, String front) {
+        Set<ComponentName> always = new HashSet<>(), atBoot = new HashSet<>(), installed = new HashSet<>();
+        ComponentName chooser = null;
+        boolean rival = false;
         Intent home = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME);
         try {
-            ResolveInfo current = context.getPackageManager().resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
+            PackageManager packages = context.getPackageManager();
+            List<ResolveInfo> homes = packages.queryIntentActivities(home, PackageManager.MATCH_DISABLED_COMPONENTS);
+            ResolveInfo current = packages.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
             String defaultPackage = current != null && current.activityInfo != null ? current.activityInfo.packageName : "";
-            for (ResolveInfo resolved : context.getPackageManager().queryIntentActivities(home, PackageManager.MATCH_DISABLED_COMPONENTS)) {
+            Set<String> homePackages = new HashSet<>();
+            for (ResolveInfo resolved : homes) if (resolved.activityInfo != null) homePackages.add(resolved.activityInfo.packageName);
+            // With no default Home, Android (or the firmware's own version of it) resolves Home to a chooser.
+            boolean choosing = DesktopGuardPolicy.choosing(defaultPackage, homePackages, context.getPackageName());
+            if (choosing) chooser = new ComponentName(defaultPackage, current.activityInfo.name);
+            Set<String> services = DesktopGuardPolicy.servicePackages(Settings.Secure.getString(
+                    context.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES));
+            for (ResolveInfo resolved : homes) {
                 if (resolved.activityInfo == null || context.getPackageName().equals(resolved.activityInfo.packageName)) continue;
                 if (DesktopGuardPolicy.firmwareSetup(resolved.priority, resolved.activityInfo.packageName,
                         resolved.activityInfo.name + "/" + resolved.activityInfo.targetActivity)) continue;
                 boolean system = (resolved.activityInfo.applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
-                if (DesktopGuardPolicy.homeTarget(system, defaultPackage, resolved.activityInfo.packageName,
-                        context.getPackageName())) {
-                    targets.add(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.name));
-                    if (resolved.activityInfo.targetActivity != null)
-                        targets.add(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.targetActivity));
-                    String alias = DesktopGuardPolicy.stockHomeAlias(resolved.activityInfo.packageName);
-                    if (!alias.isEmpty()) {
-                        ComponentName actualHome = new ComponentName(resolved.activityInfo.packageName, alias);
-                        try {
-                            if (context.getPackageManager().getActivityInfo(actualHome, 0).enabled) targets.add(actualHome);
-                        } catch (PackageManager.NameNotFoundException unavailable) { }
-                    }
+                Set<ComponentName> found = new HashSet<>();
+                found.add(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.name));
+                if (resolved.activityInfo.targetActivity != null)
+                    found.add(new ComponentName(resolved.activityInfo.packageName, resolved.activityInfo.targetActivity));
+                String alias = DesktopGuardPolicy.stockHomeAlias(resolved.activityInfo.packageName);
+                if (!alias.isEmpty()) {
+                    ComponentName actualHome = new ComponentName(resolved.activityInfo.packageName, alias);
+                    try {
+                        if (packages.getActivityInfo(actualHome, 0).enabled) found.add(actualHome);
+                    } catch (PackageManager.NameNotFoundException unavailable) { }
                 }
+                if (!system) installed.addAll(found);
+                rival |= !system && services.contains(resolved.activityInfo.packageName);
+                if (DesktopGuardPolicy.homeTarget(system, defaultPackage, resolved.activityInfo.packageName,
+                        context.getPackageName(), choosing, services.contains(resolved.activityInfo.packageName))) always.addAll(found);
+                else atBoot.addAll(found);
             }
-        } catch (RuntimeException unavailable) { }
-        return targets;
+            Set<String> unlisted = new HashSet<>(services);
+            if (!front.isEmpty()) unlisted.add(front);
+            unlisted.removeAll(homePackages);
+            unlisted.remove(context.getPackageName());
+            for (String pkg : unlisted) {
+                Set<ComponentName> found = DeclaredHomes.of(context, pkg);
+                installed.addAll(found);
+                rival |= !found.isEmpty() && services.contains(pkg);
+                if (DesktopGuardPolicy.homeTarget(false, defaultPackage, pkg, context.getPackageName(), choosing,
+                        services.contains(pkg))) always.addAll(found);
+                else atBoot.addAll(found);
+            }
+            for (String[] name : DesktopGuardPolicy.UNDECLARED_HOMES) {
+                ComponentName undeclared = new ComponentName(name[0], name[1]);
+                try {
+                    if (SystemSettings.isSystemComponent(packages.getActivityInfo(undeclared, 0))) {
+                        always.add(undeclared);
+                        installed.add(undeclared);
+                    }
+                } catch (PackageManager.NameNotFoundException otherFirmware) { }
+            }
+        } catch (RuntimeException unavailable) { android.util.Log.w("GenTV.Guard", "Homes could not be listed", unavailable); }
+        return new DesktopGuardTargets(always, atBoot, installed, chooser, rival);
     }
 
     static void allowIntent(Context context, Intent intent) {
@@ -153,7 +194,7 @@ final class DesktopGuard {
             if (component != null && !context.getPackageName().equals(component.getPackageName())) {
                 SharedPreferences.Editor change = prefs(context).edit().putBoolean("home_visible", false)
                         .remove("home_request_at").remove("home_request_boot");
-                if (stockHomes(context).contains(component)) change.putString("visit_package", component.getPackageName()).putString("visit_boot", boot(context));
+                if (homeTargets(context, component.getPackageName()).isHome(component)) change.putString("visit_package", component.getPackageName()).putString("visit_boot", boot(context));
                 else change.remove("visit_package");
                 // Readers share this process, so they see the change at once. Waiting for the disk here froze Home on
                 // slow storage; Android flushes the write when Home stops, before the process can be reclaimed.
@@ -163,6 +204,7 @@ final class DesktopGuard {
     }
     static void homePressed(Context context) {
         SystemSettings.cancelNetworkReturn();
+        patience.reset();
         if (enabled(context)) prefs(context).edit().remove("visit_package").apply();
     }
 
@@ -171,28 +213,46 @@ final class DesktopGuard {
                 .putString("home_request_boot", boot(context)).remove("visit_package").commit();
     }
 
-    static boolean onWindow(Context context, AccessibilityEvent event, Set<ComponentName> targets) {
-        if (!enabled(context)) return false;
-        if (event.getPackageName() == null || event.getClassName() == null) return false;
-        return onHomeComponent(context, new ComponentName(event.getPackageName().toString(),
-                event.getClassName().toString()), targets, event.getEventTime());
-    }
-
-    static boolean onHomeComponent(Context context, ComponentName component, Set<ComponentName> targets, long eventAt) {
+    /** Whether to return from this screen now. retryAfter tells when to ask again after a refusal. */
+    static boolean onHomeComponent(Context context, ComponentName component, DesktopGuardTargets targets, long eventAt,
+                                   boolean untouchedBoot) {
+        retryAfter = 0;
         String pkg = component.getPackageName();
         if (DesktopGuardPolicy.sonyTvInput(android.os.Build.MANUFACTURER, pkg)) return false;
-        boolean stock = targets.contains(component);
+        boolean stock = targets.contains(component, untouchedBoot);
         boolean networkCover = isMiTvNetworkCover(context, component, stock, eventAt);
+        long seen = SystemClock.elapsedRealtime();
+        if (stock) { homeSeen = pkg; homeSeenAt = seen; }
+        // A splash or guide declared as Home opens the real one a moment later, over the GenTV just brought back.
+        boolean handedOver = !stock && DesktopGuardPolicy.handedOver(pkg, homeSeen, seen - homeSeenAt)
+                && !homeVisibleThisBoot(context) && isActivity(context, component);
+        if (!stock && !networkCover && !handedOver) return false;
         boolean intentional = pkg.equals(prefs(context).getString("visit_package", ""))
                 && boot(context).equals(prefs(context).getString("visit_boot", ""));
         long now = SystemClock.elapsedRealtime();
-        if (!DesktopGuardPolicy.redirect(enabled(context), interactive(context), stock || networkCover,
-                intentional, now, previousReturn)) return false;
+        if (!DesktopGuardPolicy.redirect(enabled(context), interactive(context), true, intentional, now, previousReturn)) {
+            if (!intentional && enabled(context) && interactive(context))
+                retryAfter = DesktopGuardPolicy.retryAfter(now, previousReturn);
+            return false;
+        }
+        if (targets.isLimited(component)) {
+            if (!patience.allows(now)) return false;
+            patience.returned();
+        }
         previousReturn = now;
         if (networkCover) SystemSettings.stockHomeSeen(eventAt);
         android.util.Log.i("GenTV.Guard", "Returning from the system Home");
         return true;
     }
+
+    private static boolean isActivity(Context context, ComponentName component) {
+        try {
+            return context.getPackageManager().getActivityInfo(component, 0) != null;
+        } catch (PackageManager.NameNotFoundException | RuntimeException notAnActivity) { return false; }
+    }
+
+    /** How long until the Home that onHomeComponent just refused may be returned from; 0 when it is not a target. */
+    static long retryAfter() { return retryAfter; }
 
     private static boolean isMiTvNetworkCover(Context context, ComponentName component, boolean stock, long eventAt) {
         if (!"com.mitv.tvhome".equals(component.getPackageName()) || !SystemSettings.watchingNetworkReturn(eventAt)
@@ -254,6 +314,12 @@ final class DesktopGuard {
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)); }
             catch (RuntimeException unavailable) { android.util.Log.w("GenTV.Guard", "Home recovery was refused"); }
         }
+    }
+
+    /** A number that stays the same until the next boot, or -1. */
+    static int bootNumber(Context context) {
+        String id = boot(context);
+        return "unknown".equals(id) ? -1 : id.hashCode() & Integer.MAX_VALUE;
     }
 
     private static synchronized String boot(Context context) {

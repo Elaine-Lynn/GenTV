@@ -1,5 +1,9 @@
 package com.gentv.tv;
 
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.Test;
 import static org.junit.Assert.*;
 
@@ -20,6 +24,8 @@ public class DesktopGuardPolicyTest {
     @Test public void knownHomeTrampolineHasOnlyItsVerifiedMainActivityAlias() {
         assertEquals("com.dangbei.leard.leradlauncher.ui.main.MainActivity",
                 DesktopGuardPolicy.stockHomeAlias("com.dangbei.leard.leradlauncher"));
+        assertEquals("com.ktcp.launcher.activity.LauncherHomeSingleTaskActivity",
+                DesktopGuardPolicy.stockHomeAlias("com.ktcp.launcher"));
         assertEquals("", DesktopGuardPolicy.stockHomeAlias("com.android.settings"));
         assertEquals("", DesktopGuardPolicy.stockHomeAlias("com.dangbei.leard.leradlauncher.fake"));
     }
@@ -32,17 +38,53 @@ public class DesktopGuardPolicyTest {
         assertEquals(others+":"+mine,DesktopGuardServices.merge(others+":"+full,"com.gentv.tv","com.gentv.tv.HomeKeyService",true));
         assertEquals("",DesktopGuardServices.merge(null,"com.gentv.tv","com.gentv.tv.HomeKeyService",false));
     }
-    @Test public void anotherLauncherCountsOnlyOnceGenTvIsTheDefaultHome() {
+    @Test public void anotherLauncherCountsWhileGenTvOrNobodyIsTheDefaultHome() {
         String own = "com.gentv.tv";
         // GenTV is the default Home: an installed launcher (Aerial) is returned from too.
-        assertTrue(DesktopGuardPolicy.homeTarget(false, own, "app.orchard.tv", own));
+        assertTrue(DesktopGuardPolicy.homeTarget(false, own, "app.orchard.tv", own, false, false));
+        // Nobody is: Android would only show its chooser, so every other launcher counts.
+        assertTrue(DesktopGuardPolicy.homeTarget(false, "android", "app.orchard.tv", own, true, false));
         // Another launcher is the default Home: only firmware Homes and that default count, not other launchers.
-        assertFalse(DesktopGuardPolicy.homeTarget(false, "com.vendor.home", "app.orchard.tv", own));
-        assertTrue(DesktopGuardPolicy.homeTarget(false, "com.vendor.home", "com.vendor.home", own));
-        assertTrue(DesktopGuardPolicy.homeTarget(true, "", "com.android.tv.launcher", own));
+        assertFalse(DesktopGuardPolicy.homeTarget(false, "com.vendor.home", "app.orchard.tv", own, false, false));
+        assertTrue(DesktopGuardPolicy.homeTarget(false, "com.vendor.home", "com.vendor.home", own, false, false));
+        assertTrue(DesktopGuardPolicy.homeTarget(true, "", "com.android.tv.launcher", own, false, false));
+        // ...unless that launcher's own guard is running: it takes the Home key and opens itself.
+        assertTrue(DesktopGuardPolicy.homeTarget(false, "com.vendor.home", "app.orchard.tv", own, false, true));
         // GenTV's own Home is never a target.
-        assertFalse(DesktopGuardPolicy.homeTarget(true, own, own, own));
-        assertFalse(DesktopGuardPolicy.homeTarget(false, own, null, own));
+        assertFalse(DesktopGuardPolicy.homeTarget(true, own, own, own, false, false));
+        assertFalse(DesktopGuardPolicy.homeTarget(false, own, null, own, true, false));
+    }
+    @Test public void aLauncherWithItsOwnServiceIsFoundInTheEnabledList() {
+        assertEquals(new HashSet<>(Arrays.asList("app.orchard.tv", "com.gentv.tv")), DesktopGuardPolicy.servicePackages(
+                "app.orchard.tv/app.orchard.tv.guard.HomeGuardService:com.gentv.tv/.HomeKeyService"));
+        assertTrue(DesktopGuardPolicy.servicePackages(null).isEmpty());
+        assertTrue(DesktopGuardPolicy.servicePackages("null:/x:").isEmpty());
+    }
+    @Test public void aChooserIsAHomeAnswerThatIsNoLauncher() {
+        Set<String> homes = new HashSet<>(Arrays.asList("com.gentv.tv", "app.orchard.tv", "com.vendor.home"));
+        assertTrue(DesktopGuardPolicy.choosing("android", homes, "com.gentv.tv"));
+        assertTrue(DesktopGuardPolicy.choosing("com.xgimi.xgimiframeworkui", homes, "com.gentv.tv"));
+        assertFalse(DesktopGuardPolicy.choosing("com.vendor.home", homes, "com.gentv.tv"));
+        assertFalse(DesktopGuardPolicy.choosing("com.gentv.tv", Collections.emptySet(), "com.gentv.tv"));
+        assertFalse(DesktopGuardPolicy.choosing("", homes, "com.gentv.tv"));
+    }
+    @Test public void aLauncherOpeningRightAfterAReturnIsLookedAtAgain() {
+        assertEquals(400, DesktopGuardPolicy.retryAfter(5600, 5000));
+        assertEquals(0, DesktopGuardPolicy.retryAfter(6000, 5000));
+        assertEquals(0, DesktopGuardPolicy.retryAfter(5600, 0));
+        assertEquals(0, DesktopGuardPolicy.retryAfter(1, 5000));
+    }
+    @Test public void aScreenOpenedByAnotherHomeStillCountsAsThatHome() {
+        assertTrue(DesktopGuardPolicy.handedOver("com.vendor.guide", "com.vendor.guide", 800));
+        assertFalse(DesktopGuardPolicy.handedOver("com.vendor.guide", "com.vendor.guide", 3000));
+        assertFalse(DesktopGuardPolicy.handedOver("com.android.settings", "com.vendor.guide", 800));
+        assertFalse(DesktopGuardPolicy.handedOver("", "", 800));
+    }
+    @Test public void homePressesRepeatedByAnotherGuardAreAnsweredLater() {
+        assertEquals(DesktopGuardPolicy.HOME_DELAY_MS, DesktopGuardPolicy.homeDelay(60_000, false));
+        assertEquals(DesktopGuardPolicy.HOME_DELAY_MS, DesktopGuardPolicy.homeDelay(-1, false));
+        assertTrue(DesktopGuardPolicy.homeDelay(560, false) > 1500);
+        assertTrue(DesktopGuardPolicy.homeDelay(-1, true) > 1500);
     }
     @Test public void defaultOffAndStandbyNeverTakeOver() {
         assertFalse(DesktopGuardPolicy.redirect(false,true,true,false,5000,0));
