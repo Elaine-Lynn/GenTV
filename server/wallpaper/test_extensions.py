@@ -44,20 +44,21 @@ class ExtensionsTest(unittest.TestCase):
     def test_shipped_catalog_lists_only_the_released_extensions(self):
         result = extensions.manifest('https://api.gentv.app/tv', SHIPPED, self.root, self.root / 'mirror',
                                      user_agent='GenTV/3.7.33')['extensions']
-        # The TV shows entries in this order.
+        # The TV shows entries in this order: four fixed ones, then by downloads.
         self.assertEqual([e['package'] for e in result],
-                         ['com.gentv.weather', 'com.earthpanda.qishuimusictv', 'com.dangbei.yungallery',
-                          'com.xx.blbl.backrt', 'org.localsend.localsend_app', 'org.jellyfin.androidtv.backrt',
-                          'org.smarttube.stable.backrt', 'com.github.tvbox.osc.jun', 'me.zhanghai.android.files.backrt',
-                          'com.xingxuan.tv', 'com.example.lanterntv', 'com.earthpanda.hongguotv', 'com.ai.playtv',
-                          'org.schabi.newpipe', 'com.lagradost.cloudstream3.backrt', 'org.courville.nova.backrt',
-                          'com.fredrikburmester.streamyfin.backrt', 'com.backrt.kidskart', 'com.backrt.screencast.tv',
-                          'com.earthpanda.hotview', 'org.azahar_emu.azahar', 'com.amaze.filemanager', 'com.oriontv',
-                          'org.supertuxkart.stk', 'com.limelight.noir', 'com.yexingyu.nuvio',
-                          'com.kuaishoutv.tv', 'com.earthpanda.newsnow', 'app.tvbee.send',
-                          'com.chinesepoetry.tv', 'com.backrt.gameontv'])
+                         ['com.gentv.weather', 'com.dangbei.yungallery', 'com.xingxuan.tv', 'app.tvbee.send',
+                          'com.earthpanda.qishuimusictv', 'com.github.tvbox.osc.jun', 'com.xx.blbl.backrt',
+                          'com.earthpanda.hongguotv', 'org.smarttube.stable.backrt', 'com.example.lanterntv',
+                          'me.zhanghai.android.files.backrt', 'com.ai.playtv', 'org.localsend.localsend_app',
+                          'org.jellyfin.androidtv.backrt', 'org.schabi.newpipe', 'org.courville.nova.backrt',
+                          'com.lagradost.cloudstream3.backrt', 'com.backrt.screencast.tv',
+                          'com.earthpanda.hotview', 'com.fredrikburmester.streamyfin.backrt', 'com.oriontv',
+                          'com.yexingyu.nuvio', 'com.backrt.gameontv', 'com.kuaishoutv.tv',
+                          'com.earthpanda.newsnow', 'com.backrt.kidskart', 'com.amaze.filemanager',
+                          'org.azahar_emu.azahar', 'com.limelight.noir', 'com.chinesepoetry.tv',
+                          'org.supertuxkart.stk'])
         self.assertEqual([e['id'] for e in result if e['source'] == 'official'],
-                         ['gen-weather', 'minikart-tv', 'game-on-tv'])
+                         ['gen-weather', 'game-on-tv', 'minikart-tv'])
         game_on_tv = next(e for e in result if e['id'] == 'game-on-tv')
         self.assertEqual(game_on_tv['versionName'], '1.0.17')
         self.assertRegex(game_on_tv['icon'],

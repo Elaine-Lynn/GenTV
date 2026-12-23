@@ -16,7 +16,7 @@
 ## Gen 扩展目录
 
 - `GET /tv/extensions`：电视「Gen 扩展」页的目录，只列出已上线、经过审核的 GHCP 1 应用。字段为 `id`、`package`、`source`（`official` / `community`）、中英文 `name`、`summary`、`description`、`author`、`tags`，可选 `versionName`，以及 `screenshots`（`url` 带内容版本 `?v=`、`caption`）。
-- 展示信息也由目录提供，电视端不内置任何应用的封面、文案、分类或顺序。条目按 `catalog.json` 中的顺序显示。可选字段：
+- 展示信息也由目录提供，电视端不内置任何应用的封面、文案、分类或顺序。条目按 `catalog.json` 中的顺序显示：Gen 天气、云相册、TVBee市场、TVBee助手固定在前，其余按累计下载次数从多到少排列（2026-12-23 按 Nginx 日志中各应用全部版本的 APK 请求数统计；CDN 会缓存 4 小时，次数是下限，只用于比较先后）。顺序不会自动更新，新条目加在末尾。可选字段：
   - `icon`：封面图，建议 16:9。不填时使用镜像从 APK 中提取的横幅或图标。
   - `category`：`entertainment`（影音娱乐）、`home-media`（家庭媒体）或 `tools`（生活工具）。不填时只出现在“全部”中。
   - `headline` 与 `intro`：预览区的标题（最多 40 字）和介绍（最多 120 字，可换行），两者须同时提供。不填时显示 `name` 和 `summary`。
