@@ -1820,10 +1820,10 @@
       "source": "official",
       "name": "Game on TV",
       "nameEn": "Game on TV",
-      "summary": "客厅精选 21 款大屏网页游戏，支持遥控器直玩与手机扫码变身三态手柄，接入 GenTV 首页九卡即点即玩。",
-      "summaryEn": "21 curated big-screen web games with TV remote play, a 3-mode LAN phone controller, and GenTV Home cards.",
-      "description": "面向 Android TV 打造的精品客厅游戏中心，严选 21 款可流畅运行的高画质 3D 竞速、动作吞噬、益智三消、策略塔防与休闲竞技游戏。支持电视实体遥控器直接畅玩，更支持单次扫码将同一局域网内的手机变成「方向 / 摇杆 / 触控直拖」三态通用手柄，跨首页与多款游戏全程不断连，且自动适配中英文界面。将应用加入 GenTV 首页第一行并允许桌面内容后，聚焦图标即可通过九卡快捷入口直达精选游戏。",
-      "descriptionEn": "A curated living-room game center for Android TV featuring 21 high-craft 3D racing, action, match-3 puzzle, tower defense and strategy web games. Play directly with your TV remote, or scan once on your local network to turn your phone into a persistent 3-mode controller (D-Pad, Gamepad, and Direct-Drag Touchpad) with automatic ZH/EN support across Home and every game. Add Game on TV to the first row of GenTV Home and allow Home content to jump straight into featured games from the nine-card grid.",
+      "summary": "客厅精选 20 款大屏网页游戏，支持遥控器直玩与手机扫码变身三态手柄，接入 GenTV 首页九卡即点即玩。",
+      "summaryEn": "20 curated big-screen web games with TV remote play, a 3-mode LAN phone controller, and GenTV Home cards.",
+      "description": "面向 Android TV 打造的精品客厅游戏中心，严选 20 款可流畅运行的高画质 3D 竞速、动作吞噬、益智三消、策略塔防与休闲竞技游戏。支持电视实体遥控器直接畅玩，更支持单次扫码将同一局域网内的手机变成「方向 / 摇杆 / 触控直拖」三态通用手柄，跨首页与多款游戏全程不断连，且自动适配中英文界面。将应用加入 GenTV 首页第一行并允许桌面内容后，聚焦图标即可通过九卡快捷入口直达精选游戏。",
+      "descriptionEn": "A curated living-room game center for Android TV featuring 20 high-craft 3D racing, action, match-3 puzzle, tower defense and strategy web games. Play directly with your TV remote, or scan once on your local network to turn your phone into a persistent 3-mode controller (D-Pad, Gamepad, and Direct-Drag Touchpad) with automatic ZH/EN support across Home and every game. Add Game on TV to the first row of GenTV Home and allow Home content to jump straight into featured games from the nine-card grid.",
       "author": "backrt",
       "authorEn": "backrt",
       "tags": [
@@ -1850,7 +1850,7 @@
         "3D racing",
         "Instant play"
       ],
-      "versionName": "1.0.14",
+      "versionName": "1.0.15",
       "icon": "gameontv-icon.webp",
       "screenshots": [
         {
@@ -1887,11 +1887,11 @@
       "repository": "backrt-dotcom/game_on_tv",
       "signingCertificateSha256": "f1fdefbecd440a9a197f23e5632b0cb4769878d5adb99c0a2f4c09c1c1dbc0ac",
       "apk": {
-        "file": "gameontv-v1.0.14-code15.apk",
-        "versionName": "1.0.14",
-        "versionCode": 15,
-        "size": 9082441,
-        "sha256": "aa431f5d84df80f4fbae6c9d5a44f3c2667fe6750f2e529b1b94aa23739bff87",
+        "file": "gameontv-v1.0.15-code16.apk",
+        "versionName": "1.0.15",
+        "versionCode": 16,
+        "size": 8749886,
+        "sha256": "8e413cfa0c5fa08f2131655dca2c655082a8b8d903c22550bdd77aaed37a35ec",
         "minSdk": 21
       }
     }
