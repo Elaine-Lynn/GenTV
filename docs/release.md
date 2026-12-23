@@ -2,7 +2,7 @@
 
 自更新的 GitHub APK 镜像、备用 `config.json` 和同步发布流程见 [TV 主备更新](tv-update-backup.md)。
 
-电视包 `com.gentv.tv` 已通过 GitHub Release 和应用内主备更新通道发布 3.7.36 / code58。手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，应用身份与更新清单各自独立。
+电视包 `com.gentv.tv` 已通过 GitHub Release 和应用内主备更新通道发布 3.7.37 / code59。手机版 `com.gentv.mobile` 已发布 3.7.4 / code20。两者使用同一正式证书，应用身份与更新清单各自独立。
 
 正式证书 SHA-256 指纹（已用 v3.7.0 发布的 `gentv-tv-3.7.0.apk` 和 `gentv-mobile-3.7.1.apk` 核对）：
 
@@ -11,6 +11,18 @@
 ```
 
 每次发布后用 `apksigner verify --print-certs` 核对公网 APK 的证书与此一致。更换证书时必须同步更新本文件、README 和安装指南中的指纹。
+
+## 电视版 3.7.37
+
+从合并提交 `5e48ff4` 推送 `v3.7.37`，CI 和标签发布工作流通过。正式 TV APK 为 8,175,903 字节，公网下载与 GitHub 附件的 APK、许可 ZIP 摘要一致。发布沿用标准可选更新，`updatePrompt=standard`、`forceUpdate=false`。[GitHub Release](https://github.com/Elaine-Lynn/GenTV/releases/tag/v3.7.37) · [发布目录](releases/v3.7.37/) · [更新日志](release-notes-v3.7.37.md)
+
+公网主更新接口返回 3.7.37 / code59。GenTV 3.7.36 请求返回 `minSdk=17`，GenTV 3.7.27 请求返回 `minSdk=24`，3.6.x 兼容通道仍返回 3.6.1 / code21。`update-manifest` 的备用清单为同一 APK，`minSdk=24`。
+
+官网和 EmotnStore 渠道包由同一提交构建，分别为 8,177,464 和 8,177,525 字节，`latest.json`、`latest.apk` 与公网下载摘要一致。
+
+服务端部署至 `/srv/gentv/wallpaper/releases/20261223T032648-876028`。这次部署恢复了 `/tv/homepage/` 和 `/tv/emotnstore/`：此前线上 nginx 缺少这两段配置，官网的电视版下载返回 404。官网目录为 `/var/www/gentv/releases/20261223T040337Z-tv3737`。旧主清单保存在 `/var/lib/gentv-tv/update.json.bak-v3.7.36`。
+
+正式包从 3.7.36 覆盖升级，在 Android 4.2、8.0、10、11 和 14 的七台真机上通过用例，没有崩溃或 ANR；Android 6.0 的小米电视只核对了首页和控制中心。首个候选包在 Android 4.2 上启动即崩溃：R8 把壁纸代码与 Android 4.3 才有的通知监听类型合并进同一个类。该包没有公开。`launcher/gradle.properties` 现已关闭 R8 横向类合并。以后发布前必须用正式包（不是 Debug 包）在 Android 4.x 上启动一次。
 
 ## 电视版 3.7.36 与 Gen 天气 1.0.3
 
@@ -164,7 +176,7 @@ Android TV 13 模拟器从线上 3.7.33 正式包覆盖升级后，首页、控�
 
 在私有环境提供 `phone/keys/signing.properties` 及其引用的 keystore，字段与手机版一致：storeFile、storePassword、keyAlias、keyPassword；正式构建另加 `apiBaseUrl=https://api.gentv.app/tv/`，否则更新、在线壁纸、反馈与统计均关闭。文件均在忽略目录，禁止提交、上传服务器或写入日志。正式构建缺配置或发现 Android Debug 证书会失败。
 
-使用 JDK 17、Android SDK 34 / build-tools 34.0.0：
+使用 JDK 17、Android SDK 34 / build-tools 34.0.0。发布脚本需要 Python 3.10 以上：
 
 ```sh
 ./launcher/gradlew -p launcher --offline --no-daemon testReleaseUnitTest lintRelease assembleRelease
