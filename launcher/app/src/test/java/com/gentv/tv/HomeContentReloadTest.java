@@ -51,4 +51,18 @@ public class HomeContentReloadTest {
     @Test public void everyTileOfASingleRowShowsContent() {
         assertTrue(HomeContentReload.survivesTiles(SOURCE, 9, 4, true));
     }
+
+    @Test public void aDriveWithOtherAppsLeavesTheContent() {
+        assertTrue(HomeContentReload.survivesPackages(SOURCE, new String[] {"com.xiaodianshi.tv.yst", "org.example.tv"}));
+    }
+
+    @Test public void aDriveWithTheContentsAppEndsIt() {
+        assertFalse(HomeContentReload.survivesPackages(SOURCE,
+                new String[] {"com.xiaodianshi.tv.yst", "com.gentv.example.homecontent"}));
+    }
+
+    @Test public void aBroadcastThatNamesNoPackageEndsTheContent() {
+        assertFalse(HomeContentReload.survivesPackages(SOURCE, null));
+        assertFalse(HomeContentReload.survivesPackages(SOURCE, new String[0]));
+    }
 }

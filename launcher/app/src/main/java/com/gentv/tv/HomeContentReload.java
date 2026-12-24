@@ -21,6 +21,13 @@ final class HomeContentReload {
         return slash > 0 && !sourceKey.substring(0, slash).equals(changedPackage);
     }
 
+    /** The same for a broadcast about several packages at once; null or empty when it names none. */
+    static boolean survivesPackages(String sourceKey, String[] changedPackages) {
+        if (changedPackages == null || changedPackages.length == 0) return false;
+        for (String changed : changedPackages) if (!survivesPackage(sourceKey, changed)) return false;
+        return true;
+    }
+
     /**
      * The tiles were rebuilt. The content stays only while its app still has a tile in the first row, the row
      * whose focus shows it.

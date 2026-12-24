@@ -132,7 +132,9 @@
          controller is connected, so games see its buttons (Steam Link with an Xbox controller on a TCL G07
          did not; Moonlight with two controllers put both on player 1, docs/TROUBLESHOOTING.md). The price: the
          remote buttons below do nothing until the controller disconnects. A voice
-         remote that reports a joystick does not count. A theme can set it ("gamepad_passthrough"). -->
+         remote that reports a joystick does not count. A theme can set it ("gamepad_passthrough").
+         TVs that restart when a controller's or a mouse's input is filtered (Xiaomi PatchWall, TCL T966D5 and
+         TC8000) stop filtering whatever this says: GamepadPassthrough.crashesOnFilteredInput. -->
     <bool name="gamepad_passthrough">false</bool>
 
     <!-- With key_filter on, the key helpers swallow Volume Up/Down and repeat a held one themselves. For firmware

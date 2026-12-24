@@ -96,7 +96,7 @@ public class HomeKeyService extends AccessibilityService {
     private boolean powerOnAlways;
     /** power_on_home: re-arms after the screen turns on; null unless the key is on. */
     private BroadcastReceiver screenOnReceiver;
-    /** Stops key filtering while a game controller is connected; null unless gamepad_passthrough and key_filter, or before the unlock. */
+    /** Stops key filtering while a game controller is connected; null where that is not needed. */
     private GamepadPassthrough gamepads;
     /** Screen-off receiver while guard_off_in_standby is set; null otherwise. */
     private BroadcastReceiver standbyExit;
@@ -125,6 +125,9 @@ public class HomeKeyService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         running = this;
+        // Firmware that restarts over a filtered controller does so before the unlock too. loadConfig drops this
+        // again where keys are not filtered at all.
+        gamepads = GamepadPassthrough.apply(this, gamepads, true, false);
         // The service is directBootAware: Android 11 skips a service that is not while the user is still
         // locked at boot, writes accessibility_enabled=0 and, on TCL G03 firmware, never binds it after the
         // unlock. Config.load reads credential-protected storage, so wait for the unlock before reading it.
@@ -290,11 +293,8 @@ public class HomeKeyService extends AccessibilityService {
         if (!DesktopGuard.homeAfterBoot(this)) DesktopGuard.recoverHome(this);
         holdAppKeys = RemoteKeys.parseHoldAppKeys(config.appKeys);
         holdAppScancodes = RemoteKeys.parseHoldAppScancodes(config.appKeys);
-        // gamepad_passthrough, off by default. Only with key_filter on: off, the service never filters keys.
-        if (Build.VERSION.SDK_INT >= 18 && config.gamepadPassthrough && config.keyFilter && gamepads == null) {
-            gamepads = new GamepadPassthrough(this);
-            gamepads.start();
-        }
+        gamepads = GamepadPassthrough.apply(this, gamepads, config.keyFilter || DesktopGuard.enabled(this),
+                config.gamepadPassthrough);
         configReady = true;
     }
 

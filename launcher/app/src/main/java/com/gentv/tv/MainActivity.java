@@ -444,14 +444,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         @Override public void onReceive(Context context, Intent intent) { updateWifiLabel(); }
     };
     private final IntentFilter packageFilter = new IntentFilter();
+    /**
+     * Apps on a USB drive used as internal storage exist only while it is mounted, which at boot can be after Home has
+     * listed the apps. Android then sends no package broadcast for them, only this one, with their names as an extra.
+     */
+    private final IntentFilter storageAppsFilter = new IntentFilter();
     private final BroadcastReceiver packageReceiver = new BroadcastReceiver() {
         @Override
         public void onReceive(Context context, Intent intent) {
             // Only the app whose content is on screen ends it. Any other app's install or update leaves the
             // content, and the focus inside it, where they are.
-            android.net.Uri changed = intent.getData();
-            if (homeContent != null && !HomeContentReload.survivesPackage(homeContent.sourceKey(),
-                    changed == null ? null : changed.getSchemeSpecificPart())) homeContent.stop(true);
+            if (homeContent != null && !HomeContentReload.survivesPackages(homeContent.sourceKey(),
+                    changedPackages(intent))) homeContent.stop(true);
             HomeContentRegistry.packageRemoved(context, intent);
             // Updates send REMOVED followed by ADDED; keep the tile until the new APK is ready.
             if (Intent.ACTION_PACKAGE_REMOVED.equals(intent.getAction())
@@ -462,6 +466,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (appLibrary != null) appLibrary.refresh();
         }
     };
+
+    private static String[] changedPackages(Intent intent) {
+        android.net.Uri changed = intent.getData();
+        return changed != null ? new String[] {changed.getSchemeSpecificPart()}
+                : intent.getStringArrayExtra(Intent.EXTRA_CHANGED_PACKAGE_LIST);
+    }
+
     // Right after boot the clock is often wrong until network time arrives; don't wait a minute to catch up.
     private final IntentFilter timeFilter = new IntentFilter(Intent.ACTION_TIME_CHANGED);
     private final BroadcastReceiver timeReceiver = new BroadcastReceiver() {
@@ -1070,13 +1081,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         packageFilter.addAction(Intent.ACTION_PACKAGE_REMOVED);
         packageFilter.addAction(Intent.ACTION_PACKAGE_CHANGED);
         packageFilter.addDataScheme("package");
+        storageAppsFilter.addAction(Intent.ACTION_EXTERNAL_APPLICATIONS_AVAILABLE);
+        storageAppsFilter.addAction(Intent.ACTION_EXTERNAL_APPLICATIONS_UNAVAILABLE);
         timeFilter.addAction(Intent.ACTION_TIMEZONE_CHANGED);
         // Registered for the activity's whole life, not only while it is started: an app installed or updated while
         // another app is in front must still mark the tiles stale, or Home would have to rebuild on every return.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(packageReceiver, packageFilter, Context.RECEIVER_NOT_EXPORTED);
+            registerReceiver(packageReceiver, storageAppsFilter, Context.RECEIVER_NOT_EXPORTED);
         } else {
             registerReceiver(packageReceiver, packageFilter);
+            registerReceiver(packageReceiver, storageAppsFilter);
         }
 
         if (Build.VERSION.SDK_INT >= 21) {
