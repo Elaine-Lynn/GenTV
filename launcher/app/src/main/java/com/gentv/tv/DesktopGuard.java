@@ -132,10 +132,14 @@ final class DesktopGuard {
             List<ResolveInfo> homes = packages.queryIntentActivities(home, PackageManager.MATCH_DISABLED_COMPONENTS);
             ResolveInfo current = packages.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY);
             String defaultPackage = current != null && current.activityInfo != null ? current.activityInfo.packageName : "";
-            Set<String> homePackages = new HashSet<>();
-            for (ResolveInfo resolved : homes) if (resolved.activityInfo != null) homePackages.add(resolved.activityInfo.packageName);
+            Set<String> homePackages = new HashSet<>(), homeActivities = new HashSet<>();
+            for (ResolveInfo resolved : homes) if (resolved.activityInfo != null) {
+                homePackages.add(resolved.activityInfo.packageName);
+                homeActivities.add(resolved.activityInfo.packageName + "/" + resolved.activityInfo.name);
+            }
             // With no default Home, Android (or the firmware's own version of it) resolves Home to a chooser.
-            boolean choosing = DesktopGuardPolicy.choosing(defaultPackage, homePackages, context.getPackageName());
+            boolean choosing = !defaultPackage.isEmpty() && DesktopGuardPolicy.choosing(
+                    defaultPackage + "/" + current.activityInfo.name, homeActivities, context.getPackageName());
             if (choosing) chooser = new ComponentName(defaultPackage, current.activityInfo.name);
             Set<String> services = DesktopGuardPolicy.servicePackages(Settings.Secure.getString(
                     context.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES));
@@ -206,6 +210,19 @@ final class DesktopGuard {
         SystemSettings.cancelNetworkReturn();
         patience.reset();
         if (enabled(context)) prefs(context).edit().remove("visit_package").apply();
+        endScreensaver(context);
+    }
+
+    /**
+     * A Home key taken by a guard never reaches the system, which is what ends the screensaver on that key. Up to
+     * Android 11 the Home screen would then open underneath it. Does nothing while the screen is on without one, or off.
+     */
+    private static void endScreensaver(Context context) {
+        PowerManager power = CompatApi.service(context, PowerManager.class);
+        if (power == null || !CompatApi.interactive(power)) return;
+        try {
+            power.newWakeLock(PowerManager.SCREEN_DIM_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "GenTV:home").acquire(500);
+        } catch (RuntimeException refused) { android.util.Log.w("GenTV.Guard", "Screensaver could not be ended", refused); }
     }
 
     static void requestHomeReturn(Context context) {
