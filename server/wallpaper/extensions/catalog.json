@@ -1438,78 +1438,78 @@
       "source": "official",
       "name": "Game on TV",
       "nameEn": "Game on TV",
-      "summary": "客厅精选 12 款大屏网页游戏，支持遥控器直玩与手机扫码变身三态手柄，接入 GenTV 首页九卡即点即玩。",
-      "summaryEn": "12 curated big-screen web games with TV remote play, a 3-mode LAN phone controller, and GenTV Home cards.",
-      "description": "面向 Android TV 打造的精品客厅游戏中心，严选 12 款可流畅运行的高画质 3D 竞速、动作吞噬、益智三消、策略塔防与休闲竞技游戏。支持电视实体遥控器直接畅玩，更支持单次扫码将同一局域网内的手机变成「方向 / 摇杆 / 触控直拖」三态通用手柄，跨首页与多款游戏全程不断连，且自动适配中英文界面。将应用加入 GenTV 首页第一行并允许桌面内容后，聚焦图标即可通过九卡快捷入口直达精选游戏。",
-      "descriptionEn": "A curated living-room game center for Android TV featuring 12 high-craft 3D racing, action, match-3 puzzle, tower defense and strategy web games. Play directly with your TV remote, or scan once on your local network to turn your phone into a persistent 3-mode controller (D-Pad, Gamepad, and Direct-Drag Touchpad) with automatic ZH/EN support across Home and every game. Add Game on TV to the first row of GenTV Home and allow Home content to jump straight into featured games from the nine-card grid.",
+      "summary": "客厅精选 58 款实机严选大屏游戏，接入双源海量游戏广场与网页直达外置焦点框，支持中英双语实时切换与手机三态手柄。",
+      "summaryEn": "58 verified TV games, Discover catalog, Web Portal with TV focus ring, ZH/EN switching, and 3-mode phone gamepad.",
+      "description": "面向 Android TV 打造的暖瓷美学客厅游戏中心。全新四栏大屏架构（精选 / 游戏广场 / 网页直达 / 我的）：严选 58 款涵盖竞速、动作、街机、冒险、益智与策略的横屏精品；接入 GamePix 与 GameMonetize 双源海量高分免费库；支持任意游戏站网页直达（Poki / CrazyGames / Playhop 及手机扫码推网址）与遥控器原生外置焦点框浏览；跨源同步最近游玩与收藏记录，支持应用内中英文一键切换，并可单次扫码将局域网手机变为「方向 / 摇杆 / 触控直拖」三态手柄。",
+      "descriptionEn": "A Warm Porcelain living-room game center built for Android TV with a redesigned 4-tab experience (Featured, Discover, Web Portal, and Me). Enjoy 58 TV-verified picks across racing, action, arcade, adventure, puzzle, and strategy; browse thousands of free games from GamePix and GameMonetize; open any web game portal (Poki, CrazyGames, Playhop, itch.io, or phone-pushed URLs) with a native TV external focus ring; sync play history and favorites across sources; switch seamlessly between Chinese and English; and scan once on LAN to use your phone as a 3-mode D-Pad, Gamepad, or Touchpad controller.",
       "author": "backrt",
       "authorEn": "backrt",
       "tags": [
         "游戏",
         "3D 竞速",
-        "休闲益智",
+        "网页游戏",
         "手机手柄",
         "电视遥控"
       ],
       "tagsEn": [
         "Games",
         "3D Racing",
-        "Puzzles",
+        "Web Games",
         "Phone gamepad",
         "TV remote"
       ],
       "homeShows": [
-        "精品推荐",
-        "热门 3D 竞速",
-        "直达开玩"
+        "58 款精选",
+        "双源游戏广场",
+        "网页直达"
       ],
       "homeShowsEn": [
-        "Featured picks",
-        "3D racing",
-        "Instant play"
+        "58 curated picks",
+        "Discover catalog",
+        "Web Portal"
       ],
-      "versionName": "1.0.17",
+      "versionName": "1.0.18",
       "icon": "gameontv-icon.webp",
       "screenshots": [
         {
           "file": "gameontv-gentv-home.webp",
-          "caption": "GenTV 桌面九卡：聚焦图标直达全城大胃王、3D 竞速与精品推荐",
-          "captionEn": "GenTV Home nine-card grid: jump straight into featured 3D and puzzle games"
+          "caption": "GenTV 桌面九卡：聚焦图标即刻直达精选 3D 竞速、益智与策略大作",
+          "captionEn": "GenTV Home grid: launch 3D racing, puzzle, and strategy picks fast"
         },
         {
           "file": "gameontv-app-home.webp",
-          "caption": "暖瓷大屏主页：手机单手方向遥控精准选游戏",
-          "captionEn": "Warm Porcelain TV home with one-hand phone D-Pad navigation"
-        },
-        {
-          "file": "gameontv-app-remote.webp",
-          "caption": "单次扫码配对：局域网手机秒变遥控器，跨游戏全程不断连",
-          "captionEn": "Scan once on LAN for a persistent phone remote across every game"
-        },
-        {
-          "file": "gameontv-app-gameplay-3d.webp",
-          "caption": "横屏掌机摇杆：360° 摇杆与专属肩键畅玩 3D 科幻竞速",
-          "captionEn": "Landscape gamepad with 360-degree stick and shoulder keys for 3D racing"
+          "caption": "全新四栏暖瓷主页：58 款实机精选 + 轮播大片，手机单手方向遥控精准选卡",
+          "captionEn": "4-tab Warm Porcelain home with 58 picks and one-hand phone D-Pad"
         },
         {
           "file": "gameontv-app-detail.webp",
-          "caption": "竖屏双拇指手柄：横竖屏一键切换，支持中英文双语自适应",
-          "captionEn": "Portrait dual-thumb gamepad with instant rotation and ZH/EN auto-switching"
+          "caption": "双源海量游戏广场与全屏详情页：GamePix + GameMonetize 高分库一键收藏与同类推荐",
+          "captionEn": "GamePix + GameMonetize Discover library and full-screen detail view"
+        },
+        {
+          "file": "gameontv-app-remote.webp",
+          "caption": "网页直达工作台：手机扫码推网址，遥控器原生外置焦点框畅游 Poki 等网页游戏站",
+          "captionEn": "Web Portal with phone URL push and native TV external focus ring"
+        },
+        {
+          "file": "gameontv-app-gameplay-3d.webp",
+          "caption": "3D 卡丁车大屏飙车：单次扫码变身 360° 横屏摇杆掌机，跨游戏全程不断连",
+          "captionEn": "3D kart racing on TV with a 360-degree landscape phone gamepad"
         },
         {
           "file": "gameontv-app-gameplay-puzzle.webp",
-          "caption": "1:1 触控直拖：手机触控板与电视双环光标实时同步玩三消",
-          "captionEn": "1:1 direct-drag touchpad synced live with the TV dual-ring cursor"
+          "caption": "个人游戏库与双语切换：跨源记录真实封面与收藏同步，支持中英文一键实时切换",
+          "captionEn": "Unified Me library syncing covers, favorites, and ZH/EN switching"
         }
       ],
-      "repository": "backrt-dotcom/game_on_tv",
+      "repository": "backrt-dotcom/game_on_tv_releases",
       "signingCertificateSha256": "f1fdefbecd440a9a197f23e5632b0cb4769878d5adb99c0a2f4c09c1c1dbc0ac",
       "apk": {
-        "file": "gameontv-v1.0.17-code18.apk",
-        "versionName": "1.0.17",
-        "versionCode": 18,
-        "size": 7526359,
-        "sha256": "5cb71fee7b8aafa49b24025abd3fd64533de786eef5341acf5c7aa8e1998a927",
+        "file": "gameontv-v1.0.18-code19.apk",
+        "versionName": "1.0.18",
+        "versionCode": 19,
+        "size": 7633876,
+        "sha256": "1b57a89bcf42dbfb8916cf8f1ec020fddedbf74afb1d544a3dfb41829288615b",
         "minSdk": 21
       }
     },

@@ -42,8 +42,18 @@ class ExtensionsTest(unittest.TestCase):
         (self.root / 'catalog.json').write_text(json.dumps({'extensions': list(entries)}), encoding='utf-8')
 
     def test_shipped_catalog_lists_only_the_released_extensions(self):
-        result = extensions.manifest('https://api.gentv.app/tv', SHIPPED, self.root, self.root / 'mirror',
-                                     user_agent='GenTV/3.7.33')['extensions']
+        base = 'https://api.gentv.app/tv'
+        game_apk_name = 'gameontv-v1.0.18-code19.apk'
+        # The catalogue publishes a pinned APK when the hosted file has the expected size.
+        with (self.root / game_apk_name).open('wb') as output:
+            output.truncate(7_633_876)
+        with (
+            patch.multiple(extensions, ROOT=SHIPPED, RELEASES=self.root, MIRROR=self.root / 'mirror'),
+            patch.object(app, 'BASE', base),
+        ):
+            status, _, body = call('/tv/extensions', user_agent='GenTV/3.7.33')
+        self.assertEqual(status, '200 OK')
+        result = json.loads(body)['extensions']
         # The TV shows entries in this order: four fixed ones, then by downloads.
         self.assertEqual([e['package'] for e in result],
                          ['com.gentv.weather', 'com.dangbei.yungallery', 'com.xingxuan.tv', 'app.tvbee.send',
@@ -60,10 +70,23 @@ class ExtensionsTest(unittest.TestCase):
         self.assertEqual([e['id'] for e in result if e['source'] == 'official'],
                          ['gen-weather', 'game-on-tv', 'minikart-tv'])
         game_on_tv = next(e for e in result if e['id'] == 'game-on-tv')
-        self.assertEqual(game_on_tv['versionName'], '1.0.17')
+        self.assertEqual(game_on_tv['versionName'], '1.0.18')
+        game_apk = game_on_tv['apk']
+        self.assertEqual(game_apk['versionName'], '1.0.18')
+        self.assertEqual(game_apk['versionCode'], 19)
+        self.assertEqual(game_apk['fileName'], game_apk_name)
+        self.assertEqual(game_apk['url'], f'{base}/releases/{game_apk_name}')
         self.assertRegex(game_on_tv['icon'],
                          r'^https://api\.gentv\.app/tv/extensions/gameontv-icon\.webp\?v=[0-9a-f]{16}$')
-        self.assertEqual(len(game_on_tv['screenshots']), 6)
+        shots = [shot['url'].split('?')[0].rsplit('/', 1)[-1] for shot in game_on_tv['screenshots']]
+        self.assertEqual(shots, [
+            'gameontv-gentv-home.webp',
+            'gameontv-app-home.webp',
+            'gameontv-app-detail.webp',
+            'gameontv-app-remote.webp',
+            'gameontv-app-gameplay-3d.webp',
+            'gameontv-app-gameplay-puzzle.webp',
+        ])
         self.assertEqual(len(next(e for e in result if e['id'] == 'lantern-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'hongguo-tv')['screenshots']), 4)
         self.assertEqual(len(next(e for e in result if e['id'] == 'smarttube')['screenshots']), 5)
