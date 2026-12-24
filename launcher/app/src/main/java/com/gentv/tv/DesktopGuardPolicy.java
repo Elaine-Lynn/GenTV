@@ -65,8 +65,8 @@ final class DesktopGuardPolicy {
     }
 
     /** Home resolves to something that is no launcher: the chooser Android shows while there is no default Home. */
-    static boolean choosing(String defaultPackage, Set<String> homePackages, String ownPackage) {
-        return !defaultPackage.isEmpty() && !defaultPackage.equals(ownPackage) && !homePackages.contains(defaultPackage);
+    static boolean choosing(String defaultActivity, Set<String> homeActivities, String ownPackage) {
+        return !defaultActivity.isEmpty() && !defaultActivity.startsWith(ownPackage + "/") && !homeActivities.contains(defaultActivity);
     }
 
     /**

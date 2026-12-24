@@ -61,11 +61,13 @@ public class DesktopGuardPolicyTest {
         assertTrue(DesktopGuardPolicy.servicePackages("null:/x:").isEmpty());
     }
     @Test public void aChooserIsAHomeAnswerThatIsNoLauncher() {
-        Set<String> homes = new HashSet<>(Arrays.asList("com.gentv.tv", "app.orchard.tv", "com.vendor.home"));
-        assertTrue(DesktopGuardPolicy.choosing("android", homes, "com.gentv.tv"));
-        assertTrue(DesktopGuardPolicy.choosing("com.xgimi.xgimiframeworkui", homes, "com.gentv.tv"));
-        assertFalse(DesktopGuardPolicy.choosing("com.vendor.home", homes, "com.gentv.tv"));
-        assertFalse(DesktopGuardPolicy.choosing("com.gentv.tv", Collections.emptySet(), "com.gentv.tv"));
+        // Android 9 lists a disabled Home of its own in the chooser's package.
+        Set<String> homes = new HashSet<>(Arrays.asList("com.gentv.tv/.MainActivity", "app.orchard.tv/.MainActivity",
+                "com.vendor.home/.Home", "android/com.android.internal.app.SystemUserHomeActivity"));
+        assertTrue(DesktopGuardPolicy.choosing("android/com.android.internal.app.ResolverActivity", homes, "com.gentv.tv"));
+        assertTrue(DesktopGuardPolicy.choosing("com.xgimi.xgimiframeworkui/.resolver.ResolverActivity", homes, "com.gentv.tv"));
+        assertFalse(DesktopGuardPolicy.choosing("com.vendor.home/.Home", homes, "com.gentv.tv"));
+        assertFalse(DesktopGuardPolicy.choosing("com.gentv.tv/.MainActivity", Collections.emptySet(), "com.gentv.tv"));
         assertFalse(DesktopGuardPolicy.choosing("", homes, "com.gentv.tv"));
     }
     @Test public void aLauncherOpeningRightAfterAReturnIsLookedAtAgain() {
