@@ -32,7 +32,7 @@ public class InputKeyService extends AccessibilityService {
     private boolean repairRecord;
     /** consume_volume_keys: Volume Up/Down go to VolumeKeys instead of on to the firmware. */
     private boolean consumeVolumeKeys;
-    /** Stops key filtering while a game controller is connected; null unless gamepad_passthrough and key_filter. */
+    /** Stops key filtering while a game controller is connected; null where that is not needed. */
     private GamepadPassthrough gamepads;
 
     @Override
@@ -53,11 +53,7 @@ public class InputKeyService extends AccessibilityService {
         RemoteKeys.applyKeyFilter(this, config.keyFilter);
         holdAppKeys = RemoteKeys.parseHoldAppKeys(config.appKeys);
         holdAppScancodes = RemoteKeys.parseHoldAppScancodes(config.appKeys);
-        // gamepad_passthrough, off by default. Only with key_filter on: off, the service never filters keys.
-        if (config.gamepadPassthrough && config.keyFilter && gamepads == null) {
-            gamepads = new GamepadPassthrough(this);
-            gamepads.start();
-        }
+        gamepads = GamepadPassthrough.apply(this, gamepads, config.keyFilter, config.gamepadPassthrough);
     }
 
     static boolean isInputKey(int keyCode, int[] inputKeycodes) {
