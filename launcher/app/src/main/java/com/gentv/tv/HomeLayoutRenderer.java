@@ -412,6 +412,7 @@ final class HomeLayoutRenderer {
             if (target != null) target.requestFocus();
             else if (direction == HomeLayoutModel.GO_UP) host.leaveUp(v);
             else if (direction == HomeLayoutModel.GO_DOWN) host.leaveDown();
+            else FocusBoundaryMotion.atBoundary();
             return true;
         });
         targets.add(frame);

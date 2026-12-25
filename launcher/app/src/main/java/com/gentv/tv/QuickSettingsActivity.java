@@ -628,6 +628,7 @@ public final class QuickSettingsActivity extends Activity {
         ToolboxFocusNavigation.Result move = ToolboxFocusNavigation.move(centers, rowIndex, columnIndex,
                 navigationAnchor, direction);
         View target = rows.get(move.row).get(move.column);
+        if (target == focus) FocusBoundaryMotion.atBoundary();
         if (target == focus || target.requestFocus()) {
             navigationAnchor = move.anchor;
             lastNavigationFocus = target;

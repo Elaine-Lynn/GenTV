@@ -29,6 +29,7 @@ import android.os.Message;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import android.os.UserManager;
+import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
@@ -85,6 +86,11 @@ final class CompatApi {
 
     static boolean animatorsEnabled() {
         return Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled();
+    }
+
+    static boolean animatorsEnabled(Context context) {
+        if (Build.VERSION.SDK_INT >= 26) return animatorsEnabled();
+        return Settings.Global.getFloat(context.getContentResolver(), Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f;
     }
 
     static long contentLength(URLConnection connection) {

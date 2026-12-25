@@ -12,6 +12,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -169,6 +170,17 @@ final class InputShelf {
         grid.setHasFixedSize(true);
         adapter = new Cards();
         grid.setAdapter(adapter);
+        grid.setOnKeyInterceptListener(event -> {
+            if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
+            int key = event.getKeyCode();
+            int selected = grid.getSelectedPosition();
+            boolean rtl = grid.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+            int first = rtl ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
+            int last = rtl ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT;
+            if (FocusBoundaryMotion.yDp(key) != 0f || key == first && selected == 0
+                    || key == last && selected == adapter.getItemCount() - 1) FocusBoundaryMotion.atBoundary();
+            return false;
+        });
         viewport.addView(grid, new FrameLayout.LayoutParams(-1, -1));
     }
 

@@ -125,6 +125,11 @@ final class ChildPin {
             this.confirmation = confirmation;
         }
 
+        @Override protected void onStart() {
+            super.onStart();
+            FocusBoundaryMotion.install(getWindow(), activity);
+        }
+
         @Override protected void onCreate(Bundle savedInstanceState) {
             super.onCreate(savedInstanceState);
             LinearLayout shell = ChildStyle.page(activity);

@@ -185,12 +185,14 @@ final class ExtensionDetail extends ExtensionScreen {
         int key = event.getKeyCode();
         if (event.getAction() != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event);
         if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {
+            FocusBoundaryMotion.skip();
             if (entry.screenshots.size() > 1) showShot(shot + (key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1));
             return true;
         }
         if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
             int next = actions.indexOf(findFocus()) + (key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
             if (next >= 0 && next < actions.size()) actions.get(next).requestFocus();
+            else FocusBoundaryMotion.atBoundary();
             return true;
         }
         return super.dispatchKeyEvent(event);

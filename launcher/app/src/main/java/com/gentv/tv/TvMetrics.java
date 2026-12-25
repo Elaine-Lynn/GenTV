@@ -158,14 +158,15 @@ public final class TvMetrics extends Application implements Application.Activity
         }
     }
     @Override public void onActivityPaused(Activity a) {
+        FocusBoundaryMotion.clear(a.getWindow());
         if (visible != a) return;
         UmengMetrics.onActivityPaused(a);
         duration("session_duration"); clock.stop(); lastPause = SystemClock.elapsedRealtime(); visible = null;
         handler.removeCallbacks(heartbeat);
     }
-    @Override public void onActivityCreated(Activity a, Bundle b) { }
+    @Override public void onActivityCreated(Activity a, Bundle b) { FocusBoundaryMotion.install(a.getWindow(), a); }
     @Override public void onActivityStarted(Activity a) { }
     @Override public void onActivityStopped(Activity a) { }
     @Override public void onActivitySaveInstanceState(Activity a, Bundle b) { }
-    @Override public void onActivityDestroyed(Activity a) { }
+    @Override public void onActivityDestroyed(Activity a) { FocusBoundaryMotion.clear(a.getWindow()); }
 }

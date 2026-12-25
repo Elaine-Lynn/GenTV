@@ -379,13 +379,18 @@ public final class CloudSettingsActivity extends Activity {
         if (event.getAction() != KeyEvent.ACTION_DOWN) return true;
         if (key == KeyEvent.KEYCODE_DPAD_RIGHT && button != skip && releaseNotesScroll.isFocusable()) {
             releaseNotesScroll.focusAtCurrentScroll();
-        } else if (key == KeyEvent.KEYCODE_DPAD_DOWN) {
-            if (button == primary && later.isShown()) later.requestFocus();
-            else if (button != skip && skip.isShown()) skip.requestFocus();
-        } else if (key == KeyEvent.KEYCODE_DPAD_UP) {
-            if (button == skip && later.isShown()) later.requestFocus();
-            else if (button != primary && primary.isShown()) primary.requestFocus();
+            return true;
         }
+        View target = null;
+        if (key == KeyEvent.KEYCODE_DPAD_DOWN) {
+            if (button == primary && later.isShown()) target = later;
+            else if (button != skip && skip.isShown()) target = skip;
+        } else if (key == KeyEvent.KEYCODE_DPAD_UP) {
+            if (button == skip && later.isShown()) target = later;
+            else if (button != primary && primary.isShown()) target = primary;
+        }
+        if (target == null) return FocusBoundaryMotion.atBoundary();
+        target.requestFocus();
         return true;
     }
 
@@ -397,8 +402,9 @@ public final class CloudSettingsActivity extends Activity {
             primary.requestFocus();
         } else if (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN) {
             int step = key == KeyEvent.KEYCODE_DPAD_UP ? -dp(56) : dp(56);
+            if (!releaseNotesScroll.canScrollVertically(Integer.signum(step))) FocusBoundaryMotion.atBoundary();
             releaseNotesScroll.stepBy(step, motion);
-        }
+        } else FocusBoundaryMotion.atBoundary();
         return true;
     }
 

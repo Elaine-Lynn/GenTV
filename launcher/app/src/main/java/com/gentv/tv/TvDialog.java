@@ -11,5 +11,6 @@ class TvDialog extends Dialog {
     @Override protected void onStart() {
         super.onStart();
         DialogMotion.apply(this);
+        FocusBoundaryMotion.install(getWindow(), getContext());
     }
 }

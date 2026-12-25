@@ -11,6 +11,7 @@ final class TvAlertDialogBuilder extends AlertDialog.Builder {
     @Override public AlertDialog create() {
         AlertDialog dialog = super.create();
         DialogMotion.apply(dialog);
+        FocusBoundaryMotion.install(dialog.getWindow(), dialog.getContext());
         return dialog;
     }
 

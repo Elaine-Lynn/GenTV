@@ -1945,9 +1945,16 @@ final class HomeContentController {
                         case KeyEvent.KEYCODE_DPAD_DOWN:
                             if(press){if(at<column.size()-1)column.get(at+1).requestFocus();else host.returnToTile(key);}return true;
                         case KeyEvent.KEYCODE_DPAD_LEFT: case KeyEvent.KEYCODE_DPAD_RIGHT:
-                            if(press){int step=(code==KeyEvent.KEYCODE_DPAD_RIGHT)!=rtl?1:-1;
-                                for(int n=col+step;n>=0&&n<columns.size();n+=step)
-                                    if(!columns.get(n).isEmpty()){nearestY(v,columns.get(n)).requestFocus();break;}}
+                            if (press) {
+                                int step = (code == KeyEvent.KEYCODE_DPAD_RIGHT) != rtl ? 1 : -1;
+                                for (int n = col + step; n >= 0 && n < columns.size(); n += step) {
+                                    if (!columns.get(n).isEmpty()) {
+                                        nearestY(v, columns.get(n)).requestFocus();
+                                        return true;
+                                    }
+                                }
+                                FocusBoundaryMotion.atBoundary();
+                            }
                             return true;
                         default: return false;
                     }

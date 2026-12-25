@@ -169,10 +169,12 @@ public final class FileTransferActivity extends Activity {
                 int position = holder.getBindingAdapterPosition();
                 switch (event.getKeyCode()) {
                     case KeyEvent.KEYCODE_DPAD_LEFT:
+                        if (focused == holder.open) return FocusBoundaryMotion.atBoundary();
                         holder.open.requestFocus();
                         return true;
                     case KeyEvent.KEYCODE_DPAD_RIGHT:
-                        if (holder.delete.isEnabled()) holder.delete.requestFocus();
+                        if (focused == holder.delete || !holder.delete.isEnabled()) return FocusBoundaryMotion.atBoundary();
+                        holder.delete.requestFocus();
                         return true;
                     case KeyEvent.KEYCODE_DPAD_UP:
                         if (position <= 0) {
@@ -183,6 +185,7 @@ public final class FileTransferActivity extends Activity {
                     case KeyEvent.KEYCODE_DPAD_DOWN:
                         if (position >= 0 && position + 1 < adapter.entries.size())
                             focusFile(position + 1, focused == holder.delete);
+                        else if (position >= 0) FocusBoundaryMotion.atBoundary();
                         return true;
                     default:
                         break;
@@ -216,7 +219,8 @@ public final class FileTransferActivity extends Activity {
         }
         if (clearButton && key == KeyEvent.KEYCODE_DPAD_UP)
             return findViewById(R.id.file_transfer_back).requestFocus();
-        if (clearButton && (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT)) return true;
+        if (clearButton && (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT))
+            return FocusBoundaryMotion.atBoundary();
         return false;
     }
 

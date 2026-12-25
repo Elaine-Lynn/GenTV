@@ -6,4 +6,6 @@
     <!-- View tag holding a header button's update dot (UpdateDot). -->
     <item name="update_dot" type="id" />
     <item name="wallpaper_backdrop_request" type="id" />
+    <item name="focus_boundary_glass" type="id" />
+    <item name="focus_boundary_translation" type="id" />
 </resources>

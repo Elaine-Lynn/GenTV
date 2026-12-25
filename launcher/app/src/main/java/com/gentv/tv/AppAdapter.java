@@ -1,5 +1,6 @@
 package com.gentv.tv;
 
+import android.animation.ObjectAnimator;
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentName;
@@ -547,6 +548,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     @Override public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
         Holder h = (Holder) holder;
+        FocusBoundaryMotion.clear(h.card);
+        h.cancelLift();
         h.banner.setImageDrawable(null);
         h.icon.setImageDrawable(null);
         h.card.setOnClickListener(null);
@@ -629,6 +632,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
         Holder h = (Holder) holder;
         Entry e = items.get(position);
+        FocusBoundaryMotion.clear(h.card);
+        h.cancelLift();
         if (e.kind == Entry.EMPTY) {
             // A free dock slot keeps its place in the row and the band, but shows nothing and takes no focus.
             h.card.setVisibility(View.INVISIBLE);
@@ -657,7 +662,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         float scale = focused ? focusScale() : 1f;
         h.card.setScaleX(scale);
         h.card.setScaleY(scale);
-        h.card.setTranslationY(focused && advancedEffects ? Motion.CARD_LIFT_DP * density : 0f);
+        FocusBoundaryMotion.setBaseY(h.card, focused && advancedEffects ? Motion.CARD_LIFT_DP * density : 0f);
         if (android.os.Build.VERSION.SDK_INT >= 21) {
             h.card.setTranslationZ(focused && advancedEffects ? Motion.CARD_ELEVATION_DP * density : 0f);
         }
@@ -1227,6 +1232,22 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         final boolean reducedMotion;
         /** Alpha of the name while the tile is not focused (always_show_names). */
         final float restNameAlpha;
+        private ObjectAnimator liftAnimator;
+
+        private void cancelLift() {
+            if (liftAnimator != null) {
+                liftAnimator.cancel();
+                liftAnimator = null;
+            }
+        }
+
+        private void animateLift(float lift, int duration, DecelerateInterpolator easeOut) {
+            if (FocusBoundaryMotion.baseY(card) == lift) return;
+            liftAnimator = ObjectAnimator.ofFloat(card, FocusBoundaryMotion.BaseTranslation.Y, lift);
+            liftAnimator.setInterpolator(easeOut);
+            liftAnimator.setDuration(duration);
+            liftAnimator.start();
+        }
 
         Holder(View v, TileListener listener, boolean animations, boolean advancedEffects,
                boolean reducedMotion, float restNameAlpha) {
@@ -1262,6 +1283,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             });
 
             card.setOnFocusChangeListener((view, focused) -> {
+                FocusBoundaryMotion.clear(view);
+                cancelLift();
                 view.animate().cancel();
                 banner.animate().cancel();
                 name.animate().cancel();
@@ -1272,7 +1295,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 if (!animations) {
                     view.setScaleX(1f);
                     view.setScaleY(1f);
-                    view.setTranslationY(0f);
+                    FocusBoundaryMotion.setBaseY(view, 0f);
                     if (android.os.Build.VERSION.SDK_INT >= 21) view.setTranslationZ(0f);
                     banner.setScaleX(1f);
                     banner.setScaleY(1f);
@@ -1281,9 +1304,11 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 } else if (reducedMotion) {
                     // A short zoom with no hardware layer: building a layer for so short an animation costs more
                     // frames than it saves. The name just appears instead of fading.
-                    CompatApi.translationZ(view.animate().scaleX(scale).scaleY(scale).translationY(lift), elevation)
+                    DecelerateInterpolator easeOut = new DecelerateInterpolator();
+                    animateLift(lift, duration, easeOut);
+                    CompatApi.translationZ(view.animate().scaleX(scale).scaleY(scale), elevation)
                             .setDuration(duration)
-                            .setInterpolator(new DecelerateInterpolator())
+                            .setInterpolator(easeOut)
                             .start();
                     name.setAlpha(focused ? 1f : restNameAlpha);
                     // Same place as the full motion's slide ends: the layout's -6dp is only its starting point, and
@@ -1292,7 +1317,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                     if (focused) name.setTranslationY(density * 4f);
                 } else {
                     DecelerateInterpolator easeOut = new DecelerateInterpolator(1.5f);
-                    CompatApi.translationZ(view.animate().scaleX(scale).scaleY(scale).translationY(lift), elevation)
+                    animateLift(lift, duration, easeOut);
+                    CompatApi.translationZ(view.animate().scaleX(scale).scaleY(scale), elevation)
                             .setDuration(duration).setInterpolator(easeOut).withLayer().start();
                     if (advancedEffects) {
                         float bannerScale = focused ? Motion.BANNER_SCALE : 1f;

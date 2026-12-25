@@ -26,6 +26,8 @@ final class RemoteKeyCapture {
         if (listener == target) listener = null;
     }
 
+    static synchronized boolean active() { return listener != null; }
+
     static synchronized boolean handle(KeyEvent event) {
         int key = event.getKeyCode();
         long now = android.os.SystemClock.uptimeMillis();

@@ -114,8 +114,10 @@ final class GalleryTabs extends FrameLayout {
             boolean mirrored = getLayoutDirection() == LAYOUT_DIRECTION_RTL;
             int before = mirrored ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT;
             int after = mirrored ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT;
-            return code == KeyEvent.KEYCODE_DPAD_UP || code == before && index == 0
+            boolean edge = code == KeyEvent.KEYCODE_DPAD_UP || code == before && index == 0
                     || code == after && index == row.getChildCount() - 1;
+            if (edge && event.getAction() == KeyEvent.ACTION_DOWN) FocusBoundaryMotion.atBoundary();
+            return edge;
         });
         return tab;
     }

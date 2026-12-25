@@ -656,6 +656,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         hiddenApps = new HashSet<>(cfg.hiddenApps);
 
         grid = findViewById(R.id.grid);
+        FocusBoundaryMotion.pair(grid, glass);
         gridBaseLeft = grid.getPaddingLeft();
         gridBaseRight = grid.getPaddingRight();
         rtlAppGrid = getResources().getBoolean(R.bool.rtl_app_grid);
@@ -853,12 +854,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 if (!glassShown) return;
                 glassTargetY -= dy;
                 glassScrollShift -= dy;
-                glass.setTranslationY(glass.getTranslationY() - dy);
+                FocusBoundaryMotion.setBaseY(glass, FocusBoundaryMotion.baseY(glass) - dy);
                 // single_row scrolls sideways: the same bookkeeping on the other axis.
                 if (dx != 0) {
                     glassTargetX -= dx;
                     glassScrollShiftX -= dx;
-                    glass.setTranslationX(glass.getTranslationX() - dx);
+                    FocusBoundaryMotion.setBaseX(glass, FocusBoundaryMotion.baseX(glass) - dx);
                 }
             }
         });
@@ -978,7 +979,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         boolean rtlMenuBar = getResources().getBoolean(R.bool.rtl_menu_bar);
         View.OnKeyListener pillKeys = (v, keyCode, event) -> {
             if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
-            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return true;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return FocusBoundaryMotion.atBoundary();
             if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
                 // Back to the dock tile Up came from, not wherever the focus finder lands.
                 focusTile(singleRow ? lastFocused : lastFocused % COLUMNS);
@@ -988,8 +989,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
             int leftButton = rtlMenuBar ? R.id.btnSettings : firstButton;
             int rightButton = rtlMenuBar ? firstButton : R.id.btnSettings;
-            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT) return v.getId() == leftButton;
-            return keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && v.getId() == rightButton;
+            boolean edge = keyCode == KeyEvent.KEYCODE_DPAD_LEFT && v.getId() == leftButton
+                    || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && v.getId() == rightButton;
+            return edge && FocusBoundaryMotion.atBoundary();
         };
         btnInputs.setOnKeyListener(pillKeys);
         btnWifi.setOnKeyListener(pillKeys);
@@ -1720,8 +1722,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         settleShelfOnPause();
         cancelGlassMotion();
         if (glassShown) {
-            glass.setTranslationX(glassTargetX);
-            glass.setTranslationY(glassTargetY);
+            FocusBoundaryMotion.setBaseX(glass, glassTargetX);
+            FocusBoundaryMotion.setBaseY(glass, glassTargetY);
         }
         handler.removeCallbacks(minuteTick);
         stopStats();
@@ -3321,8 +3323,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (!glassShown || !animations || restoringWallpaperLayout || settlingLayout) {
             cancelGlassMotion();
-            glass.setTranslationX(x);
-            glass.setTranslationY(y);
+            FocusBoundaryMotion.setBaseX(glass, x);
+            FocusBoundaryMotion.setBaseY(glass, y);
             if (!glassShown) {
                 glass.animate().cancel();
                 if (Motion.animateHome(animations, reducedMotion)) glass.animate().alpha(1f).setDuration(180).start();
@@ -3342,23 +3344,23 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         springX = new SpringAnimation(glass, new FloatPropertyCompat<View>("glassContentX") {
             @Override
             public float getValue(View v) {
-                return v.getTranslationX() - glassScrollShiftX;
+                return FocusBoundaryMotion.baseX(v) - glassScrollShiftX;
             }
 
             @Override
             public void setValue(View v, float value) {
-                v.setTranslationX(value + glassScrollShiftX);
+                FocusBoundaryMotion.setBaseX(v, value + glassScrollShiftX);
             }
         });
         springY = new SpringAnimation(glass, new FloatPropertyCompat<View>("glassContentY") {
             @Override
             public float getValue(View v) {
-                return v.getTranslationY() - glassScrollShift;
+                return FocusBoundaryMotion.baseY(v) - glassScrollShift;
             }
 
             @Override
             public void setValue(View v, float value) {
-                v.setTranslationY(value + glassScrollShift);
+                FocusBoundaryMotion.setBaseY(v, value + glassScrollShift);
             }
         });
         Motion.reduce(springX);
@@ -3367,8 +3369,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void animateGlass(float x, float y, boolean returning) {
         if (glassAnimator != null) glassAnimator.cancel();
-        float startX = glass.getTranslationX() - glassScrollShiftX;
-        float startY = glass.getTranslationY() - glassScrollShift;
+        float startX = FocusBoundaryMotion.baseX(glass) - glassScrollShiftX;
+        float startY = FocusBoundaryMotion.baseY(glass) - glassScrollShift;
         float dx = x - glassScrollShiftX - startX;
         float dy = y - glassScrollShift - startY;
         glassAnimator = ValueAnimator.ofFloat(0f, 1f);
@@ -3376,8 +3378,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         glassAnimator.setDuration(Motion.dockScrollMs(returning));
         glassAnimator.addUpdateListener(animator -> {
             float fraction = (float) animator.getAnimatedValue();
-            glass.setTranslationX(startX + dx * fraction + glassScrollShiftX);
-            glass.setTranslationY(startY + dy * fraction + glassScrollShift);
+            FocusBoundaryMotion.setBaseX(glass, startX + dx * fraction + glassScrollShiftX);
+            FocusBoundaryMotion.setBaseY(glass, startY + dy * fraction + glassScrollShift);
         });
         glassAnimator.start();
     }
@@ -3958,6 +3960,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     // ---- navigation ------------------------------------------------------------------------------
 
+    boolean focusBoundaryReady() {
+        return !waitingForUnlock && !reordering && !inWallpaperMode && !settlingLayout
+                && !restoringWallpaperLayout && pendingFocusScroll == null;
+    }
+
     @Override
     public boolean onTileVerticalKey(int position, int keyCode) {
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP && (singleRow || position < COLUMNS) && homeContent != null) {
@@ -3976,11 +3983,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // One row: Up leaves for the top bar, Down has nowhere to go, and Left/Right walk the whole row,
             // stopping at its two ends (the default focus search scrolls the row to the next tile).
             if (keyCode == KeyEvent.KEYCODE_DPAD_UP) return false;
-            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) return true;
+            if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) return FocusBoundaryMotion.atBoundary();
             boolean forward = rtlAppGrid ? keyCode == KeyEvent.KEYCODE_DPAD_LEFT : keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
             int last = adapter.focusablePosition(count - 1);
-            if (forward && position >= last) return true;
-            return !forward && position == 0;
+            return (forward ? position >= last : position == 0) && FocusBoundaryMotion.atBoundary();
         }
         // Horizontal: swallow the key at a row's ends so focus never wraps to the next row or
         // escapes up into the top bar. Mid-row moves fall through to the default focus search.
@@ -3989,14 +3995,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // In the dock, the last app is the row's end: the empty slots after it take no focus.
             int rowCount = position < COLUMNS ? Math.min(count, adapter.dockFilled()) : count;
             return GridNavigation.atHorizontalEdge(position, rowCount, COLUMNS,
-                    rtlAppGrid, keyCode == KeyEvent.KEYCODE_DPAD_LEFT);
+                    rtlAppGrid, keyCode == KeyEvent.KEYCODE_DPAD_LEFT) && FocusBoundaryMotion.atBoundary();
         }
         if (keyCode == KeyEvent.KEYCODE_DPAD_UP) {
             if (position < COLUMNS) return false;          // dock row: let focus move to the top bar
             target = position - COLUMNS;
         } else {
             int lastRowStart = ((count - 1) / COLUMNS) * COLUMNS;
-            if (position >= lastRowStart) return true;
+            if (position >= lastRowStart) return FocusBoundaryMotion.atBoundary();
             target = Math.min(position + COLUMNS, count - 1);
         }
         if (dockRow && (position < COLUMNS || target < COLUMNS)) {
@@ -4360,8 +4366,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 return true;
             }
             // Nothing beside or above the group: keep focus here instead of jumping to a far tile.
-            return keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_LEFT
-                    || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT;
+            return (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_LEFT
+                    || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT) && FocusBoundaryMotion.atBoundary();
         });
         if (scale) bar.setOnFocusChangeListener((view, focused) -> {
             view.setPivotX(view.getWidth() * 0.5f);
@@ -4427,6 +4433,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void focusTile(int position) {
+        FocusBoundaryMotion.skip();
         cancelPendingFocusScroll();
         if (adapter.appCount() == 0) {
             firstTopButton().requestFocus();
@@ -5986,11 +5993,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // Left and Right move between the two buttons; Up and Down stay put; the ends don't wrap.
         View.OnKeyListener keys = (v, keyCode, event) -> {
             if (event.getAction() != KeyEvent.ACTION_DOWN) return false;
-            if (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) return true;
-            if (keyCode == KeyEvent.KEYCODE_DPAD_LEFT)
-                return v.getId() == (rtl ? R.id.btnShow : R.id.btnKeep);
-            return keyCode == KeyEvent.KEYCODE_DPAD_RIGHT
-                    && v.getId() == (rtl ? R.id.btnKeep : R.id.btnShow);
+            boolean edge = keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN
+                    || keyCode == KeyEvent.KEYCODE_DPAD_LEFT && v.getId() == (rtl ? R.id.btnShow : R.id.btnKeep)
+                    || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT && v.getId() == (rtl ? R.id.btnKeep : R.id.btnShow);
+            return edge && FocusBoundaryMotion.atBoundary();
         };
         keep.setOnKeyListener(keys);
         show.setOnKeyListener(keys);

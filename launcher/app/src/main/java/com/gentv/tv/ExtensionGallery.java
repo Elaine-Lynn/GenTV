@@ -507,7 +507,10 @@ final class ExtensionGallery extends ExtensionScreen {
         else if (key == KeyEvent.KEYCODE_DPAD_RIGHT) next += column < COLUMNS - 1 && selected < last ? 1 : 0;
         else if (key == KeyEvent.KEYCODE_DPAD_UP) next -= COLUMNS;
         else if (selected / COLUMNS < last / COLUMNS) next = Math.min(selected + COLUMNS, last);
-        if (next == selected || next < 0) return;
+        if (next == selected || next < 0) {
+            FocusBoundaryMotion.atBoundary();
+            return;
+        }
         // Count from the cover just asked for, not the one a running scroll has reached.
         selected = next;
         if (page.animateFocus()) {
@@ -536,6 +539,7 @@ final class ExtensionGallery extends ExtensionScreen {
         } else if (settings.isFocused() || retry != null && retry.isFocused()) {
             if (down) focusContent();
             else if (settings.isFocused() ? key == KeyEvent.KEYCODE_DPAD_LEFT : up) tabs.focusSelected();
+            else FocusBoundaryMotion.atBoundary();
         } else if (up && selected < span()) {
             if (retry != null) retry.requestFocus();
             else tabs.focusSelected();
@@ -543,6 +547,7 @@ final class ExtensionGallery extends ExtensionScreen {
             move(key);
         } else if (grid != null && (up || down)) {
             if (selected + step >= 0 && selected + step < entries.size()) return super.dispatchKeyEvent(event);
+            FocusBoundaryMotion.atBoundary();
         }
         return true;
     }

@@ -681,12 +681,17 @@ final class ScreensaverPage extends FrameLayout {
             View next = sideways || back ? null : menu.getChildAt(menu.indexOfChild(focus) + step);
             if (next != null) next.requestFocus();
             else if (first && (back || sideways && !forward)) closeMenu(true);
+            else if (!back && (!sideways || forward)) FocusBoundaryMotion.atBoundary();
         } else if (focus instanceof Card) {
             int at = cards.indexOf(focus) + step;
-            if (sideways) { if (at >= 0 && at < cards.size()) cards.get(at).requestFocus(); }
-            else if (step < 0 && first) focusRow(rows.size(), -1);
+            if (sideways) {
+                if (at >= 0 && at < cards.size()) cards.get(at).requestFocus();
+                else FocusBoundaryMotion.atBoundary();
+            } else if (step < 0 && first) focusRow(rows.size(), -1);
+            else if (step > 0) FocusBoundaryMotion.atBoundary();
         } else if (sideways) {
             if (forward && first && focus != fullRow) openMenu((Row) focus);
+            else if (!forward || focus == fullRow) FocusBoundaryMotion.atBoundary();
         } else if (first || step > 0 || focus != firstRow()) focusRow(rows.indexOf(focus), step);
         return true;
     }

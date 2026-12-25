@@ -113,6 +113,7 @@ final class AppLibraryDialog {
 
     private void stopHighlight() {
         if (spring != null) spring.cancel();
+        if (highlight != null) FocusBoundaryMotion.clear(highlight);
         if (catalog != null) catalog.stopScroll();
         catalog = null;
         highlightShown = false;
@@ -126,11 +127,11 @@ final class AppLibraryDialog {
         lp.width = rect.width() + dp(12);
         lp.height = rect.height() + dp(12);
         highlight.setLayoutParams(lp);
-        highlight.setTranslationY(rect.top - dp(6));
+        FocusBoundaryMotion.setBaseY(highlight, rect.top - dp(6));
         float x = rect.left - dp(6) + scrollOffset;
         if (!highlightShown || !animate || !animations) {
             spring.cancel();
-            highlight.setTranslationX(x - scrollOffset);
+            FocusBoundaryMotion.setBaseX(highlight, x - scrollOffset);
         } else spring.animateToFinalPosition(x);
         highlightShown = true;
         highlight.setAlpha(1f);
@@ -435,17 +436,18 @@ final class AppLibraryDialog {
         highlight.setFocusable(false);
         highlight.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         shelf.addView(highlight, new FrameLayout.LayoutParams(dp(144), dp(180)));
+        FocusBoundaryMotion.pair(list, highlight);
         scrollOffset = 0;
         spring = new SpringAnimation(highlight, new FloatPropertyCompat<View>("libraryScrollX") {
-            @Override public float getValue(View view) { return view.getTranslationX() + scrollOffset; }
-            @Override public void setValue(View view, float value) { view.setTranslationX(value - scrollOffset); }
+            @Override public float getValue(View view) { return FocusBoundaryMotion.baseX(view) + scrollOffset; }
+            @Override public void setValue(View view, float value) { FocusBoundaryMotion.setBaseX(view, value - scrollOffset); }
         });
         if (reducedMotion) Motion.reduce(spring);
         else spring.setSpring(new SpringForce().setStiffness(260f).setDampingRatio(0.58f));
         list.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
                 scrollOffset += dx;
-                highlight.setTranslationX(highlight.getTranslationX() - dx);
+                FocusBoundaryMotion.setBaseX(highlight, FocusBoundaryMotion.baseX(highlight) - dx);
             }
         });
         panel.addView(shelf, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -607,9 +609,10 @@ final class AppLibraryDialog {
         rows.addView(row);
         row.setOnKeyListener((v, key, event) -> {
             int index = rows.indexOfChild(v);
-            return event.getAction() == KeyEvent.ACTION_DOWN && (key == KeyEvent.KEYCODE_DPAD_LEFT
+            boolean edge = key == KeyEvent.KEYCODE_DPAD_LEFT
                     || key == KeyEvent.KEYCODE_DPAD_RIGHT || key == KeyEvent.KEYCODE_DPAD_UP && index == 0
-                    || key == KeyEvent.KEYCODE_DPAD_DOWN && index == rows.getChildCount() - 1);
+                    || key == KeyEvent.KEYCODE_DPAD_DOWN && index == rows.getChildCount() - 1;
+            return event.getAction() == KeyEvent.ACTION_DOWN && edge && FocusBoundaryMotion.atBoundary();
         });
     }
 
@@ -627,6 +630,11 @@ final class AppLibraryDialog {
     private int dp(int value) { return Math.round(value * density); }
 
     private final class Catalog extends RecyclerView.Adapter<Row> {
+        @Override public void onViewRecycled(@NonNull Row holder) {
+            FocusBoundaryMotion.clear(holder.itemView);
+            super.onViewRecycled(holder);
+        }
+
         @NonNull @Override public Row onCreateViewHolder(@NonNull ViewGroup parent, int type) {
             FrameLayout row = new FrameLayout(activity);
             RecyclerView.LayoutParams params = new RecyclerView.LayoutParams(dp(132), dp(170));
@@ -663,6 +671,7 @@ final class AppLibraryDialog {
             return new Row(row);
         }
         @Override public void onBindViewHolder(@NonNull Row holder, int position) {
+            FocusBoundaryMotion.clear(holder.itemView);
             ResolveInfo app = apps.get(position);
             String pkg = app.activityInfo.packageName;
             bindIcon(holder.itemView.findViewById(R.id.icon), app);
@@ -692,10 +701,11 @@ final class AppLibraryDialog {
             });
             holder.itemView.setOnKeyListener((v, key, event) -> {
                 int index = holder.getBindingAdapterPosition();
-                return event.getAction() == KeyEvent.ACTION_DOWN && (key == KeyEvent.KEYCODE_DPAD_UP
+                boolean edge = key == KeyEvent.KEYCODE_DPAD_UP
                         || key == KeyEvent.KEYCODE_DPAD_DOWN
                         || (rtl ? key == KeyEvent.KEYCODE_DPAD_RIGHT : key == KeyEvent.KEYCODE_DPAD_LEFT) && index == 0
-                        || (rtl ? key == KeyEvent.KEYCODE_DPAD_LEFT : key == KeyEvent.KEYCODE_DPAD_RIGHT) && index == apps.size() - 1);
+                        || (rtl ? key == KeyEvent.KEYCODE_DPAD_LEFT : key == KeyEvent.KEYCODE_DPAD_RIGHT) && index == apps.size() - 1;
+                return event.getAction() == KeyEvent.ACTION_DOWN && edge && FocusBoundaryMotion.atBoundary();
             });
         }
         /** A payload (homeChanged) only brings the card's state up to date: its icon and focus stay as they are. */
