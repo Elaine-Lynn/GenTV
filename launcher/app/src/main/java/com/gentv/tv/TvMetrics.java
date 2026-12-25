@@ -1,37 +1,37 @@
 package com.gentv.tv;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Application;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import androidx.multidex.MultiDex;
-import org.json.JSONArray;
-import org.json.JSONObject;
+import org.json.JSONException;
+import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
 import java.net.HttpURLConnection;
-import java.nio.charset.Charset;
-import java.util.ArrayDeque;
 import java.util.UUID;
+import java.util.concurrent.Executors;
 
 /** Schema 3, always on when the GenTV API is configured: optional factory MAC, installation ID fallback, no app names or input text. */
 public final class TvMetrics extends Application implements Application.ActivityLifecycleCallbacks {
-    private static TvMetrics instance;
+    private static volatile TvMetrics instance;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final MetricsClock clock = new MetricsClock();
-    private final ArrayDeque<JSONObject> pending = new ArrayDeque<>();
+    private TvMetricsQueue queue;
     private Activity visible;
-    private volatile String session = UUID.randomUUID().toString();
-    private int sequence;
     private long lastPause;
-    private boolean sending;
     private boolean aerialCleanupStarted;
     private final Runnable heartbeat = new Runnable() {
         @Override public void run() {
             if (visible == null) return;
-            duration("heartbeat"); flush();
+            duration("heartbeat");
             handler.postDelayed(this, 60000);
         }
     };
@@ -43,6 +43,11 @@ public final class TvMetrics extends Application implements Application.Activity
         super.onCreate();
         if (Build.VERSION.SDK_INT >= 30 && BootThaw.isCurrentProcess()) return;
         TvScreen.initialize(this);
+        if (TvCloud.enabled()) {
+            queue = new TvMetricsQueue(this::queueFile, this::sessionMetadata,
+                    Executors.newSingleThreadExecutor(PageWorker.daemonThreads("GenTV-analytics-queue")),
+                    TvCloud.IO, TvMetrics::post, System::currentTimeMillis, SystemClock::elapsedRealtime, Math::random);
+        }
         instance = this;
         // One crash handler at a time (Umeng's advice): U-APM takes over where it runs.
         if (!UmengMetrics.apmEnabled()) CrashRecorder.install(this);
@@ -67,14 +72,14 @@ public final class TvMetrics extends Application implements Application.Activity
         cacheCleanup.setDaemon(true);
         cacheCleanup.start();
     }
-    static boolean enabled(Context c) { return TvCloud.enabled(); }
     static boolean emulator() {
         return Build.FINGERPRINT.startsWith("generic") || Build.FINGERPRINT.contains("emulator")
                 || Build.MODEL.contains("sdk_gphone") || Build.MODEL.contains("Emulator") || Build.PRODUCT.contains("sdk");
     }
     static void action(Context c, String value) {
         UmengMetrics.action(c, value);
-        if (instance != null && enabled(c)) { instance.event("action", value, 0); instance.flush(); }
+        TvMetrics metrics = instance;
+        if (metrics != null) metrics.event("action", value, 0);
     }
     private static String screen(Activity a) {
         if (a instanceof MainActivity) return "home";
@@ -85,58 +90,43 @@ public final class TvMetrics extends Application implements Application.Activity
     }
 
     private void event(String name, String value, int seconds) {
-        if (!enabled(this)) return;
-        try {
-            while (pending.size() >= 100) pending.removeFirst();
-            pending.addLast(new JSONObject().put("event_id", UUID.randomUUID().toString())
-                    .put("occurred_at", System.currentTimeMillis()).put("sequence", sequence++)
-                    .put("name", name).put("value", value).put("foreground_seconds", seconds));
-        } catch (Exception ignored) { }
+        if (queue != null) queue.record(System.currentTimeMillis(), name, value, seconds);
     }
-    private void duration(String name) { if (enabled(this)) event(name, "", clock.sample(SystemClock.elapsedRealtime())); }
-    private void flush() {
-        if (sending || pending.isEmpty() || !enabled(this)) return;
-        try {
-            while (!pending.isEmpty() && System.currentTimeMillis()-pending.peekFirst().optLong("occurred_at") > 86400000L) pending.removeFirst();
-            if (pending.isEmpty()) return;
-            String install = TvCloud.prefs(this).getString("metrics_install", "");
-            if (install.isEmpty()) {
-                install = UUID.randomUUID().toString();
-                TvCloud.prefs(this).edit().putString("metrics_install", install).apply();
-            }
-            JSONArray events = new JSONArray();
-            for (JSONObject e : pending) { if (events.length() >= 50) break; events.put(e); }
-            String current = session;
-            String body = new JSONObject().put("schema_version", 3).put("app", "gentv_tv")
-                    .put("app_version", BuildConfig.VERSION_NAME).put("android_sdk", Build.VERSION.SDK_INT)
-                    .put("install_id", install).put("mac_address", DeviceMac.read()).put("session_id", current)
-                    .put("traffic", BuildConfig.DEBUG || emulator() ? "test" : "production")
-                    .put("events", events).toString();
-            sending = true;
-            TvCloud.IO.execute(() -> {
-                boolean accepted = false;
-                if (enabled(this) && current.equals(session)) {
-                    HttpURLConnection c = null;
-                    try {
-                        c = TvCloud.open(TvCloud.BASE + "analytics"); c.setRequestMethod("POST"); c.setDoOutput(true);
-                        c.setRequestProperty("Content-Type", "application/json");
-                        try (java.io.OutputStream out = c.getOutputStream()) { out.write(body.getBytes(Charset.forName("UTF-8"))); }
-                        try (HttpResponse response = new HttpResponse(c)) {
-                            accepted = response.status() == 204;
-                        }
-                    } catch (Exception ignored) { }
-                    finally { if (c != null) c.disconnect(); }
-                }
-                boolean ok = accepted;
-                handler.post(() -> {
-                    sending = false;
-                    if (ok && current.equals(session)) {
-                        for (int i = 0; i < events.length(); i++) pending.remove(events.optJSONObject(i));
-                        flush();
-                    } else if (!current.equals(session)) flush();
-                });
-            });
-        } catch (Exception ignored) { sending = false; }
+    private void duration(String name) {
+        if (queue != null) event(name, "", clock.sample(SystemClock.elapsedRealtime()));
+    }
+
+    private File queueFile() throws IOException {
+        File directory = getFilesDir();
+        if (directory == null) throw new IOException("Analytics storage unavailable");
+        return new File(directory, "tv-analytics.jsonl");
+    }
+
+    // This runs on the queue worker. Android can wait for apply() writes during lifecycle transitions.
+    @SuppressLint("ApplySharedPref")
+    private TvMetricsStore.Envelope sessionMetadata(String session) throws JSONException {
+        SharedPreferences prefs = TvCloud.prefs(this);
+        String install = prefs.getString("metrics_install", "");
+        if (install.isEmpty()) {
+            install = UUID.randomUUID().toString();
+            prefs.edit().putString("metrics_install", install).commit();
+        }
+        return new TvMetricsStore.Envelope(session, BuildConfig.VERSION_NAME, Build.VERSION.SDK_INT, install,
+                DeviceMac.read(), BuildConfig.DEBUG || emulator() ? "test" : "production");
+    }
+
+    private static TvMetricsQueue.Response post(byte[] body) throws IOException {
+        HttpURLConnection connection = TvCloud.open(TvCloud.BASE + "analytics");
+        try (HttpResponse response = new HttpResponse(connection)) {
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json");
+            connection.setFixedLengthStreamingMode(body.length);
+            try (OutputStream out = connection.getOutputStream()) { out.write(body); }
+            return new TvMetricsQueue.Response(response.status(), connection.getHeaderField("Retry-After"));
+        } finally {
+            connection.disconnect();
+        }
     }
     @Override public void onActivityResumed(Activity a) {
         if (a instanceof ScreensaverActivity) return; // passive playback is not active usage
@@ -145,19 +135,21 @@ public final class TvMetrics extends Application implements Application.Activity
         startAerialCleanup();
         visible = a;
         UmengMetrics.onActivityResumed(a);
-        if (enabled(this)) {
+        if (queue != null) {
             if (lastPause == 0 || SystemClock.elapsedRealtime()-lastPause >= 1800000) {
-                pending.clear(); session = UUID.randomUUID().toString(); sequence = 0; event("app_open", "", 0);
+                queue.startSession(System.currentTimeMillis());
             }
-            clock.start(SystemClock.elapsedRealtime()); event("screen_view", screen(a), 0); flush();
+            clock.start(SystemClock.elapsedRealtime());
+            event("screen_view", screen(a), 0);
+            handler.removeCallbacks(heartbeat);
+            handler.postDelayed(heartbeat, 60000);
         }
-        handler.removeCallbacks(heartbeat); handler.postDelayed(heartbeat, 60000);
     }
     @Override public void onActivityPaused(Activity a) {
         if (visible != a) return;
         UmengMetrics.onActivityPaused(a);
         duration("session_duration"); clock.stop(); lastPause = SystemClock.elapsedRealtime(); visible = null;
-        handler.removeCallbacks(heartbeat); flush();
+        handler.removeCallbacks(heartbeat);
     }
     @Override public void onActivityCreated(Activity a, Bundle b) { }
     @Override public void onActivityStarted(Activity a) { }
