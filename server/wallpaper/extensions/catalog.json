@@ -1468,7 +1468,7 @@
         "Discover catalog",
         "Web Portal"
       ],
-      "versionName": "1.0.19",
+      "versionName": "1.0.20",
       "icon": "gameontv-icon.webp",
       "screenshots": [
         {
@@ -1505,11 +1505,11 @@
       "repository": "backrt-dotcom/game_on_tv_releases",
       "signingCertificateSha256": "f1fdefbecd440a9a197f23e5632b0cb4769878d5adb99c0a2f4c09c1c1dbc0ac",
       "apk": {
-        "file": "gameontv-v1.0.19-code20.apk",
-        "versionName": "1.0.19",
-        "versionCode": 20,
-        "size": 7641375,
-        "sha256": "ecaa1ce5766da2c539af986c9cc89c60b1815626e48b20f72531eaa814e464f9",
+        "file": "gameontv-v1.0.20-code21.apk",
+        "versionName": "1.0.20",
+        "versionCode": 21,
+        "size": 8069084,
+        "sha256": "cecf41c1e7970f22bf45af6ef223e8aa0f266213c24de6194615352901d579ce",
         "minSdk": 21
       }
     },
