@@ -75,11 +75,6 @@ final class InputShelfSnapshot {
             return new Card("action:" + id, "action:" + id, kind, title, null, State.NONE, false, action);
         }
 
-        static Card port(String id, Kind kind, String title, int state, Runnable action) {
-            return new Card(id, id, kind, title, null, State.fromInputState(state),
-                    InputFold.folds(kind == Kind.HDMI, state), action);
-        }
-
         boolean sameAppearance(Card other) {
             return kind == other.kind && state == other.state && title.equals(other.title)
                     && (subtitle == null ? other.subtitle == null : subtitle.equals(other.subtitle));
