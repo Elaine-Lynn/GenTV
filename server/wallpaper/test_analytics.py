@@ -98,6 +98,67 @@ class AnalyticsTest(unittest.TestCase):
         self.assertEqual(data['daily'][2]['sessions'],0)
         self.assertEqual(data['totals']['sessions'],1)
 
+    def test_fifty_events_only_lookup_session_once_per_transaction(self):
+        statements=[]
+        connect=sqlite3.connect
+
+        def traced_connect(*args,**kwargs):
+            db=connect(*args,**kwargs)
+            db.set_trace_callback(statements.append)
+            return db
+
+        batch=self.batch([self.event(i,at=self.now+i) for i in range(50)])
+        for _ in range(2):
+            statements.clear()
+            with patch.object(analytics.sqlite3,'connect',side_effect=traced_connect):
+                self.assertEqual(self.post(batch),'204 No Content')
+            session_reads=[sql for sql in statements if sql.startswith('SELECT ') and ' FROM sessions WHERE ' in sql]
+            self.assertEqual(len(session_reads),1)
+        with connect(self.state/'analytics.sqlite3') as db:
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM events').fetchone(),(50,))
+
+    def test_descending_days_and_version_transfer_in_same_batch_skip_duplicate_rows(self):
+        self.assertEqual(self.post(self.batch()),'204 No Content')
+        yesterday=self.now-analytics.DAY_MS
+        oldest=self.now-2*analytics.DAY_MS+3_600_000
+        batch=self.batch([
+            self.event(1,at=self.now-1000),self.event(2,at=yesterday),
+            self.event(2,at=oldest-1000),self.event(3,at=oldest),self.event(4,at=self.now+5000),
+        ])
+        batch['app_version']='3.7.4'
+        self.assertEqual(self.post(batch),'204 No Content')
+        with sqlite3.connect(self.state/'analytics.sqlite3') as db:
+            self.assertEqual(db.execute('SELECT started,version,last_seen FROM sessions').fetchall(),[
+                (oldest,'3.7.4',self.now+5000),
+            ])
+            self.assertEqual(db.execute('SELECT day,version,sessions,events FROM activity ORDER BY day,version').fetchall(),[
+                ('2026-11-01','3.7.4',1,1),('2026-11-02','3.7.4',0,1),
+                ('2026-11-03','3.7.3',0,1),('2026-11-03','3.7.4',0,2),
+            ])
+
+    def test_prune_only_scans_aliases_when_an_install_expires(self):
+        self.assertEqual(self.post(self.mac_batch('00:1a:2b:3c:4d:5e')),'204 No Content')
+        statements=[]
+        with sqlite3.connect(self.state/'analytics.sqlite3') as db:
+            db.set_trace_callback(statements.append)
+            analytics.prune(db,self.now)
+            self.assertFalse(any('DELETE FROM device_aliases' in sql for sql in statements))
+
+            analytics.prune(db,self.now+401*analytics.DAY_MS)
+            self.assertTrue(any('DELETE FROM device_aliases' in sql for sql in statements))
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM device_aliases').fetchone(),(0,))
+
+    def test_signature_rejection_stays_unauthorized_and_key_read_permission_is_retryable(self):
+        self.assertEqual(self.post(self.batch(),source='gentv_mobile'),'401 Unauthorized')
+        with patch.object(analytics.os,'open',side_effect=PermissionError('unreadable credential file')):
+            self.assertEqual(self.post(self.batch()),'503 Service Unavailable')
+
+    def test_storage_permission_and_sqlite_readonly_errors_are_retryable(self):
+        with patch.object(Path,'mkdir',side_effect=PermissionError('unwritable state directory')):
+            self.assertEqual(self.post(self.batch(),source=None),'503 Service Unavailable')
+        with patch.object(analytics.sqlite3,'connect',side_effect=sqlite3.OperationalError('readonly database')):
+            self.assertEqual(self.post(self.batch()),'503 Service Unavailable')
+
     def test_one_install_across_versions_and_new_session_on_another_day(self):
         self.post(self.batch())
         b=self.batch([self.event(1)]);b['app_version']='3.7.4';self.post(b)
