@@ -154,10 +154,10 @@ final class InputShelf {
         grid.setNumRows(1);
         grid.setRowHeight(px(128));
         grid.setHorizontalSpacing(px(20));
+        // Leanback's default focus scroll strategy aligns the card using these offsets.
         grid.setWindowAlignment(BaseGridView.WINDOW_ALIGN_NO_EDGE);
         grid.setWindowAlignmentOffsetPercent(50f);
         grid.setItemAlignmentOffsetPercent(50f);
-        grid.setFocusScrollStrategy(BaseGridView.FOCUS_SCROLL_ALIGNED);
         grid.setClipChildren(false);
         grid.setClipToPadding(false);
         grid.setPadding(px(26), px(20), px(26), px(15));
