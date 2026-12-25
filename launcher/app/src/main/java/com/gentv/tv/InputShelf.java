@@ -70,7 +70,7 @@ final class InputShelf {
         frame.setBackground(new RoundedSurface(px(28), Color.TRANSPARENT, shadow, shadow, 0x40000000));
 
         LinearLayout surface = column();
-        surface.setBackground(QuickSettingsGlass.surface(px(28), Math.max(1, px(1)), true));
+        surface.setBackground(QuickSettingsGlass.dialogSurface(px(28), Math.max(1, px(1))));
         showCards(surface);
         FrameLayout.LayoutParams panel = new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT);
         panel.setMargins(shadow, shadow, shadow, shadow);
@@ -158,7 +158,7 @@ final class InputShelf {
         grid.setRowHeight(rowHeight);
         grid.setHorizontalSpacing(px(20));
         // Leanback's default focus scroll strategy aligns the card using these offsets.
-        grid.setWindowAlignment(BaseGridView.WINDOW_ALIGN_NO_EDGE);
+        grid.setWindowAlignment(BaseGridView.WINDOW_ALIGN_BOTH_EDGE);
         grid.setWindowAlignmentOffsetPercent(50f);
         grid.setItemAlignmentOffsetPercent(50f);
         grid.setClipChildren(false);

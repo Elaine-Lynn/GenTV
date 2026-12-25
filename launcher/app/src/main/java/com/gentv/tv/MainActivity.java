@@ -5268,6 +5268,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         openPopup = shelf.window;
         shelf.window.setOnDismissListener(() -> {
             if (inputShelf != shelf) return;
+            setInputShelfDockHidden(false);
             inputShelf = null;
             root.removeCallbacks(refreshInputShelf);
             if (openPopup == shelf.window) openPopup = null;
@@ -5279,6 +5280,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         });
         shelf.update(snapshot);
         shelf.show(root);
+        if (shelf.window.isShowing()) setInputShelfDockHidden(true);
+    }
+
+    private void setInputShelfDockHidden(boolean hidden) {
+        // Use the outer layers so the Home focus and entrance animations keep their own alpha.
+        float alpha = hidden ? 0f : 1f;
+        ((View) grid.getParent()).setAlpha(alpha);
+        ((View) hero.getParent()).setAlpha(alpha);
+        ((View) glass.getParent()).setAlpha(alpha);
     }
 
     private void dismissInputShelf() {
