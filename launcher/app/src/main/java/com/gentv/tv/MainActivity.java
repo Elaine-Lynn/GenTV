@@ -68,6 +68,7 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.view.animation.AnimationUtils;
 import android.view.animation.AccelerateDecelerateInterpolator;
+import android.view.animation.Interpolator;
 import android.view.animation.LayoutAnimationController;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -81,7 +82,6 @@ import android.widget.Toast;
 import androidx.annotation.NonNull;
 import androidx.dynamicanimation.animation.FloatPropertyCompat;
 import androidx.dynamicanimation.animation.SpringAnimation;
-import androidx.dynamicanimation.animation.SpringForce;
 import androidx.recyclerview.widget.GridLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -101,7 +101,7 @@ import java.util.Set;
 import java.util.concurrent.Executors;
 
 /**
- * tvOS style home: black, a pinned dock row, an app grid, and one glass highlight that springs between tiles.
+ * tvOS style home: black, a pinned dock row, an app grid, and one glass highlight that follows focus.
  */
 public class MainActivity extends Activity implements AppAdapter.TileListener {
     private int desktopRevision = -1;
@@ -273,11 +273,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private final Map<String, Bitmap> heroArtCache = new HashMap<>();
     /** The app whose artwork heroArt shows, so focusing it again only fades it back in. */
     private String heroArtKey;
+    private String heroArtTargetKey;
     /** The focus glow's colour while the cinematic shelf tints it, 0 for plain white glass. */
     private int glassAccent;
     private int ambientColor = -1;
     private ValueAnimator ambientAnimator;
+    private int ambientTargetColor;
     private boolean heroShown;
+    private float heroY;
     private boolean animations;
     private boolean advancedEffects;
     private TextView greeting;
@@ -319,11 +322,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** The VpnBadge pill state btnVpn shows, so a refresh that changes nothing does not restyle it. */
     private int vpnPillState = VpnBadge.PILL_HIDDEN;
     private SpringAnimation springX, springY;
+    private ValueAnimator glassAnimator;
+    private final Interpolator dockMotion = Motion.dockInterpolator();
     private float glassTargetX, glassTargetY;
-    // How far the grid has scrolled the glass. springY works without it, in grid content space, so a
-    // scroll moves the glass in lockstep with its tile instead of becoming a moving spring target.
+    // Animate in grid content coordinates, then apply the scroll delta so the glass follows its tile.
     private float glassScrollShift;
-    /** The same for springX, when single_row scrolls the grid sideways. */
+    /** The same shift when single_row scrolls the grid sideways. */
     private float glassScrollShiftX;
     private int glassCardW;   // width of the tile the glass was last fitted to
     private boolean glassShown;
@@ -345,8 +349,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean dockRow;
     /** config single_row: every app in the dock's row, scrolling sideways, no grid below. */
     private boolean singleRow;
-    /** The highlight springs past its target (config.xml, focus_overshoot); false goes straight there. */
-    private boolean focusOvershoot;
     /** Festive skin from the theme (see Festival); applied while it is active today. */
     private Festival festival = Festival.NONE;
     private boolean festive;
@@ -532,7 +534,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         reducedMotion = cfg.reducedMotion;
         dockRow = cfg.dockRow;
         singleRow = cfg.singleRow;
-        focusOvershoot = cfg.focusOvershoot;
         festival = cfg.festival;
         festive = festival.active(LocalDate.now());
         liveTvPkg = cfg.liveTvPackage;
@@ -692,7 +693,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     else parent.smoothScrollBy(dx, 0);
                     return true;
                 }
-                if (dockRow && getPosition(child) < COLUMNS) return false;
+                int position = getPosition(child);
+                if (dockRow && position < COLUMNS) return false;
                 int top = child.getTop() + rect.top;
                 int bottom = top + rect.height();
                 // A row already fully on screen stays put, even inside the bottom padding (the last row
@@ -704,7 +706,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 else if (bottom <= getHeight()) dy = 0;
                 else dy = Math.min(top, bottom - limitBottom);
                 if (dy == 0) return false;
-                if (immediate || reducedMotion || !animations) parent.scrollBy(0, dy);
+                if (immediate || !Motion.animateHome(animations, reducedMotion) || restoringWallpaperLayout
+                        || settlingLayout) parent.scrollBy(0, dy);
+                else if (dockRow && position < 2 * COLUMNS)
+                    parent.smoothScrollBy(0, dy, dockMotion, Motion.dockScrollMs(false));
                 else parent.smoothScrollBy(0, dy);
                 return true;
             }
@@ -850,43 +855,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
         });
 
-        // Liquid feel: soft springs on the highlight's position.
-        springX = new SpringAnimation(glass, new FloatPropertyCompat<View>("glassContentX") {
-            @Override
-            public float getValue(View v) {
-                return v.getTranslationX() - glassScrollShiftX;
-            }
-
-            @Override
-            public void setValue(View v, float value) {
-                v.setTranslationX(value + glassScrollShiftX);
-            }
-        });
-        springY = new SpringAnimation(glass, new FloatPropertyCompat<View>("glassContentY") {
-            @Override
-            public float getValue(View v) {
-                return v.getTranslationY() - glassScrollShift;
-            }
-
-            @Override
-            public void setValue(View v, float value) {
-                v.setTranslationY(value + glassScrollShift);
-            }
-        });
-        for (SpringAnimation s : new SpringAnimation[]{springX, springY}) {
-            if (reducedMotion) {
-                Motion.reduce(s);
-            } else if (!focusOvershoot) {
-                // Critically damped: glides straight onto the tile without swinging past it, settled in about
-                // 220 ms so it lands with the tile's zoom instead of trailing it.
-                s.setSpring(new SpringForce().setStiffness(advancedEffects ? 1100f : 1000f).setDampingRatio(1f));
-            } else {
-                // A small swing (about 4 % past the tile) that settles in about 250 ms. The old 260/0.58 spring
-                // swung 11 % past and took over half a second to settle: the highlight trailed every key press.
-                s.setSpring(new SpringForce().setStiffness(advancedEffects ? 900f : 800f)
-                        .setDampingRatio(advancedEffects ? 0.8f : 0.72f));
-            }
-        }
+        if (animations && reducedMotion) initReducedGlassMotion();
 
         btnInputs = findViewById(R.id.btnInputs);
         View btnSettings = findViewById(R.id.btnSettings);
@@ -1246,6 +1215,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             blurredWallpaper = new ImageView(this);
             blurredWallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);
             blurredWallpaper.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            blurredWallpaper.setAlpha(0f);
             blurredWallpaper.setVisibility(View.GONE);
             root.addView(blurredWallpaper, root.indexOfChild(root.findViewById(R.id.racePanel)),
                     new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
@@ -1568,12 +1538,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Hides the glass and the top shelf before focus is put back; onTileFocused shows them again. */
     private void clearTileHighlight() {
         glassShown = false;
+        glass.animate().cancel();
+        cancelGlassMotion();
         glass.setAlpha(0f);
-        heroShown = false;
-        hero.setAlpha(0f);
+        resetShelf();
+        stopAmbientAnimation();
+        ambient.animate().cancel();
         ambient.setAlpha(0f);
-        heroArt.animate().cancel();
-        heroArt.setAlpha(0f);
     }
 
     /** True when PackageManager reports apps changed since the last rebuild (one binder call). */
@@ -1604,6 +1575,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // An updated app may bring new artwork; the backdrop is cheap to make again.
         heroArtCache.clear();
         heroArtKey = null;
+        heroArtTargetKey = null;
         adapter.reload(cards.isEmpty() ? none : CardFeature.run(() -> Cards.shown(cards), none), loadedApps);
         // New mirrored tile artwork rebuilds the tiles once; focus is kept, and nothing runs mid-reorder.
         AppIconMirror.refresh(this, adapter.tilePackages(), () -> {
@@ -1734,9 +1706,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             });
         }
         stopAmbientAnimation();
-        hero.animate().cancel();
         ambient.animate().cancel();
-        heroArt.animate().cancel();
+        settleShelfOnPause();
+        cancelGlassMotion();
+        if (glassShown) {
+            glass.setTranslationX(glassTargetX);
+            glass.setTranslationY(glassTargetY);
+        }
         handler.removeCallbacks(minuteTick);
         stopStats();
         if (diya != null) diya.stop();
@@ -1801,6 +1777,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         grid.getRecycledViewPool().clear();
         heroArtCache.clear();
         heroArtKey = null;
+        heroArtTargetKey = null;
         if (wallpaperPlayer != null) {
             wallpaperPlayer.releaseForMemoryPressure();
             remoteWallpaper.releaseForMemoryPressure();
@@ -1892,20 +1869,33 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         blurredWallpaper.animate().cancel();
         if (!blur) {
             videoWallpaper.start();
-            blurredWallpaper.animate().alpha(0f).setDuration(180).withEndAction(() -> {
-                if (!wallpaperBlurred && generation == wallpaperBlurGeneration) {
-                    blurredWallpaper.setVisibility(View.GONE);
-                    blurredWallpaper.setImageDrawable(null);
-                }
-            }).start();
+            if (Motion.animateHome(animations, reducedMotion) && blurredWallpaper.getDrawable() != null) {
+                blurredWallpaper.animate().alpha(0f).setInterpolator(dockMotion).setDuration(Motion.BLUR_OUT_MS)
+                        .withEndAction(() -> {
+                            if (!wallpaperBlurred && generation == wallpaperBlurGeneration) clearWallpaperBlur();
+                        }).start();
+            } else clearWallpaperBlur();
             return;
         }
         Bitmap frame = wallpaperFrameForBlur();
         if (videoWallpaper.usesSmallHeap()) videoWallpaper.stop();
         else videoWallpaper.pause();
-        blurredWallpaper.setAlpha(0f);
-        blurredWallpaper.setVisibility(View.VISIBLE);
+        // Reversing a fade-out can keep using its bitmap while a fresh frame is prepared.
+        if (blurredWallpaper.getDrawable() != null) showWallpaperBlur();
         renderWallpaperBlur(frame, generation);
+    }
+
+    private void clearWallpaperBlur() {
+        blurredWallpaper.setAlpha(0f);
+        blurredWallpaper.setVisibility(View.GONE);
+        blurredWallpaper.setImageDrawable(null);
+    }
+
+    private void showWallpaperBlur() {
+        blurredWallpaper.setVisibility(View.VISIBLE);
+        if (!Motion.animateHome(animations, reducedMotion) || getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX))
+            blurredWallpaper.setAlpha(1f);
+        else blurredWallpaper.animate().alpha(1f).setInterpolator(dockMotion).setDuration(Motion.BLUR_IN_MS).start();
     }
 
     private void wallpaperFrameChanged() {
@@ -1949,19 +1939,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 }
                 wallpaperBlurReady = true;
                 if (ready == null) {
-                    blurredWallpaper.setVisibility(View.GONE);
-                    blurredWallpaper.setImageDrawable(null);
                     root.post(this::reopenToolboxIfPending);
                     return;
                 }
-                blurredWallpaper.setVisibility(View.VISIBLE);
+                boolean firstFrame = blurredWallpaper.getDrawable() == null;
                 blurredWallpaper.setImageBitmap(ready);
+                if (firstFrame) showWallpaperBlur();
                 if (BuildConfig.DEBUG) android.util.Log.d("GenTV.Wallpaper", "Rendered wallpaper blur");
                 WallpaperBackdrop.fromHome(this, ready, backdropSource);
-                if (getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX)) {
-                    blurredWallpaper.setAlpha(1f);
-                    root.postOnAnimation(this::reopenToolboxIfPending);
-                } else blurredWallpaper.animate().alpha(1f).setDuration(220).start();
+                if (getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX)) root.postOnAnimation(this::reopenToolboxIfPending);
             });
         });
     }
@@ -3106,6 +3092,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 || !CompatApi.isDescendantOf(root, card) || !(card.getParent() instanceof View)) {
             return;
         }
+        boolean returningToDock = homeContentPosition >= COLUMNS && position < COLUMNS;
         int contentDirection = homeContentPosition < 0 ? 0 : Integer.compare(position, homeContentPosition) * (rtlAppGrid ? -1 : 1);
         homeContentPosition = position;
         lastFocused = position;
@@ -3135,10 +3122,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             int dy = decoratedTop - grid.getPaddingTop();
             // A 1px mismatch used to start a scroll on every dock move. Only scroll when the row is
             // actually off; reduced motion does it in one jump so it does not fight the highlight.
-            boolean scroll = !singleRow && Math.abs(dy) > (int) (8 * density);
+            boolean scroll = !singleRow && (returningToDock ? dy != 0 : Math.abs(dy) > (int) (8 * density));
             if (scroll) {
-                if (!animations || reducedMotion || restoringWallpaperLayout || settlingLayout) grid.scrollBy(0, dy);
-                else grid.smoothScrollBy(0, dy);
+                if (!Motion.animateHome(animations, reducedMotion) || restoringWallpaperLayout || settlingLayout)
+                    grid.scrollBy(0, dy);
+                else grid.smoothScrollBy(0, dy, dockMotion, Motion.dockScrollMs(true));
             }
             contentDockTop = scroll ? r.top - dy : r.top;
             lastContentDockTop = contentDockTop;
@@ -3236,7 +3224,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             cy = pivotY + (cy - pivotY) * shrink;
         }
         float x = cx - w / 2f;
-        float y = cy - h / 2f - (advancedEffects ? 4f * density : 0f);
+        float y = cy - h / 2f + (advancedEffects ? Motion.CARD_LIFT_DP * density : 0f);
 
         ViewGroup.LayoutParams lp = glass.getLayoutParams();
         if (lp.width != (int) w || lp.height != (int) h || card.getWidth() != glassCardW) {
@@ -3247,6 +3235,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             glass.setRadius(AppAdapter.cornerRadius(card.getWidth(), density) * scale);
         }
         glassCardW = card.getWidth();
+        boolean moved = x != glassTargetX || y != glassTargetY;
         glassTargetX = x;
         glassTargetY = y;
         // Cinematic shelf: the highlight glows in the dock app's colour, plain white in the grid (and on the dock with
@@ -3258,24 +3247,75 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             glassAccent = accent;
             glass.setAccent(accent);
         }
-        if (!glassShown) {
-            springX.cancel();
-            springY.cancel();
+        if (!glassShown || !animations || restoringWallpaperLayout || settlingLayout) {
+            cancelGlassMotion();
             glass.setTranslationX(x);
             glass.setTranslationY(y);
-            if (animations && !reducedMotion) glass.animate().alpha(1f).setDuration(180).start();
-            else glass.setAlpha(1f);
-            glassShown = true;
-        } else if (!animations || restoringWallpaperLayout || settlingLayout) {
-            springX.cancel();
-            springY.cancel();
-            glass.setTranslationX(x);
-            glass.setTranslationY(y);
-        } else {
-            springX.animateToFinalPosition(x - glassScrollShiftX);
-            springY.animateToFinalPosition(y - glassScrollShift);
+            if (!glassShown) {
+                glass.animate().cancel();
+                if (Motion.animateHome(animations, reducedMotion)) glass.animate().alpha(1f).setDuration(180).start();
+                else glass.setAlpha(1f);
+                glassShown = true;
+            }
+        } else if (moved) {
+            if (reducedMotion) {
+                springX.animateToFinalPosition(x - glassScrollShiftX);
+                springY.animateToFinalPosition(y - glassScrollShift);
+            } else animateGlass(x, y, dockRow && !singleRow && position < COLUMNS);
         }
         return r;
+    }
+
+    private void initReducedGlassMotion() {
+        springX = new SpringAnimation(glass, new FloatPropertyCompat<View>("glassContentX") {
+            @Override
+            public float getValue(View v) {
+                return v.getTranslationX() - glassScrollShiftX;
+            }
+
+            @Override
+            public void setValue(View v, float value) {
+                v.setTranslationX(value + glassScrollShiftX);
+            }
+        });
+        springY = new SpringAnimation(glass, new FloatPropertyCompat<View>("glassContentY") {
+            @Override
+            public float getValue(View v) {
+                return v.getTranslationY() - glassScrollShift;
+            }
+
+            @Override
+            public void setValue(View v, float value) {
+                v.setTranslationY(value + glassScrollShift);
+            }
+        });
+        Motion.reduce(springX);
+        Motion.reduce(springY);
+    }
+
+    private void animateGlass(float x, float y, boolean returning) {
+        if (glassAnimator != null) glassAnimator.cancel();
+        float startX = glass.getTranslationX() - glassScrollShiftX;
+        float startY = glass.getTranslationY() - glassScrollShift;
+        float dx = x - glassScrollShiftX - startX;
+        float dy = y - glassScrollShift - startY;
+        glassAnimator = ValueAnimator.ofFloat(0f, 1f);
+        glassAnimator.setInterpolator(dockMotion);
+        glassAnimator.setDuration(Motion.dockScrollMs(returning));
+        glassAnimator.addUpdateListener(animator -> {
+            float fraction = (float) animator.getAnimatedValue();
+            glass.setTranslationX(startX + dx * fraction + glassScrollShiftX);
+            glass.setTranslationY(startY + dy * fraction + glassScrollShift);
+        });
+        glassAnimator.start();
+    }
+
+    private void cancelGlassMotion() {
+        if (glassAnimator != null) glassAnimator.cancel();
+        if (springX != null) {
+            springX.cancel();
+            springY.cancel();
+        }
     }
 
     private void resumeHomeContent() {
@@ -3303,7 +3343,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         root.offsetDescendantRectToMyCoords(card, r);
         float x = r.exactCenterX() - (card.getWidth() * scale + 2 * pad) / 2f;
         float y = r.exactCenterY() - (card.getHeight() * scale + 2 * pad) / 2f
-                - (advancedEffects ? 4f * density : 0f);
+                + (advancedEffects ? Motion.CARD_LIFT_DP * density : 0f);
         if (homeContent != null || !glassShown || card.getWidth() != glassCardW || glass.getWidth() != w || glass.getHeight() != h
                 || Math.abs(glassTargetX - x) > 1f || Math.abs(glassTargetY - y) > 1f) {
             onTileFocused(pos, card);
@@ -3319,69 +3359,42 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             hideHeroForContent();
             return;
         }
-        if (hero.getVisibility() != View.VISIBLE) hero.setVisibility(View.VISIBLE);
+        if (hero.getVisibility() == View.INVISIBLE) hero.setVisibility(View.VISIBLE);
         String label = adapter.labelAt(position);
-        int color = adapter.ambientColorAt(position);
         float y = dockTopInRoot - 14 * density - 26 * density - hero.getHeight();
+        float previousY = heroY;
+        heroY = y;
+        boolean returning = !heroShown;
         boolean changed = !label.contentEquals(heroName.getText());
-        if (cinematic && heroArtAlpha > 0f) showHeroArt(position);
+        if (cinematic && heroArtAlpha > 0f) showHeroArt(position, returning);
 
-        if (!animations || reducedMotion) {
-            // Snap the shelf instead of sliding and fading it: each of those frames repaints the
-            // full-screen panel, and this switch exists for the GPUs that cannot afford it.
+        if (!Motion.animateHome(animations, reducedMotion)) {
             hero.animate().cancel();
-            ambient.animate().cancel();
             fillHero(position, label);
             hero.setY(y);
             hero.setTranslationX(0f);
             hero.setAlpha(1f);
-            if (ambientGlow) {
-                setAmbient(color);
-                ambient.setAlpha(1f);
-            }
-            heroShown = true;
-            return;
-        }
-
-        if (!heroShown) {
-            stopAmbientAnimation();
+        } else if (returning) {
             hero.animate().cancel();
-            ambient.animate().cancel();
             fillHero(position, label);
-            hero.setY(y);
-            hero.setTranslationX(0f);
-            hero.animate().alpha(1f).setDuration(260).start();
-            if (ambientGlow) {
-                setAmbient(color);
-                ambient.animate().alpha(1f).setDuration(600).start();
-            }
-            heroShown = true;
+            float offset = hero.getAlpha() == 0f ? -Motion.TITLE_RISE_DP * density : hero.getY() - previousY;
+            hero.setY(y + offset);
+            hero.animate().alpha(1f).y(y).translationX(0f)
+                    .setInterpolator(dockMotion).setDuration(Motion.TITLE_IN_MS).start();
         } else if (changed) {
-            // The new name shows on the same frame as the focus move and only eases in: fading the old name out
-            // first left the shelf 120 ms behind every key press, and further behind on a quick run of presses.
+            // Show the new dock app's name as soon as focus changes.
             hero.animate().cancel();
             fillHero(position, label);
             hero.setY(y);
             hero.setAlpha(0.4f);
             hero.setTranslationX(8 * density);
             hero.animate().alpha(1f).translationX(0f).setDuration(160).start();
-            if (ambientGlow && advancedEffects) {
-                transitionAmbient(color);
-            } else if (ambientGlow && color != ambientColor) {
-                ambient.animate().alpha(0.35f).setDuration(120).withEndAction(() -> {
-                    setAmbient(color);
-                    ambient.animate().alpha(1f).setDuration(280).start();
-                }).start();
-            }
-        } else {
-            hero.setY(y);
-            // onPause cancels the fade-ins, and a second Home during one lands on the same tile, which starts none:
-            // finish them, or the shelf and the glow stay dim until focus moves to another app.
-            if (hero.getAlpha() < 1f) hero.animate().alpha(1f).setDuration(260).start();
-            if (ambientGlow && color == ambientColor && ambient.getAlpha() < 1f) {
-                ambient.animate().alpha(1f).setDuration(600).start();
-            }
+        } else if (y != previousY) {
+            hero.animate().cancel();
+            hero.animate().y(y).alpha(1f).translationX(0f).setDuration(Motion.TITLE_IN_MS).start();
         }
+        heroShown = true;
+        if (ambientGlow) transitionAmbient(adapter.ambientColorAt(position));
     }
 
     /** The shelf's text for this dock app: its name and, on the cinematic shelf, "Last opened" and the dots. */
@@ -3437,13 +3450,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return scrim;
     }
 
-    /** Swaps the backdrop to this app's artwork: fade out, swap, fade in, the way the shelf's name changes. */
-    private void showHeroArt(int position) {
+    /** Update the cinematic poster; a canceled swap leaves the key of the bitmap still on screen. */
+    private void showHeroArt(int position, boolean returning) {
         String key = adapter.keyAt(position);
-        if (key == null) return;
+        if (key == null || (!returning && key.equals(heroArtTargetKey))) return;
+        heroArtTargetKey = key;
+        boolean same = key.equals(heroArtKey);
         heroArt.animate().cancel();
-        if (key.equals(heroArtKey)) {
-            fadeHeroArt(420);
+        if (same) {
+            fadeHeroArtIn();
             return;
         }
         Bitmap art = heroArtCache.get(key);
@@ -3451,22 +3466,23 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             art = HeroArt.from(adapter.artworkAt(position));
             if (art != null) heroArtCache.put(key, art);
         }
-        heroArtKey = key;
-        final Bitmap next = art;
-        if (!animations || reducedMotion || heroArt.getAlpha() == 0f) {
+        Bitmap next = art;
+        Runnable show = () -> {
             heroArt.setImageBitmap(next);
-            fadeHeroArt(600);
-            return;
+            heroArtKey = key;
+            fadeHeroArtIn();
+        };
+        if (!Motion.animateHome(animations, reducedMotion) || returning || heroArt.getAlpha() == 0f) {
+            show.run();
+        } else {
+            heroArt.animate().alpha(0f).setInterpolator(dockMotion).setDuration(Motion.POSTER_OUT_MS)
+                    .withEndAction(show).start();
         }
-        heroArt.animate().alpha(0f).setDuration(140).withEndAction(() -> {
-            heroArt.setImageBitmap(next);
-            heroArt.animate().alpha(heroArtAlpha).setDuration(420).start();
-        }).start();
     }
 
-    private void fadeHeroArt(int ms) {
-        if (!animations) heroArt.setAlpha(heroArtAlpha);
-        else heroArt.animate().alpha(heroArtAlpha).setDuration(reducedMotion ? Math.min(ms, Motion.REDUCED_MS) : ms).start();
+    private void fadeHeroArtIn() {
+        if (!Motion.animateHome(animations, reducedMotion)) heroArt.setAlpha(heroArtAlpha);
+        else heroArt.animate().alpha(heroArtAlpha).setInterpolator(dockMotion).setDuration(Motion.POSTER_IN_MS).start();
     }
 
     /** "Last opened yesterday, 9:40 PM", the time in white; nothing (but the same height) when it was never seen. */
@@ -3572,18 +3588,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void transitionAmbient(int color) {
-        // A rapid focus change continues from the colour actually displayed on screen.
-        stopAmbientAnimation();
         ambient.animate().cancel();
-        if (color == ambientColor) {
-            ambient.animate().alpha(1f).setDuration(180).start();
-            return;
+        ambient.setAlpha(1f);
+        if (ambientAnimator != null && ambientAnimator.isRunning() && ambientTargetColor == color) return;
+        // A rapid focus change continues from the colour currently displayed.
+        stopAmbientAnimation();
+        if (!Motion.animateHome(animations, reducedMotion) || ambient.getBackground() == null) {
+            setAmbient(color);
+        } else if (color != ambientColor) {
+            ambientTargetColor = color;
+            ambientAnimator = ValueAnimator.ofObject(new ArgbEvaluator(), ambientColor, color);
+            ambientAnimator.setDuration(Motion.GLOW_COLOR_MS);
+            ambientAnimator.addUpdateListener(animation -> setAmbient((int) animation.getAnimatedValue()));
+            ambientAnimator.start();
         }
-        ambient.animate().alpha(1f).setDuration(180).start();
-        ambientAnimator = ValueAnimator.ofObject(new ArgbEvaluator(), ambientColor, color);
-        ambientAnimator.setDuration(360);
-        ambientAnimator.addUpdateListener(animation -> setAmbient((int) animation.getAnimatedValue()));
-        ambientAnimator.start();
     }
 
     private void stopAmbientAnimation() {
@@ -3593,66 +3611,71 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
-    /**
-     * Grid tiles (every tile with dock_row false): the glow behind the grid takes the focused tile's colour; the big
-     * name above the dock does not show (every grid tile has its name underneath).
-     */
     private void showGlowOnly(int position) {
-        int color = adapter.ambientColorAt(position);
-        stopAmbientAnimation();
-        hero.animate().cancel();
-        ambient.animate().cancel();
-        hero.setAlpha(0f);
-        heroArt.animate().cancel();
-        heroArt.setAlpha(0f);
+        hideShelf();
+        if (ambientGlow) transitionAmbient(adapter.ambientColorAt(position));
+    }
+
+    private void hideShelf() {
+        if (!heroShown) return;
+        if (!Motion.animateHome(animations, reducedMotion)) {
+            resetShelf();
+            return;
+        }
         heroShown = false;
-        if (!ambientGlow) return;
-        if (!animations || reducedMotion) {
-            setAmbient(color);
-            ambient.setAlpha(1f);
+        heroArtTargetKey = null;
+        hero.animate().cancel();
+        heroArt.animate().cancel();
+        hero.animate().alpha(0f).y(heroY - Motion.TITLE_RISE_DP * density).translationX(0f)
+                .setInterpolator(dockMotion).setDuration(Motion.TITLE_OUT_MS).start();
+        heroArt.animate().alpha(0f).setInterpolator(dockMotion).setDuration(Motion.POSTER_OUT_MS).start();
+    }
+
+    private void resetShelf() {
+        heroShown = false;
+        heroArtTargetKey = null;
+        hero.animate().cancel();
+        heroArt.animate().cancel();
+        hero.setAlpha(0f);
+        hero.setY(heroY);
+        hero.setTranslationX(0f);
+        heroArt.setAlpha(0f);
+    }
+
+    private void settleShelfOnPause() {
+        if (!heroShown) {
+            resetShelf();
             return;
         }
-        if (color == ambientColor && ambient.getBackground() != null) {
-            ambient.animate().alpha(1f).setDuration(300).start();
-            return;
+        hero.animate().cancel();
+        hero.setAlpha(1f);
+        hero.setY(heroY);
+        hero.setTranslationX(0f);
+        heroArt.animate().cancel();
+        if (heroArtTargetKey != null) {
+            if (!heroArtTargetKey.equals(heroArtKey)) heroArt.setImageBitmap(heroArtCache.get(heroArtTargetKey));
+            heroArtKey = heroArtTargetKey;
+            heroArt.setAlpha(heroArtAlpha);
         }
-        // The same dip-and-swap as the dock's top shelf.
-        ambient.animate().alpha(0.35f).setDuration(ambient.getAlpha() > 0.35f ? 200 : 0).withEndAction(() -> {
-            setAmbient(color);
-            ambient.animate().alpha(1f).setDuration(500).start();
-        }).start();
     }
 
     private void hideHero() {
         if (!heroShown) return;
+        hideShelf();
         stopAmbientAnimation();
-        hero.animate().cancel();
         ambient.animate().cancel();
-        heroArt.animate().cancel();
-        heroShown = false;
-        if (animations && !reducedMotion) {
-            hero.animate().alpha(0f).setDuration(160).start();
-            if (ambientGlow) ambient.animate().alpha(0f).setDuration(300).start();
-            heroArt.animate().alpha(0f).setDuration(300).start();
-        } else {
-            hero.setAlpha(0f);
-            ambient.setAlpha(0f);
-            heroArt.setAlpha(0f);
-        }
+        if (ambientGlow && Motion.animateHome(animations, reducedMotion))
+            ambient.animate().alpha(0f).setDuration(300).start();
+        else ambient.setAlpha(0f);
     }
 
     /** Content already occupies this slot, so no dock title may remain or fade back over it. */
     private void hideHeroForContent() {
-        hideHero();
+        resetShelf();
         stopAmbientAnimation();
-        hero.animate().cancel();
         ambient.animate().cancel();
-        heroArt.animate().cancel();
-        heroShown = false;
-        hero.setAlpha(0f);
-        hero.setVisibility(View.INVISIBLE);
+        if (hero.getVisibility() == View.VISIBLE) hero.setVisibility(View.INVISIBLE);
         ambient.setAlpha(0f);
-        heroArt.setAlpha(0f);
         heroName.setText("");
     }
 
@@ -3660,6 +3683,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!glassShown) return;
         glassShown = false;
         glass.animate().cancel();
+        cancelGlassMotion();
         if (animations && !reducedMotion) glass.animate().alpha(0f).setDuration(160).start();
         else glass.setAlpha(0f);
     }
@@ -3895,6 +3919,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             int lastRowStart = ((count - 1) / COLUMNS) * COLUMNS;
             if (position >= lastRowStart) return true;
             target = Math.min(position + COLUMNS, count - 1);
+        }
+        if (dockRow && (position < COLUMNS || target < COLUMNS)) {
+            cancelPendingFocusScroll();
+            // A reversed press must stop the previous scroll even if the new row is already in place.
+            grid.stopScroll();
+            View focused = getCurrentFocus();
+            if (grid.findViewHolderForAdapterPosition(adapter.focusablePosition(target)) == null
+                    && focused != null && grid.findContainingItemView(focused) != null) {
+                // Focus search can lay out the adjacent row just beyond the viewport before we focus its tile.
+                grid.focusSearch(focused, keyCode == KeyEvent.KEYCODE_DPAD_UP ? View.FOCUS_UP : View.FOCUS_DOWN);
+            }
         }
         focusTile(target);
         // The default focus search clicks for Left/Right; Up/Down are handled here, so click for them too.

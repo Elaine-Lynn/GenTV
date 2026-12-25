@@ -421,12 +421,6 @@
          here or with "reduced_motion": true in a theme's config.json; false keeps the normal motion. -->
     <bool name="reduced_motion">false</bool>
 
-    <!-- The glass highlight springs past the tile it moves to and the focused tile zooms past its size
-         before settling. false: both go straight there, with no bounce, while scrolling stays smooth
-         (reduced_motion also removes the overshoot, but scrolls in one jump). Can also be set with
-         "focus_overshoot" in a theme's config.json. -->
-    <bool name="focus_overshoot">true</bool>
-
     <!-- One line under the clock: CPU, free memory and free storage. Off by default; a theme can set
          "show_stats": true. Nothing is read, and the clock does not move, while this is false. -->
     <bool name="show_stats">false</bool>

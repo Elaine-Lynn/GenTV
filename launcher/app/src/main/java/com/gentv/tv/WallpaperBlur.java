@@ -15,7 +15,8 @@ import java.io.IOException;
 final class WallpaperBlur {
     private static final int WIDTH = 192;
     private static final int HEIGHT = 108;
-    private static final int RADIUS = 7;
+    static final int RADIUS = 5;
+    static final double DIM = 0.88;
 
     private WallpaperBlur() { }
 
@@ -93,7 +94,7 @@ final class WallpaperBlur {
     }
 
     private static Bitmap blurDecoded(Bitmap source) {
-        return blurDecoded(source, WIDTH, HEIGHT, RADIUS, 0.78);
+        return blurDecoded(source, WIDTH, HEIGHT, RADIUS, DIM);
     }
 
     private static Bitmap blurDecoded(Bitmap source, int width, int height, int radius, double dim) {

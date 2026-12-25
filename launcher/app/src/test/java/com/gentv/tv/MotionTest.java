@@ -5,10 +5,55 @@ import androidx.dynamicanimation.animation.SpringFrames;
 
 import org.junit.Test;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-/** Reduced motion's spring: no bounce, and settled within 5 frames at 60 Hz for any move on a 1080p screen. */
 public class MotionTest {
+
+    @Test
+    public void dockAndShelfUseSoftMotionTimings() {
+        assertEquals(240, Motion.dockScrollMs(false));
+        assertEquals(220, Motion.dockScrollMs(true));
+        assertEquals(180, Motion.TITLE_OUT_MS);
+        assertEquals(200, Motion.TITLE_IN_MS);
+        assertEquals(6f, Motion.TITLE_RISE_DP, 0f);
+        assertEquals(200, Motion.POSTER_OUT_MS);
+        assertEquals(220, Motion.POSTER_IN_MS);
+    }
+
+    @Test
+    public void backdropUsesLighterBlurAndShortTransitions() {
+        assertEquals(5, WallpaperBlur.RADIUS);
+        assertEquals(0.88, WallpaperBlur.DIM, 0.0);
+        assertEquals(200, Motion.BLUR_IN_MS);
+        assertEquals(180, Motion.BLUR_OUT_MS);
+        assertEquals(220, Motion.GLOW_COLOR_MS);
+    }
+
+    @Test
+    public void cardFocusUsesGentleScaleAndLift() {
+        assertEquals(170, Motion.cardMs(true, true, false));
+        assertEquals(130, Motion.cardMs(false, true, false));
+        assertEquals(1.06f, Motion.cardScale(true, false), 0f);
+        assertEquals(1.08f, Motion.cardScale(true, true), 0f);
+        assertEquals(-2f, Motion.CARD_LIFT_DP, 0f);
+        assertEquals(4f, Motion.CARD_ELEVATION_DP, 0f);
+        assertEquals(1.015f, Motion.BANNER_SCALE, 0f);
+    }
+
+    @Test
+    public void disabledAndReducedMotionUseTheirOwnPaths() {
+        assertTrue(Motion.animateHome(true, false));
+        assertFalse(Motion.animateHome(true, true));
+        assertFalse(Motion.animateHome(false, false));
+        assertFalse(Motion.animateHome(false, true));
+        assertEquals(0, Motion.cardMs(true, false, false));
+        assertEquals(0, Motion.cardMs(false, false, true));
+        assertEquals(1f, Motion.cardScale(false, true), 0f);
+        assertEquals(90, Motion.cardMs(true, true, true));
+        assertEquals(60, Motion.cardMs(false, true, true));
+    }
 
     @Test
     public void reducedSpringSettlesWithinFiveFrames() {

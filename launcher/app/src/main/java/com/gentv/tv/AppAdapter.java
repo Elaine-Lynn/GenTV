@@ -25,7 +25,6 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewOutlineProvider;
 import android.view.animation.DecelerateInterpolator;
-import android.view.animation.OvershootInterpolator;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -228,8 +227,6 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     private final boolean showHomeSettings;
     /** Calmer motion for weak GPUs (config.xml, reduced_motion): no overshoot, shorter fades. */
     private final boolean reducedMotion;
-    /** The focus zoom may overshoot (config.xml, focus_overshoot). */
-    private final boolean focusOvershoot;
     /** Package to the action its tile sends instead of the start screen (config.xml, launch_actions). */
     private final Map<String, String> launchActions;
     /** Hold OK opens the activity's tile menu (config.xml, tile_menu); false opens App info, as before. */
@@ -256,7 +253,6 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         this.advancedEffects = cfg.animations && cfg.advancedEffects;
         this.showHomeSettings = cfg.showHomeSettingsShortcut;
         this.reducedMotion = cfg.reducedMotion;
-        this.focusOvershoot = cfg.focusOvershoot;
         this.rowsBelowDock = cfg.rowsBelowDock;
         this.dockTitle = cfg.dockTitle;
         this.dockRow = cfg.dockRow;
@@ -626,7 +622,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             iconLp.width = iconLp.height = Math.round(90f * density * scale);
             icon.setLayoutParams(iconLp);
         }
-        return new Holder(v, listener, animations, advancedEffects, reducedMotion, restNameAlpha, focusOvershoot);
+        return new Holder(v, listener, animations, advancedEffects, reducedMotion, restNameAlpha);
     }
 
     @Override
@@ -652,15 +648,22 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         boolean dockKind = dockRow && (singleRow || position < dockSize);
         h.name.setVisibility(dockKind && restNameAlpha == 0f ? View.INVISIBLE : View.VISIBLE);
         boolean focused = h.card.isFocused();   // a rebind after reload() can hit the focused tile
+        h.card.animate().cancel();
+        h.banner.animate().cancel();
+        h.name.animate().cancel();
+        float density = h.card.getResources().getDisplayMetrics().density;
         h.name.setAlpha(focused ? 1f : restNameAlpha);
-        h.card.setScaleX(focused && animations ? focusScale() : 1f);
-        h.card.setScaleY(focused && animations ? focusScale() : 1f);
-        h.card.setTranslationY(focused && advancedEffects ? -4f * ctx.getResources().getDisplayMetrics().density : 0f);
+        h.name.setTranslationY(!animations ? 0f : (focused ? 4f : -6f) * density);
+        float scale = focused ? focusScale() : 1f;
+        h.card.setScaleX(scale);
+        h.card.setScaleY(scale);
+        h.card.setTranslationY(focused && advancedEffects ? Motion.CARD_LIFT_DP * density : 0f);
         if (android.os.Build.VERSION.SDK_INT >= 21) {
-            h.card.setTranslationZ(focused && advancedEffects ? 8f * ctx.getResources().getDisplayMetrics().density : 0f);
+            h.card.setTranslationZ(focused && advancedEffects ? Motion.CARD_ELEVATION_DP * density : 0f);
         }
-        h.banner.setScaleX(focused && advancedEffects ? 1.035f : 1f);
-        h.banner.setScaleY(focused && advancedEffects ? 1.035f : 1f);
+        float bannerScale = focused && advancedEffects && !reducedMotion ? Motion.BANNER_SCALE : 1f;
+        h.banner.setScaleX(bannerScale);
+        h.banner.setScaleY(bannerScale);
         // A fully opaque banner covers the whole card (centerCrop), so the card's own fill under it is drawn for
         // nothing on every frame; keep it under banners with transparent parts and under icon tiles.
         h.card.setBackground(e.banner != null && e.banner.getOpacity() == PixelFormat.OPAQUE ? null : h.cardBackground);
@@ -986,12 +989,11 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     }
 
     float focusScale() {
-        return !animations ? 1f : advancedEffects ? 1.12f : 1.10f;
+        return Motion.cardScale(animations, advancedEffects);
     }
 
     private float artworkScale() {
-        return focusScale() * (advancedEffects ? 1.035f : 1f)
-                * (animations && focusOvershoot && !reducedMotion ? 1.10f : 1f);
+        return focusScale() * (advancedEffects ? Motion.BANNER_SCALE : 1f);
     }
 
     String artworkStats() { return bannerCache.stats(); }
@@ -1225,10 +1227,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         final boolean reducedMotion;
         /** Alpha of the name while the tile is not focused (always_show_names). */
         final float restNameAlpha;
-        final boolean overshoot;
 
         Holder(View v, TileListener listener, boolean animations, boolean advancedEffects,
-               boolean reducedMotion, float restNameAlpha, boolean overshoot) {
+               boolean reducedMotion, float restNameAlpha) {
             super(v);
             card = v.findViewById(R.id.card);
             cardBackground = card.getBackground();
@@ -1239,7 +1240,6 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             this.advancedEffects = advancedEffects;
             this.reducedMotion = reducedMotion;
             this.restNameAlpha = restNameAlpha;
-            this.overshoot = overshoot;
 
             final float density = v.getResources().getDisplayMetrics().density;
             if (android.os.Build.VERSION.SDK_INT >= 21) {
@@ -1265,8 +1265,10 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 view.animate().cancel();
                 banner.animate().cancel();
                 name.animate().cancel();
-                float scale = !animations ? 1f : advancedEffects ? 1.12f : 1.10f;
-                float s = focused ? scale : 1f;
+                float scale = focused ? Motion.cardScale(animations, advancedEffects) : 1f;
+                float lift = focused && advancedEffects ? Motion.CARD_LIFT_DP * density : 0f;
+                float elevation = focused && advancedEffects ? Motion.CARD_ELEVATION_DP * density : 0f;
+                int duration = Motion.cardMs(focused, animations, reducedMotion);
                 if (!animations) {
                     view.setScaleX(1f);
                     view.setScaleY(1f);
@@ -1279,10 +1281,8 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 } else if (reducedMotion) {
                     // A short zoom with no hardware layer: building a layer for so short an animation costs more
                     // frames than it saves. The name just appears instead of fading.
-                    CompatApi.translationZ(view.animate().scaleX(s).scaleY(s)
-                            .translationY(focused && advancedEffects ? -4f * density : 0f),
-                            focused && advancedEffects ? 8f * density : 0f)
-                            .setDuration(focused ? Motion.REDUCED_MS : 60)
+                    CompatApi.translationZ(view.animate().scaleX(scale).scaleY(scale).translationY(lift), elevation)
+                            .setDuration(duration)
                             .setInterpolator(new DecelerateInterpolator())
                             .start();
                     name.setAlpha(focused ? 1f : restNameAlpha);
@@ -1291,18 +1291,13 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                     // Only on focus: snapping it back to -6dp while it fades out would jump it up over the tile.
                     if (focused) name.setTranslationY(density * 4f);
                 } else {
-                    CompatApi.translationZ(view.animate().scaleX(s).scaleY(s)
-                            .translationY(focused && advancedEffects ? -4f * density : 0f),
-                            focused && advancedEffects ? 8f * density : 0f)
-                            // Short enough to finish with the glass (about 220-250 ms) and before the next key of a
-                            // quick run of presses; the longer zoom kept the screen moving well after the press.
-                            .setDuration(advancedEffects ? (focused ? 190 : 140) : (focused ? 200 : 140))
-                            .setInterpolator(focused && !overshoot ? new DecelerateInterpolator(1.5f)
-                                    : new OvershootInterpolator(focused ? (advancedEffects ? 0.6f : 1.0f) : 0f))
-                            .withLayer().start();
+                    DecelerateInterpolator easeOut = new DecelerateInterpolator(1.5f);
+                    CompatApi.translationZ(view.animate().scaleX(scale).scaleY(scale).translationY(lift), elevation)
+                            .setDuration(duration).setInterpolator(easeOut).withLayer().start();
                     if (advancedEffects) {
-                        banner.animate().scaleX(focused ? 1.035f : 1f).scaleY(focused ? 1.035f : 1f)
-                                .setDuration(200).start();
+                        float bannerScale = focused ? Motion.BANNER_SCALE : 1f;
+                        banner.animate().scaleX(bannerScale).scaleY(bannerScale)
+                                .setDuration(duration).setInterpolator(easeOut).start();
                     }
                     name.animate().alpha(focused ? 1f : restNameAlpha)
                             .translationY(focused ? density * 4f : -density * 6f)
