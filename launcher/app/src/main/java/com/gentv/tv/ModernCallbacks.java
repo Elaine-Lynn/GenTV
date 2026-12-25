@@ -32,10 +32,10 @@ final class ModernCallbacks {
         @Override public void onLost(@NonNull Network network) { refreshNetwork(); }
     };
     private final TvInputManager.TvInputCallback inputCallback = new TvInputManager.TvInputCallback() {
-        @Override public void onInputAdded(String id) { home.runOnUiThread(home::updateInputsButton); }
-        @Override public void onInputRemoved(String id) { home.runOnUiThread(home::updateInputsButton); }
-        @Override public void onInputStateChanged(String id, int state) { home.runOnUiThread(home::updateInputsButton); }
-        @Override public void onInputUpdated(String id) { home.runOnUiThread(home::updateInputsButton); }
+        @Override public void onInputAdded(String id) { home.onTvInputsChanged(); }
+        @Override public void onInputRemoved(String id) { home.onTvInputsChanged(); }
+        @Override public void onInputStateChanged(String id, int state) { home.onTvInputsChanged(); }
+        @Override public void onInputUpdated(String id) { home.onTvInputsChanged(); }
     };
     private ConnectivityManager connectivity;
     private TvInputManager inputs;
@@ -48,8 +48,13 @@ final class ModernCallbacks {
     private void refreshNetwork() { handler.post(home::updateWifiLabel); }
 
     void start() {
-        inputs = (TvInputManager) home.getSystemService(Context.TV_INPUT_SERVICE);
-        if (inputs != null) inputs.registerCallback(inputCallback, handler);
+        try {
+            inputs = (TvInputManager) home.getSystemService(Context.TV_INPUT_SERVICE);
+            if (inputs != null) inputs.registerCallback(inputCallback, handler);
+        } catch (RuntimeException unavailable) {
+            // Some firmware restricts the framework service. Input detection can still use its native routes.
+            inputs = null;
+        }
         connectivity = CompatApi.service(home, ConnectivityManager.class);
         if (connectivity == null) return;
         if (Build.VERSION.SDK_INT >= 24) connectivity.registerDefaultNetworkCallback(networkCallback);
