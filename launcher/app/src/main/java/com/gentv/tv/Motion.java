@@ -16,6 +16,7 @@ final class Motion {
     static final int POSTER_IN_MS = 220;
     static final int BLUR_IN_MS = 200;
     static final int BLUR_OUT_MS = 180;
+    static final int GLOW_IN_MS = 180;
     static final int GLOW_COLOR_MS = 220;
     static final float CARD_LIFT_DP = -2f;
     static final float CARD_ELEVATION_DP = 4f;
@@ -37,6 +38,25 @@ final class Motion {
 
     static int dockScrollMs(boolean returning) {
         return returning ? 220 : 240;
+    }
+
+    static int dockParkingDelta(int offset, int tolerance, boolean returning, boolean parking) {
+        return !parking && (returning || Math.abs(offset) > tolerance) ? offset : 0;
+    }
+
+    static boolean animateImageSwap(boolean animate, boolean imageChanges, float alpha) {
+        return animate && imageChanges && alpha > 0f;
+    }
+
+    enum BlurUpdate { CLEAR, SHOW, BLEND }
+
+    static BlurUpdate blurUpdate(boolean frameReady, boolean animate, boolean hasOldFrame, float alpha) {
+        if (!frameReady) return BlurUpdate.CLEAR;
+        return animateImageSwap(animate, hasOldFrame, alpha) ? BlurUpdate.BLEND : BlurUpdate.SHOW;
+    }
+
+    static boolean fadeInGlow(boolean animate, float alpha) {
+        return animate && alpha < 1f;
     }
 
     static Interpolator dockInterpolator() {

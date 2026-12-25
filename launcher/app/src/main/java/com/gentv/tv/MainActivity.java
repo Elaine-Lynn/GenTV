@@ -33,6 +33,7 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
 import android.media.tv.TvContract;
 import android.media.tv.TvInputInfo;
 import android.media.tv.TvInputManager;
@@ -160,6 +161,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     static int COLUMNS = 4;
     /** Where the first row's top sits when it has focus, for restoring the dock title after content ends. */
     private float lastContentDockTop;
+    private boolean dockParking;
     private boolean rtlAppGrid;
     private static final long MINUTE_MS = 60_000L;
     private static final long STATS_MS = 10_000L;
@@ -279,6 +281,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private int ambientColor = -1;
     private ValueAnimator ambientAnimator;
     private int ambientTargetColor;
+    private boolean ambientShowing;
     private boolean heroShown;
     private float heroY;
     private boolean animations;
@@ -838,6 +841,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
         // Keep the glass glued to its tile while the grid scrolls.
         grid.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override
+            public void onScrollStateChanged(@NonNull RecyclerView rv, int newState) {
+                if (dockParking && newState == RecyclerView.SCROLL_STATE_IDLE) finishDockParking();
+            }
+
             @Override
             public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
                 if (dy != 0) updateWallpaperScrollState();
@@ -1544,6 +1552,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         resetShelf();
         stopAmbientAnimation();
         ambient.animate().cancel();
+        ambientShowing = false;
         ambient.setAlpha(0f);
     }
 
@@ -1707,6 +1716,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         stopAmbientAnimation();
         ambient.animate().cancel();
+        ambientShowing = false;
         settleShelfOnPause();
         cancelGlassMotion();
         if (glassShown) {
@@ -1880,8 +1890,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         Bitmap frame = wallpaperFrameForBlur();
         if (videoWallpaper.usesSmallHeap()) videoWallpaper.stop();
         else videoWallpaper.pause();
-        // Reversing a fade-out can keep using its bitmap while a fresh frame is prepared.
-        if (blurredWallpaper.getDrawable() != null) showWallpaperBlur();
+        // A visible frame can carry the reversal until the worker has prepared its replacement.
+        if (frame != null && blurredWallpaper.getDrawable() != null) showWallpaperBlur();
         renderWallpaperBlur(frame, generation);
     }
 
@@ -1918,38 +1928,77 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void renderWallpaperBlur(Bitmap frame, int generation) {
         String backdropSource = WallpaperBackdrop.sourceKey(this);
+        if (frame == null) {
+            applyWallpaperBlur(null, generation, backdropSource);
+            return;
+        }
         wallpaperBlurWorker.execute(() -> {
             Bitmap result = null;
             try {
-                if (frame != null) result = WallpaperBlur.fromFrame(frame);
+                result = WallpaperBlur.fromFrame(frame);
             } catch (RuntimeException | OutOfMemoryError failure) {
                 // Blur is optional. Keep Home usable when an older TV runs short of bitmap heap.
                 android.util.Log.w("GenTV.Wallpaper", "Cannot blur the displayed wallpaper", failure);
-                if (frame != null && !frame.isRecycled()) frame.recycle();
+                if (!frame.isRecycled()) frame.recycle();
             }
             Bitmap ready = result;
             // Not root.post: before Android 7 a view that is not in a window yet silently drops what another thread
             // posts, and a rebuilt Home then waited for this blur forever, without its control centre and video.
-            handler.post(() -> {
-                if (isDestroyed() || !wallpaperBlurred || generation != wallpaperBlurGeneration
-                        || Config.settingsChanged(wallpaperRevision, settingsRevision())) {
-                    if (BuildConfig.DEBUG) android.util.Log.d("GenTV.Wallpaper", "Dropped a stale wallpaper blur");
-                    if (ready != null) ready.recycle();
-                    return;
-                }
-                wallpaperBlurReady = true;
-                if (ready == null) {
-                    root.post(this::reopenToolboxIfPending);
-                    return;
-                }
-                boolean firstFrame = blurredWallpaper.getDrawable() == null;
-                blurredWallpaper.setImageBitmap(ready);
-                if (firstFrame) showWallpaperBlur();
-                if (BuildConfig.DEBUG) android.util.Log.d("GenTV.Wallpaper", "Rendered wallpaper blur");
-                WallpaperBackdrop.fromHome(this, ready, backdropSource);
-                if (getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX)) root.postOnAnimation(this::reopenToolboxIfPending);
-            });
+            handler.post(() -> applyWallpaperBlur(ready, generation, backdropSource));
         });
+    }
+
+    private void applyWallpaperBlur(Bitmap ready, int generation, String backdropSource) {
+        if (isDestroyed() || !wallpaperBlurred || generation != wallpaperBlurGeneration
+                || Config.settingsChanged(wallpaperRevision, settingsRevision())) {
+            if (BuildConfig.DEBUG) android.util.Log.d("GenTV.Wallpaper", "Dropped a stale wallpaper blur");
+            if (ready != null) ready.recycle();
+            return;
+        }
+        Drawable previous = blurredWallpaper.getDrawable();
+        boolean reopeningToolbox = getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX);
+        boolean animate = Motion.animateHome(animations, reducedMotion) && !reopeningToolbox;
+        Motion.BlurUpdate update = Motion.blurUpdate(ready != null, animate, previous != null, blurredWallpaper.getAlpha());
+        if (update == Motion.BlurUpdate.CLEAR) {
+            wallpaperBlurReady = true;
+            blurredWallpaper.animate().cancel();
+            clearWallpaperBlur();
+            root.post(this::reopenToolboxIfPending);
+            return;
+        }
+        if (update == Motion.BlurUpdate.BLEND && previous instanceof LayerDrawable) {
+            // Finish the active blend before introducing a third frame. The retry still checks ownership.
+            handler.postDelayed(() -> applyWallpaperBlur(ready, generation, backdropSource), Motion.BLUR_IN_MS);
+            return;
+        }
+        wallpaperBlurReady = true;
+        if (update == Motion.BlurUpdate.BLEND) {
+            blendWallpaperBlur(previous, ready);
+        } else {
+            blurredWallpaper.setImageBitmap(ready);
+            if (previous == null || reopeningToolbox) showWallpaperBlur();
+        }
+        if (BuildConfig.DEBUG) android.util.Log.d("GenTV.Wallpaper", "Rendered wallpaper blur");
+        WallpaperBackdrop.fromHome(this, ready, backdropSource);
+        if (reopeningToolbox) root.postOnAnimation(this::reopenToolboxIfPending);
+    }
+
+    private void blendWallpaperBlur(Drawable previous, Bitmap ready) {
+        // Keep the old frame opaque beneath the new one, so the raw video cannot shine through the blend.
+        BitmapDrawable next = new BitmapDrawable(getResources(), ready);
+        next.setAlpha(0);
+        LayerDrawable blend = new LayerDrawable(new Drawable[]{previous, next});
+        blurredWallpaper.setImageDrawable(blend);
+        ValueAnimator fade = ValueAnimator.ofInt(0, 255);
+        fade.setInterpolator(dockMotion);
+        fade.setDuration(Motion.BLUR_IN_MS);
+        fade.addUpdateListener(animation -> next.setAlpha((int) animation.getAnimatedValue()));
+        fade.addListener(new AnimatorListenerAdapter() {
+            @Override public void onAnimationEnd(Animator animation) {
+                if (blurredWallpaper.getDrawable() == blend) blurredWallpaper.setImageDrawable(next);
+            }
+        });
+        fade.start();
     }
 
     private void loadHomeKeyMappings(Config config) {
@@ -3119,17 +3168,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             // Dock: park it at the bottom of the screen and show the top shelf for this app. In a single row
             // every tile is in the dock's row, which never scrolls vertically.
             int decoratedTop = item.getTop() - (int) (6 * density);
-            int dy = decoratedTop - grid.getPaddingTop();
-            // A 1px mismatch used to start a scroll on every dock move. Only scroll when the row is
-            // actually off; reduced motion does it in one jump so it does not fight the highlight.
-            boolean scroll = !singleRow && (returningToDock ? dy != 0 : Math.abs(dy) > (int) (8 * density));
-            if (scroll) {
-                if (!Motion.animateHome(animations, reducedMotion) || restoringWallpaperLayout || settlingLayout)
-                    grid.scrollBy(0, dy);
-                else grid.smoothScrollBy(0, dy, dockMotion, Motion.dockScrollMs(true));
-            }
-            contentDockTop = scroll ? r.top - dy : r.top;
+            int offset = decoratedTop - grid.getPaddingTop();
+            int dy = singleRow ? 0 : Motion.dockParkingDelta(offset, (int) (8 * density), returningToDock, dockParking);
+            // Horizontal focus changes share the active scroll's landing point, even on its last few pixels.
+            contentDockTop = dockParking ? lastContentDockTop : r.top - dy;
             lastContentDockTop = contentDockTop;
+            if (dy != 0) {
+                if (!Motion.animateHome(animations, reducedMotion) || restoringWallpaperLayout || settlingLayout) {
+                    grid.scrollBy(0, dy);
+                    contentDockTop = lastContentDockTop = dockCardTop(card);
+                } else {
+                    dockParking = true;
+                    grid.smoothScrollBy(0, dy, dockMotion, Motion.dockScrollMs(true));
+                }
+            }
             // A Gen extension goes straight to its content: showing its name first and then swapping it for
             // the content was jarring. contentEnded restores the name if no content arrives.
             String focusedKey = adapter.keyAt(position);
@@ -3157,6 +3209,26 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             // Below the first row the content stays and scrolls with the dock (see the grid scroll listener).
         }
+    }
+
+    private float dockCardTop(View card) {
+        tileRect.set(0, 0, card.getWidth(), card.getHeight());
+        root.offsetDescendantRectToMyCoords(card, tileRect);
+        return tileRect.top;
+    }
+
+    private void finishDockParking() {
+        dockParking = false;
+        int position = focusedTilePosition();
+        View card = getCurrentFocus();
+        if (position < 0 || position >= COLUMNS || !CompatApi.isDescendantOf(root, card)) return;
+        lastContentDockTop = dockCardTop(card);
+        if (!heroShown) return;
+        float y = dockTitleY(lastContentDockTop);
+        if (y == heroY) return;
+        heroY = y;
+        // Retarget only Y so an in-flight title fade or horizontal slide can finish.
+        hero.animate().y(y).setInterpolator(dockMotion).setDuration(Motion.TITLE_IN_MS).start();
     }
 
     /**
@@ -3352,6 +3424,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     // ---- top shelf -------------------------------------------------------------------------------
 
+    private float dockTitleY(float dockTopInRoot) {
+        return dockTopInRoot - 40 * density - hero.getHeight();
+    }
+
     private void showHero(int position, float dockTopInRoot) {
         String key = adapter.keyAt(position);
         if (homeContent != null && homeContent.visible() && key != null
@@ -3361,12 +3437,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         if (hero.getVisibility() == View.INVISIBLE) hero.setVisibility(View.VISIBLE);
         String label = adapter.labelAt(position);
-        float y = dockTopInRoot - 14 * density - 26 * density - hero.getHeight();
+        float y = dockTitleY(dockTopInRoot);
         float previousY = heroY;
         heroY = y;
         boolean returning = !heroShown;
         boolean changed = !label.contentEquals(heroName.getText());
-        if (cinematic && heroArtAlpha > 0f) showHeroArt(position, returning);
+        if (cinematic && heroArtAlpha > 0f) showHeroArt(position);
 
         if (!Motion.animateHome(animations, reducedMotion)) {
             hero.animate().cancel();
@@ -3451,33 +3527,28 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /** Update the cinematic poster; a canceled swap leaves the key of the bitmap still on screen. */
-    private void showHeroArt(int position, boolean returning) {
+    private void showHeroArt(int position) {
         String key = adapter.keyAt(position);
-        if (key == null || (!returning && key.equals(heroArtTargetKey))) return;
+        if (key == null || key.equals(heroArtTargetKey)) return;
         heroArtTargetKey = key;
         boolean same = key.equals(heroArtKey);
         heroArt.animate().cancel();
-        if (same) {
-            fadeHeroArtIn();
-            return;
-        }
-        Bitmap art = heroArtCache.get(key);
-        if (art == null) {
-            art = HeroArt.from(adapter.artworkAt(position));
+        if (!same && !heroArtCache.containsKey(key)) {
+            Bitmap art = HeroArt.from(adapter.artworkAt(position));
             if (art != null) heroArtCache.put(key, art);
         }
-        Bitmap next = art;
         Runnable show = () -> {
-            heroArt.setImageBitmap(next);
-            heroArtKey = key;
+            if (!key.equals(heroArtTargetKey)) return;
+            if (!same) {
+                heroArt.setImageBitmap(heroArtCache.get(key));
+                heroArtKey = key;
+            }
             fadeHeroArtIn();
         };
-        if (!Motion.animateHome(animations, reducedMotion) || returning || heroArt.getAlpha() == 0f) {
-            show.run();
-        } else {
+        if (Motion.animateImageSwap(Motion.animateHome(animations, reducedMotion), !same, heroArt.getAlpha())) {
             heroArt.animate().alpha(0f).setInterpolator(dockMotion).setDuration(Motion.POSTER_OUT_MS)
                     .withEndAction(show).start();
-        }
+        } else show.run();
     }
 
     private void fadeHeroArtIn() {
@@ -3588,12 +3659,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void transitionAmbient(int color) {
-        ambient.animate().cancel();
-        ambient.setAlpha(1f);
+        boolean animate = Motion.animateHome(animations, reducedMotion);
+        if (!ambientShowing) {
+            ambient.animate().cancel();
+            if (Motion.fadeInGlow(animate, ambient.getAlpha()))
+                ambient.animate().alpha(1f).setInterpolator(dockMotion).setDuration(Motion.GLOW_IN_MS).start();
+            else ambient.setAlpha(1f);
+            ambientShowing = true;
+        }
         if (ambientAnimator != null && ambientAnimator.isRunning() && ambientTargetColor == color) return;
         // A rapid focus change continues from the colour currently displayed.
         stopAmbientAnimation();
-        if (!Motion.animateHome(animations, reducedMotion) || ambient.getBackground() == null) {
+        if (!animate || ambient.getBackground() == null) {
             setAmbient(color);
         } else if (color != ambientColor) {
             ambientTargetColor = color;
@@ -3664,6 +3741,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         hideShelf();
         stopAmbientAnimation();
         ambient.animate().cancel();
+        ambientShowing = false;
         if (ambientGlow && Motion.animateHome(animations, reducedMotion))
             ambient.animate().alpha(0f).setDuration(300).start();
         else ambient.setAlpha(0f);
@@ -3674,6 +3752,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         resetShelf();
         stopAmbientAnimation();
         ambient.animate().cancel();
+        ambientShowing = false;
         if (hero.getVisibility() == View.VISIBLE) hero.setVisibility(View.INVISIBLE);
         ambient.setAlpha(0f);
         heroName.setText("");
@@ -4365,7 +4444,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
         }
         // Not laid out yet: scroll there, then focus once the scroll settles (in one jump while Home settles).
-        if (!animations || settlingLayout) {
+        if (!Motion.animateHome(animations, reducedMotion) || settlingLayout) {
             grid.scrollToPosition(pos);
             grid.post(() -> {
                 if (isFinishing() || isDestroyed()) return;

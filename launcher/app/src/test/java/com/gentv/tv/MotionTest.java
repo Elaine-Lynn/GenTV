@@ -28,7 +28,47 @@ public class MotionTest {
         assertEquals(0.88, WallpaperBlur.DIM, 0.0);
         assertEquals(200, Motion.BLUR_IN_MS);
         assertEquals(180, Motion.BLUR_OUT_MS);
+        assertEquals(180, Motion.GLOW_IN_MS);
         assertEquals(220, Motion.GLOW_COLOR_MS);
+    }
+
+    @Test
+    public void horizontalDockFocusDoesNotRestartAnActiveReturn() {
+        int tolerance = 8;
+        for (int remaining = 1; remaining <= tolerance; remaining++) {
+            assertEquals(-remaining, Motion.dockParkingDelta(-remaining, tolerance, true, false));
+            assertEquals(0, Motion.dockParkingDelta(-remaining, tolerance, false, true));
+        }
+        assertEquals(0, Motion.dockParkingDelta(-24, tolerance, false, true));
+        assertEquals(0, Motion.dockParkingDelta(-1, tolerance, false, false));
+        assertEquals(-24, Motion.dockParkingDelta(-24, tolerance, false, false));
+    }
+
+    @Test
+    public void onlyADifferentVisiblePosterNeedsToFadeOutBeforeItsSwap() {
+        assertFalse(Motion.animateImageSwap(true, false, 0.25f));
+        assertTrue(Motion.animateImageSwap(true, true, 0.25f));
+        assertFalse(Motion.animateImageSwap(true, true, 0f));
+        assertFalse(Motion.animateImageSwap(false, true, 0.25f));
+    }
+
+    @Test
+    public void blurRefreshBlendsVisibleFramesAndClearsFailedCaptures() {
+        assertEquals(Motion.BlurUpdate.BLEND, Motion.blurUpdate(true, true, true, 0.25f));
+        assertEquals(Motion.BlurUpdate.SHOW, Motion.blurUpdate(true, true, true, 0f));
+        assertEquals(Motion.BlurUpdate.SHOW, Motion.blurUpdate(true, true, false, 0f));
+        assertEquals(Motion.BlurUpdate.SHOW, Motion.blurUpdate(true, false, true, 0.25f));
+        assertEquals(Motion.BlurUpdate.CLEAR, Motion.blurUpdate(false, true, true, 0.25f));
+        assertEquals(Motion.BlurUpdate.CLEAR, Motion.blurUpdate(false, false, false, 0f));
+    }
+
+    @Test
+    public void glowFadesBackFromItsCurrentAlphaOnlyWithFullMotion() {
+        assertTrue(Motion.fadeInGlow(Motion.animateHome(true, false), 0f));
+        assertTrue(Motion.fadeInGlow(Motion.animateHome(true, false), 0.45f));
+        assertFalse(Motion.fadeInGlow(Motion.animateHome(true, false), 1f));
+        assertFalse(Motion.fadeInGlow(Motion.animateHome(true, true), 0f));
+        assertFalse(Motion.fadeInGlow(Motion.animateHome(false, false), 0f));
     }
 
     @Test
