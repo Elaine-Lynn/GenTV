@@ -67,6 +67,12 @@
     <string name="live_tv">电视直播</string>
     <string name="no_inputs">未找到输入源</string>
     <string name="more_inputs">更多输入源</string>
+    <string name="input_shelf_controls">←→ 选择 · 确认 切换 · 返回 关闭</string>
+    <string name="input_shelf_disconnected">未连接</string>
+    <string name="input_shelf_av">AV 输入</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="other">%d 个已连接</item>
+    </plurals>
     <string name="good_morning">早上好</string>
     <string name="good_afternoon">下午好</string>
     <string name="good_evening">晚上好</string>

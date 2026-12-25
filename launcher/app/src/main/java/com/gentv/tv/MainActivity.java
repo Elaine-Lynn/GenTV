@@ -379,9 +379,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private final TileRefresh tileRefresh = new TileRefresh();
     /** PackageManager's change counter at the last rebuild, to catch a package broadcast that never arrived. */
     private int packageSequence;
-    /** The Inputs or Module cards dropdown while one is open, so onPause can close it. */
+    /** The active Home popup, dismissed when the activity pauses. */
     private PopupWindow openPopup;
-    private final DialogSlot<Dialog> legacyInputsDialog = new DialogSlot<>(Dialog::dismiss);
+    private InputShelf inputShelf;
+    private final Runnable refreshInputShelf = this::refreshOpenInputShelf;
+    private final DialogSlot<Dialog> sourceInputsDialog = new DialogSlot<>(Dialog::dismiss);
     /** Reorder mode is on (top-bar button). */
     private boolean reordering;
     /** Key of the tile being carried in reorder mode, or null. */
@@ -888,7 +890,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
         btnInputs = findViewById(R.id.btnInputs);
         View btnSettings = findViewById(R.id.btnSettings);
-        btnInputs.setOnClickListener(v -> showInputs());
+        btnInputs.setOnClickListener(this::showInputs);
         btnWifi.setOnClickListener(v -> openNetworkPill());
         btnVpn.setOnClickListener(v -> openVpnPill());
         btnWifi.setOnLongClickListener(v -> {
@@ -1086,7 +1088,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             registerReceiver(legacyNetworkReceiver, new IntentFilter(ConnectivityManager.CONNECTIVITY_ACTION));
         }
         // Not after recreate(): the launch intent survives it and would open the settings again.
-        if (savedInstanceState == null && !ChildLock.locked(this) && !openLauncherSettingsIfAsked(getIntent())) {
+        if (savedInstanceState == null && !ChildLock.locked(this) && !openInputPreviewIfAsked(getIntent())
+                && !openLauncherSettingsIfAsked(getIntent())) {
             openInputsIfAsked(getIntent());
         }
     }
@@ -1105,39 +1108,63 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
-    /**
-     * VIEW_INPUTS, forwarded by InputsRequestActivity while handle_view_inputs is on: open the Inputs menu once
-     * the pill is on screen. The intent is replaced so a later recreate() does not
-     * open it again. A hidden header button must not suppress a request from Settings.
-     * top_menu hides the pill, so the list hangs under the gear there, as in showInputs().
-     */
+    /** Open requests from Settings even if the optional Inputs pill is hidden. */
     private boolean openInputsIfAsked(Intent intent) {
         if (intent == null || !ACTION_VIEW_INPUTS.equals(intent.getAction())) return false;
         setIntent(new Intent(Intent.ACTION_MAIN));
-        View anchor = inputsAnchor();
-        if (CompatApi.laidOut(anchor)) {
-            // Android 9 delivers a new intent to a paused activity with a brief resume and pause around it, and
-            // onPause() closes popups, so open the menu once that has run (HiSmartTV A4, Android TV 9).
-            anchor.post(() -> {
-                if (isFinishing() || isDestroyed()) return;
-                anchor.requestFocus();
-                showInputs();
-            });
-            return true;
-        }
-        // Cold start: the popup anchors to the pill (or the gear), so wait for the first layout.
-        anchor.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
-            @Override
-            public void onGlobalLayout() {
-                anchor.getViewTreeObserver().removeOnGlobalLayoutListener(this);
-                anchor.post(() -> {
-                    if (isFinishing() || isDestroyed()) return;
-                    anchor.requestFocus();
-                    showInputs();
-                });
-            }
+        afterHomeLayout(() -> {
+            View anchor = inputsAnchor();
+            anchor.requestFocus();
+            showInputs(anchor);
         });
         return true;
+    }
+
+    private boolean openInputPreviewIfAsked(Intent intent) {
+        if (!BuildConfig.DEBUG || intent == null) return false;
+        if (!"populated".equals(intent.getStringExtra("debug_input_shelf_preview"))) return false;
+        setIntent(new Intent(Intent.ACTION_MAIN));
+        afterHomeLayout(this::showInputPreview);
+        return true;
+    }
+
+    private void showInputPreview() {
+        if (!BuildConfig.DEBUG) return;
+        List<InputShelfSnapshot.Card> cards = Arrays.asList(
+                previewInput("HDMI 1", "Apple TV 4K", InputShelfSnapshot.Kind.HDMI,
+                        InputShelfSnapshot.State.CONNECTED),
+                previewInput("HDMI 2", "PlayStation 5", InputShelfSnapshot.Kind.HDMI,
+                        InputShelfSnapshot.State.CONNECTED),
+                previewInput("HDMI 3", "eARC", InputShelfSnapshot.Kind.HDMI,
+                        InputShelfSnapshot.State.STANDBY),
+                previewInput(getString(R.string.input_shelf_av), null, InputShelfSnapshot.Kind.AV,
+                        InputShelfSnapshot.State.DISCONNECTED),
+                previewInput(getString(R.string.source_digital_tv), null, InputShelfSnapshot.Kind.TV,
+                        InputShelfSnapshot.State.DISCONNECTED));
+        dismissInputShelf();
+        showInputShelf(new InputShelfSnapshot(cards), inputsAnchor(), true);
+    }
+
+    private static InputShelfSnapshot.Card previewInput(String title, String subtitle, InputShelfSnapshot.Kind kind,
+            InputShelfSnapshot.State state) {
+        return new InputShelfSnapshot.Card(title, title, kind, title, subtitle, state, false, null);
+    }
+
+    private void afterHomeLayout(Runnable action) {
+        Runnable open = () -> {
+            if (!isFinishing() && !isDestroyed() && root.getWindowToken() != null) action.run();
+        };
+        // A new intent can briefly resume and pause Home on Android 9, where onPause closes popups.
+        if (CompatApi.laidOut(root)) {
+            root.post(open);
+        } else {
+            root.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+                @Override public void onGlobalLayout() {
+                    root.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                    root.post(open);
+                }
+            });
+        }
     }
 
     private boolean openLauncherSettingsIfAsked(Intent intent) {
@@ -1173,6 +1200,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             grid.post(this::startPendingMoreApps);
             return;
         }
+        if (openInputPreviewIfAsked(intent)) return;
         if (openLauncherSettingsIfAsked(intent)) return;
         if (openInputsIfAsked(intent)) return;
         if (takeExtensionPlacement(intent)) {
@@ -1656,7 +1684,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         handler.removeCallbacks(refreshTheme);
-        legacyInputsDialog.dismiss();
+        sourceInputsDialog.dismiss();
         settingsKeyResumed = false;
         SettingsKey.desktopFocused(this, false);
         if (waitingForUnlock) { super.onPause(); return; }
@@ -1812,7 +1840,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onDestroy() {
         handler.removeCallbacks(refreshTheme);
-        legacyInputsDialog.close();
+        sourceInputsDialog.close();
+        dismissInputShelf();
         settingsKeyResumed = false;
         SettingsKey.desktopFocused(this, false);
         appLoads.close();
@@ -4864,13 +4893,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     /** The TV's own source-selection panel, for TVs that have no TvInputManager (TCL Android TV 9): a
      *  service, or an activity on sets whose panel is a dialog (BYINTEK U4's QuickSourceActivity). */
-    private void openSourcePanel() {
-        if (childLock.showIfLocked()) return;
-        if (!launchConfiguredSourcePanel() && !openNativeInputPicker()) {
-            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
-        }
-    }
-
     private boolean launchConfiguredSourcePanel() {
         HisenseFirmware.inputOpened();
         Intent i = new Intent(sourcePanelAction);
@@ -5025,18 +5047,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
-    /** Dropdown menu under the Inputs pill: HDMI ports (with connection state), AV and Live TV. */
     private void showInputs() {
+        showInputs(getCurrentFocus());
+    }
+
+    private void showInputs(View entry) {
         TvMetrics.action(this, "open_inputs");
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP) {
-            showLegacyInputs();
-            return;
-        }
-        showModernInputs();
+        if (childLock.showIfLocked()) return;
+        if (Build.VERSION.SDK_INT >= 21) showModernInputs(entry == null ? inputsAnchor() : entry);
+        else showLegacyInputs();
     }
 
     private void showLegacyInputs() {
-        if (childLock.showIfLocked()) return;
         List<FirmwareInputRoutes.LetvSource> letvSources = DeviceNativeRoutes.legacyLetvMenu(this);
         if (!letvSources.isEmpty()) {
             String[] labels = new String[letvSources.size()];
@@ -5044,7 +5066,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 FirmwareInputRoutes.LetvSource source = letvSources.get(index);
                 labels[index] = source.labelRes == 0 ? source.label : getString(source.labelRes);
             }
-            DialogSlot.show(this, legacyInputsDialog, new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
+            dismissInputShelf();
+            DialogSlot.show(this, sourceInputsDialog, new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
                     .setItems(labels, (dialog, index) -> {
                         if (childLock.showIfLocked()) return;
                         String port = letvSources.get(index).port;
@@ -5056,20 +5079,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     }).create());
             return;
         }
-        List<CoocaaSources.Source> olderSources = coocaaSources
-                ? CoocaaSources.list(this) : Collections.emptyList();
+        List<CoocaaSources.Source> olderSources = availableCoocaaInputs();
         if (!olderSources.isEmpty()) {
-            String[] labels = new String[olderSources.size()];
-            for (int index = 0; index < labels.length; index++) labels[index] = olderSources.get(index).label;
-            DialogSlot.show(this, legacyInputsDialog, new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
-                    .setItems(labels, (dialog, index) -> {
-                        if (!CoocaaSources.open(this, olderSources.get(index))) {
-                            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
-                        }
-                    }).create());
+            showCoocaaInputs(olderSources, () -> openLegacyInputFallback(false));
             return;
         }
-        if (!sourcePanelService.isEmpty() && launchConfiguredSourcePanel()) return;
+        if (!sourcePanelService.isEmpty() && launchConfiguredSourcePanel()) {
+            dismissInputShelf();
+            return;
+        }
 
         List<LegacyXiaomiInputs.Source> xiaomiSources = LegacyXiaomiInputs.menu(this);
         if (xiaomiSources.isEmpty()) {
@@ -5081,7 +5099,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             LegacyXiaomiInputs.Source source = xiaomiSources.get(index);
             labels[index] = source.labelRes == 0 ? source.label : getString(source.labelRes);
         }
-        DialogSlot.show(this, legacyInputsDialog, new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
+        dismissInputShelf();
+        DialogSlot.show(this, sourceInputsDialog, new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
                 .setItems(labels, (dialog, index) -> {
                     if (childLock.showIfLocked()) return;
                     Intent target = xiaomiSources.get(index).intent();
@@ -5094,213 +5113,98 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void openLegacyInputFallback(boolean tryLetvManager) {
-        if (openNativeInputPicker(tryLetvManager)) return;
+        if (openNativeInputPicker(tryLetvManager)) {
+            dismissInputShelf();
+            return;
+        }
         Intent tuner = liveTvIntent();
-        if (tuner != null && startInputActivity(tuner)) return;
-        Toast.makeText(this, R.string.no_inputs, Toast.LENGTH_SHORT).show();
+        if (tuner != null && startInputActivity(tuner)) {
+            dismissInputShelf();
+            return;
+        }
+        showNoInputsToast();
     }
 
     @android.annotation.TargetApi(21)
-    private void showModernInputs() {
-        // A configured source panel and no Live TV row to offer next to it: the panel is the whole menu.
-        // The BYINTEK U4 needs this, as its TvInputManager lists three HDMI ports and an AV input it doesn't have.
-        List<CoocaaSources.Source> coocaa = coocaaSources ? CoocaaSources.list(this) : Collections.emptyList();
-        if (coocaa.isEmpty() && !sourcePanelService.isEmpty() && liveTvIntent() == null) {
-            openSourcePanel();
-            return;
+    private void showModernInputs(View entry) {
+        // The configured BYINTEK panel takes priority over framework ports it does not actually have.
+        List<CoocaaSources.Source> coocaa = availableCoocaaInputs();
+        Intent liveTv = liveTvIntent();
+        boolean configured = !sourcePanelService.isEmpty();
+        boolean preferConfigured = configured && coocaa.isEmpty() && liveTv == null;
+        InputEntryRoutes.Result result = InputEntryRoutes.open(
+                () -> preferConfigured && launchConfiguredSourcePanel(),
+                this::showPhilipsInputs,
+                () -> showCoocaaInputs(coocaa, this::showInputUnavailable),
+                () -> configured && !preferConfigured && launchConfiguredSourcePanel(),
+                this::openNativeInputPicker,
+                () -> showFrameworkInputs(entry, liveTv));
+        switch (result) {
+            case OPENED: dismissInputShelf(); break;
+            case NO_INPUTS_TOAST: showNoInputsToast(); break;
+            case SHELF: break;
         }
-        // top_menu: the pill is gone, so the list hangs under the gear, growing inward from the right.
-        // Read the switch, not the pill: show_inputs_pill=false hides the pill too, and there the list
-        // keeps its usual place.
-        View anchor = inputsAnchor();
-        boolean underGear = anchor != btnInputs;
-        View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
-        LinearLayout rows = panel.findViewById(R.id.rows);
+    }
 
-        // Compact: as wide as the Inputs pill (a touch wider so "HDMI 1" fits), hanging right below it.
-        int width = Math.max(anchor.getWidth(), (int) (150 * density));
-        final PopupWindow popup = glassPopup(panel, width);
+    private List<CoocaaSources.Source> availableCoocaaInputs() {
+        return coocaaSources ? CoocaaSources.list(this) : Collections.emptyList();
+    }
 
-        TvInputManager tim = (TvInputManager) getSystemService(TV_INPUT_SERVICE);
-        // Android 5-8 boxes without a TV input service still hand out a TvInputManager, whose calls then throw:
-        // treat it as no TvInputManager, as Android 9 does.
-        List<TvInputInfo> listed = null;
-        if (tim != null) {
-            try {
-                listed = tim.getTvInputList();
-            } catch (RuntimeException noBackend) {
-                tim = null;
-            }
-            if (listed == null) tim = null;
-        }
-        // inputs_connected_only: ports without a connected device and the AV jacks fold behind a "More inputs" row.
-        boolean connectedOnly = inputsConnectedOnly;
-        List<View> folded = new ArrayList<>();
-        boolean sawNonHdmi = false;
-        boolean rootChannel = TvContract.Channels.CONTENT_URI.toString().equals(liveTvInputId);
-        String tunerId = null;
-        boolean tunerIsHw = false;
-        boolean tunerIsAnalog = false;
-        if (tim != null) {
-            List<TvInputInfo> inputs = new ArrayList<>(listed);
-            Map<String, String> xiaomiLabels = new HashMap<>();
-            for (TvInputInfo info : inputs) {
-                String id = info.getId();
-                if (info.getType() != TvInputInfo.TYPE_HDMI || !id.startsWith("com.droidlogic.tvinput/")) continue;
-                Integer mapped = DeviceNativeRoutes.xiaomiDroidLogicSource(this, id, info.loadLabel(this));
-                if (mapped != null) xiaomiLabels.put(id, InputSources.xiaomiHdmiLabel(mapped));
-            }
-            // HDMI ports first in port order, then AV and the rest.
-            Collections.sort(inputs, (a, b) -> {
-                boolean ha = a.getType() == TvInputInfo.TYPE_HDMI, hb = b.getType() == TvInputInfo.TYPE_HDMI;
-                if (ha != hb) return ha ? -1 : 1;
-                String aLabel = xiaomiLabels.get(a.getId());
-                String bLabel = xiaomiLabels.get(b.getId());
-                if (aLabel == null) aLabel = String.valueOf(a.loadLabel(this));
-                if (bLabel == null) bLabel = String.valueOf(b.loadLabel(this));
-                return aLabel.compareToIgnoreCase(bLabel);
-            });
-            // An HDMI-CEC device (an Apple TV, a soundbar) gets an input of its own whose parent is the
-            // port it sits on, so the port and the device would each get a row (Vestel MT7332: "HDMI 1"
-            // and "HDMI Apple TV"). The device takes its port's row instead, and a bare port is listed
-            // only when nothing on it speaks CEC.
-            Set<String> inputIds = new HashSet<>();
-            for (TvInputInfo info : inputs) inputIds.add(info.getId());
-            Map<String, List<TvInputInfo>> cecDevices = new HashMap<>();
-            for (TvInputInfo info : inputs) {
-                String parent = info.getParentId();
-                if (parent == null || !inputIds.contains(parent)) continue;
-                if (!info.isPassthroughInput() || (Build.VERSION.SDK_INT >= 24 && info.isHidden(this))) continue;
-                List<TvInputInfo> onPort = cecDevices.get(parent);
-                if (onPort == null) cecDevices.put(parent, onPort = new ArrayList<>());
-                onPort.add(info);
-            }
-            // Some TVs (Sony) report every HDMI port as connected whether or not anything is plugged in,
-            // so drop the HDMI status then. A TV with every port really in use loses it too.
-            int hdmiPorts = 0, hdmiConnected = 0;
-            for (TvInputInfo info : inputs) {
-                if (!info.isPassthroughInput() || info.getType() != TvInputInfo.TYPE_HDMI) continue;
-                if (info.getParentId() != null && inputIds.contains(info.getParentId())) continue;
-                hdmiPorts++;
-                if (tim.getInputState(info.getId()) == TvInputManager.INPUT_STATE_CONNECTED) hdmiConnected++;
-            }
-            boolean hdmiStateBogus = hdmiPorts > 1 && hdmiConnected == hdmiPorts;
-            for (TvInputInfo info : inputs) {
-                if (info.getType() == TvInputInfo.TYPE_TUNER
-                        && (info.getServiceInfo().applicationInfo.flags & ApplicationInfo.FLAG_SYSTEM) != 0
-                        && (liveTvInputId.isEmpty() || rootChannel || liveTvInputId.equals(info.getId()))) {
-                    // Prefer a hardware tuner: the framework names those ".../HW<n>". System apps such as
-                    // AirPlay also register software inputs of type TUNER and may sort first (seen on TCL G05).
-                    // Among tuners of the same kind, skip an analog input when another is present.
-                    // MediaTek names them AnalogInputService and TunerInputService; alphabetical order
-                    // would pick the analog one, and Live TV then opens a dead ATV source.
-                    boolean hw = info.getId().matches(".*/HW\\d+$");
-                    boolean analog = info.getId().toLowerCase(Locale.ROOT).contains("analog");
-                    boolean better = tunerId == null
-                            || (hw && !tunerIsHw)
-                            || (hw == tunerIsHw && tunerIsAnalog && !analog)
-                            || (hw == tunerIsHw && analog == tunerIsAnalog
-                                    && info.getId().compareTo(tunerId) < 0);
-                    if (better) {
-                        tunerId = info.getId();
-                        tunerIsHw = hw;
-                        tunerIsAnalog = analog;
-                    }
-                }
-                // Inputs hidden in the TV's Settings > Inputs stay out of the menu too.
-                if (!info.isPassthroughInput() || (Build.VERSION.SDK_INT >= 24 && info.isHidden(this))) continue;
-                if (InputSources.hiddenByFirmware(Build.MODEL, info.getId())) continue;
-                // input_sources can leave out ports the board reports but the set does not have ("HW8=-").
-                if (Integer.valueOf(-1).equals(mappedSource(info.getId()))) continue;
-                // A CEC device's row is added with its port, below.
-                if (info.getParentId() != null && inputIds.contains(info.getParentId())) continue;
-                CharSequence l = info.loadLabel(this);
-                String label = xiaomiLabels.get(info.getId());
-                if (label == null) label = l == null ? info.getId() : l.toString();
-                boolean hdmi = info.getType() == TvInputInfo.TYPE_HDMI;
-                if (hdmi && !label.toUpperCase(Locale.ROOT).contains("HDMI")) label = "HDMI " + label;
-                CharSequence custom = InputNames.tidy(Build.VERSION.SDK_INT >= 24 ? info.loadCustomLabel(this) : null);
-                boolean named = custom != null && custom.length() > 0 && !custom.toString().equals(label);
-                if (!hdmi && rows.getChildCount() > 0 && !sawNonHdmi) {
-                    View line = addSeparator(rows);
-                    if (connectedOnly) fold(line, folded);
-                }
-                if (!hdmi) sawNonHdmi = true;
-                List<TvInputInfo> devices = cecDevices.get(info.getId());
-                if (devices != null) {
-                    // "Apple TV · HDMI 1": the device's own name (or the one given to it or to its port in
-                    // Settings > Inputs), then the port. Opening the device's input also makes it the CEC
-                    // active source, which wakes it.
-                    for (TvInputInfo device : devices) {
-                        CharSequence name = InputNames.tidy(Build.VERSION.SDK_INT >= 24 ? device.loadCustomLabel(this) : null);
-                        if (name == null || name.length() == 0) name = named ? custom : device.loadLabel(this);
-                        String deviceLabel = name == null || name.length() == 0 ? label : name + " \u00B7 " + label;
-                        final String deviceId = device.getId();
-                        int state = hdmiStateBogus ? -1 : tim.getInputState(deviceId);
-                        View row = addInputRow(rows, popup, R.drawable.ic_input, deviceLabel, state, () -> openInput(deviceId));
-                        if (connectedOnly && InputFold.folds(true, state)) fold(row, folded);
-                    }
-                    continue;
-                }
-                // The name given in Settings > Inputs (e.g. "MacBook Pro") goes first, the port after it.
-                if (named) label = custom + " \u00B7 " + label;
-                final String id = info.getId();
-                // Analog AV jacks have no hotplug detection, and some TVs report them as always connected
-                // (TCL Smart TV Pro G03 says "Connected" with nothing plugged in), so AV rows show no state.
-                int state = !hdmi || hdmiStateBogus ? -1 : tim.getInputState(id);
-                View row = addInputRow(rows, popup, hdmi ? R.drawable.ic_input : R.drawable.ic_av, label, state,
-                        () -> openInput(id));
-                if (connectedOnly && InputFold.folds(hdmi, state)) fold(row, folded);
+    private boolean showPhilipsInputs() {
+        int[] states = PhilipsHdmiSources.states(this);
+        if (states.length == 0) return false;
+        String[] labels = new String[states.length];
+        for (int index = 0; index < states.length; index++) {
+            String port = "HDMI " + (index + 1);
+            switch (InputShelfSnapshot.State.fromInputState(states[index])) {
+                case CONNECTED: labels[index] = port + " · " + getString(R.string.connected); break;
+                case STANDBY: labels[index] = port + " · " + getString(R.string.standby); break;
+                case DISCONNECTED: labels[index] = port + " · " + getString(R.string.input_shelf_disconnected); break;
+                default: labels[index] = port;
             }
         }
-        if (rows.getChildCount() == 0 && coocaa.isEmpty() && sourcePanelService.isEmpty()) {
-            int[] states = PhilipsHdmiSources.states(this);
-            for (int index = 0; index < states.length; index++) {
-                final int port = index + 1;
-                int state = states[index];
-                View row = addInputRow(rows, popup, R.drawable.ic_input, "HDMI " + port, state, () -> {
+        dismissInputShelf();
+        return DialogSlot.show(this, sourceInputsDialog, new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
+                .setItems(labels, (dialog, index) -> {
                     if (childLock.showIfLocked()) return;
                     TvMetrics.action(this, "switch_input");
-                    if (!PhilipsHdmiSources.open(this, port)) {
-                        Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
-                    }
+                    if (!PhilipsHdmiSources.open(this, index + 1)) showInputUnavailable();
+                }).create());
+    }
+
+    private boolean showCoocaaInputs(List<CoocaaSources.Source> sources, Runnable onFailure) {
+        if (sources.isEmpty()) return false;
+        String[] labels = new String[sources.size()];
+        for (int index = 0; index < labels.length; index++) labels[index] = sources.get(index).label;
+        dismissInputShelf();
+        return DialogSlot.show(this, sourceInputsDialog, new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
+                .setItems(labels, (dialog, index) -> {
+                    if (!CoocaaSources.open(this, sources.get(index))) onFailure.run();
+                }).create());
+    }
+
+    private void showInputUnavailable() {
+        Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+    }
+
+    @android.annotation.TargetApi(21)
+    private InputEntryRoutes.Result showFrameworkInputs(View entry, Intent liveTv) {
+        ModernInputs inputs = ModernInputs.scan(this, inputSources, liveTvInputId);
+        List<InputShelfSnapshot.Card> cards = InputShelfSnapshot.hardwareCards(inputs.ports, this::openInput);
+        Intent target = resolveLiveTvInput(liveTv, inputs.tunerId);
+        boolean hasInputs = !cards.isEmpty() || (inputs.tunerId != null && target != null);
+        return InputEntryRoutes.openFramework(hasInputs,
+                () -> showInputShelf(inputShelfSnapshot(cards, target), entry, false),
+                () -> {
+                    if (target == null || !startInputActivity(target)) return false;
+                    HisenseFirmware.inputOpened();
+                    return true;
                 });
-                if (connectedOnly && InputFold.folds(true, state)) fold(row, folded);
-            }
-        }
-        if (!folded.isEmpty()) {
-            View more = getLayoutInflater().inflate(R.layout.item_input, rows, false);
-            ((ImageView) more.findViewById(R.id.icon)).setImageResource(R.drawable.ic_input);
-            ((TextView) more.findViewById(R.id.title)).setText(R.string.more_inputs);
-            more.findViewById(R.id.status).setVisibility(View.GONE);
-            more.findViewById(R.id.dot).setVisibility(View.GONE);
-            more.setOnClickListener(v -> {
-                for (View f : folded) f.setVisibility(View.VISIBLE);
-                rows.removeView(more);
-                for (View f : folded) {
-                    if (f.isFocusable()) { f.requestFocus(); break; }
-                }
-            });
-            rows.addView(more);
-        }
-        // Coocaa OS registers nothing with TvInputManager; com.skyworth.tv lists its sources instead.
-        if (rows.getChildCount() == 0) {
-            for (CoocaaSources.Source s : coocaa) {
-                int icon = "HDMI".equals(s.name) ? R.drawable.ic_input
-                        : "VOD".equals(s.name) ? R.drawable.ic_livetv : R.drawable.ic_av;
-                addInputRow(rows, popup, icon, s.label, -1, () -> {
-                    if (!CoocaaSources.open(this, s)) {
-                        Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
-                    }
-                });
-            }
-        }
-        // Nothing to list where there is no TvInputManager: the TV's own source panel switches inputs.
-        if (rows.getChildCount() == 0 && !sourcePanelService.isEmpty()) {
-            addInputRow(rows, popup, R.drawable.ic_input, getString(R.string.inputs), -1, this::openSourcePanel);
-        }
-        if (rows.getChildCount() == 0 && openNativeInputPicker()) return;
-        Intent liveTv = liveTvIntent();
+    }
+
+    @android.annotation.TargetApi(21)
+    private Intent resolveLiveTvInput(Intent liveTv, String tunerId) {
+        boolean rootChannel = TvContract.Channels.CONTENT_URI.toString().equals(liveTvInputId);
         if (liveTv == null && tunerId != null && InputSources.isOppoM632(Build.MODEL)) {
             liveTv = DeviceNativeRoutes.systemTuner(this, TvContract.buildChannelsUriForInput(tunerId));
         }
@@ -5326,33 +5230,86 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         : tuned;
             }
         }
+        return liveTv;
+    }
+
+    private InputShelfSnapshot inputShelfSnapshot(List<InputShelfSnapshot.Card> cards, Intent liveTv) {
         if (liveTv != null) {
-            if (rows.getChildCount() > 0) addSeparator(rows);
-            final Intent liveTvIntent = liveTv;
-            addInputRow(rows, popup, R.drawable.ic_livetv, getString(R.string.live_tv), -1, () -> {
-                if (open(liveTvIntent)) HisenseFirmware.inputOpened();
-            });
+            cards.add(InputShelfSnapshot.Card.action("live-tv", InputShelfSnapshot.Kind.TV,
+                    getString(R.string.live_tv), () -> {
+                        if (open(liveTv)) HisenseFirmware.inputOpened();
+                    }));
         }
-        if (rows.getChildCount() == 0) {
-            Toast.makeText(this, R.string.no_inputs, Toast.LENGTH_SHORT).show();
+        return new InputShelfSnapshot(cards);
+    }
+
+    private void showNoInputsToast() {
+        dismissInputShelf();
+        Toast.makeText(this, R.string.no_inputs, Toast.LENGTH_SHORT).show();
+    }
+
+    private void showInputShelf(InputShelfSnapshot snapshot, View entry, boolean preview) {
+        if (isFinishing() || isDestroyed() || root.getWindowToken() == null) return;
+        if (snapshot.isEmpty()) {
+            showNoInputsToast();
             return;
         }
+        if (inputShelf != null && inputShelf.preview == preview && inputShelf.window.isShowing()) {
+            inputShelf.update(snapshot);
+            return;
+        }
+        if (!CompatApi.laidOut(root)) {
+            afterHomeLayout(() -> showInputShelf(snapshot, entry, preview));
+            return;
+        }
+        if (openPopup != null) openPopup.dismiss();
+        InputShelf shelf = new InputShelf(root, inputsConnectedOnly && !preview, preview);
+        inputShelf = shelf;
+        openPopup = shelf.window;
+        shelf.window.setOnDismissListener(() -> {
+            if (inputShelf != shelf) return;
+            setInputShelfDockHidden(false);
+            inputShelf = null;
+            root.removeCallbacks(refreshInputShelf);
+            if (openPopup == shelf.window) openPopup = null;
+            if (!isFinishing() && !isDestroyed()) {
+                InputShelfSnapshot.restoreEntryFocus(view -> view.isShown() && view.isFocusable()
+                        && CompatApi.isDescendantOf(root, view) && view.requestFocus(),
+                        entry, inputsAnchor(), firstTopButton());
+            }
+        });
+        shelf.update(snapshot);
+        shelf.show(root);
+        if (shelf.window.isShowing()) setInputShelfDockHidden(true);
+    }
 
-        // Fit the widest row: TVs that report a status on every port (Sony) would otherwise squeeze the names out.
-        panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-        popup.setWidth(Math.max(width, Math.min(panel.getMeasuredWidth(), (int) (360 * density))));
+    private void setInputShelfDockHidden(boolean hidden) {
+        // Use the outer layers so the Home focus and entrance animations keep their own alpha.
+        float alpha = hidden ? 0f : 1f;
+        ((View) grid.getParent()).setAlpha(alpha);
+        ((View) hero.getParent()).setAlpha(alpha);
+        ((View) glass.getParent()).setAlpha(alpha);
+    }
 
-        int alignment = getResources().getBoolean(R.bool.rtl_menu_bar) != underGear ? Gravity.END : Gravity.START;
-        dropIn(popup, panel, anchor, alignment);
-        for (int i = 0; i < rows.getChildCount(); i++) {
-            View child = rows.getChildAt(i);
-            if (child.getVisibility() == View.VISIBLE && child.isFocusable()) { child.requestFocus(); break; }
+    private void dismissInputShelf() {
+        if (inputShelf != null) inputShelf.window.dismiss();
+    }
+
+    void onTvInputsChanged() {
+        updateInputsButton();
+        if (inputShelf != null && !inputShelf.preview) {
+            root.removeCallbacks(refreshInputShelf);
+            root.post(refreshInputShelf);
         }
     }
 
-    private static void fold(View view, List<View> folded) {
-        view.setVisibility(View.GONE);
-        folded.add(view);
+    private void refreshOpenInputShelf() {
+        if (Build.VERSION.SDK_INT < 21 || inputShelf == null || !inputShelf.window.isShowing()) return;
+        ModernInputs inputs = ModernInputs.scan(this, inputSources, liveTvInputId);
+        List<InputShelfSnapshot.Card> cards = InputShelfSnapshot.hardwareCards(inputs.ports, this::openInput);
+        InputShelfSnapshot snapshot = inputShelfSnapshot(cards, resolveLiveTvInput(liveTvIntent(), inputs.tunerId));
+        if (snapshot.isEmpty()) showNoInputsToast();
+        else inputShelf.update(snapshot);
     }
 
     private PopupWindow glassPopup(View panel, int width) {
@@ -5371,16 +5328,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void dropIn(PopupWindow popup, View panel, View anchor, int gravity) {
         if (Build.VERSION.SDK_INT >= 19) popup.showAsDropDown(anchor, 0, (int) (10 * density), gravity);
         else popup.showAsDropDown(anchor, 0, (int) (10 * density));
-    }
-
-    private View addSeparator(LinearLayout rows) {
-        View line = new View(this);
-        line.setBackgroundColor(0x1FFFFFFF);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, (int) density);
-        int m = (int) (6 * density), h = (int) (12 * density);
-        lp.setMargins(h, m, h, m);
-        rows.addView(line, lp);
-        return line;
     }
 
     private View addInputRow(LinearLayout rows, PopupWindow popup, int iconRes, String title, int state, Runnable action) {
@@ -5421,7 +5368,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         addInputRow(rows, popup, R.drawable.ic_settings, getString(R.string.desktop_control_center), -1,
                 () -> QuickSettingsGlass.open(this));
         // Inputs opens its own list once this one has closed.
-        if (showInputsMenuRow) addInputRow(rows, popup, R.drawable.ic_input, getString(R.string.inputs), -1, () -> root.post(this::showInputs));
+        if (showInputsMenuRow) addInputRow(rows, popup, R.drawable.ic_input, getString(R.string.inputs), -1, () -> root.post(() -> showInputs(anchor)));
         addInputRow(rows, popup, R.drawable.ic_wifi, getString(R.string.quick_network), -1, this::openNetworkPill);
         CharSequence network = wifiIconOnly ? btnWifi.getContentDescription() : btnWifi.getText();
         if (!TextUtils.isEmpty(network)) {
