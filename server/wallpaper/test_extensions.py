@@ -67,9 +67,20 @@ class ExtensionsTest(unittest.TestCase):
                           'com.yexingyu.nuvio', 'com.backrt.gameontv', 'com.kuaishoutv.tv',
                           'com.earthpanda.newsnow', 'com.backrt.kidskart', 'com.amaze.filemanager',
                           'org.azahar_emu.azahar', 'com.limelight.noir', 'com.chinesepoetry.tv',
-                          'org.supertuxkart.stk'])
+                          'org.supertuxkart.stk', 'com.earthpanda.acgtv'])
         self.assertEqual([e['id'] for e in result if e['source'] == 'official'],
                          ['gen-weather', 'game-on-tv', 'minikart-tv'])
+        acgtv = next(e for e in result if e['id'] == 'acgtv')
+        self.assertEqual((acgtv['source'], acgtv['category'], acgtv['versionName']),
+                         ('community', 'entertainment', '0.1.1'))
+        self.assertEqual(acgtv['repository']['fullName'], 'earthpanda/ACGTV')
+        self.assertEqual([shot['url'].split('?')[0].rsplit('/', 1)[-1] for shot in acgtv['screenshots']], [
+            'acgtv-gentv-home.webp',
+            'acgtv-library.webp',
+            'acgtv-detail.webp',
+            'acgtv-comic-reader.webp',
+            'acgtv-novel-reader.webp',
+        ])
         game_on_tv = next(e for e in result if e['id'] == 'game-on-tv')
         self.assertEqual(game_on_tv['versionName'], '1.0.20')
         game_apk = game_on_tv['apk']

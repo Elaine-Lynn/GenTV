@@ -1996,6 +1996,70 @@
       ],
       "repository": "earthpanda/supertuxkart-custom",
       "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
+    },
+    {
+      "id": "acgtv",
+      "package": "com.earthpanda.acgtv",
+      "source": "community",
+      "category": "entertainment",
+      "name": "ACGTV",
+      "nameEn": "ACGTV",
+      "summary": "Android TV 漫画与轻小说阅读器，支持多源浏览、书架收藏和 GenTV 首页快捷卡片。",
+      "summaryEn": "An Android TV reader for comics and light novels with multiple sources, a bookshelf and GenTV Home shortcuts.",
+      "description": "面向 Android TV 的大屏阅读客户端，支持漫画狗、快看漫画与轻之文库，可按分类浏览、搜索书名并收藏到书架。漫画支持连续滚动和逐张翻页，轻小说支持双栏深色分页阅读。添加到 GenTV 首页第一行并授权后，聚焦图标即可通过「接着读」「轻小说」「漫画」「搜索书名」「我的书架」快捷卡片进入对应页面。",
+      "descriptionEn": "Read comics and light novels on Android TV from Manhuagou, Kuaikan Manhua and Light Novel Library. Browse by category, search by title and save titles to your bookshelf. Comics support continuous scrolling and page-by-page reading. Light novels use a dark two-column layout. Add ACGTV to the first row of GenTV Home and allow Home content to use the Continue Reading, Light Novels, Comics, Search by Title and My Bookshelf shortcuts.",
+      "author": "earthpanda",
+      "authorEn": "earthpanda",
+      "tags": [
+        "漫画",
+        "轻小说",
+        "大屏阅读"
+      ],
+      "tagsEn": [
+        "Comics",
+        "Light novels",
+        "TV reading"
+      ],
+      "homeShows": [
+        "接着读",
+        "漫画与轻小说",
+        "搜索与书架"
+      ],
+      "homeShowsEn": [
+        "Continue reading",
+        "Comics and light novels",
+        "Search and bookshelf"
+      ],
+      "versionName": "0.1.1",
+      "screenshots": [
+        {
+          "file": "acgtv-gentv-home.webp",
+          "caption": "GenTV 首页卡片：接着读、漫画、轻小说、搜索书名与我的书架",
+          "captionEn": "GenTV Home: continue reading, comics, light novels, title search and bookshelf"
+        },
+        {
+          "file": "acgtv-library.webp",
+          "caption": "应用内：漫画与轻小说侧栏、分类筛选与精选推荐",
+          "captionEn": "In the app: comics and light novel sidebar, filters and recommendations"
+        },
+        {
+          "file": "acgtv-detail.webp",
+          "caption": "应用内：作品简介、书架收藏与分卷章节目录",
+          "captionEn": "In the app: synopsis, bookshelf action and chapters by volume"
+        },
+        {
+          "file": "acgtv-comic-reader.webp",
+          "caption": "应用内：大屏高清漫画阅读，可切换翻页或连续滚动",
+          "captionEn": "In the app: large-screen HD comics with page turns or continuous scrolling"
+        },
+        {
+          "file": "acgtv-novel-reader.webp",
+          "caption": "应用内：轻小说双栏深色大屏分页阅读",
+          "captionEn": "In the app: dark two-column light novel pages for the big screen"
+        }
+      ],
+      "repository": "earthpanda/ACGTV",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
     }
   ]
 }
