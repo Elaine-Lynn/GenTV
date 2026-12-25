@@ -37,6 +37,7 @@ final class InputShelf {
     private static final int INK = 0xFF202832;
     private static final int MUTED = 0xFFB6BDC6;
     private static final int SECONDARY = 0xFFD3D8DF;
+    private static final int CARD_HEIGHT = 128;
     private static final float FOCUSED_SCALE = 1.04f;
 
     final TvPopupWindow window;
@@ -131,7 +132,7 @@ final class InputShelf {
     }
 
     private void showCards(LinearLayout surface) {
-        surface.setPadding(0, px(19), 0, px(13));
+        surface.setPadding(0, px(19), 0, px(8));
 
         LinearLayout header = new LinearLayout(context);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -147,12 +148,14 @@ final class InputShelf {
         header.addView(new View(context), new LinearLayout.LayoutParams(0, 1, 1));
         header.addView(text(context.getString(R.string.input_shelf_controls), 16, MUTED, false));
 
-        // The parent clips the scrolling strip at the panel edge. The row itself gives zoom and glow room.
+        // The viewport clips the scrolling strip, so leave room above and below the scaled card and its glow.
+        int rowHeight = px(CARD_HEIGHT);
+        int focusPadding = px(20);
         FrameLayout viewport = new FrameLayout(context);
-        surface.addView(viewport, new LinearLayout.LayoutParams(-1, px(163)));
+        surface.addView(viewport, new LinearLayout.LayoutParams(-1, rowHeight + 2 * focusPadding));
         grid = new HorizontalGridView(context);
         grid.setNumRows(1);
-        grid.setRowHeight(px(128));
+        grid.setRowHeight(rowHeight);
         grid.setHorizontalSpacing(px(20));
         // Leanback's default focus scroll strategy aligns the card using these offsets.
         grid.setWindowAlignment(BaseGridView.WINDOW_ALIGN_NO_EDGE);
@@ -160,7 +163,7 @@ final class InputShelf {
         grid.setItemAlignmentOffsetPercent(50f);
         grid.setClipChildren(false);
         grid.setClipToPadding(false);
-        grid.setPadding(px(26), px(20), px(26), px(15));
+        grid.setPadding(px(26), focusPadding, px(26), focusPadding);
         grid.setOverScrollMode(View.OVER_SCROLL_NEVER);
         grid.setItemAnimator(null);
         grid.setHasFixedSize(true);
@@ -271,7 +274,8 @@ final class InputShelf {
         CardView() {
             super(column());
             body = (LinearLayout) itemView;
-            body.setLayoutParams(new RecyclerView.LayoutParams(cardWidth, px(128)));
+            // Plain params make RecyclerView ask Leanback to generate its own LayoutParams subclass.
+            body.setLayoutParams(new ViewGroup.LayoutParams(cardWidth, px(CARD_HEIGHT)));
             body.setPadding(px(16), px(17), px(16), px(16));
             body.setFocusable(true);
             body.setOnFocusChangeListener((v, hasFocus) -> style(hasFocus, true));
