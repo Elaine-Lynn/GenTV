@@ -28,30 +28,21 @@ public class InputEntryRoutesTest {
     @Test public void failedPickersWithFrameworkInputsShowShelf() {
         List<String> calls = new ArrayList<>();
         assertEquals(InputEntryRoutes.Result.SHELF, open(calls, null, () -> InputEntryRoutes.openFramework(true,
-                () -> calls.add("shelf"), unexpected("Live TV opened directly"), unexpected("Toast selected"))));
+                () -> calls.add("shelf"), unexpected("Live TV opened directly"))));
         assertFallbackOrder(calls, "shelf");
     }
 
     @Test public void emptyFrameworkUsesLiveTvBeforeToast() {
         List<String> calls = new ArrayList<>();
         assertEquals(InputEntryRoutes.Result.OPENED, open(calls, null, () -> InputEntryRoutes.openFramework(false,
-                () -> fail("Empty TIF opened the shelf"), picker(calls, "Live TV", "Live TV"), unexpected("Toast selected"))));
+                () -> fail("Empty TIF opened the shelf"), picker(calls, "Live TV", "Live TV"))));
         assertFallbackOrder(calls, "Live TV");
     }
 
-    @Test public void emptyFrameworkAndFailedLiveTvUseHuaweiToast() {
-        assertNoInputsToast("OSCA-550", InputEntryRoutes.Result.HUAWEI_TOAST);
-    }
-
     @Test public void emptyFrameworkAndFailedLiveTvUseGenericToast() {
-        assertNoInputsToast("Google TV", InputEntryRoutes.Result.NO_INPUTS_TOAST);
-    }
-
-    private static void assertNoInputsToast(String model, InputEntryRoutes.Result expected) {
         List<String> calls = new ArrayList<>();
-        assertEquals(expected, open(calls, null, () -> InputEntryRoutes.openFramework(false,
-                () -> fail("Empty TIF opened the shelf"), picker(calls, "Live TV", null),
-                () -> InputShelfSnapshot.isHuaweiTv(model))));
+        assertEquals(InputEntryRoutes.Result.NO_INPUTS_TOAST, open(calls, null, () -> InputEntryRoutes.openFramework(false,
+                () -> fail("Empty TIF opened the shelf"), picker(calls, "Live TV", null))));
         assertFallbackOrder(calls, "Live TV");
     }
 

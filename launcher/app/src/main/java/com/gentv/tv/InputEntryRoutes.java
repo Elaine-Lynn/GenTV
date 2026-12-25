@@ -5,7 +5,7 @@ import java.util.function.Supplier;
 
 /** Orders vendor pickers, the framework shelf and final fallbacks. */
 final class InputEntryRoutes {
-    enum Result { OPENED, SHELF, HUAWEI_TOAST, NO_INPUTS_TOAST }
+    enum Result { OPENED, SHELF, NO_INPUTS_TOAST }
 
     private InputEntryRoutes() {}
 
@@ -16,12 +16,12 @@ final class InputEntryRoutes {
         return framework.get();
     }
 
-    static Result openFramework(boolean hasInputs, Runnable shelf, BooleanSupplier liveTv, BooleanSupplier huawei) {
+    static Result openFramework(boolean hasInputs, Runnable shelf, BooleanSupplier liveTv) {
         if (hasInputs) {
             shelf.run();
             return Result.SHELF;
         }
         if (liveTv.getAsBoolean()) return Result.OPENED;
-        return huawei.getAsBoolean() ? Result.HUAWEI_TOAST : Result.NO_INPUTS_TOAST;
+        return Result.NO_INPUTS_TOAST;
     }
 }

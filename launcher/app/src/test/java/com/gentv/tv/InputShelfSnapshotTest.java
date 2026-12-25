@@ -151,18 +151,6 @@ public class InputShelfSnapshotTest {
         assertEquals(Arrays.asList("removed-entry", "hidden-input-pill", "settings"), requested);
     }
 
-    @Test public void identifiesHuaweiAndHonorAcrossAllBuildProperties() {
-        String[] identifiers = {"Huawei", "honor", "OSCA-550", "osca", "HiSilicon HongHu", "HarmonyOS"};
-        for (String identifier : identifiers) {
-            for (int i = 0; i < 6; i++) {
-                String[] properties = new String[6];
-                properties[i] = identifier;
-                assertTrue(identifier + " at property " + i, InputShelfSnapshot.isHuaweiTv(properties));
-            }
-        }
-        assertFalse(InputShelfSnapshot.isHuaweiTv(null, "", "Hisense", "TCL", "Amlogic", "OscarBox"));
-    }
-
     private static List<InputShelfSnapshot.Card> hardware(InputShelfSnapshot.Port... ports) {
         return InputShelfSnapshot.hardwareCards(Arrays.asList(ports), id -> {});
     }

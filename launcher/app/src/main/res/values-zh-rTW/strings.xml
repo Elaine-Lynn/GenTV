@@ -47,7 +47,6 @@
     <string name="more_inputs">更多輸入來源</string>
     <string name="input_shelf_controls">←→ 選擇 · 確認 切換 · 返回 關閉</string>
     <string name="input_shelf_disconnected">未連線</string>
-    <string name="input_shelf_huawei_restricted">這台電視限制第三方切換訊號源，請使用遙控器的訊號源鍵</string>
     <string name="input_shelf_av">AV 輸入</string>
     <plurals name="input_shelf_connected">
         <item quantity="other">%d 個已連線</item>

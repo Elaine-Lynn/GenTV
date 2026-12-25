@@ -10,12 +10,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 
 /** Input cards and focus rules shared by the first scan, rescan and hotplug updates. */
 final class InputShelfSnapshot {
-    private static final Pattern HUAWEI_TV = Pattern.compile(
-            "HUAWEI|HONOR|(?:^|[^A-Z0-9]|HW)OSCA(?=$|[^A-Z])|HONGHU|HARMONYOS");
     static final String MORE_ID = "action:more";
 
     enum Kind { HDMI, AV, TV, ACTION }
@@ -196,12 +193,5 @@ final class InputShelfSnapshot {
     @SafeVarargs
     static <T> void restoreEntryFocus(Predicate<T> request, T... targets) {
         for (T target : targets) if (target != null && request.test(target)) return;
-    }
-
-    static boolean isHuaweiTv(String... properties) {
-        for (String property : properties) {
-            if (property != null && HUAWEI_TV.matcher(property.toUpperCase(Locale.ROOT)).find()) return true;
-        }
-        return false;
     }
 }

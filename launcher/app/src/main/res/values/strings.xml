@@ -16,7 +16,6 @@
     <string name="more_inputs">More inputs</string>
     <string name="input_shelf_controls">←→ Select · OK Switch · Back Close</string>
     <string name="input_shelf_disconnected">Disconnected</string>
-    <string name="input_shelf_huawei_restricted">This TV restricts input switching by third-party apps. Use the Input button on your remote.</string>
     <string name="input_shelf_av">AV input</string>
     <plurals name="input_shelf_connected">
         <item quantity="one">%d connected</item>

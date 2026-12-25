@@ -5141,8 +5141,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 () -> showFrameworkInputs(entry, liveTv));
         switch (result) {
             case OPENED: dismissInputShelf(); break;
-            case HUAWEI_TOAST: showNoInputsToast(R.string.input_shelf_huawei_restricted); break;
-            case NO_INPUTS_TOAST: showNoInputsToast(R.string.no_inputs); break;
+            case NO_INPUTS_TOAST: showNoInputsToast(); break;
             case SHELF: break;
         }
     }
@@ -5200,7 +5199,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     if (target == null || !startInputActivity(target)) return false;
                     HisenseFirmware.inputOpened();
                     return true;
-                }, MainActivity::isHuaweiInputDevice);
+                });
     }
 
     @android.annotation.TargetApi(21)
@@ -5244,18 +5243,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return new InputShelfSnapshot(cards);
     }
 
-    private static boolean isHuaweiInputDevice() {
-        return InputShelfSnapshot.isHuaweiTv(Build.MANUFACTURER, Build.BRAND, Build.MODEL,
-                Build.DEVICE, Build.HARDWARE, Build.BOARD);
-    }
-
     private void showNoInputsToast() {
-        showNoInputsToast(isHuaweiInputDevice() ? R.string.input_shelf_huawei_restricted : R.string.no_inputs);
-    }
-
-    private void showNoInputsToast(int message) {
         dismissInputShelf();
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, R.string.no_inputs, Toast.LENGTH_SHORT).show();
     }
 
     private void showInputShelf(InputShelfSnapshot snapshot, View entry, boolean preview) {

@@ -94,9 +94,11 @@
     <string-array name="app_banners">
     </string-array>
 
-    <!-- The TV's own source-selection panel is tried before the framework list on Android 5 and above.
-         The component can be a service (TCL Android TV 9) or an activity (BYINTEK U4). With no configured
-         Live TV app or Coocaa source list, the Inputs pill tries this panel first. Leave empty to omit. -->
+    <!-- TVs with no TvInputManager have no HDMI list to read, but their own source-selection panel
+         still switches inputs (TCL Android TV 9 again). When nothing could be listed, the Inputs menu
+         offers one row that starts this service: component first, then action. The component can also be an
+         activity, for sets whose panel is a dialog (BYINTEK U4). With no Live TV app either, the Inputs pill
+         opens the panel directly instead of a menu. Leave empty to omit. -->
     <string name="source_panel_service" translatable="false"></string>
     <string name="source_panel_action" translatable="false"></string>
     <!-- One extra sent with the source panel intent, "name=value". Integer values are sent as integers.
