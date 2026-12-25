@@ -8,6 +8,8 @@ import sqlite3
 import time
 import uuid
 
+import analytics
+
 VALUES = {
     'app_open': {''}, 'tidy_complete': {''},
     'screen_view': set('welcome unsupported get_ready connect hub review tidying home_screen done remote send_files check rescue space ads apps settings desktop'.split()),
@@ -96,9 +98,8 @@ def handle_analytics(environ,start_response,state):
     if limited('events',environ):
         start_response('429 Too Many Requests',[('Retry-After','60'),('Content-Length','0')]);return []
     try:
-        import analytics
         status,body=analytics.ingest(environ,state)
-    except PermissionError:status,body='401 Unauthorized',b''
+    except analytics.SignatureRejected:status,body='401 Unauthorized',b''
     except (ValueError,KeyError,TypeError,OverflowError,UnicodeError):status,body='400 Bad Request',b''
     except (OSError,sqlite3.Error):status,body='503 Service Unavailable',b''
     start_response(status,[('Content-Type','application/json'),('Cache-Control','no-store'),('Content-Length',str(len(body)))]);return [body]

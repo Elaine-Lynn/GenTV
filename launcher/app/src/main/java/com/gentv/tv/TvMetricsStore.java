@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Iterator;
 import java.util.List;
+import java.util.regex.Pattern;
 
 /** A FIFO snapshot of Schema 3 events. Access only from the metrics worker. */
 final class TvMetricsStore {
@@ -30,6 +31,8 @@ final class TvMetricsStore {
     private static final int MAX_BATCH_EVENTS = 50;
     private static final int MAX_BATCH_BYTES = 60 * 1024;
     private static final byte[] BATCH_END = {']', '}'};
+    private static final Pattern UUID = Pattern.compile("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}");
+    private static final Pattern VERSION = Pattern.compile("[0-9]+(\\.[0-9]+){0,2}(-[A-Za-z0-9.]+)?");
 
     private final File file;
     private final ArrayDeque<Entry> pending = new ArrayDeque<>();
@@ -95,29 +98,36 @@ final class TvMetricsStore {
         return pending.isEmpty();
     }
 
-    boolean isDue(long now) {
-        if (pending.size() >= BATCH_TRIGGER) return true;
+    long delayUntilDue(long now) {
+        if (pending.size() >= BATCH_TRIGGER) return 0;
+        long oldest = Long.MAX_VALUE;
         for (Entry entry : pending) {
-            if (entry.at <= now - WAIT_TRIGGER_MS) return true;
+            oldest = Math.min(oldest, entry.at);
         }
-        return false;
+        return Math.max(0, oldest - (now - WAIT_TRIGGER_MS));
     }
 
     Batch nextBatch() {
         Envelope envelope = pending.getFirst().envelope;
-        ByteArrayOutputStream body = new ByteArrayOutputStream();
-        body.write(envelope.prefix, 0, envelope.prefix.length);
+        int bytes = envelope.prefix.length + BATCH_END.length;
         List<Entry> entries = new ArrayList<>();
         for (Entry entry : pending) {
             if (entries.size() == MAX_BATCH_EVENTS || !Arrays.equals(envelope.prefix, entry.envelope.prefix)) break;
             int comma = entries.isEmpty() ? 0 : 1;
-            if (body.size() + comma + entry.event.length + BATCH_END.length > MAX_BATCH_BYTES) break;
-            if (comma != 0) body.write(',');
-            body.write(entry.event, 0, entry.event.length);
+            if (bytes + comma + entry.event.length > MAX_BATCH_BYTES) break;
+            bytes += comma + entry.event.length;
             entries.add(entry);
         }
-        body.write(BATCH_END, 0, BATCH_END.length);
-        return new Batch(body.toByteArray(), entries);
+        return new Batch(entries);
+    }
+
+    Batch retainPending(Batch batch) {
+        List<Entry> remaining = new ArrayList<>();
+        for (Entry entry : batch.entries) {
+            if (pending.contains(entry)) remaining.add(entry);
+        }
+        if (remaining.isEmpty()) return null;
+        return remaining.size() == batch.size() ? batch : new Batch(remaining);
     }
 
     void remove(Batch batch) {
@@ -165,10 +175,23 @@ final class TvMetricsStore {
         final byte[] body;
         private final List<Entry> entries;
 
-        private Batch(byte[] body, List<Entry> entries) {
-            this.body = body;
+        private Batch(List<Entry> entries) {
             this.entries = entries;
+            byte[] prefix = entries.get(0).envelope.prefix;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            out.write(prefix, 0, prefix.length);
+            for (int i = 0; i < entries.size(); i++) {
+                if (i > 0) out.write(',');
+                byte[] event = entries.get(i).event;
+                out.write(event, 0, event.length);
+            }
+            out.write(BATCH_END, 0, BATCH_END.length);
+            body = out.toByteArray();
         }
+
+        int size() { return entries.size(); }
+
+        Batch slice(int from, int to) { return new Batch(entries.subList(from, to)); }
     }
 
     private static final class Entry {
@@ -188,15 +211,44 @@ final class TvMetricsStore {
         static Entry decode(String line) throws JSONException {
             JSONObject json = new JSONObject(line);
             JSONArray events = json.getJSONArray("events");
-            if (json.getInt("schema_version") != 3 || !"gentv_tv".equals(json.getString("app"))
+            if (integer(json, "schema_version", 0, Integer.MAX_VALUE) != 3 || !"gentv_tv".equals(json.get("app"))
                     || events.length() != 1) throw new JSONException("Invalid analytics record");
-            Envelope envelope = new Envelope(json.getString("session_id"), json.getString("app_version"),
-                    json.getInt("android_sdk"), json.getString("install_id"), json.getString("mac_address"),
-                    json.getString("traffic"));
+            String version = string(json, "app_version");
+            String traffic = string(json, "traffic");
+            if (version.length() > 40 || !VERSION.matcher(version).matches()
+                    || !("test".equals(traffic) || "production".equals(traffic))) {
+                throw new JSONException("Invalid analytics envelope");
+            }
+            Envelope envelope = new Envelope(uuid(json, "session_id"), version,
+                    (int) integer(json, "android_sdk", 17, 100), uuid(json, "install_id"),
+                    string(json, "mac_address"), traffic);
             JSONObject event = events.getJSONObject(0);
-            return new Entry(envelope, event.getString("event_id"), event.getLong("occurred_at"),
-                    event.getInt("sequence"), event.getString("name"), event.getString("value"),
-                    event.getInt("foreground_seconds"));
+            String name = string(event, "name");
+            int maxSeconds = "heartbeat".equals(name) || "session_duration".equals(name) ? 120 : 0;
+            if (name.isEmpty()) throw new JSONException("Missing analytics event name");
+            return new Entry(envelope, uuid(event, "event_id"), integer(event, "occurred_at", 1, Long.MAX_VALUE),
+                    (int) integer(event, "sequence", 0, Integer.MAX_VALUE), name, string(event, "value"),
+                    (int) integer(event, "foreground_seconds", 0, maxSeconds));
+        }
+
+        private static String string(JSONObject json, String field) throws JSONException {
+            Object value = json.get(field);
+            if (!(value instanceof String)) throw new JSONException("Invalid analytics text");
+            return (String) value;
+        }
+
+        private static String uuid(JSONObject json, String field) throws JSONException {
+            String value = string(json, field);
+            if (!UUID.matcher(value).matches()) throw new JSONException("Invalid analytics identifier");
+            return value;
+        }
+
+        private static long integer(JSONObject json, String field, long min, long max) throws JSONException {
+            Object value = json.get(field);
+            if (!(value instanceof Integer || value instanceof Long)) throw new JSONException("Invalid analytics number");
+            long number = ((Number) value).longValue();
+            if (number < min || number > max) throw new JSONException("Analytics number out of range");
+            return number;
         }
 
         int bodySize() {

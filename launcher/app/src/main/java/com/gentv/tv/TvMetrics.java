@@ -17,7 +17,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.util.UUID;
-import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledFuture;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /** Schema 3, always on when the GenTV API is configured: optional factory MAC, installation ID fallback, no app names or input text. */
 public final class TvMetrics extends Application implements Application.ActivityLifecycleCallbacks {
@@ -44,8 +46,15 @@ public final class TvMetrics extends Application implements Application.Activity
         if (Build.VERSION.SDK_INT >= 30 && BootThaw.isCurrentProcess()) return;
         TvScreen.initialize(this);
         if (TvCloud.enabled()) {
-            queue = new TvMetricsQueue(this::queueFile, this::sessionMetadata,
-                    Executors.newSingleThreadExecutor(PageWorker.daemonThreads("GenTV-analytics-queue")),
+            ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1,
+                    PageWorker.daemonThreads("GenTV-analytics-queue"));
+            queue = new TvMetricsQueue(this::queueFile, this::sessionMetadata, worker, (task, delayMs) -> {
+                ScheduledFuture<?> future = worker.schedule(task, delayMs, TimeUnit.MILLISECONDS);
+                return () -> {
+                    future.cancel(false);
+                    worker.purge();
+                };
+            },
                     TvCloud.IO, TvMetrics::post, System::currentTimeMillis, SystemClock::elapsedRealtime, Math::random);
         }
         instance = this;
@@ -55,6 +64,9 @@ public final class TvMetrics extends Application implements Application.Activity
         TvHttp.initialize(this);
         UmengMetrics.prepare(this);
         registerActivityLifecycleCallbacks(this);
+        if (queue != null && CompatApi.userUnlocked(CompatApi.service(this, android.os.UserManager.class))) {
+            queue.check();
+        }
         startAerialCleanup();
     }
 

@@ -178,8 +178,14 @@ def compact(path):
     return True
 
 
+class SignatureRejected(Exception):
+    """The analytics source could not be authenticated."""
+
+
 def resolve_traffic(app, claimed, raw, signature):
     if signature:
+        if claimed!='production' or not re.fullmatch(r'[a-f0-9]{64}', signature):
+            raise SignatureRejected('untrusted analytics source')
         filename = os.environ.get('GENTV_ANALYTICS_' + app.upper() + '_KEY_FILE')
         key = None
         if filename:
@@ -188,13 +194,15 @@ def resolve_traffic(app, claimed, raw, signature):
                     info = os.fstat(file.fileno())
                     if stat.S_ISREG(info.st_mode) and info.st_uid==os.geteuid() and not info.st_mode & 0o077:
                         key = file.read(1024).strip()
+            except PermissionError:
+                raise
             except OSError:
                 pass
-        if not key or len(key)<32 or not re.fullmatch(r'[a-f0-9]{64}', signature):
-            raise PermissionError('untrusted analytics source')
+        if not key or len(key)<32:
+            raise SignatureRejected('untrusted analytics source')
         expected=hmac.new(key, raw, hashlib.sha256).hexdigest()
-        if claimed!='production' or not hmac.compare_digest(expected, signature):
-            raise PermissionError('untrusted analytics source')
+        if not hmac.compare_digest(expected, signature):
+            raise SignatureRejected('untrusted analytics source')
         return 'production'
     return 'test' if claimed=='test' else 'unverified'
 
@@ -277,17 +285,31 @@ def ingest(environ, state):
             device=hmac.new(secret,(app+':'+mac).encode(),hashlib.sha256).hexdigest()
             # Keep the first valid binding if network interfaces later change.
             db.execute('INSERT OR IGNORE INTO device_aliases VALUES(?,?,?,?)',(app,traffic,install,device))
+        # One envelope identifies one session. Track accepted events' changes before updating its row once.
+        recorded=db.execute('SELECT id,started,version,last_seen FROM sessions WHERE app=? AND traffic=? AND install=? AND session=?',(app,traffic,install,session)).fetchone()
+        new_session=recorded is None
+        if new_session:
+            started=validated[0][1]
+            start_version=version
+            last_seen=started
+            stream=db.execute('INSERT INTO sessions(app,traffic,install,session,started,last_seen,version) VALUES(?,?,?,?,?,?,?)',(app,traffic,install,session,started,last_seen,start_version)).lastrowid
+        else:
+            stream,started,start_version,last_seen=recorded
+        initial_state=started,start_version,last_seen
         for eid,at,seq,name,value,seconds in validated:
-            old=db.execute('SELECT started,version,id FROM sessions WHERE app=? AND traffic=? AND install=? AND session=?',(app,traffic,install,session)).fetchone()
-            fresh=0 if old else 1
-            stream=old[2] if old else db.execute('INSERT INTO sessions(app,traffic,install,session,started,last_seen,version) VALUES(?,?,?,?,?,?,?)',(app,traffic,install,session,at,at,version)).lastrowid
+            fresh=new_session
+            new_session=False
             if not db.execute('INSERT OR IGNORE INTO events(stream,sequence,id,occurred,received,expires,version,name,value,seconds) VALUES(?,?,?,?,?,?,?,?,?,?)',(stream,seq,pack_id(eid),at,now,expiry(app,name,now),version,name,value,seconds)).rowcount:continue
             d=day(at)
             db.execute('INSERT INTO installs VALUES(?,?,?,?,?) ON CONFLICT(app,traffic,install) DO UPDATE SET first_day=MIN(first_day,excluded.first_day),last_day=MAX(last_day,excluded.last_day)',(app,traffic,install,d,d))
-            if old and at<old[0] and (day(old[0])!=d or old[1]!=version):
-                db.execute('UPDATE activity SET sessions=MAX(0,sessions-1) WHERE day=? AND app=? AND traffic=? AND install=? AND version=?',(day(old[0]),app,traffic,install,old[1]))
-                fresh=1
-            db.execute('UPDATE sessions SET version=CASE WHEN started>? THEN ? ELSE version END,started=MIN(started,?),last_seen=MAX(last_seen,?) WHERE id=?',(at,version,at,at,stream))
+            if at<started:
+                start_day=day(started)
+                if start_day!=d or start_version!=version:
+                    db.execute('UPDATE activity SET sessions=MAX(0,sessions-1) WHERE day=? AND app=? AND traffic=? AND install=? AND version=?',(start_day,app,traffic,install,start_version))
+                    fresh=True
+                started,start_version=at,version
+            if last_seen is not None and at>last_seen:
+                last_seen=at
             db.execute('INSERT INTO activity(day,app,traffic,install,version,seconds,sessions,events,android_sdk) VALUES(?,?,?,?,?,0,?,1,?) ON CONFLICT(day,app,traffic,install,version) DO UPDATE SET sessions=sessions+excluded.sessions,events=events+1,android_sdk=excluded.android_sdk',(d,app,traffic,install,version,1 if fresh else 0,sdk))
             # Split foreground intervals at UTC midnight. Delta events are <=120 s.
             cursor=at-seconds*1000
@@ -298,6 +320,8 @@ def ingest(environ, state):
                 # First observed duration may start on the prior day.
                 db.execute('UPDATE installs SET first_day=MIN(first_day,?) WHERE app=? AND traffic=? AND install=?',(day(cursor),app,traffic,install))
                 cursor=stop
+        if (started,start_version,last_seen)!=initial_state:
+            db.execute('UPDATE sessions SET started=?,version=?,last_seen=? WHERE id=?',(started,start_version,last_seen,stream))
         # Phone paths remain available for 30 days, TV events and raw durations for 3, daily identities for 400.
         prune(db,now)
     return '204 No Content',b''
@@ -311,8 +335,8 @@ def prune(db, now):
     cutoff=day(now-400*DAY_MS)
     db.execute('DELETE FROM activity WHERE day < ?',(cutoff,))
     # Retain cohort metadata only while there is retained activity for that installation.
-    db.execute('DELETE FROM installs WHERE last_day < ?',(cutoff,))
-    if db.execute("SELECT 1 FROM sqlite_master WHERE name='device_aliases' AND type='table'").fetchone():db.execute('DELETE FROM device_aliases WHERE NOT EXISTS (SELECT 1 FROM installs i WHERE i.app=device_aliases.app AND i.traffic=device_aliases.traffic AND i.install=device_aliases.install)')
+    deleted=db.execute('DELETE FROM installs WHERE last_day < ?',(cutoff,)).rowcount
+    if deleted>0 and db.execute("SELECT 1 FROM sqlite_master WHERE name='device_aliases' AND type='table'").fetchone():db.execute('DELETE FROM device_aliases WHERE NOT EXISTS (SELECT 1 FROM installs i WHERE i.app=device_aliases.app AND i.traffic=device_aliases.traffic AND i.install=device_aliases.install)')
 
 
 if __name__=='__main__':

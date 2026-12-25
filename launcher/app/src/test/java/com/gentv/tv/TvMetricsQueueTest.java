@@ -10,9 +10,15 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.Executor;
 
@@ -50,11 +56,27 @@ public class TvMetricsQueueTest {
         assertTrue(h.network.isEmpty());
 
         h.advance(1);
-        h.check();
         h.reply(204);
         assertEquals(2, h.events(0).length());
         assertEquals(TEN_MINUTES - 1, h.events(0).getJSONObject(1).getLong("occurred_at")
                 - h.events(0).getJSONObject(0).getLong("occurred_at"));
+    }
+
+    @Test public void startupCheckSchedulesOneWakeupForRecoveredEventsAndStopsWhenEmpty() throws Exception {
+        Harness h = new Harness();
+        h.seedActions(1);
+        h.advance(120_000);
+        h.check();
+        h.check();
+        assertEquals(1, h.scheduledCount);
+        h.advance(479_999);
+        assertTrue(h.network.isEmpty());
+        h.advance(1);
+        h.reply(204);
+        assertEquals(1, h.events(0).length());
+        assertNull(h.scheduled);
+        h.advance(TEN_MINUTES);
+        assertTrue(h.network.isEmpty());
     }
 
     @Test public void discardsNonPositivePauseDurationsAndKeepsValidDeltas() throws Exception {
@@ -127,8 +149,8 @@ public class TvMetricsQueueTest {
         h.addActions(1);
         h.advance(1);
         h.addActions(1);
-        h.advance(ONE_DAY);
         h.restart();
+        h.advance(ONE_DAY);
         h.check();
         assertEquals(1, h.diskCount());
         h.reply(204);
@@ -221,14 +243,42 @@ public class TvMetricsQueueTest {
         assertEquals(h.requests.get(0), h.requests.get(1));
     }
 
-    @Test public void acceptsZeroRetryAfterOnNextSignalAndCapsHugeValues() throws Exception {
+    @Test public void retriesAutomaticallyAfterZeroHeaderAndCapsHugeValues() throws Exception {
         Harness h = new Harness();
         h.addActions(20);
         h.reply(429, "9999999999999999999");
         h.expectRetryAfter(1_800_000);
         h.reply(429, "0");
+        h.advance(999);
         assertTrue(h.network.isEmpty());
-        h.check();
+        h.advance(1);
+        h.reply(204);
+    }
+
+    @Test public void parsesHttpDateAndRetriesByElapsedTimeWithoutNewEvents() throws Exception {
+        Harness h = new Harness();
+        h.addActions(20);
+        h.reply(429, dateHeader("EEE, dd MMM yyyy HH:mm:ss 'GMT'", h.wall + 81_000));
+        h.wall += TEN_MINUTES;
+        h.advance(80_999);
+        assertTrue(h.network.isEmpty());
+        h.advance(1);
+        h.reply(204);
+        assertEquals(h.requests.get(0), h.requests.get(1));
+        assertNull(h.scheduled);
+    }
+
+    @Test public void acceptsLegacyHttpDatesAndCapsAbsoluteRetryDelay() throws Exception {
+        Harness h = new Harness();
+        h.addActions(20);
+        h.reply(503, dateHeader("EEEE, dd-MMM-yy HH:mm:ss 'GMT'", h.wall + 5_400_000));
+        h.advance(1_799_999);
+        assertTrue(h.network.isEmpty());
+        h.advance(1);
+        h.reply(503, dateHeader("EEE MMM d HH:mm:ss yyyy", h.wall + 55_000));
+        h.advance(54_999);
+        assertTrue(h.network.isEmpty());
+        h.advance(1);
         h.reply(204);
     }
 
@@ -265,7 +315,7 @@ public class TvMetricsQueueTest {
         Harness h = new Harness();
         h.addActions(19);
         h.startSession();
-        h.reply(400);
+        h.reply(401);
         assertEquals(19, h.events(0).length());
         assertEquals(1, h.diskCount());
         h.reply(413);
@@ -274,6 +324,75 @@ public class TvMetricsQueueTest {
         assertNotEquals(h.body(0).getString("session_id"), h.body(1).getString("session_id"));
         assertEquals(0, h.diskCount());
         h.check();
+        assertTrue(h.network.isEmpty());
+    }
+
+    @Test public void bisectsBadRequestsAndAcknowledgesEveryValidOriginalEvent() throws Exception {
+        Harness h = new Harness();
+        h.addActions(20);
+        h.reply(400);
+        JSONArray original = h.events(0);
+        Set<Integer> accepted = new HashSet<>();
+        int[] replies = {400, 204, 400, 204, 400, 400, 204, 204};
+        for (int i = 0; i < replies.length; i++) {
+            h.reply(replies[i]);
+            JSONArray events = h.events(i + 1);
+            boolean containsBad = false;
+            for (int j = 0; j < events.length(); j++) {
+                JSONObject event = events.getJSONObject(j);
+                int seq = event.getInt("sequence");
+                assertEquals(original.getJSONObject(seq).toString(), event.toString());
+                containsBad |= seq == 7;
+                if (replies[i] == 204) assertTrue(accepted.add(seq));
+            }
+            assertEquals(replies[i] == 400, containsBad);
+        }
+        assertEquals(19, accepted.size());
+        assertFalse(accepted.contains(7));
+        assertEquals(0, h.diskCount());
+        assertTrue(h.network.isEmpty());
+        assertNull(h.scheduled);
+    }
+
+    @Test public void splitsPayloadTooLargeAndRetriesOnlyTheFailedHalfAfterBackoff() throws Exception {
+        Harness h = new Harness();
+        h.addActions(20);
+        h.reply(413);
+        h.reply(503);
+        assertEquals(20, h.diskCount());
+        h.advance(30_000);
+        h.reply(204);
+        assertEquals(10, h.diskCount());
+        h.reply(204);
+        assertEquals(h.requests.get(1), h.requests.get(2));
+        assertEquals(10, h.events(1).length());
+        assertEquals(0, h.events(1).getJSONObject(0).getInt("sequence"));
+        assertEquals(10, h.events(3).length());
+        assertEquals(10, h.events(3).getJSONObject(0).getInt("sequence"));
+        assertEquals(0, h.diskCount());
+        assertNull(h.scheduled);
+    }
+
+    @Test public void snapshotWriteFailureKeepsCommittedFileAndStillSendsAndRetries() throws Exception {
+        Harness h = new Harness();
+        h.addActions(19);
+        byte[] committed = Files.readAllBytes(h.file.toPath());
+        File temporary = new File(h.file.getPath() + ".tmp");
+        assertTrue(temporary.mkdir());
+
+        h.addActions(1);
+        h.reply(503);
+        assertArrayEquals(committed, Files.readAllBytes(h.file.toPath()));
+        h.advance(30_000);
+        h.reply(204);
+        assertEquals(20, h.events(1).length());
+        assertEquals(h.requests.get(0), h.requests.get(1));
+        assertArrayEquals(committed, Files.readAllBytes(h.file.toPath()));
+        assertNull(h.scheduled);
+
+        assertTrue(temporary.delete());
+        h.check();
+        assertEquals(0, h.diskCount());
         assertTrue(h.network.isEmpty());
     }
 
@@ -287,6 +406,12 @@ public class TvMetricsQueueTest {
         assertEquals(h.requests.get(0), h.requests.get(1));
     }
 
+    private static String dateHeader(String pattern, long at) {
+        SimpleDateFormat format = new SimpleDateFormat(pattern, Locale.US);
+        format.setTimeZone(TimeZone.getTimeZone("GMT"));
+        return format.format(new Date(at));
+    }
+
     private final class Harness {
         final File file = new File(directory.getRoot(), "queue");
         final ArrayDeque<Runnable> network = new ArrayDeque<>();
@@ -295,20 +420,32 @@ public class TvMetricsQueueTest {
         long elapsed = 10_000;
         double jitter;
         String version = "3.7.37";
+        Runnable scheduled;
+        long scheduledAt;
+        int scheduledCount;
         TvMetricsQueue queue = create(Runnable::run);
         TvMetricsQueue.Response nextResponse;
 
         TvMetricsQueue create(Executor worker) {
             return new TvMetricsQueue(() -> file,
                     session -> new TvMetricsStore.Envelope(session, version, 17, INSTALL, "", "test"),
-                    worker, network::add, body -> {
+                    worker, (task, delay) -> {
+                        assertNull(scheduled);
+                        scheduledCount++;
+                        scheduledAt = elapsed + delay;
+                        scheduled = () -> worker.execute(task);
+                        return () -> scheduled = null;
+                    }, network::add, body -> {
                         requests.add(new String(body, StandardCharsets.UTF_8));
                         if (nextResponse.status == 0) throw new IOException("offline");
                         return nextResponse;
                     }, () -> wall, () -> elapsed, () -> jitter);
         }
 
-        void restart() { queue = create(Runnable::run); }
+        void restart() {
+            scheduled = null;
+            queue = create(Runnable::run);
+        }
         void startSession() { queue.startSession(wall); }
 
         void seedActions(int count) throws Exception {
@@ -325,13 +462,18 @@ public class TvMetricsQueueTest {
             for (int i = 0; i < count; i++) record("action", "launch_app", 0);
         }
 
-        void check() { record("session_duration", "", 0); }
+        void check() { queue.check(); }
 
         void record(String name, String value, int seconds) { queue.record(wall, name, value, seconds); }
 
         void advance(long millis) {
             wall += millis;
             elapsed += millis;
+            if (scheduled != null && elapsed >= scheduledAt) {
+                Runnable due = scheduled;
+                scheduled = null;
+                due.run();
+            }
         }
 
         void expectRetryAfter(long millis) {

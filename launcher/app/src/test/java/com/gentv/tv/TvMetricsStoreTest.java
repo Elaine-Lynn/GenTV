@@ -83,6 +83,31 @@ public class TvMetricsStoreTest {
         assertEquals(List.of(3), drainSequences(new TvMetricsStore(file)));
     }
 
+    @Test public void recoveryDropsInvalidTypesDurationsAndMissingIdentifiersBeforeBatching() throws Exception {
+        File file = file("queue");
+        TvMetricsStore store = new TvMetricsStore(file);
+        store.append(envelope(), EVENT, NOW, 0, "heartbeat", "", 60);
+        store.save();
+        String valid = Files.readAllLines(file.toPath()).get(0);
+        List<String> lines = new ArrayList<>();
+        for (Object invalid : List.of(-1, 121, "60", 1.5, true)) {
+            JSONObject row = new JSONObject(valid);
+            row.getJSONArray("events").getJSONObject(0).put("foreground_seconds", invalid);
+            lines.add(row.toString());
+        }
+        lines.add(new JSONObject(valid).put("session_id", "").toString());
+        JSONObject invalidAction = new JSONObject(valid);
+        invalidAction.getJSONArray("events").getJSONObject(0).put("name", "action").put("value", "launch_app");
+        lines.add(invalidAction.toString());
+        lines.add(valid);
+        Files.write(file.toPath(), lines, StandardCharsets.UTF_8);
+
+        TvMetricsStore recovered = new TvMetricsStore(file);
+        recovered.save();
+        assertEquals(List.of(valid), Files.readAllLines(file.toPath()));
+        assertEquals(List.of(0), drainSequences(recovered));
+    }
+
     @Test public void failedSnapshotWriteRetainsLastCommitAndCanBeRetried() throws Exception {
         File file = file("queue");
         TvMetricsStore store = new TvMetricsStore(file);
