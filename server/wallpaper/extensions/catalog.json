@@ -1505,11 +1505,11 @@
       "repository": "backrt-dotcom/game_on_tv_releases",
       "signingCertificateSha256": "f1fdefbecd440a9a197f23e5632b0cb4769878d5adb99c0a2f4c09c1c1dbc0ac",
       "apk": {
-        "file": "gameontv-v1.0.20-code21.apk",
-        "versionName": "1.0.20",
-        "versionCode": 21,
-        "size": 8069084,
-        "sha256": "cecf41c1e7970f22bf45af6ef223e8aa0f266213c24de6194615352901d579ce",
+        "file": "gameontv-v1.0.22-code23.apk",
+        "versionName": "1.0.22",
+        "versionCode": 23,
+        "size": 8089478,
+        "sha256": "8cde62392fc8475ca8486173d7d026b0f7ab579ed21757aeec7eca123d09a117",
         "minSdk": 21
       }
     },
