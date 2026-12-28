@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">按鍵映射</string>
+    <string name="key_mapping_device_service">裝置與服務</string>
+    <string name="key_mapping_rules">按鍵映射規則</string>
+    <string name="key_mapping_profile_label">機型設定檔</string>
+    <string name="key_mapping_access_service">無障礙按鍵服務</string>
+    <string name="key_mapping_status_on">服務已開啟</string>
+    <string name="key_mapping_status_off">服務未開啟</string>
+    <string name="key_mapping_status_setup">前往開啟</string>
+    <string name="key_mapping_add_action">＋ %1$s</string>
+    <string name="key_mapping_add">新增按鍵映射</string>
+    <string name="settings_key_global_label">在其他應用程式中也攔截設定鍵</string>
+    <string name="settings_key_name">設定鍵</string>
     <string name="key_mapping_step_one">第一步</string>
     <string name="key_mapping_step_two">第二步</string>
     <string name="key_mapping_step_three">第三步</string>

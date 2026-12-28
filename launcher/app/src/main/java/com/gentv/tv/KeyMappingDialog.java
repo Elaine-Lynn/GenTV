@@ -2,23 +2,22 @@ package com.gentv.tv;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.view.Window;
-import android.view.ViewGroup;
 import android.content.Intent;
-import android.graphics.drawable.GradientDrawable;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
+import android.view.Window;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -29,17 +28,22 @@ import java.util.function.Predicate;
 
 /** TV-side editor for user remote shortcuts. The button is learned from this TV's real remote. */
 final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listener {
+    static final int WIDTH_DP = 560;
+    static final int SERVICE_ROW_DP = 54;
+    static final int ADD_BUTTON_DP = 42;
     private static final long CAPTURE_TIMEOUT_MS = 60_000L;
     private final Activity host;
     /** Opens a system page through the host, which keeps itself and this dialog alive behind it. */
     private final Predicate<Intent> openPage;
     private Dialog childDialog;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private CompactSettingsSheet sheet;
+    private CompactSettingsSheet.Status serviceStatus;
+    private CompactSettingsSheet.Link modelChoice, serviceButton;
     private LinearLayout mappings;
-    private Button serviceButton;
-    private Button globalSettingsKey;
+    private LinearLayout globalSettingsKey;
+    private GuardToggleButton globalSwitch;
     private Button add;
-    private Button modelChoice;
     private Dialog captureDialog;
     private Runnable captureTimeout;
     private int capturedKey;
@@ -55,7 +59,9 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
 
     @Override protected void onStart() {
         super.onStart();
-        DialogMotion.configure(this, Math.min(dp(620), getResources().getDisplayMetrics().widthPixels - dp(48)), -2, .58f);
+        int width = CompactSettingsSheet.windowWidth(getResources().getDisplayMetrics().widthPixels, dp(WIDTH_DP),
+                dp(CompactSettingsSheet.SCREEN_MARGIN_DP));
+        DialogMotion.configure(this, width, -2, .58f);
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -65,53 +71,49 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
     }
 
     private void buildUi() {
-        ScrollView scroll = new ScrollView(host) {
-            @Override protected void onMeasure(int width, int height) {
-                super.onMeasure(width, View.MeasureSpec.makeMeasureSpec(
-                        getResources().getDisplayMetrics().heightPixels - dp(48), View.MeasureSpec.AT_MOST));
-            }
-        };
-        scroll.setClipChildren(false);
-        scroll.setClipToPadding(false);
-        LinearLayout root = new LinearLayout(host);
-        root.setOrientation(LinearLayout.VERTICAL);
-        QuickSettingsGlass.pad(root);
-        root.setClipChildren(false);
-        root.setClipToPadding(false);
-        scroll.addView(root);
+        sheet = new CompactSettingsSheet(host);
+        LinearLayout header = new LinearLayout(host);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.addView(sheet.title(R.string.key_mapping_title), new LinearLayout.LayoutParams(0, -2, 1f));
+        serviceStatus = sheet.new Status(false);
+        sheet.addTrailing(header, serviceStatus);
+        sheet.add(header, 0);
+        sheet.add(section(R.string.key_mapping_device_service, false), 18);
 
-        TextView title = text(getString(R.string.key_mapping_title), 22, 0xFFF2F5FA);
-        root.addView(title);
-        addStep(root, R.string.key_mapping_step_one, R.string.key_mapping_choose_model);
-        modelChoice = button("");
-        modelChoice.setOnClickListener(v -> chooseModel());
-        root.addView(modelChoice, gap(0, 10));
+        modelChoice = sheet.new Link(R.string.key_mapping_profile_label, 0, CompactSettingsSheet.ROW_DP);
+        modelChoice.row.setOnClickListener(v -> chooseModel());
+        sheet.add(modelChoice.row, CompactSettingsSheet.ROW_GAP_DP);
 
-        addStep(root, R.string.key_mapping_step_two, R.string.key_mapping_service_step);
-        serviceButton = button(R.string.key_mapping_enable_service);
-        serviceButton.setOnClickListener(v -> enableKeys());
-        root.addView(serviceButton, gap(0, 10));
+        serviceButton = sheet.new Link(R.string.key_mapping_access_service, R.string.settings_key_global_service, SERVICE_ROW_DP);
+        serviceButton.row.setOnClickListener(v -> enableKeys());
+        sheet.add(serviceButton.row, CompactSettingsSheet.ROW_GAP_DP);
 
-        globalSettingsKey = button("");
+        globalSettingsKey = sheet.row(CompactSettingsSheet.ROW_DP);
+        TextView intercept = sheet.rowText(getString(R.string.settings_key_global_label), 15,
+                QuickSettingsGlass.LIGHT, R.string.font_medium);
+        globalSettingsKey.addView(intercept, new LinearLayout.LayoutParams(0, -2, 1f));
+        globalSwitch = new GuardToggleButton(host);
+        globalSwitch.setFocusable(false);
+        globalSwitch.setClickable(false);
+        globalSwitch.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        globalSwitch.followRowFocus(globalSettingsKey);
+        sheet.addTrailing(globalSettingsKey, globalSwitch);
         globalSettingsKey.setOnClickListener(v -> {
             SettingsKey.setInterceptInOtherApps(host, !SettingsKey.interceptInOtherApps(host));
             refreshStatus();
         });
-        root.addView(globalSettingsKey, gap(0, 10));
-        TextView settingsKeyHint = text(getString(R.string.settings_key_global_service), 14, 0xffc4d5e6);
-        root.addView(settingsKeyHint, gap(0, 6));
-
-        addStep(root, R.string.key_mapping_step_three, R.string.key_mapping_add);
-        add = button(R.string.key_mapping_add);
-        add.setOnClickListener(v -> beginCapture());
-        root.addView(add, gap(0, 10));
+        sheet.add(globalSettingsKey, CompactSettingsSheet.ROW_GAP_DP);
+        sheet.add(section(R.string.key_mapping_rules, true), 16);
         mappings = new LinearLayout(host);
         mappings.setOrientation(LinearLayout.VERTICAL);
         mappings.setClipChildren(false);
         mappings.setClipToPadding(false);
-        root.addView(mappings, gap(0, 10));
-        setGlassContent(scroll);
-        modelChoice.requestFocus();
+        sheet.add(mappings, 0);
+        add = addButton();
+        add.setOnClickListener(v -> beginCapture());
+        sheet.add(add, 10);
+        setGlassContent(sheet);
+        modelChoice.row.requestFocus();
         refreshStatus();
     }
 
@@ -123,12 +125,19 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
     void refreshStatus() {
         if (serviceButton != null) {
             boolean connected = keysConnected();
-            serviceButton.setText(connected ? R.string.key_mapping_service_enabled : R.string.key_mapping_enable_auto);
-            globalSettingsKey.setText(getString(R.string.settings_key_global_state,
-                    getString(SettingsKey.interceptInOtherApps(host) ? R.string.on : R.string.off)));
-            add.setText(connected ? R.string.key_mapping_add : R.string.key_mapping_service_first);
+            CompactSettingsSheet.Tone tone = connected ? CompactSettingsSheet.Tone.GREEN : CompactSettingsSheet.Tone.AMBER;
+            serviceStatus.show(getString(connected ? R.string.key_mapping_status_on : R.string.key_mapping_status_off), tone);
+            serviceButton.setValue(getString(connected ? R.string.settings_status_enabled : R.string.key_mapping_status_setup), tone);
+            boolean intercept = SettingsKey.interceptInOtherApps(host);
+            globalSwitch.setChecked(intercept);
+            globalSettingsKey.setContentDescription(getString(R.string.settings_key_global_state,
+                    getString(intercept ? R.string.on : R.string.off)));
+            add.setContentDescription(getString(connected ? R.string.key_mapping_add : R.string.key_mapping_service_first));
             add.setEnabled(connected);
+            if (!connected && add.hasFocus()) serviceButton.row.requestFocus();
+            add.setFocusable(connected);
             add.setAlpha(connected ? 1f : .55f);
+            linkRows();
         }
     }
 
@@ -151,7 +160,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
                 childDialog = null;
                 if (setupTask != null) { setupTask.cancel(); setupTask = null; }
             }
-            if (isShowing()) serviceButton.requestFocus();
+            if (isShowing()) serviceButton.row.requestFocus();
         });
         progress.show();
         setupTask = HomeKeyLocalAdb.startForMapping(host, result -> {
@@ -163,7 +172,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
             refreshStatus();
             if (result == HomeKeyLocalAdb.Result.CONNECTED) {
                 Toast.makeText(host, R.string.watchdog_local_connected, Toast.LENGTH_SHORT).show();
-                serviceButton.requestFocus();
+                serviceButton.row.requestFocus();
                 return;
             }
             int message = result == HomeKeyLocalAdb.Result.UNAVAILABLE ? R.string.watchdog_local_unavailable
@@ -174,22 +183,19 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
     }
 
     private void render() {
-        modelChoice.setText(RemoteKeyMappings.selectedModel(host));
+        modelChoice.setValue(RemoteKeyMappings.selectedModel(host), CompactSettingsSheet.Tone.NEUTRAL);
         mappings.removeAllViews();
         List<RemoteKeyMappings.Entry> entries = RemoteKeyMappings.read(host);
         mappings.setVisibility(entries.isEmpty() ? View.GONE : View.VISIBLE);
-        if (entries.isEmpty()) {
-            return;
-        }
         for (RemoteKeyMappings.Entry entry : entries) {
             String label = appLabel(entry.packageName);
-            Button row = button(getString(R.string.key_mapping_button_to_app, entry.button(), label));
-            row.setMinHeight(QuickSettingsGlass.size(getContext(), R.dimen.glass_row_height));
+            LinearLayout row = mappingRow(entry, label);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.bottomMargin = QuickSettingsGlass.size(getContext(), R.dimen.glass_item_gap);
+            params.topMargin = dp(CompactSettingsSheet.ROW_GAP_DP);
             mappings.addView(row, params);
             row.setOnClickListener(v -> edit(entry));
         }
+        linkRows();
     }
 
     private void chooseModel() {
@@ -223,7 +229,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
             return;
         }
         render();
-        modelChoice.requestFocus();
+        modelChoice.row.requestFocus();
     }
 
     private String appLabel(String pkg) {
@@ -239,7 +245,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         if (!keysConnected()) {
             refreshStatus();
             Toast.makeText(host, R.string.key_mapping_service_first, Toast.LENGTH_SHORT).show();
-            serviceButton.requestFocus();
+            serviceButton.row.requestFocus();
             return;
         }
         if (RemoteKeyMappings.read(host).size() >= 16) {
@@ -338,53 +344,77 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         dialog.show();
     }
 
-    private void addStep(LinearLayout root, int number, int label) {
+    private View section(int label, boolean divider) {
         LinearLayout heading = new LinearLayout(host);
-        heading.setOrientation(LinearLayout.HORIZONTAL);
         heading.setGravity(Gravity.CENTER_VERTICAL);
-        TextView badge = text(getString(number), 13, 0xff9fcefa);
-        badge.setTypeface(UiFont.get(host, R.string.font_medium));
-        badge.setPadding(dp(9), dp(5), dp(9), dp(5));
-        GradientDrawable pill = new GradientDrawable();
-        pill.setColor(0x244c9de8);
-        pill.setCornerRadius(dp(9));
-        badge.setBackground(pill);
-        heading.addView(badge, new LinearLayout.LayoutParams(-2, -2));
-        TextView title = text(getString(label), 16, 0xffedf2f7);
-        LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        titleParams.setMarginStart(dp(10));
-        heading.addView(title, titleParams);
-        root.addView(heading, gap(0, 20));
+        heading.setFocusable(false);
+        heading.addView(sheet.text(getString(label), 11.5f, CompactSettingsSheet.MUTED, R.string.font_medium));
+        if (divider) {
+            View line = new View(host);
+            line.setBackgroundColor(0x28FFFFFF);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, 1, 1f);
+            params.setMarginStart(dp(10));
+            heading.addView(line, params);
+        }
+        return heading;
     }
 
-    private TextView text(String value, int size, int color) {
-        TextView view = new TextView(host);
-        view.setText(value);
-        view.setTextColor(color);
-        view.setTextSize(size);
-        view.setTypeface(UiFont.get(host, R.string.font_regular));
-        return view;
+    private LinearLayout mappingRow(RemoteKeyMappings.Entry entry, String label) {
+        LinearLayout row = sheet.row(CompactSettingsSheet.ROW_DP);
+        String key = entry.keyCode == KeyEvent.KEYCODE_HOME ? getString(R.string.home_key_name)
+                : entry.keyCode == KeyEvent.KEYCODE_SETTINGS ? getString(R.string.settings_key_name) : entry.button();
+        TextView keycap = sheet.rowText(key, 12, QuickSettingsGlass.LIGHT, R.string.font_medium);
+        keycap.setGravity(Gravity.CENTER);
+        keycap.setPadding(dp(10), dp(4), dp(10), dp(4));
+        keycap.setMaxWidth(dp(160));
+        keycap.setMaxLines(1);
+        keycap.setEllipsize(TextUtils.TruncateAt.END);
+        StateListDrawable capSurface = new StateListDrawable();
+        capSurface.addState(new int[]{android.R.attr.state_focused}, sheet.surface(7, 0x15121418, 0x32121418));
+        capSurface.addState(new int[0], sheet.surface(7, 0x19FFFFFF, 0x35FFFFFF));
+        keycap.setBackground(capSurface);
+        row.addView(keycap, new LinearLayout.LayoutParams(-2, -2));
+        boolean rtl = getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
+        sheet.addTrailing(row, sheet.rowText(rtl ? "←" : "→", 14, CompactSettingsSheet.MUTED, R.string.font_regular));
+        TextView target = sheet.rowText(label, 15, QuickSettingsGlass.LIGHT, R.string.font_medium);
+        target.setMaxLines(1);
+        target.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, -2, 1f);
+        params.setMarginStart(dp(10));
+        row.addView(target, params);
+        sheet.addChevron(row);
+        row.setContentDescription(getString(R.string.key_mapping_button_to_app, entry.button(), label));
+        return row;
     }
 
-    private Button button(int text) { return button(getString(text)); }
-
-    private Button button(String text) {
+    private Button addButton() {
         Button button = new Button(host);
-        button.setText(text);
-        button.setTextSize(17);
-        button.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        button.setMinHeight(QuickSettingsGlass.size(getContext(), R.dimen.glass_button_height));
-        button.setMinimumHeight(0); // Use the glass minimum instead of the platform Button background's height.
-        button.setPadding(dp(24), dp(4), dp(24), dp(4));
-        QuickSettingsGlass.action(button, false, false);
+        button.setId(View.generateViewId());
+        button.setText(getString(R.string.key_mapping_add_action, getString(R.string.key_mapping_add)));
+        button.setTextSize(14.5f);
+        button.setTypeface(UiFont.get(host, R.string.font_medium));
+        button.setAllCaps(false);
+        button.setGravity(Gravity.CENTER);
+        button.setMinHeight(dp(ADD_BUTTON_DP));
+        button.setMinimumHeight(0);
+        button.setPadding(dp(16), dp(4), dp(16), dp(4));
+        button.setNextFocusLeftId(button.getId());
+        button.setNextFocusRightId(button.getId());
+        QuickSettingsGlass.action(button, false, true);
         return button;
     }
 
-    private LinearLayout.LayoutParams gap(int left, int top) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.leftMargin = dp(left);
-        params.topMargin = dp(top);
-        return params;
+    private void linkRows() {
+        List<View> rows = new ArrayList<>();
+        rows.add(modelChoice.row);
+        rows.add(serviceButton.row);
+        rows.add(globalSettingsKey);
+        for (int i = 0; i < mappings.getChildCount(); i++) rows.add(mappings.getChildAt(i));
+        if (add.isEnabled()) rows.add(add);
+        for (int i = 0; i < rows.size(); i++) {
+            rows.get(i).setNextFocusUpId(rows.get(Math.max(0, i - 1)).getId());
+            rows.get(i).setNextFocusDownId(rows.get(Math.min(rows.size() - 1, i + 1)).getId());
+        }
     }
 
     private int dp(int value) {

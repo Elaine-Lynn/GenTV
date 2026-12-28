@@ -370,7 +370,7 @@
     <string name="adb_wait_countdown">Aguarde (%1$d s)</string>
     <string name="watchdog_guard_off">Proteção desativada</string>
     <string name="watchdog_connection_pending">Conectando</string>
-    <string name="key_mapping_service_first">Conclua a etapa 2 para ativar o serviço de botões primeiro.</string>
+    <string name="key_mapping_service_first">Ative primeiro o serviço de botões.</string>
     <string name="wallpaper_still_title">Papéis de parede estáticos</string>
     <string name="wallpaper_motion_title">Papéis de parede animados</string>
     <string name="wallpaper_motion_teal">Onda azul-petróleo</string>
