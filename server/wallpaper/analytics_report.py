@@ -5,16 +5,25 @@ from analytics import event_days, has_verified_traffic, needs_compaction
 from datetime import date, timedelta, datetime, timezone
 
 
-def collect(state,start,end,app='gentv_tv',traffic='production'):
+def collect(state,start,end,app='gentv_tv',traffic='production', *, details=True):
     path=state/'analytics.sqlite3'
     if not path.exists():return None
     with closing(sqlite3.connect(path.as_uri()+'?mode=ro',uri=True,timeout=5)) as db, db:
+        if details:
+            db.execute('PRAGMA cache_size=-24576')
         db.execute('PRAGMA query_only=ON')
         db.execute('BEGIN')
         # Resolve identities at read time: later MAC observations also deduplicate
         # retained history for that installation, without rewriting raw events.
         has_aliases=bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='device_aliases'").fetchone())
         raw_events='main.events' if needs_compaction(db) else 'main.event_details'
+        # For broad TV path queries prefer a sequential walk over the stream-keyed
+        # table. The default session index order leads to hundreds of thousands
+        # of random probes. Narrow agent/mobile requests still use the view.
+        if details and app == 'gentv_tv' and raw_events == 'main.event_details':
+            raw_events = '''(SELECT s.app,e.id,s.traffic,s.install,s.session,e.occurred,
+                e.received,e.sequence,e.version,e.name,e.value,e.seconds
+                FROM main.events e CROSS JOIN main.sessions s ON s.id=e.stream)'''
         identity_cte="""installs AS (
           SELECT i.app,i.traffic,coalesce(d.device,i.install) AS install,
                  min(i.first_day) AS first_day,max(i.last_day) AS last_day
@@ -32,6 +41,7 @@ def collect(state,start,end,app='gentv_tv',traffic='production'):
           FROM """+raw_events+""" e LEFT JOIN main.device_aliases d
           ON d.app=e.app AND d.traffic=e.traffic AND d.install=e.install)"""
         def execute(sql, parameters=()):
+            sql = sql.lstrip()
             cte=identity_cte if has_aliases else 'events AS (SELECT * FROM '+raw_events+')'
             if has_aliases or ' events ' in sql:
                 sql='WITH '+cte+(', '+sql[5:] if sql.startswith('WITH ') else ' '+sql)
@@ -40,10 +50,14 @@ def collect(state,start,end,app='gentv_tv',traffic='production'):
         if not has_verified_traffic(db):
             traffic={'production':'__no_verified_data__','unverified':'production'}.get(traffic,traffic)
         args=(app,traffic);lo=start.isoformat();hi=end.isoformat()
-        active=dict(execute('SELECT day,count(DISTINCT install) FROM activity WHERE app=? AND traffic=? AND day BETWEEN ? AND ? GROUP BY day',args+(lo,hi)))
+        by_day = execute("""
+            SELECT day,count(DISTINCT install),sum(seconds),sum(sessions)
+            FROM activity WHERE app=? AND traffic=? AND day BETWEEN ? AND ? GROUP BY day
+        """, args+(lo,hi))
+        active, seconds, sessions = {}, {}, {}
+        for day, count, duration, session_count in by_day:
+            active[day], seconds[day], sessions[day] = count, duration, session_count
         new=dict(execute('SELECT first_day,count(*) FROM installs WHERE app=? AND traffic=? AND first_day BETWEEN ? AND ? GROUP BY first_day',args+(lo,hi)))
-        seconds=dict(execute('SELECT day,sum(seconds) FROM activity WHERE app=? AND traffic=? AND day BETWEEN ? AND ? GROUP BY day',args+(lo,hi)))
-        sessions=dict(execute('SELECT day,sum(sessions) FROM activity WHERE app=? AND traffic=? AND day BETWEEN ? AND ? GROUP BY day',args+(lo,hi)))
         daily=[]
         for i in range((end-start).days+1):
             day=(start+timedelta(days=i)).isoformat();dau=active.get(day,0);sec=seconds.get(day,0)
@@ -60,13 +74,32 @@ def collect(state,start,end,app='gentv_tv',traffic='production'):
 
         versions=execute('SELECT version,count(DISTINCT install),sum(seconds) FROM activity WHERE app=? AND traffic=? AND day BETWEEN ? AND ? GROUP BY version ORDER BY count(DISTINCT install) DESC',args+(lo,hi)).fetchall()
         today=datetime.now(timezone.utc).date();cohorts=[]
-        for cohort,size in execute('SELECT first_day,count(*) FROM installs WHERE app=? AND traffic=? AND first_day BETWEEN ? AND ? GROUP BY first_day ORDER BY first_day DESC',args+(lo,hi)):
+        # Resolve aliases before grouping. Count a retained device once across versions.
+        # The requested interval limits new cohorts; their observation days may be later.
+        by_day = execute("""
+            WITH combined AS (
+                SELECT first_day,install,NULL AS day FROM installs
+                WHERE app=? AND traffic=? AND first_day BETWEEN ? AND ?
+                UNION ALL
+                SELECT NULL,install,day FROM activity
+                WHERE app=? AND traffic=? AND day>? AND day<=?
+            ), by_install AS (
+                SELECT install,day,MAX(first_day) OVER(PARTITION BY install) AS cohort FROM combined
+            ), flags AS (
+                SELECT cohort,install,
+                    MAX(CASE WHEN day=date(cohort,'+1 day') THEN 1 ELSE 0 END) d1,
+                    MAX(CASE WHEN day=date(cohort,'+7 days') THEN 1 ELSE 0 END) d7,
+                    MAX(CASE WHEN day=date(cohort,'+30 days') THEN 1 ELSE 0 END) d30
+                FROM by_install WHERE cohort IS NOT NULL GROUP BY cohort,install
+            )
+            SELECT cohort,count(*),sum(d1),sum(d7),sum(d30)
+            FROM flags GROUP BY cohort ORDER BY cohort DESC
+        """, args+(lo,hi)+args+(lo,min(today,end+timedelta(days=30)).isoformat()))
+        for cohort,size,*counts in by_day:
             result=[cohort,size]
-            for offset in (1,7,30):
+            for offset,count in zip((1,7,30),counts):
                 target=date.fromisoformat(cohort)+timedelta(days=offset)
-                if target>=today:result.append(None);continue
-                retained=execute('SELECT count(*) FROM installs i WHERE i.app=? AND i.traffic=? AND i.first_day=? AND EXISTS(SELECT 1 FROM activity a WHERE a.app=i.app AND a.traffic=i.traffic AND a.install=i.install AND a.day=?)',args+(cohort,target.isoformat())).fetchone()[0]
-                result.append((retained,size))
+                result.append(None if target>=today else (count,size))
             cohorts.append(result)
         # Bounded rolling raw-event window. Sequence preserves order across upload batches.
         cutoff=max(lo,(today-timedelta(days=event_days(app,'screen_view')-1)).isoformat())
@@ -76,9 +109,9 @@ def collect(state,start,end,app='gentv_tv',traffic='production'):
             lag(name||':'||value) OVER(PARTITION BY app,traffic,install,session ORDER BY sequence,occurred,id) AS previous
           FROM events WHERE app=? AND traffic=? AND occurred>=? AND occurred<? AND name IN ('screen_view','action','connection_result','tidy_complete','file_send_result','update_check','feedback_submit','question'))
           SELECT previous,node,count(*) FROM ordered WHERE previous IS NOT NULL AND previous!=node
-          GROUP BY previous,node ORDER BY count(*) DESC,previous,node LIMIT 30''',window).fetchall() if cutoff<=hi else []
-        observed=bool(execute('SELECT 1 FROM installs WHERE app=? AND traffic=? LIMIT 1',args).fetchone())
-        features=execute("SELECT name,value,count(*) FROM events WHERE app=? AND traffic=? AND occurred>=? AND occurred<? AND name NOT IN ('heartbeat','session_duration') GROUP BY name,value ORDER BY count(*) DESC LIMIT 50",window).fetchall() if cutoff<=hi else []
+          GROUP BY previous,node ORDER BY count(*) DESC,previous,node LIMIT 30''',window).fetchall() if details and cutoff<=hi else []
+        observed=bool(db.execute('SELECT 1 FROM main.installs WHERE app=? AND traffic=? LIMIT 1',args).fetchone())
+        features=execute("SELECT name,value,count(*) FROM events WHERE app=? AND traffic=? AND occurred>=? AND occurred<? AND name NOT IN ('heartbeat','session_duration') GROUP BY name,value ORDER BY count(*) DESC LIMIT 50",window).fetchall() if details and cutoff<=hi else []
         questions=[]
         question_totals=[]
         if app=='gentv_agent' and cutoff<=hi:

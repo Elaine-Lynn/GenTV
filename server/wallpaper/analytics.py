@@ -1,5 +1,7 @@
 """Usage analytics with server-verified production provenance."""
-from contextlib import closing
+import atexit
+from collections import defaultdict
+from contextlib import closing, contextmanager
 import hashlib
 import hmac
 import secrets
@@ -9,10 +11,27 @@ import re
 import sqlite3
 import stat
 import sys
+import threading
 import time
 import uuid
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
+
+SPOOL_DIR_NAME = 'analytics-spool'
+FLUSH_INTERVAL_SEC = float(os.environ.get('GENTV_ANALYTICS_FLUSH_INTERVAL', '15'))
+FLUSH_MAX_BYTES = int(os.environ.get('GENTV_ANALYTICS_FLUSH_BYTES', str(256 * 1024)))
+MAX_SPOOL_BYTES = int(os.environ.get('GENTV_ANALYTICS_MAX_SPOOL_BYTES', str(16 * 1024 * 1024)))
+MAX_EVENTS_PER_DEVICE_FLUSH = int(os.environ.get('GENTV_ANALYTICS_MAX_EVENTS_PER_DEVICE', '60'))
+
+_spool_lock = threading.Lock()
+_schema_lock = threading.Lock()
+_schema_ready = {}
+_device_secret_cache = {}
+_flusher_lock = threading.Lock()
+_flusher_states = set()
+_flusher_event = threading.Event()
+_flusher_started = False
+_flush_seq = 0
 
 SCREENS = set('welcome unsupported get_ready connect hub review tidying home_screen done remote send_files check rescue space ads apps settings desktop home inputs launcher_settings quick_settings update app_library screensaver privacy other'.split())
 ACTIONS = set('launch_app open_inputs switch_input open_network open_settings reorder open_module edit_dock remote_key download_update install_update'.split())
@@ -228,6 +247,380 @@ def normalize_mac(value):
 def day(ms):
     return datetime.fromtimestamp(ms/1000,timezone.utc).date().isoformat()
 
+def _ensure_db_ready(path):
+    key = str(path)
+    if path.exists() and _schema_ready.get(key) == path.stat().st_ino:
+        return
+    with _schema_lock:
+        if path.exists() and _schema_ready.get(key) == path.stat().st_ino:
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+        try:
+            os.fchmod(fd, 0o600)
+        finally:
+            os.close(fd)
+        with closing(sqlite3.connect(path, timeout=15)) as db:
+            outdated = needs_compaction(db)
+        if outdated:
+            if path.stat().st_size > INLINE_COMPACT_BYTES:
+                # Too slow for a request. Apps keep their queue and resend after this 503.
+                raise sqlite3.OperationalError('run analytics.py compact first')
+            compact(path)
+        with closing(sqlite3.connect(path, timeout=15)) as db, db:
+            db.executescript(SCHEMA)
+        _schema_ready[key] = path.stat().st_ino
+        _device_secret_cache.pop(key, None)
+
+
+def _get_device_secret(state):
+    path = state / 'analytics.sqlite3'
+    key = str(path)
+    secret = _device_secret_cache.get(key)
+    if secret is not None:
+        return secret
+    _ensure_db_ready(path)
+    with _schema_lock:
+        secret = _device_secret_cache.get(key)
+        if secret is not None:
+            return secret
+        with closing(sqlite3.connect(path, timeout=15)) as db, db:
+            db.execute('BEGIN IMMEDIATE')
+            db.execute('INSERT OR IGNORE INTO device_secret VALUES(1,?)', (secrets.token_bytes(32),))
+            secret = db.execute('SELECT value FROM device_secret WHERE id=1').fetchone()[0]
+        _device_secret_cache[key] = secret
+        return secret
+
+
+def _spool_dir(state):
+    d = state / SPOOL_DIR_NAME
+    d.mkdir(parents=True, exist_ok=True)
+    if d.stat().st_mode & 0o077:
+        d.chmod(0o700)
+    return d
+
+
+@contextmanager
+def _file_lock(path):
+    # The Linux service can have overlapping workers during a graceful reload.
+    import fcntl
+    with open(path, 'a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def _sync_dir(directory):
+    fd = os.open(directory, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def _append_spool(state, record):
+    directory = _spool_dir(state)
+    pending = directory / 'pending.jsonl'
+    line = (json.dumps(record, separators=(',', ':')) + '\n').encode()
+    with _spool_lock, _file_lock(directory / '.append.lock'):
+        # Count rotated files too: SQLite may be unavailable for several cycles.
+        used = sum(p.stat().st_size for p in directory.iterdir() if p.suffix in ('.jsonl', '.rejected'))
+        if used + len(line) > MAX_SPOOL_BYTES:
+            raise OSError('analytics spool full')
+        fd = os.open(pending, os.O_RDWR | os.O_CREAT | os.O_APPEND, 0o600)
+        try:
+            size = os.fstat(fd).st_size
+            if size and os.pread(fd, 1, size - 1) != b'\n':
+                # Isolate a torn final record from the next acknowledged request.
+                line = b'\n' + line
+            try:
+                if os.write(fd, line) != len(line):
+                    raise OSError('short spool write')
+                os.fsync(fd)
+                if not size:
+                    _sync_dir(directory)
+            except OSError:
+                os.ftruncate(fd, size)
+                raise
+        finally:
+            os.close(fd)
+    if size + len(line) >= FLUSH_MAX_BYTES:
+        _flusher_event.set()
+
+
+def _rotate_pending(state):
+    global _flush_seq
+    d = _spool_dir(state)
+    pending = d / 'pending.jsonl'
+    with _spool_lock, _file_lock(d / '.append.lock'):
+        try:
+            if pending.stat().st_size == 0:
+                return None
+        except FileNotFoundError:
+            return None
+        _flush_seq += 1
+        rotated = d / f'flush-{int(time.time()*1000):013d}-{os.getpid()}-{_flush_seq:06d}.jsonl'
+        os.replace(pending, rotated)
+        _sync_dir(d)
+        return rotated
+
+
+def _flush_records_to_db(path, records):
+    if not records:
+        return 0
+    _ensure_db_ready(path)
+
+    # Group all buffered batches by single device (app, traffic, install) so each
+    # device's alias, install dates, sessions, and daily activity are aggregated
+    # in memory and written once per flush transaction.
+    by_device = {}
+    for rec in records:
+        dev_key = (rec['a'], rec['t'], rec['i'])
+        bucket = by_device.get(dev_key)
+        if bucket is None:
+            bucket = {'alias': '', 'events': []}
+            by_device[dev_key] = bucket
+        if rec.get('d') and not bucket['alias']:
+            bucket['alias'] = rec['d']
+        ver = rec['v']
+        sdk = rec['k']
+        sess = rec['s']
+        recv = rec['n']
+        for ev in rec['e']:
+            # ev = [eid, at, seq, name, value, seconds]
+            bucket['events'].append((sess, ver, sdk, recv, ev[0], ev[1], ev[2], ev[3], ev[4], ev[5]))
+
+    inserted_total = 0
+    with closing(sqlite3.connect(path, timeout=15, isolation_level=None)) as db:
+        db.execute('PRAGMA temp_store=MEMORY')
+        db.execute('PRAGMA cache_size=-8192')
+        db.execute('BEGIN IMMEDIATE')
+        try:
+            for (app, traffic, install), bucket in by_device.items():
+                alias = bucket['alias']
+                if alias:
+                    # Keep the first valid binding if network interfaces later change.
+                    db.execute('INSERT OR IGNORE INTO device_aliases VALUES(?,?,?,?)', (app, traffic, install, alias))
+
+                dev_events = bucket['events']
+                # Group by session for minimal session table round-trips.
+                by_sess = defaultdict(list)
+                for item in dev_events:
+                    by_sess[item[0]].append(item)
+
+                install_min_day = None
+                install_max_day = None
+                # (day, version) -> [delta_seconds, delta_sessions, delta_events, sdk_override, sdk_fallback]
+                act_deltas = {}
+                act_session_dec = defaultdict(int)
+
+                for sess, sitems in by_sess.items():
+                    old = db.execute(
+                        'SELECT started,version,id,last_seen FROM sessions WHERE app=? AND traffic=? AND install=? AND session=?',
+                        (app, traffic, install, sess),
+                    ).fetchone()
+                    if old:
+                        sess_started, sess_ver, stream, sess_last = old
+                        sess_existed = True
+                    else:
+                        sess_existed = False
+                        sess_started = None
+                        sess_ver = None
+                        sess_last = None
+                        stream = None
+                    sess_dirty = False
+
+                    for _, ver, sdk, recv, eid, at, seq, name, value, seconds in sitems:
+                        if stream is None:
+                            stream = db.execute(
+                                'INSERT INTO sessions(app,traffic,install,session,started,last_seen,version) VALUES(?,?,?,?,?,?,?)',
+                                (app, traffic, install, sess, at, at, ver),
+                            ).lastrowid
+                            sess_started = at
+                            sess_last = at
+                            sess_ver = ver
+                            fresh = 1
+                        else:
+                            fresh = 0
+
+                        cur = db.execute(
+                            'INSERT OR IGNORE INTO events(stream,sequence,id,occurred,received,expires,version,name,value,seconds) VALUES(?,?,?,?,?,?,?,?,?,?)',
+                            (stream, seq, pack_id(eid), at, recv, expiry(app, name, recv), ver, name, value, seconds),
+                        )
+                        if not cur.rowcount:
+                            continue
+                        inserted_total += 1
+
+                        d = day(at)
+                        if install_min_day is None or d < install_min_day:
+                            install_min_day = d
+                        if install_max_day is None or d > install_max_day:
+                            install_max_day = d
+
+                        if sess_existed and at < sess_started and (day(sess_started) != d or sess_ver != ver):
+                            act_session_dec[(day(sess_started), sess_ver)] += 1
+                            fresh = 1
+
+                        if at < sess_started:
+                            sess_started = at
+                            sess_ver = ver
+                            sess_dirty = True
+                        if at > sess_last:
+                            sess_last = at
+                            sess_dirty = True
+                        sess_existed = True
+
+                        ak = (d, ver)
+                        entry = act_deltas.get(ak)
+                        if entry is None:
+                            act_deltas[ak] = [0.0, fresh, 1, sdk, sdk]
+                        else:
+                            entry[1] += fresh
+                            entry[2] += 1
+                            entry[3] = sdk
+
+                        # Split foreground intervals at UTC midnight. Delta events are <=120 s.
+                        cursor = at - seconds * 1000
+                        while cursor < at:
+                            next_midnight = int((datetime.fromtimestamp(cursor / 1000, timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)).timestamp() * 1000)
+                            stop = min(at, next_midnight)
+                            amount = (stop - cursor) / 1000.0
+                            cd = day(cursor)
+                            if install_min_day is None or cd < install_min_day:
+                                install_min_day = cd
+                            ck = (cd, ver)
+                            centry = act_deltas.get(ck)
+                            if centry is None:
+                                act_deltas[ck] = [amount, 0, 0, None, sdk]
+                            else:
+                                centry[0] += amount
+                                if centry[4] is None:
+                                    centry[4] = sdk
+                            cursor = stop
+
+                    if stream is not None and sess_dirty:
+                        db.execute(
+                            'UPDATE sessions SET version=?,started=?,last_seen=? WHERE id=?',
+                            (sess_ver, sess_started, sess_last, stream),
+                        )
+
+                if install_min_day is not None:
+                    db.execute(
+                        'INSERT INTO installs VALUES(?,?,?,?,?) ON CONFLICT(app,traffic,install) DO UPDATE SET first_day=MIN(first_day,excluded.first_day),last_day=MAX(last_day,excluded.last_day)',
+                        (app, traffic, install, install_min_day, install_max_day),
+                    )
+                for (ad, av), (dsec, dsess, devts, sdk_ovr, sdk_fb) in act_deltas.items():
+                    if devts > 0:
+                        db.execute(
+                            'INSERT INTO activity(day,app,traffic,install,version,seconds,sessions,events,android_sdk) VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(day,app,traffic,install,version) DO UPDATE SET seconds=seconds+excluded.seconds,sessions=sessions+excluded.sessions,events=events+excluded.events,android_sdk=excluded.android_sdk',
+                            (ad, app, traffic, install, av, dsec, dsess, devts, sdk_ovr),
+                        )
+                    else:
+                        db.execute(
+                            'INSERT INTO activity(day,app,traffic,install,version,seconds,sessions,events,android_sdk) VALUES(?,?,?,?,?,?,0,0,?) ON CONFLICT(day,app,traffic,install,version) DO UPDATE SET seconds=seconds+excluded.seconds,android_sdk=COALESCE(activity.android_sdk,excluded.android_sdk)',
+                            (ad, app, traffic, install, av, dsec, sdk_fb),
+                        )
+                for (old_d, old_v), dec in act_session_dec.items():
+                    db.execute(
+                        'UPDATE activity SET sessions=MAX(0,sessions-?) WHERE day=? AND app=? AND traffic=? AND install=? AND version=?',
+                        (dec, old_d, app, traffic, install, old_v),
+                    )
+            db.execute('COMMIT')
+        except BaseException:
+            db.execute('ROLLBACK')
+            raise
+    return inserted_total
+
+
+def _drain_file(path, source):
+    # A replay after a crash uses the same session, event IDs and sequence numbers.
+    # Bound memory and per-device work per transaction, never truncate an acknowledged batch.
+    records = []
+    counts = defaultdict(int)
+    inserted = total = malformed = 0
+    with source.open('rb') as stream:
+        for line in stream:
+            try:
+                rec = json.loads(line)
+                key = (rec['a'], rec['t'], rec['i'])
+                n = len(rec['e'])
+                if not all(k in rec for k in ('v', 'k', 's', 'n')) or not all(len(e) == 6 for e in rec['e']):
+                    raise ValueError('invalid queue record')
+            except (ValueError, KeyError, TypeError):
+                # Don't let a torn append block subsequent, acknowledged records.
+                malformed += 1
+                continue
+            if records and (total + n > 5000 or
+                            (MAX_EVENTS_PER_DEVICE_FLUSH > 0 and counts[key] + n > MAX_EVENTS_PER_DEVICE_FLUSH)):
+                inserted += _flush_records_to_db(path, records)
+                records.clear()
+                counts.clear()
+                total = 0
+            records.append(rec)
+            total += n
+            counts[key] += n
+    return inserted + _flush_records_to_db(path, records), malformed
+
+
+def flush_spool(state):
+    state = Path(state)
+    d = _spool_dir(state)
+    inserted = 0
+    with _file_lock(d / '.flush.lock'):
+        _rotate_pending(state)
+        for source in sorted(d.glob('flush-*.jsonl')):
+            count, malformed = _drain_file(state / 'analytics.sqlite3', source)
+            inserted += count
+            with _spool_lock, _file_lock(d / '.append.lock'):
+                if malformed:
+                    source.rename(source.with_suffix('.rejected'))
+                    print(f'analytics spool: {malformed} unreadable records quarantined', file=sys.stderr)
+                else:
+                    source.unlink()
+                _sync_dir(d)
+    return inserted
+
+
+def _flusher_loop():
+    while True:
+        _flusher_event.wait(timeout=FLUSH_INTERVAL_SEC)
+        _flusher_event.clear()
+        with _flusher_lock:
+            states = list(_flusher_states)
+        for st in states:
+            try:
+                flush_spool(st)
+            except Exception as exc:
+                print(f'analytics flush error: {type(exc).__name__}', file=sys.stderr, flush=True)
+
+
+def _shutdown_flush():
+    with _flusher_lock:
+        states = list(_flusher_states)
+    for st in states:
+        try:
+            flush_spool(st)
+        except Exception as exc:
+            print(f'analytics shutdown flush failed: {type(exc).__name__}', file=sys.stderr)
+
+
+def _ensure_flusher(state):
+    global _flusher_started
+    with _flusher_lock:
+        _flusher_states.add(str(state))
+        if not _flusher_started:
+            _flusher_started = True
+            t = threading.Thread(target=_flusher_loop, name='gentv-analytics-flusher', daemon=True)
+            t.start()
+            atexit.register(_shutdown_flush)
+
+
+def recover_spool(state):
+    directory = state / SPOOL_DIR_NAME
+    if directory.is_dir() and any(directory.glob('*.jsonl')):
+        _ensure_flusher(state)
+        _flusher_event.set()
+
+
 def ingest(environ, state):
     length=int(environ.get('CONTENT_LENGTH','0'))
     if not 0 < length <= 65536:raise ValueError('body size')
@@ -262,68 +655,17 @@ def ingest(environ, state):
         if not isinstance(name,str) or not isinstance(value,str) or name not in vocabulary or value not in vocabulary[name]:raise ValueError('vocabulary')
         if type(seconds) is not int or not 0<=seconds<=120 or (seconds and name not in ('heartbeat','session_duration')):raise ValueError('duration')
         validated.append((eid,at,seq,name,value,seconds))
-    state.mkdir(parents=True,exist_ok=True)
-    path=state/'analytics.sqlite3'
-    fd=os.open(path,os.O_RDWR|os.O_CREAT,0o600)
-    try:os.fchmod(fd,0o600)
-    finally:os.close(fd)
-    with closing(sqlite3.connect(path,timeout=5)) as db:
-        outdated=needs_compaction(db)
-    if outdated:
-        if path.stat().st_size>INLINE_COMPACT_BYTES:
-            # Too slow for a request. Apps keep their queue and resend after this 503.
-            raise sqlite3.OperationalError('run analytics.py compact first')
-        compact(path)
-    with closing(sqlite3.connect(path,timeout=5)) as db, db:
-        db.executescript(SCHEMA)
-        db.execute('BEGIN IMMEDIATE')
-        # The random server secret is persisted once; ingestion and alias updates
-        # share a transaction. Raw MACs and installation UUIDs never enter SQLite.
-        if mac:
-            db.execute('INSERT OR IGNORE INTO device_secret VALUES(1,?)',(secrets.token_bytes(32),))
-            secret=db.execute('SELECT value FROM device_secret WHERE id=1').fetchone()[0]
-            device=hmac.new(secret,(app+':'+mac).encode(),hashlib.sha256).hexdigest()
-            # Keep the first valid binding if network interfaces later change.
-            db.execute('INSERT OR IGNORE INTO device_aliases VALUES(?,?,?,?)',(app,traffic,install,device))
-        # One envelope identifies one session. Track accepted events' changes before updating its row once.
-        recorded=db.execute('SELECT id,started,version,last_seen FROM sessions WHERE app=? AND traffic=? AND install=? AND session=?',(app,traffic,install,session)).fetchone()
-        new_session=recorded is None
-        if new_session:
-            started=validated[0][1]
-            start_version=version
-            last_seen=started
-            stream=db.execute('INSERT INTO sessions(app,traffic,install,session,started,last_seen,version) VALUES(?,?,?,?,?,?,?)',(app,traffic,install,session,started,last_seen,start_version)).lastrowid
-        else:
-            stream,started,start_version,last_seen=recorded
-        initial_state=started,start_version,last_seen
-        for eid,at,seq,name,value,seconds in validated:
-            fresh=new_session
-            new_session=False
-            if not db.execute('INSERT OR IGNORE INTO events(stream,sequence,id,occurred,received,expires,version,name,value,seconds) VALUES(?,?,?,?,?,?,?,?,?,?)',(stream,seq,pack_id(eid),at,now,expiry(app,name,now),version,name,value,seconds)).rowcount:continue
-            d=day(at)
-            db.execute('INSERT INTO installs VALUES(?,?,?,?,?) ON CONFLICT(app,traffic,install) DO UPDATE SET first_day=MIN(first_day,excluded.first_day),last_day=MAX(last_day,excluded.last_day)',(app,traffic,install,d,d))
-            if at<started:
-                start_day=day(started)
-                if start_day!=d or start_version!=version:
-                    db.execute('UPDATE activity SET sessions=MAX(0,sessions-1) WHERE day=? AND app=? AND traffic=? AND install=? AND version=?',(start_day,app,traffic,install,start_version))
-                    fresh=True
-                started,start_version=at,version
-            if last_seen is not None and at>last_seen:
-                last_seen=at
-            db.execute('INSERT INTO activity(day,app,traffic,install,version,seconds,sessions,events,android_sdk) VALUES(?,?,?,?,?,0,?,1,?) ON CONFLICT(day,app,traffic,install,version) DO UPDATE SET sessions=sessions+excluded.sessions,events=events+1,android_sdk=excluded.android_sdk',(d,app,traffic,install,version,1 if fresh else 0,sdk))
-            # Split foreground intervals at UTC midnight. Delta events are <=120 s.
-            cursor=at-seconds*1000
-            while cursor<at:
-                next_midnight=int((datetime.fromtimestamp(cursor/1000,timezone.utc).replace(hour=0,minute=0,second=0,microsecond=0)+timedelta(days=1)).timestamp()*1000)
-                stop=min(at,next_midnight);amount=(stop-cursor)/1000
-                db.execute('INSERT INTO activity(day,app,traffic,install,version,seconds,sessions,events,android_sdk) VALUES(?,?,?,?,?,?,0,0,?) ON CONFLICT(day,app,traffic,install,version) DO UPDATE SET seconds=seconds+excluded.seconds,android_sdk=COALESCE(activity.android_sdk,excluded.android_sdk)',(day(cursor),app,traffic,install,version,amount,sdk))
-                # First observed duration may start on the prior day.
-                db.execute('UPDATE installs SET first_day=MIN(first_day,?) WHERE app=? AND traffic=? AND install=?',(day(cursor),app,traffic,install))
-                cursor=stop
-        if (started,start_version,last_seen)!=initial_state:
-            db.execute('UPDATE sessions SET started=?,version=?,last_seen=? WHERE id=?',(started,start_version,last_seen,stream))
-        # Phone paths remain available for 30 days, TV events and raw durations for 3, daily identities for 400.
-        prune(db,now)
+    _ensure_db_ready(state / 'analytics.sqlite3')
+    # Hash MAC before touching disk so raw MACs never enter spool files or SQLite.
+    device = ''
+    if mac:
+        secret = _get_device_secret(state)
+        device = hmac.new(secret, (app + ':' + mac).encode(), hashlib.sha256).hexdigest()
+    _append_spool(state, {
+        'a': app, 't': traffic, 'v': version, 'k': sdk,
+        'i': install, 's': session, 'd': device, 'n': now, 'e': validated,
+    })
+    _ensure_flusher(state)
     return '204 No Content',b''
 
 def prune(db, now):
@@ -340,8 +682,12 @@ def prune(db, now):
 
 
 if __name__=='__main__':
+    if len(sys.argv)==3 and sys.argv[1]=='flush':
+        count=flush_spool(Path(sys.argv[2]))
+        print(f'Flushed {count} analytics events')
+        sys.exit(0)
     if len(sys.argv)!=3 or sys.argv[1]!='compact':
-        sys.exit('usage: analytics.py compact /path/to/analytics.sqlite3')
+        sys.exit('usage: analytics.py compact /path/to/analytics.sqlite3 | analytics.py flush /path/to/state_dir')
     database=Path(sys.argv[2])
     if not database.exists():
         print('No analytics database yet')

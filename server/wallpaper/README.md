@@ -105,13 +105,17 @@ sh install-on-server.sh /var/tmp/wallpaper-source.tar.gz <sha256>
 
 `POST /tv/feedback`：2MiB请求、1MiB解码截图，仅接受JPEG/PNG；兼容手机现有字段和bug/praise/feature/question枚举。写入成功才返回201、success:true；每个服务进程上限12请求/分钟。反馈保存在feedback.sqlite3，保留30天。
 
-两个写接口都不公开数据查询，关闭Nginx访问日志。`gentv-retention.timer` 每日运行清理，避免长期无新请求时旧明细滞留。速率是单worker的全局上限，并非独立用户配额；扩大部署需共享限速存储。
+两个写接口都不公开数据查询，关闭Nginx访问日志。`gentv-retention.timer` 每日运行清理，避免长期无新请求时旧明细滞留。应用层按进程和来源限流；扩大部署需共享限速存储。
 
 ## 3.7 发布运维
 
 `tools/deploy_tv_api.py` 使用版本化源码包部署。首次切换前保存环境、全部 service/timer、Nginx snippet 与 vhost；失败恢复配置、current 和定时器启用/运行状态。部署锁避免并发切换。隔离 Linux 故障注入测试：`python3 -m unittest discover -s server/wallpaper -v`，包含 nginx 失败及切换后健康失败回滚；macOS 跳过 GNU 工具专属测试。
 
-`gentv-backup.timer` 每日执行 `backup.py`：通过 SQLite backup API 捕获在线数据库，复制到临时库执行 integrity_check 后才将快照提交，`/var/backups/gentv-tv` 权限 700，保留最近 5 次快照（备份期间需要约两倍数据库大小的空闲磁盘）。快照含反馈私密内容，禁止公开。`gentv-health.timer` 每五分钟检查 API、SQLite quick_check 与 48 小时内有效备份；异常反映在 systemd/journal 和私有 `/var/lib/gentv-tv/health.json`。没有配置邮件或即时消息通知，应在有运维通知目的地后另接外部告警。
+每日 `gentv-backup.timer` 通过 SQLite 在线备份 API 保存所有数据库的完整历史。私有目录 `/var/backups/gentv-tv` 仅管理员可访问，默认轮换最近 14 份。统计库保存为 `analytics.sqlite3.gz`，其余库保留原文件名。每份库独立一致，队列中尚未提交的事件不在快照里。脚本解压、核对摘要，在恢复副本上执行完整性和外键检查，写入含表行数、大小和摘要的 `verified.json` 后才发布。预留至少三倍数据库总大小加 512 MiB，另计历史快照。完整备份含设备映射、服务端密钥、反馈等私密数据，不得公开。生产环境给备份和健康服务设置 `GENTV_REQUIRE_ALL_DB=1` 以要求五个库全部存在。检查 `systemctl cat gentv-backup.service`，确认没有旧的过滤脚本覆盖 ExecStart。
+
+恢复时先在私有隔离目录解压，按清单核对归档 SHA-256、表行数和完整性。选用有完整清单的快照。停写前排空队列，保存当前库和队列，停止相关读写进程后按需替换整个数据库并恢复原属主和权限。保持统计密钥、设备映射、会话和事件一致。不要将旧库的日志文件与恢复库混用。重启后复查上报、报表和健康状态。
+
+`gentv-health.timer` 每五分钟按日历触发，验证 API、数据库可读性、最近 48 小时内的恢复清单及文件大小，检查积压和隔离文件。全库一致性校验由每日备份在副本上执行。部署后检查 `systemctl list-timers gentv-health.timer` 的下次触发时间，以及私有 `health.json` 的 ok 与 checkedAt，超过 10 分钟未更新应告警。失败记录在 systemd 日志，目前未接外部消息通知。
 
 写入端点有 Nginx 入口限流与每来源内存配额；Cloudflare 可信代理网段仅从官方 API 获取并验证 CIDR，Nginx 覆盖客户端传入的来源头。来源仅以随机密钥哈希短暂存在内存，不存入统计表。共享网络仍共享配额。
 
@@ -119,9 +123,9 @@ sh install-on-server.sh /var/tmp/wallpaper-source.tar.gz <sha256>
 
 ## 使用统计报表
 
-`/tv/report/` 为独立、带 HTTP Basic 登录的内部报表；`/tv/report/export.csv` 导出所选日期的每日汇总。默认起始日期为 2026-10-28，支持最多 366 天范围。日期按 UTC；当日为未结束的部分数据。无上报填 0，数据库缺失单独标注，损坏或读取失败返回 503。
+`/tv/report/` 为独立、带 HTTP Basic 登录的内部报表；`/tv/report/export.csv` 导出所选日期的每日汇总。默认展示截至结束日期的最近 7 天，支持最多 366 天范围。日期按 UTC；当日为未结束的部分数据。无上报填 0，数据库缺失单独标注，损坏或读取失败返回 503。
 
-报表展示电视会话、前台时长、手机启动、连接成功、清理完成、版本与事件分布。只用 SQLite `mode=ro` 和 `query_only` 读取 `stats.sqlite3.daily`、`mobile.sqlite3.totals`；不读反馈、原始事件或设备资料。现有数据没有安装 ID，不能计算安装台数、去重用户、新增设备，也不能区分测试流量。此报表不改变客户端采集行为或统计授权。
+报表展示电视会话、前台时长、手机启动、连接成功、清理完成、版本与事件分布。报表以 SQLite `mode=ro` 和 `query_only` 读取统计数据，不读取反馈。旧版区域使用 `stats.sqlite3.daily` 和 `mobile.sqlite3.totals`，没有安装 ID，不能计算去重用户或区分测试流量。新版区域使用 `analytics.sqlite3` 的活动记录和限定时间内的事件。此报表不改变客户端采集行为或统计授权。
 
 独立 Gunicorn 服务 `gentv-report` 仅监听 `127.0.0.1:18766`；Nginx 在 API HTTPS vhost 引入 `deploy/nginx-report.locations.conf`。页面与 CSV 均在应用侧登录校验，无配置时拒绝所有访问；响应禁缓存、禁止嵌入、禁止搜索收录，不使用外部脚本或图表 CDN。用户名及强随机密码的 SHA-256 在 `/etc/gentv-report.env`（600），不提交仓库。密码本身只保存在操作者指定的本地凭据文件（600），勿放到公开网站或分享链接内。
 
@@ -139,9 +143,13 @@ python3 tools/deploy_stats_report.py --host admin@YOUR_SERVER \
 
 `POST /tv/analytics` 使用严格的 schema 2 字段：`schema_version=2`、`app`（gentv_tv/gentv_mobile）、`app_version`、`android_sdk`、`install_id`（应用私有随机 UUID）、`session_id`、`traffic`（production/test）和最多 50 条 `events`。每条事件包含 event_id、occurred_at（毫秒）、sequence、name、value、foreground_seconds。`android_sdk` 按应用最低系统校验：gentv_tv 为 17–100（Android 4.2 起），gentv_mobile 为 26–100（Android 8 起）；旧 `/tv/events` 仅收手机端，仍为 26–100。服务端把该值记入 `activity.android_sdk`（每天 × 安装 × 版本一行，记最近一次上报值），用于按系统版本统计；该列加入前的历史行与 gentv_agent 行为空。请求最大 64 KiB，事件限过去 48 小时至未来 5 分钟，固定页面/操作白名单，禁止自由文本或硬件标识。累计事件 ID 与会话顺序去重；前台增量仅允许 heartbeat/session_duration 的 0–120 秒，并按 UTC 零点拆分。无后台采集服务。
 
+上报通过校验后，先把经匿名处理的批次写入私有 `analytics-spool/` 并同步到磁盘，返回 204 表示已持久接收。后台默认每 15 秒或达到 256 KiB 时批量入库。每个设备默认每事务 60 条，超出时按上报批次拆分，保留所有已接收事件。总队列上限 16 MiB，写满时返回 503 供客户端重试。进程重启会重放未确认的队列，提交后才删除文件。损坏记录所在文件以 .rejected 隔离，合法行照常入库。检查隔离文件后应及时处置，禁止将内容写入日志。人工排空可用服务账号执行 `python3 analytics.py flush /var/lib/gentv-tv`。旧版不认识队列，回退前须确认队列已排空。
+
+报表默认最近 7 个 UTC 自然日。认证后按应用、流量和日期缓存概览最多 60 秒。按需加载路径和功能事件时，后台在服务私有临时目录中创建一份 SQLite 在线副本，完成统计后清除，路径和功能事件汇总缓存 5 分钟。页面在计算期间每 10 秒刷新一次。报表主机需为临时副本及排序预留两倍统计库大小加 512 MiB 的磁盘空间。次日、第 7 日和第 30 日留存按去重身份合并计算，可覆盖所选新增区间之后的已完成观察日。
+
 新数据存入独立 `analytics.sqlite3`，旧 `stats.sqlite3` 与 `mobile.sqlite3` 保持原口径，不混合安装指标。install_id 在服务端以 app 命名空间 SHA-256 存储；电视和手机不关联身份。测试/模拟器与正式流量分别聚合，报表默认 production。手机端明细路径与会话保留 30 天。电视端的页面、操作明细只保留 3 天：友盟已有更细的同类数据，自建统计保留每日活动用于当天查看与核对。停留时长与心跳到达时即计入每日活动，其原始行同样只留 3 天，供重传去重（超过 48 小时的事件本就拒收）。按安装实例每日活动保留 400 天，安装首末观测信息在连续 400 天不活跃后删除。每日 retention 定时器清理；数据库自动纳入已有私有备份与健康检查。
 
-存储布局：`events` 以会话编号引用 `sessions`，不再在每行和每个索引里重复应用、安装与会话标识；`event_details` 是带原有各列的只读视图，供报表查询。生产环境的备份策略会核对统计库的表名，增删或改名须同步更新该策略。早期版本的宽表由 `analytics.py compact <数据库路径>` 转换：写入独立文件，核对行数与累计值后原子替换，原库留作 `analytics.sqlite3.before-compact`，7 天后由 retention 删除。32 MiB 以内的旧库在首次上报时自动转换，更大的由部署脚本在切换后转换，期间上报返回 503，客户端保留队列重试。部署失败会连同旧库一起恢复，转换后的少量上报会丢失。转换期间新旧两份文件并存，需为新文件留出空闲磁盘（模拟线上规模时约为旧库的 8%）。
+存储布局：`events` 以会话编号引用 `sessions`，不再在每行和每个索引里重复应用、安装与会话标识；`event_details` 是带原有各列的只读视图，供报表查询。备份会核对必需表的表名，删除或改名时须同步更新 `backup.py` 的 REQUIRED 清单。早期版本的宽表由 `analytics.py compact <数据库路径>` 转换：写入独立文件，核对行数与累计值后原子替换，原库留作 `analytics.sqlite3.before-compact`，7 天后由 retention 删除。32 MiB 以内的旧库在首次上报时自动转换，更大的由部署脚本在切换后转换，期间上报返回 503，客户端保留队列重试。部署失败会连同旧库一起恢复，转换后的少量上报会丢失。转换期间新旧两份文件并存，需为新文件留出空闲磁盘（模拟线上规模时约为旧库的 8%）。
 
 **升级顺序**：独立部署的报表须先用 `tools/deploy_stats_report.py` 更新到支持新布局的版本，再部署 API；旧版报表无法读取新布局。
 

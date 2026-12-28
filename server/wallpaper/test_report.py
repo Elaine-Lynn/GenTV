@@ -81,3 +81,49 @@ class ReportTest(unittest.TestCase):
         self.assertIn('每日新增安装和日活跃安装趋势', svg)
         self.assertNotIn('电视会话', svg)
         self.assertIn('新增安装 1', svg)
+
+    def test_rolling_default_lazy_details_and_cache_isolation(self):
+        from datetime import datetime, timezone
+        with patch.object(report,'datetime',wraps=datetime) as clock, \
+             patch.object(report.analytics_report,'collect',return_value={'observed':False}) as collect:
+            clock.now.return_value=datetime(2028,1,5,12,tzinfo=timezone.utc)
+            self.assertEqual(self.request()[0]['status'], '200 OK')
+            self.assertEqual(collect.call_args.args[1:3],(report.date(2027,12,30),report.date(2028,1,5)))
+            self.assertFalse(collect.call_args.kwargs['details'])
+            self.request()
+            self.assertEqual(collect.call_count,1)
+            self.request('traffic=unverified')
+            self.request('traffic=unverified&app=gentv_mobile')
+            self.request('details=1')
+            self.assertFalse(collect.call_args.kwargs['details'])
+            self.assertEqual(collect.call_count,3)
+            self.assertEqual(self.request(auth=False)[0]['status'],'401 Unauthorized')
+            with patch.object(report.time,'monotonic',return_value=10**12):
+                self.request()
+            self.assertEqual(collect.call_count,4)
+
+    def test_path_details_use_one_private_copy_and_cache_only_aggregates(self):
+        import analytics
+        from datetime import datetime, timezone
+        today=datetime.now(timezone.utc).date()
+        source=report.STATE/'analytics.sqlite3'
+        with sqlite3.connect(source) as db:
+            db.executescript(analytics.SCHEMA)
+        growth=dict(observed=True,paths=[],features=[])
+        args=(report.STATE,today,today,'gentv_tv','unverified',growth)
+        with patch.object(report.threading,'Thread') as thread:
+            self.assertTrue(report.with_details(*args)['pending'])
+            self.assertTrue(report.with_details(*args)['pending'])
+            self.assertEqual(thread.call_count,1)
+            key=thread.call_args.kwargs['args'][0]
+        def copied(state,*a):
+            self.assertNotEqual(state,report.STATE)
+            self.assertTrue((state/'analytics.sqlite3').exists())
+            return dict(paths=[('x','y',1)],features=[('action','',1)],questions=['not cached'])
+        with patch.object(report.analytics_report,'collect',side_effect=copied) as collect:
+            report._prepare_details(key)
+            self.assertFalse(collect.call_args.args[0].exists())
+        result=report.with_details(*args)
+        self.assertNotIn('questions',result)
+        self.assertEqual(result['paths'],[('x','y',1)])
+        self.assertEqual(growth['paths'],[])
