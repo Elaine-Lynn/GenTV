@@ -1,5 +1,6 @@
 package com.gentv.tv;
 
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -13,6 +14,7 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import com.gentv.tv.HomeContentSettingsActivity.InstalledArtwork;
 import com.gentv.tv.HomeContentSettingsActivity.StoreEntry;
 
 /** Shared 16:9 design coordinates. Keep the entire focus outline inside the TV safe area at any density. */
@@ -110,21 +112,52 @@ class ExtensionScreen extends FrameLayout {
         button.setBackground(shape(focused ? FOCUS : 0x1affffff, 36, focused ? 0 : 0x1fffffff, 2));
     }
 
-    ImageView cover(StoreEntry entry) {
-        ImageView image = new ImageView(page);
-        image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        image.setBackgroundColor(0xff324766);
-        // The installed app's own art stands in until the catalogue's cover is there, and when there is none.
-        Drawable art = page.installedBanner(entry);
-        if (art == null) {
-            art = page.installedIcon(entry);
-            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            image.setPadding(0, px(15), 0, px(15));
+    final class Cover extends ImageView {
+        private final int width, height, pad = px(15);
+        private final Drawable placeholder;
+        private boolean remoteReady;
+        private final ListArtworkRequests.Binding<Bitmap> remote = new ListArtworkRequests.Binding<>(bitmap -> {
+            remoteReady = true;
+            applyCover(this, bitmap, bitmap.getWidth() > bitmap.getHeight() * 1.2f, pad);
+        });
+        private final ListArtworkRequests.Binding<InstalledArtwork> local = new ListArtworkRequests.Binding<>(art -> {
+            if (!remoteReady) applyCover(this, art.bitmap, art.banner, pad);
+        });
+
+        Cover(int width, int height, int radius) {
+            super(page);
+            this.width = Math.max(1, px(width));
+            this.height = Math.max(1, px(height));
+            setBackgroundColor(0xff324766);
+            setImageResource(R.drawable.ic_qs_extensions);
+            placeholder = getDrawable();
+            CompatApi.roundClip(this, px(radius));
         }
-        if (art != null) image.setImageDrawable(art);
-        else image.setImageResource(R.drawable.ic_qs_extensions);
-        page.loadCover(entry.iconUrl, 258, image, px(15));
-        return image;
+
+        void bind(StoreEntry entry) {
+            reset();
+            page.loadCover(entry.iconUrl, 258, remote);
+            if (remoteReady || page.loadInstalledArtwork(entry, width, height, local)) return;
+            setCoverScale(this, false, pad);
+            setImageDrawable(placeholder);
+        }
+
+        void reset() {
+            remote.reset();
+            local.reset();
+            remoteReady = false;
+        }
+    }
+
+    static void applyCover(ImageView image, Bitmap bitmap, boolean crop, int pad) {
+        setCoverScale(image, crop, pad);
+        image.setImageBitmap(bitmap);
+    }
+
+    private static void setCoverScale(ImageView image, boolean crop, int pad) {
+        image.setScaleType(crop ? ImageView.ScaleType.CENTER_CROP : ImageView.ScaleType.FIT_CENTER);
+        int inset = crop ? 0 : pad;
+        if (image.getPaddingTop() != inset) image.setPadding(0, inset, 0, inset);
     }
 
     LinearLayout hints() {
@@ -160,6 +193,7 @@ class ExtensionScreen extends FrameLayout {
     final class Preview extends FrameLayout {
         private final TextView message;
         private final ImageView image;
+        private final ListArtworkRequests.Binding<InstalledArtwork> local;
         private Runnable pending;
         private java.util.concurrent.Future<?> task;
 
@@ -171,6 +205,7 @@ class ExtensionScreen extends FrameLayout {
             message.setGravity(Gravity.CENTER);
             addView(message);
             image = new ImageView(page);
+            local = new ListArtworkRequests.Binding<>(art -> image.setImageBitmap(art.bitmap));
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
             addView(image);
             View edge = new View(page);
@@ -185,8 +220,7 @@ class ExtensionScreen extends FrameLayout {
             image.setAlpha(1f);
             message.setText("");
             if (e.screenshots.isEmpty()) {
-                Drawable banner = page.installedBanner(e);
-                image.setImageDrawable(banner != null ? banner : page.installedIcon(e));
+                page.loadInstalledArtwork(e, Math.max(1, px(width)), Math.max(1, px(width * 9 / 16)), local);
                 return;
             }
             ExtensionCatalog.Shot shot = e.screenshots.get(index);
@@ -201,6 +235,7 @@ class ExtensionScreen extends FrameLayout {
             if (pending != null) removeCallbacks(pending);
             if (task != null) task.cancel(false);
             task = null;
+            local.reset();
             image.setTag(null);
             image.animate().cancel();
         }

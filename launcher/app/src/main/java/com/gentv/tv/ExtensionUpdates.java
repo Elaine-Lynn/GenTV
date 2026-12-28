@@ -23,7 +23,7 @@ final class ExtensionUpdates {
         final int versionCode;
         final long size;
         private final String path;
-        private final long updatedAt;
+        final long updatedAt;
 
         Build(String packageName, String versionName, int versionCode, String path, long size, long updatedAt) {
             this.packageName = packageName; this.versionName = versionName; this.versionCode = versionCode;

@@ -57,7 +57,11 @@ final class ExtensionSetup {
     }
 
     static boolean onFirstRow(Context context, String key) {
-        return key != null && decode(prefs(context).getString(KEYS, "")).contains(key);
+        return key != null && firstRowKeys(context).contains(key);
+    }
+
+    static List<String> firstRowKeys(Context context) {
+        return decode(prefs(context).getString(KEYS, ""));
     }
 
     private static SharedPreferences prefs(Context context) {
