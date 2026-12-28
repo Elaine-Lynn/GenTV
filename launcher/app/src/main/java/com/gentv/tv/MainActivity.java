@@ -1794,7 +1794,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onDestroy() {
-        DialogBackdrop.dismiss(this, AppMenuDialog.class);
+        DialogBackdrop.dismissFullscreen(this);
         handler.removeCallbacks(refreshTheme);
         sourceInputsDialog.close();
         dismissInputShelf();

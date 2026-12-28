@@ -32,6 +32,10 @@ public final class CloudSettingsActivity extends Activity {
     private static final int NOTES_SURFACE = 0xFF2A3039;
     /** Checks and downloads the person is waiting on; never queued behind Home's background work on TvCloud.IO. */
     private static final java.util.concurrent.ExecutorService WORK = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private FrameLayout cardFrame;
+    private QuickSettingsGlass.GlassSurfaceDrawable cardGlass;
+    private LinearLayout sheet;
+    private UpdateCheckCard checking;
     private ProgressBar progress;
     private TextView headline;
     private TextView detail;
@@ -64,6 +68,7 @@ public final class CloudSettingsActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        removeCheckingCard();
         installHandoff.close();
         super.onDestroy();
     }
@@ -71,6 +76,7 @@ public final class CloudSettingsActivity extends Activity {
     private void mandatory(boolean required) {
         mandatory = required;
         later.setVisibility(required ? View.GONE : View.VISIBLE);
+        if (checking != null) checking.setCancelVisible(!required);
     }
 
     @Override public void onBackPressed() {
@@ -115,17 +121,23 @@ public final class CloudSettingsActivity extends Activity {
         int screenHeight = getResources().getDisplayMetrics().heightPixels;
         boolean compactHeight = screenHeight <= dp(480);
         int verticalPadding = dp(compactHeight ? 18 : 26);
-        LinearLayout sheet = new LinearLayout(this);
+        sheet = new LinearLayout(this);
         // The decision buttons always sit to the left of the notes, including in RTL locales.
         sheet.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         sheet.setPadding(dp(compactHeight ? 22 : 30), verticalPadding,
                 dp(compactHeight ? 22 : 30), verticalPadding);
         sheet.setClipChildren(false);
         sheet.setClipToPadding(false);
-        QuickSettingsGlass.frost(sheet, R.dimen.glass_panel_corner_radius, QuickSettingsGlass.takeUnderlay(this), null);
-        CompatApi.elevation(sheet, dp(18));
-        sheet.setOnClickListener(v -> { });
-        sheet.setFocusable(false);
+        cardFrame = new FrameLayout(this);
+        cardFrame.setClipChildren(false);
+        cardFrame.setClipToPadding(false);
+        cardGlass = QuickSettingsGlass.localSurface(cardFrame, R.dimen.glass_panel_corner_radius);
+        cardFrame.setBackground(cardGlass);
+        new DialogBackdrop(cardFrame, cardGlass, QuickSettingsGlass.takeUnderlay(this), null, null);
+        CompatApi.elevation(cardFrame, dp(18));
+        cardFrame.setOnClickListener(v -> { });
+        cardFrame.setFocusable(false);
+        cardFrame.addView(sheet, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
 
         LinearLayout decision = new LinearLayout(this);
         decision.setOrientation(LinearLayout.VERTICAL);
@@ -148,7 +160,8 @@ public final class CloudSettingsActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this) {
             @Override protected void onMeasure(int width, int height) {
-                int preferred = dp(releaseNotesPanel.getVisibility() == View.VISIBLE ? 800 : 460);
+                int preferred = dp(checking != null ? UpdateCheckCard.WIDTH_DP
+                        : releaseNotesPanel.getVisibility() == View.VISIBLE ? 800 : 460);
                 int available = MeasureSpec.getMode(width) == MeasureSpec.UNSPECIFIED
                         ? preferred : Math.min(preferred, MeasureSpec.getSize(width));
                 super.onMeasure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY), height);
@@ -157,13 +170,13 @@ public final class CloudSettingsActivity extends Activity {
         scroll.setFocusable(false);
         scroll.setClipChildren(false);
         scroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-        scroll.addView(sheet);
+        scroll.addView(cardFrame);
         backdrop.addView(scroll, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));
 
         setContentView(backdrop);
         WallpaperBackdrop.applyOverlay(this, findViewById(android.R.id.content));
         mandatory(TvCloud.required(this));
-        if (state == null) DialogMotion.enter(sheet);
+        if (state == null) DialogMotion.enter(cardFrame);
         boolean focusTest = BuildConfig.DEBUG && getIntent().getBooleanExtra(EXTRA_FOCUS_TEST, false);
         if (focusTest || !TvCloud.enabled()) {
             settle(getString(R.string.update_unconfigured_title),
@@ -492,6 +505,7 @@ public final class CloudSettingsActivity extends Activity {
 
     private void settle(String title, String body) {
         if (isFinishing() || isDestroyed()) return;
+        removeCheckingCard();
         clearReleaseNotes();
         versionPath.setVisibility(View.GONE);
         skip.setVisibility(View.GONE);
@@ -515,6 +529,24 @@ public final class CloudSettingsActivity extends Activity {
         if (later.getVisibility() == View.VISIBLE) later.requestFocusFromTouch();
     }
 
+    private void showCheckingCard() {
+        if (checking != null) return;
+        checking = new UpdateCheckCard(this, motion, this::finish);
+        checking.setCancelVisible(!mandatory);
+        sheet.setVisibility(View.GONE);
+        cardGlass.setCornerRadius(dp(UpdateCheckCard.CORNER_DP));
+        cardFrame.addView(checking, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+        checking.focusCancel();
+    }
+
+    private void removeCheckingCard() {
+        if (checking == null) return;
+        cardFrame.removeView(checking);
+        checking = null;
+        cardGlass.setCornerRadius(getResources().getDimension(R.dimen.glass_panel_corner_radius));
+        sheet.setVisibility(View.VISIBLE);
+    }
+
     /** The state's main action; "later" stays beside it unless the update is required. */
     private void offer(int label, Runnable run) {
         if (isFinishing() || isDestroyed()) return;
@@ -527,6 +559,10 @@ public final class CloudSettingsActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        if (focused && checking != null) {
+            checking.focusCancel();
+            return;
+        }
         if (!focused || primary == null || primary.hasFocus() || later.hasFocus() || skip.hasFocus()
                 || releaseNotesScroll.hasFocus()) return;
         if (primary.getVisibility() == View.VISIBLE) primary.requestFocusFromTouch();
@@ -554,7 +590,7 @@ public final class CloudSettingsActivity extends Activity {
     }
 
     private void check() {
-        working(getString(R.string.update_checking_title), getString(R.string.update_checking_detail));
+        showCheckingCard();
         WORK.execute(() -> {
             try {
                 JSONObject update = TvCloud.updateManifest(this);

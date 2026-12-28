@@ -14,9 +14,6 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.Window;
-import android.view.WindowManager;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -41,7 +38,6 @@ final class AppMenuDialog extends TvDialog {
     private final LinearLayout sheet;
     private final float density;
     private final Typeface regular;
-    private DialogBackdrop backdrop;
 
     AppMenuDialog(Activity activity, String title, String subtitle, List<FolderSheet.Row> rows,
                   View anchor, FolderSheet.Pick pick) {
@@ -97,40 +93,22 @@ final class AppMenuDialog extends TvDialog {
         });
 
         layer = new MenuLayer(TileSpotlight.capture(anchor, density));
-        setContentView(layer);
+        setFullscreenContent(layer);
         allowFocusOverflow(sheet);
-        Window window = getWindow();
-        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     }
 
     @Override public void show() {
         try {
             super.show();
         } catch (RuntimeException | Error failure) {
-            releaseLayers();
+            layer.release();
             throw failure;
         }
     }
 
-    @Override protected void onStart() {
-        Window source = DialogBackdrop.hostWindow(host);
-        super.onStart();
-        backdrop = DialogBackdrop.spotlight(layer, source, layer::setFrame);
-    }
-
     @Override protected void onStop() {
-        releaseLayers();
-        super.onStop();
-    }
-
-    private void releaseLayers() {
-        if (backdrop != null) {
-            backdrop.close();
-            backdrop = null;
-        }
         layer.release();
+        super.onStop();
     }
 
     static boolean startsDangerGroup(List<FolderSheet.Row> rows, int index) {
@@ -229,20 +207,17 @@ final class AppMenuDialog extends TvDialog {
         return Math.round(dp * density);
     }
 
-    private final class MenuLayer extends FrameLayout {
+    private final class MenuLayer extends FullscreenBackdrop {
         private final Paint artwork = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
         private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF bounds = new RectF(), shadowBounds = new RectF();
+        private final RectF shadowBounds = new RectF();
         private final int[] origin = new int[2];
         private TileSpotlight spotlight;
-        private DialogBackdrop.Frame frame;
         private boolean anchored;
 
         MenuLayer(TileSpotlight spotlight) {
-            super(AppMenuDialog.this.getContext());
+            super(AppMenuDialog.this.getContext(), 0x90090B14);
             this.spotlight = spotlight;
-            setWillNotDraw(false);
-            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             setOnClickListener(v -> cancel());
             setFocusable(false);
             addView(sheet);
@@ -271,7 +246,6 @@ final class AppMenuDialog extends TvDialog {
             }
             anchored = placement.anchored;
             sheet.layout(placement.left, placement.top, placement.left + panelWidth, placement.top + placement.height);
-            bounds.set(0, 0, width, height);
         }
 
         private int safeMargin(int width, int height) {
@@ -279,8 +253,7 @@ final class AppMenuDialog extends TvDialog {
         }
 
         @Override protected void onDraw(Canvas canvas) {
-            if (frame != null) frame.draw(this, canvas, bounds, 0, artwork);
-            canvas.drawColor(frame == null ? 0x90090B14 : 0x57080A10);
+            super.onDraw(canvas);
             if (anchored && spotlight != null) spotlight.draw(canvas, origin[0], origin[1], artwork);
             // A soft panel shadow on both legacy and hardware canvases.
             shadow.setColor(0x19000000);
@@ -293,15 +266,9 @@ final class AppMenuDialog extends TvDialog {
             }
         }
 
-        void setFrame(DialogBackdrop.Frame frame) {
-            this.frame = frame;
-            invalidate();
-        }
-
         void release() {
             // RenderThread may still reference a submitted bitmap. Drop ownership without recycling it.
             spotlight = null;
-            setFrame(null);
         }
 
         @Override protected void onDetachedFromWindow() {

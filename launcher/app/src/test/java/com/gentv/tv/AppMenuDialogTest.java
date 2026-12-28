@@ -81,7 +81,9 @@ public class AppMenuDialogTest {
         assertTrue(TileSpotlight.blurEnabled(34, true));
         assertFalse(TileSpotlight.blurEnabled(28, false));
         assertFalse(TileSpotlight.blurEnabled(20, true));
-        assertTrue(source("AppMenuDialog").contains("DialogBackdrop.spotlight(layer, source, layer::setFrame)"));
+        assertTrue(source("AppMenuDialog").contains("setFullscreenContent(layer)"));
+        assertTrue(source("TvDialog").contains(
+                "DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame)"));
         assertTrue(source("DialogBackdrop").contains("TileSpotlight.blurEnabled(Build.VERSION.SDK_INT, config.animations)"));
     }
 
@@ -119,14 +121,32 @@ public class AppMenuDialogTest {
 
     @Test public void fullscreenBackdropDrawsBelowTheSharpTileAndMenuAndClearsOnDetach() throws Exception {
         String menu = source("AppMenuDialog");
-        assertTrue(menu.contains("window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)"));
+        String backdrop = source("FullscreenBackdrop");
+        assertTrue(menu.contains("MenuLayer extends FullscreenBackdrop"));
         assertTrue(menu.contains("addView(sheet)"));
-        int blur = menu.indexOf("frame.draw(this, canvas, bounds, 0, artwork)");
-        int scrim = menu.indexOf("canvas.drawColor(", blur);
-        int tile = menu.indexOf("spotlight.draw(canvas", scrim);
-        assertTrue(blur >= 0 && scrim > blur && tile > scrim);
-        assertTrue(menu.contains("spotlight = null;\n            setFrame(null);"));
+        int blur = backdrop.indexOf("frame.draw(this, canvas, bounds, 0, blur)");
+        assertTrue(blur >= 0 && backdrop.indexOf("canvas.drawColor(", blur) > blur);
+        int background = menu.indexOf("super.onDraw(canvas)");
+        assertTrue(background >= 0 && menu.indexOf("spotlight.draw(canvas", background) > background);
+        assertTrue(menu.contains("spotlight = null;"));
         assertTrue(menu.contains("onDetachedFromWindow() {\n            release();"));
+    }
+
+    @Test public void folderGridBindsFullscreenCaptureBeforeShowAndReleasesItWithHome() throws Exception {
+        String folder = source("FolderSheet");
+        assertTrue(folder.contains("FolderSheet s = new FolderSheet(activity, 640, true)"));
+        assertTrue(folder.contains("layer.addView(sheet, new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER))"));
+        assertTrue(folder.contains("dialog.setFullscreenContent(layer)"));
+        String dialog = source("TvDialog");
+        assertTrue(dialog.contains("window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)"));
+        int show = dialog.indexOf("@Override public void show()");
+        int capture = dialog.indexOf("DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame)", show);
+        int attach = dialog.indexOf("super.show()", show);
+        assertTrue(show >= 0 && capture > show && attach > capture);
+        assertTrue(dialog.contains("onStop() {\n        releaseBackdrop();"));
+        assertTrue(dialog.contains("backdrop.close();\n            backdrop = null;"));
+        assertTrue(source("DialogBackdrop").contains("onViewDetachedFromWindow(View view) { close(); }"));
+        assertTrue(source("MainActivity").contains("DialogBackdrop.dismissFullscreen(this)"));
     }
 
     private static FolderSheet.Row row(boolean destructive) {

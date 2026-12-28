@@ -86,10 +86,10 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         }
     }
 
-    static void dismiss(Activity host, Class<? extends TvDialog> type) {
+    static void dismissFullscreen(Activity host) {
         for (WeakReference<TvDialog> reference : new ArrayList<>(dialogs)) {
             TvDialog dialog = reference.get();
-            if (type.isInstance(dialog) && dialog.host == host) dialog.dismiss();
+            if (dialog != null && dialog.host == host && dialog.hasFullscreenBackdrop()) dialog.dismiss();
         }
     }
 

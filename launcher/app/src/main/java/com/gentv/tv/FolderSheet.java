@@ -116,7 +116,12 @@ final class FolderSheet {
     private final TvDialog dialog;
     private final LinearLayout sheet;
     private final Runnable style;
+
     private FolderSheet(Activity activity, int widthDp) {
+        this(activity, widthDp, false);
+    }
+
+    private FolderSheet(Activity activity, int widthDp, boolean fullscreen) {
         this.activity = activity;
         DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
         scale = Math.max(0.5f, Math.min(1f, (metrics.widthPixels / metrics.density - 48) / widthDp));
@@ -125,17 +130,30 @@ final class FolderSheet {
         motion = config.animations && !config.reducedMotion;
         medium = UiFont.get(activity, R.string.font_medium);
         regular = UiFont.get(activity, R.string.font_regular);
-        dialog = new TvDialog(activity);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog = fullscreen ? new TvDialog(activity, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen, false)
+                : new TvDialog(activity);
+        if (!fullscreen) dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         sheet = new LinearLayout(activity);
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setClipChildren(false);
         sheet.setClipToPadding(false);
         sheet.setPadding(px(22), px(20), px(22), px(18));
-        dialog.setGlassContent(sheet);
         width = Math.min(metrics.widthPixels - px(48), px(widthDp));
-        style = () -> DialogMotion.configure(dialog, width,
-                ViewGroup.LayoutParams.WRAP_CONTENT, .35f);
+        if (fullscreen) {
+            FullscreenBackdrop layer = new FullscreenBackdrop(dialog.getContext(), FullscreenBackdrop.SCRIM);
+            layer.setOnClickListener(view -> dialog.cancel());
+            layer.setFocusable(false);
+            sheet.setBackground(QuickSettingsGlass.panelSurface(sheet.getContext(), R.dimen.glass_panel_corner_radius));
+            sheet.setClickable(true);
+            sheet.setFocusable(false);
+            layer.addView(sheet, new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+            dialog.setFullscreenContent(layer);
+            TvDialog.allowFocusOverflow(sheet);
+            style = () -> DialogMotion.enter(sheet);
+        } else {
+            dialog.setGlassContent(sheet);
+            style = () -> DialogMotion.configure(dialog, width, ViewGroup.LayoutParams.WRAP_CONTENT, .35f);
+        }
     }
 
     /** Shows the sheet: window styling first, then focus on its first control. */
@@ -282,7 +300,7 @@ final class FolderSheet {
      */
     static Dialog grid(Activity activity, String title, String subtitle, List<AppTile> apps, Pick open, Runnable manage,
                        Pick hold, Row tip, Runnable tipAction, int shape, int cornerDp) {
-        FolderSheet s = new FolderSheet(activity, 640);
+        FolderSheet s = new FolderSheet(activity, 640, true);
         s.header(title, subtitle);
         View suggestion = null;
         if (tip != null) {

@@ -3,17 +3,22 @@ package com.gentv.tv;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
+import android.view.Window;
+import android.view.WindowManager;
 
 /** Shares transitions, focus boundaries and opt-in rounded glass. */
 class TvDialog extends Dialog {
     final Activity host;
     private final boolean animateWindow;
     private View glass;
+    private FullscreenBackdrop fullscreen;
     private DialogBackdrop backdrop;
 
     TvDialog(Context context) {
@@ -35,8 +40,23 @@ class TvDialog extends Dialog {
         setContentView(panel);
     }
 
+    void setFullscreenContent(FullscreenBackdrop layer) {
+        fullscreen = layer;
+        setContentView(layer);
+        Window window = getWindow();
+        window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
+        window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+    }
+
+    boolean hasFullscreenBackdrop() { return fullscreen != null; }
+
     @Override public void show() {
         try {
+            if (fullscreen != null && backdrop == null && host != null) {
+                // Pin the Activity window and start the capture before Dialog.show attaches a new window.
+                backdrop = DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame);
+            }
             super.show();
         } catch (RuntimeException | Error failure) {
             releaseBackdrop();
@@ -45,16 +65,16 @@ class TvDialog extends Dialog {
     }
 
     @Override public void dismiss() {
-        if (glass == null) {
+        if (glass == null && fullscreen == null) {
             super.dismiss();
         } else if (Looper.myLooper() == Looper.getMainLooper()) {
-            dismissGlass();
+            dismissWithBackdrop();
         } else {
-            new Handler(Looper.getMainLooper()).post(this::dismissGlass);
+            new Handler(Looper.getMainLooper()).post(this::dismissWithBackdrop);
         }
     }
 
-    private void dismissGlass() {
+    private void dismissWithBackdrop() {
         try {
             super.dismiss();
         } finally {

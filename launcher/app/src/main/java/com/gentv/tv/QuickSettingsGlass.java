@@ -215,13 +215,18 @@ final class QuickSettingsGlass {
     }
 
     static final class GlassSurfaceDrawable extends Drawable {
-        final float radius;
+        float radius;
         private View panel;
         private DialogBackdrop.Frame frame;
         private final Paint blur = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
 
         void setFrame(DialogBackdrop.Frame frame) {
             this.frame = frame;
+            invalidateSelf();
+        }
+
+        void setCornerRadius(float radius) {
+            this.radius = radius;
             invalidateSelf();
         }
 
