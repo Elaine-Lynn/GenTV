@@ -5,6 +5,10 @@ import androidx.dynamicanimation.animation.SpringFrames;
 
 import org.junit.Test;
 
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -83,6 +87,34 @@ public class MotionTest {
     }
 
     @Test
+    public void wallpaperModeSettlesHomeBeforeTakingAndAfterRestoringTheSnapshot() throws Exception {
+        File activity = new File("src/main/java/com/gentv/tv/MainActivity.java");
+        String source = new String(Files.readAllBytes(activity.toPath()), StandardCharsets.UTF_8);
+        assertInOrder(source, "private void openWallpaperMode()", "settleHomeFocusMotion();",
+                "rememberWallpaperModeView(", "private void rememberWallpaperModeView(");
+        assertInOrder(source, "private void finishWallpaperMode()", "wallpaperModeTranslations.clear();",
+                "settleHomeFocusMotion();", "inWallpaperMode = false;");
+        assertInOrder(source, "private void settleHomeFocusMotion()", "FocusBoundaryMotion.clear(getWindow());",
+                "cancelGlassMotion();", "glass.setAlpha(glassShown ? 1f : 0f);", "settleShelf();",
+                "private void resumeHomeContent()");
+    }
+
+    @Test
+    public void alwaysVisibleNamesStayBelowTheZoomedTileWithReducedMotion() {
+        assertEquals(4f, Motion.tileNameYDp(true, true, true, true), 0f);
+        assertEquals(4f, Motion.tileNameYDp(false, true, true, true), 0f);
+    }
+
+    @Test
+    public void tileNamesKeepTheirFullMotionAndDisabledPositions() {
+        assertEquals(4f, Motion.tileNameYDp(true, true, false, true), 0f);
+        assertEquals(-6f, Motion.tileNameYDp(false, true, false, true), 0f);
+        assertEquals(-6f, Motion.tileNameYDp(false, true, true, false), 0f);
+        assertEquals(0f, Motion.tileNameYDp(true, false, true, true), 0f);
+        assertEquals(0f, Motion.tileNameYDp(false, false, true, true), 0f);
+    }
+
+    @Test
     public void disabledAndReducedMotionUseTheirOwnPaths() {
         assertTrue(Motion.animateHome(true, false));
         assertFalse(Motion.animateHome(true, true));
@@ -107,5 +139,14 @@ public class MotionTest {
     @Test
     public void reducedAnimationsLastAtMost100ms() {
         assertTrue(Motion.REDUCED_MS <= 100);
+    }
+
+    private static void assertInOrder(String source, String... parts) {
+        int offset = 0;
+        for (String part : parts) {
+            int found = source.indexOf(part, offset);
+            assertTrue("Missing or out of order: " + part, found >= 0);
+            offset = found + part.length();
+        }
     }
 }

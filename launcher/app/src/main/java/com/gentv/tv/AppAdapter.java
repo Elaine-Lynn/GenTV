@@ -658,7 +658,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         h.name.animate().cancel();
         float density = h.card.getResources().getDisplayMetrics().density;
         h.name.setAlpha(focused ? 1f : restNameAlpha);
-        h.name.setTranslationY(!animations ? 0f : (focused ? 4f : -6f) * density);
+        h.name.setTranslationY(Motion.tileNameYDp(focused, animations, reducedMotion, restNameAlpha > 0f) * density);
         float scale = focused ? focusScale() : 1f;
         h.card.setScaleX(scale);
         h.card.setScaleY(scale);
@@ -1292,6 +1292,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                 float lift = focused && advancedEffects ? Motion.CARD_LIFT_DP * density : 0f;
                 float elevation = focused && advancedEffects ? Motion.CARD_ELEVATION_DP * density : 0f;
                 int duration = Motion.cardMs(focused, animations, reducedMotion);
+                float nameY = Motion.tileNameYDp(focused, animations, reducedMotion, restNameAlpha > 0f) * density;
                 if (!animations) {
                     view.setScaleX(1f);
                     view.setScaleY(1f);
@@ -1300,7 +1301,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                     banner.setScaleX(1f);
                     banner.setScaleY(1f);
                     name.setAlpha(focused ? 1f : restNameAlpha);
-                    name.setTranslationY(0f);
+                    name.setTranslationY(nameY);
                 } else if (reducedMotion) {
                     // A short zoom with no hardware layer: building a layer for so short an animation costs more
                     // frames than it saves. The name just appears instead of fading.
@@ -1311,10 +1312,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                             .setInterpolator(easeOut)
                             .start();
                     name.setAlpha(focused ? 1f : restNameAlpha);
-                    // Same place as the full motion's slide ends: the layout's -6dp is only its starting point, and
-                    // left there the name overlaps the zoomed tile.
-                    // Only on focus: snapping it back to -6dp while it fades out would jump it up over the tile.
-                    if (focused) name.setTranslationY(density * 4f);
+                    name.setTranslationY(nameY);
                 } else {
                     DecelerateInterpolator easeOut = new DecelerateInterpolator(1.5f);
                     animateLift(lift, duration, easeOut);
@@ -1326,7 +1324,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                                 .setDuration(duration).setInterpolator(easeOut).start();
                     }
                     name.animate().alpha(focused ? 1f : restNameAlpha)
-                            .translationY(focused ? density * 4f : -density * 6f)
+                            .translationY(nameY)
                             .setDuration(160).start();
                 }
                 int pos = getBindingAdapterPosition();

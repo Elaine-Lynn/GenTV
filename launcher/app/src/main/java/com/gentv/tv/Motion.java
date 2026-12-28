@@ -73,6 +73,12 @@ final class Motion {
         return !animations ? 1f : advancedEffects ? 1.08f : 1.06f;
     }
 
+    static float tileNameYDp(boolean focused, boolean animations, boolean reducedMotion, boolean alwaysShowNames) {
+        if (!animations) return 0f;
+        // Keep room for the focus zoom when a reduced-motion name stays visible across focus changes.
+        return (focused || reducedMotion && alwaysShowNames) ? 4f : -6f;
+    }
+
     static void reduce(SpringAnimation spring) {
         spring.setSpring(new SpringForce().setStiffness(REDUCED_STIFFNESS).setDampingRatio(SpringForce.DAMPING_RATIO_NO_BOUNCY));
         spring.setMinimumVisibleChange(REDUCED_MIN_CHANGE);

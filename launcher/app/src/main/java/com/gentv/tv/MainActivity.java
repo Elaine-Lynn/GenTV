@@ -1719,12 +1719,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         stopAmbientAnimation();
         ambient.animate().cancel();
         ambientShowing = false;
-        settleShelfOnPause();
-        cancelGlassMotion();
-        if (glassShown) {
-            FocusBoundaryMotion.setBaseX(glass, glassTargetX);
-            FocusBoundaryMotion.setBaseY(glass, glassTargetY);
-        }
+        settleHomeFocusMotion();
         handler.removeCallbacks(minuteTick);
         stopStats();
         if (diya != null) diya.stop();
@@ -2932,6 +2927,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         root.removeCallbacks(showIdleScreensaver);
         screensaverIdle.pause();
         focusBeforeWallpaperMode = getCurrentFocus();
+        // Save the final Home pose even if the viewer was opened mid-pulse or mid-fade.
+        settleHomeFocusMotion();
         rememberWallpaperModeView(findViewById(R.id.sky));
         rememberWallpaperModeView(heroArt);
         rememberWallpaperModeView(ambient);
@@ -3035,6 +3032,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         wallpaperModeTranslations.clear();
         wallpaperModeProgress = 0f;
         wallpaperModeExiting = false;
+        settleHomeFocusMotion();
         inWallpaperMode = false;
         if (focusBeforeWallpaperMode != null) {
             if (CompatApi.isDescendantOf(root, focusBeforeWallpaperMode)) {
@@ -3392,6 +3390,18 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
+    private void settleHomeFocusMotion() {
+        FocusBoundaryMotion.clear(getWindow());
+        cancelGlassMotion();
+        glass.animate().cancel();
+        if (glassShown) {
+            FocusBoundaryMotion.setBaseX(glass, glassTargetX);
+            FocusBoundaryMotion.setBaseY(glass, glassTargetY);
+        }
+        glass.setAlpha(glassShown ? 1f : 0f);
+        settleShelf();
+    }
+
     private void resumeHomeContent() {
         if (homeContent == null || grid == null || adapter == null || homeContent.inContent()) return;
         int pos = focusedTilePosition();
@@ -3721,7 +3731,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         heroArt.setAlpha(0f);
     }
 
-    private void settleShelfOnPause() {
+    private void settleShelf() {
         if (!heroShown) {
             resetShelf();
             return;
@@ -3734,8 +3744,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (heroArtTargetKey != null) {
             if (!heroArtTargetKey.equals(heroArtKey)) heroArt.setImageBitmap(heroArtCache.get(heroArtTargetKey));
             heroArtKey = heroArtTargetKey;
-            heroArt.setAlpha(heroArtAlpha);
         }
+        heroArt.setAlpha(heroArtTargetKey != null ? heroArtAlpha : 0f);
     }
 
     private void hideHero() {
