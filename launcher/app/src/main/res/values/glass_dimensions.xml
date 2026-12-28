@@ -4,6 +4,7 @@
     <dimen name="glass_panel_corner_radius">24dp</dimen>
     <dimen name="glass_control_radius">14dp</dimen>
     <dimen name="glass_panel_padding">20dp</dimen>
+    <dimen name="glass_focus_clearance">4dp</dimen>
     <dimen name="glass_row_height">46dp</dimen>
     <dimen name="glass_item_gap">8dp</dimen>
     <dimen name="glass_button_height">42dp</dimen>

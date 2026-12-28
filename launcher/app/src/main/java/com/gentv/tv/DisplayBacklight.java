@@ -129,6 +129,8 @@ final class DisplayBacklight {
     private void show(Panel panel) {
         LinearLayout contents = new LinearLayout(activity);
         contents.setOrientation(LinearLayout.VERTICAL);
+        contents.setClipChildren(false);
+        contents.setClipToPadding(false);
         TextView value = new TextView(activity);
         value.setText(panel.level + " / " + panel.max);
         value.setGravity(Gravity.END);

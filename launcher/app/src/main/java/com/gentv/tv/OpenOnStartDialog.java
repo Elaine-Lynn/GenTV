@@ -6,7 +6,6 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
-import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -151,27 +150,18 @@ final class OpenOnStartDialog {
     }
 
     private VerticalGridView pickerList(PickerItems items) {
-        VerticalGridView list = new VerticalGridView(activity) {
+        VerticalGridView list = new FocusVerticalGrid(activity) {
             @Override protected void onDetachedFromWindow() {
                 super.onDetachedFromWindow();
                 // DialogSlot owns the dismiss listener. The image worker belongs to this attached list.
                 icons.close();
                 iconWorker.close();
             }
-
-            @Override protected void dispatchDraw(Canvas canvas) {
-                int saved = canvas.save();
-                canvas.clipRect(-getWidth(), 0, getWidth() * 2, getHeight());
-                super.dispatchDraw(canvas);
-                canvas.restoreToCount(saved);
-            }
         };
         list.setNumColumns(1);
         list.setItemAnimator(null);
         list.setVerticalScrollBarEnabled(false);
         list.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        list.setClipChildren(false);
-        list.setClipToPadding(false);
         list.setPadding(dp(4), dp(6), dp(4), dp(6));
         list.setWindowAlignment(BaseGridView.WINDOW_ALIGN_BOTH_EDGE);
         list.setWindowAlignmentOffsetPercent(50f);

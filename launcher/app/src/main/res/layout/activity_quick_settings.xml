@@ -5,6 +5,8 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#1805070C"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     tools:ignore="Overdraw">
 
     <FrameLayout
@@ -22,7 +24,7 @@
         android:elevation="18dp"
         android:focusable="false">
 
-        <ScrollView
+        <com.gentv.tv.FocusScrollView
             android:id="@+id/panelScroll"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -44,6 +46,6 @@
                 android:clipToPadding="false"
                 android:orientation="vertical"
                 android:padding="4dp" />
-        </ScrollView>
+        </com.gentv.tv.FocusScrollView>
     </FrameLayout>
 </FrameLayout>

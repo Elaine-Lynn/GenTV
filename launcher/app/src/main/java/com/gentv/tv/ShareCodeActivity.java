@@ -9,6 +9,7 @@ import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -148,6 +149,8 @@ public final class ShareCodeActivity extends Activity {
         CompatApi.releaseOrientation(this);
         super.onCreate(savedInstanceState);
         scrim = new FrameLayout(this);
+        scrim.setClipChildren(false);
+        scrim.setClipToPadding(false);
         scrim.setBackgroundColor(0x6605070C);
         scrim.setOnClickListener(view -> finish());
         // The backdrop handles outside taps without taking remote focus from the panel.
@@ -656,11 +659,15 @@ public final class ShareCodeActivity extends Activity {
         panel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
 
         resolutionOverlay = new FrameLayout(this);
+        resolutionOverlay.setClipChildren(false);
+        resolutionOverlay.setClipToPadding(false);
         resolutionOverlay.setBackgroundColor(0x3805070C);
         resolutionOverlay.setClickable(true);
         resolutionOverlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         CompatApi.elevation(resolutionOverlay, dp(PANEL_ELEVATION_DP + 1));
         results = new FrameLayout(this);
+        results.setClipChildren(false);
+        results.setClipToPadding(false);
         results.setBackground(QuickSettingsGlass.panelSurface(this, R.dimen.glass_panel_corner_radius));
         results.setPadding(entry.size(24), entry.size(22), entry.size(24), entry.size(22));
         int available = getResources().getDisplayMetrics().widthPixels - dp(48);
@@ -695,7 +702,6 @@ public final class ShareCodeActivity extends Activity {
         catalogHeader = catalogHeader(appsName, repository);
         panel.addView(catalogHeader, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        results.setClipToPadding(false);
         LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
         layout.topMargin = entry.size(16);
@@ -1044,7 +1050,14 @@ public final class ShareCodeActivity extends Activity {
         results.removeAllViews();
         catalogSubtitle.setText(sourceLabel(ShareCodeApkRepository.repositoryPath(appsUrl), apks.size()));
 
-        GridView grid = new GridView(this);
+        GridView grid = new GridView(this) {
+            @Override protected void dispatchDraw(Canvas canvas) {
+                int saved = canvas.save();
+                canvas.clipRect(0, 0, getWidth(), getHeight());
+                super.dispatchDraw(canvas);
+                canvas.restoreToCount(saved);
+            }
+        };
         grid.setId(View.generateViewId());
         grid.setNextFocusUpId(catalogBack.getId());
         catalogBack.setNextFocusDownId(grid.getId());
@@ -1053,12 +1066,10 @@ public final class ShareCodeActivity extends Activity {
         grid.setHorizontalSpacing(entry.size(14));
         grid.setVerticalSpacing(entry.size(12));
         int inset = entry.size(8);
-        // The padding holds the selected tile's lift and shadow. The list's frame (results) clips the grid to
-        // its own bounds, so rows scrolled past the edge fade out there instead of drawing over the header.
+        // The selected tile grows into the padding; the viewport keeps scrolling rows below the header.
         grid.setPadding(inset, inset, inset, inset);
         grid.setClipToPadding(false);
         grid.setClipChildren(false);
-        results.setClipChildren(true);
         grid.setVerticalScrollBarEnabled(false);
         grid.setVerticalFadingEdgeEnabled(true);
         grid.setFadingEdgeLength(entry.size(28));

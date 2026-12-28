@@ -70,6 +70,7 @@ final class AboutSheet {
         LinearLayout actions = new LinearLayout(activity);
         actions.setGravity(Gravity.CENTER);
         actions.setClipChildren(false);
+        actions.setClipToPadding(false);
         sheet.addView(actions, margins(-1, dimen(R.dimen.glass_button_height), 20));
         Button update = action(R.string.about_check_updates, () -> {
             dialog.dismiss();

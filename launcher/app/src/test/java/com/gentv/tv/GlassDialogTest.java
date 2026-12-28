@@ -185,10 +185,23 @@ public class GlassDialogTest {
         Document inputs = layout("layout/popup_inputs.xml");
         Document cards = layout("layout/popup_cards.xml");
         for (Document popup : new Document[]{inputs, cards}) {
-            assertEquals("6dp", attr(popup.getDocumentElement(), "padding"));
-            assertEquals("", attr(byId(popup, "rows"), "padding"));
+            Element rows = byId(popup, "rows");
+            Element scroll = (Element) rows.getParentNode();
+            assertEquals("com.gentv.tv.FocusScrollView", scroll.getTagName());
+            allowsFocusOverflow(popup.getDocumentElement());
+            allowsFocusOverflow(scroll);
+            allowsFocusOverflow(rows);
+            assertEquals("@dimen/glass_focus_clearance", attr(rows, "padding"));
         }
-        assertEquals("11sp", attr((Element) cards.getElementsByTagName("TextView").item(0), "textSize"));
+        assertEquals("2dp", attr(inputs.getDocumentElement(), "padding"));
+        Element cardsPanel = cards.getDocumentElement();
+        assertEquals("2dp", attr(cardsPanel, "paddingStart"));
+        assertEquals("6dp", attr(cardsPanel, "paddingTop"));
+        assertEquals("2dp", attr(cardsPanel, "paddingEnd"));
+        assertEquals("2dp", attr(cardsPanel, "paddingBottom"));
+        Element heading = (Element) cards.getElementsByTagName("TextView").item(0);
+        assertEquals("11sp", attr(heading, "textSize"));
+        assertEquals("2dp", attr(heading, "paddingBottom"));
         for (String directory : new String[]{"layout", "layout-iw"}) {
             Document input = layout(directory + "/item_input.xml");
             assertEquals("42dp", attr(input.getDocumentElement(), "layout_height"));
@@ -203,6 +216,7 @@ public class GlassDialogTest {
     @Test public void sharedDownloadLayoutRestoresInsetsTitleAndCancelHeight() throws Exception {
         Document download = layout("layout/share_code_download_dialog.xml");
         Element panel = download.getDocumentElement();
+        allowsFocusOverflow(panel);
         assertEquals("26dp", attr(panel, "paddingStart"));
         assertEquals("28dp", attr(panel, "paddingTop"));
         assertEquals("26dp", attr(panel, "paddingEnd"));
@@ -227,6 +241,7 @@ public class GlassDialogTest {
         assertEquals(36, Math.round(dp.get("glass_panel_corner_radius") * density));
         assertEquals(21, Math.round(dp.get("glass_control_radius") * density));
         assertEquals(30, Math.round(dp.get("glass_panel_padding") * density));
+        assertEquals(6, Math.round(dp.get("glass_focus_clearance") * density));
         assertEquals(69, Math.round(dp.get("glass_row_height") * density));
         assertEquals(12, Math.round(dp.get("glass_item_gap") * density));
         assertEquals(63, Math.round(dp.get("glass_button_height") * density));
@@ -239,6 +254,73 @@ public class GlassDialogTest {
         assertEquals(0, FolderSheet.menuCenterOffset(720, 388, 120, 575));
         assertEquals(-29, FolderSheet.menuCenterOffset(720, 388, 120, 525));
         assertEquals(14, FolderSheet.menuCenterOffset(720, 388, 180, 580));
+    }
+
+    @Test public void folderFocusCanGrowThroughTheSheetAndItsControlRows() throws Exception {
+        String folder = source("FolderSheet");
+        for (String container : new String[]{"sheet", "chips", "actions", "footer", "column"}) {
+            allowsFocusOverflow(folder, container);
+        }
+        assertFalse(folder.contains("sheet.setClipChildren(true)"));
+        assertTrue(folder.contains("QuickSettingsGlass.input(field)"));
+        assertTrue(folder.contains("new FocusScrollView(activity)"));
+        assertTrue(folder.contains("class FolderGrid extends FocusVerticalGrid"));
+        assertTrue(folder.contains("grid.setPadding(inset, inset, inset, inset)"));
+        assertTrue(folder.contains("column.setPadding(inset, inset, inset, inset)"));
+        assertEquals(40, FolderSheet.ACTION_HEIGHT_DP);
+        assertEquals(38, FolderSheet.SUGGESTION_HEIGHT_DP);
+        assertEquals(38, FolderSheet.MANAGE_HEIGHT_DP);
+    }
+
+    @Test public void dialogAndListWrappersAllowOverflowUpToTheViewport() throws Exception {
+        String dialog = source("TvDialog");
+        allowsFocusOverflow(dialog, "frame");
+        assertTrue(dialog.contains("glass instanceof ViewGroup ? (ViewGroup) glass : glass.getParent()"));
+        assertTrue(source("WallpaperGalleryActivity").contains("sheet.setGlassContent(body)"));
+        allowsFocusOverflow(source("GlassInfoDialog"), "container");
+        allowsFocusOverflow(source("GlassInfoDialog"), "actions");
+        allowsFocusOverflow(source("FocusVerticalGrid"), "");
+        assertTrue(source("GlassOptionsDialog").contains("new FocusVerticalGrid(host)"));
+        assertEquals(4, GlassOptionsDialog.LIST_INSET_DP);
+        String openOnStart = source("OpenOnStartDialog");
+        assertTrue(openOnStart.contains("new FocusVerticalGrid(activity)"));
+        assertTrue(openOnStart.contains("list.setPadding(dp(4), dp(6), dp(4), dp(6))"));
+        String library = source("AppLibraryDialog");
+        allowsFocusOverflow(library, "list");
+        allowsFocusOverflow(library, "shelf");
+        assertTrue(library.contains("list.setPadding(dp(10), dp(8), dp(10), dp(8))"));
+    }
+
+    @Test public void settingsKeepFocusClearanceAtBothEndsOfTheScroll() throws Exception {
+        String focusScroll = source("FocusScrollView");
+        allowsFocusOverflow(focusScroll, "");
+        assertTrue(focusScroll.contains("R.dimen.glass_focus_clearance"));
+        assertTrue(focusScroll.contains("target.inset(0, -clearance)"));
+        assertTrue(source("CompactSettingsSheet").contains("extends FocusScrollView"));
+        allowsFocusOverflow(source("KeyMappingDialog"), "mappings");
+        Document quick = layout("layout/activity_quick_settings.xml");
+        Document launcher = layout("layout/activity_launcher_settings.xml");
+        Element quickScroll = byId(quick, "panelScroll");
+        Element launcherScroll = byId(launcher, "settingsList");
+        for (Element scroll : new Element[]{quickScroll, launcherScroll}) {
+            assertEquals("com.gentv.tv.FocusScrollView", scroll.getTagName());
+            allowsFocusOverflow(scroll);
+        }
+        assertEquals("4dp", attr(byId(quick, "rows"), "padding"));
+        assertEquals("8dp", attr(launcherScroll, "paddingTop"));
+        assertEquals("8dp", attr(launcherScroll, "paddingBottom"));
+        allowsFocusOverflow(layout("layout/launcher_settings_rows.xml").getDocumentElement());
+    }
+
+    private static void allowsFocusOverflow(String source, String view) {
+        String prefix = view.isEmpty() ? "" : view + ".";
+        assertTrue(prefix + "setClipChildren(false)", source.contains(prefix + "setClipChildren(false)"));
+        assertTrue(prefix + "setClipToPadding(false)", source.contains(prefix + "setClipToPadding(false)"));
+    }
+
+    private static void allowsFocusOverflow(Element element) {
+        assertEquals("false", attr(element, "clipChildren"));
+        assertEquals("false", attr(element, "clipToPadding"));
     }
 
     @Test public void brightnessSliderMapsEachVendorRangeAndClampsWithoutWriting() {

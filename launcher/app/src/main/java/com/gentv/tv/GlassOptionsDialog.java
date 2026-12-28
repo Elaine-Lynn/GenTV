@@ -71,10 +71,8 @@ final class GlassOptionsDialog {
         heading.setTextColor(QuickSettingsGlass.WHITE);
         heading.setTypeface(UiFont.get(host, R.string.font_medium));
         card.addView(heading, new LinearLayout.LayoutParams(-1, -2));
-        VerticalGridView list = new VerticalGridView(host);
+        VerticalGridView list = new FocusVerticalGrid(host);
         list.setNumColumns(1);
-        list.setClipChildren(false);
-        list.setClipToPadding(false);
         int inset = dp(host, LIST_INSET_DP);
         list.setPadding(inset, inset, inset, inset);
         int gap = dp(host, ROW_GAP_DP);

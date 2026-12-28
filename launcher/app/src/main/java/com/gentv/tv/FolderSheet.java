@@ -30,14 +30,12 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.annotation.DimenRes;
 import androidx.annotation.NonNull;
 import androidx.collection.LruCache;
 import androidx.leanback.widget.BaseGridView;
-import androidx.leanback.widget.VerticalGridView;
 import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.List;
@@ -145,8 +143,7 @@ final class FolderSheet {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         sheet = new LinearLayout(activity);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        // Clip to the sheet: a long list scrolls inside it instead of drawing over the actions below.
-        sheet.setClipChildren(true);
+        sheet.setClipChildren(false);
         sheet.setClipToPadding(false);
         if (light) sheet.setPadding(px(16), px(16), px(16), px(12));
         else sheet.setPadding(px(22), px(20), px(22), px(18));
@@ -281,6 +278,7 @@ final class FolderSheet {
         // Suggestions: a remote can name a folder without the on-screen keyboard.
         LinearLayout chips = new LinearLayout(activity);
         chips.setClipChildren(false);
+        chips.setClipToPadding(false);
         if (names.length > 0) s.sheet.addView(chips, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(SUGGESTION_HEIGHT_DP), 14));
         View firstChip = null;
         for (int index = 0; index < names.length; index++) {
@@ -365,6 +363,7 @@ final class FolderSheet {
             LinearLayout footer = new LinearLayout(activity);
             footer.setGravity(Gravity.CENTER);
             footer.setClipChildren(false);
+            footer.setClipToPadding(false);
             s.sheet.addView(footer, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(MANAGE_HEIGHT_DP), 14));
             Button button = s.pill(activity.getString(R.string.folder_manage), false, () -> {
                 s.dialog.dismiss();
@@ -398,8 +397,6 @@ final class FolderSheet {
                                  int topDp, RecyclerView.Adapter<?> adapter, Runnable close) {
         grid.setVerticalSpacing(gap);
         grid.setPadding(inset, inset, inset, inset);
-        grid.setClipChildren(false);
-        grid.setClipToPadding(false);
         grid.setAdapter(adapter);
         grid.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) { }
@@ -423,7 +420,7 @@ final class FolderSheet {
         return nextRowStart >= appCount ? RecyclerView.NO_POSITION : Math.min(position + columns, appCount - 1);
     }
 
-    private final class FolderGrid extends VerticalGridView {
+    private final class FolderGrid extends FocusVerticalGrid {
         private final int columns, appCount;
         private final View suggestion;
         private View footer;
@@ -500,7 +497,7 @@ final class FolderSheet {
         column.setClipToPadding(false);
         int inset = px(6);
         column.setPadding(inset, inset, inset, inset);
-        ScrollView scroll = new ScrollView(activity) {
+        FocusScrollView scroll = new FocusScrollView(activity) {
             @Override protected void onMeasure(int width, int height) {
                 super.onMeasure(width, MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST));
             }
@@ -508,7 +505,6 @@ final class FolderSheet {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setVerticalFadingEdgeEnabled(true);
         scroll.setFadingEdgeLength(px(20));
-        scroll.setClipToPadding(false);
         scroll.setFocusable(false);
         scroll.addView(column);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
@@ -861,6 +857,7 @@ final class FolderSheet {
         actions.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         actions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         actions.setClipChildren(false);
+        actions.setClipToPadding(false);
         sheet.addView(actions, margins(ViewGroup.LayoutParams.MATCH_PARENT, px(ACTION_HEIGHT_DP), 16));
         Button cancel = pill(activity.getString(secondaryRes), false, secondary);
         actions.addView(cancel, new LinearLayout.LayoutParams(px(120), ViewGroup.LayoutParams.MATCH_PARENT));

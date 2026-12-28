@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="match_parent"
+    android:clipChildren="false"
+    android:clipToPadding="false">
 
     <View
         android:id="@+id/settingsWallpaper"
@@ -31,6 +33,7 @@
             android:layout_marginEnd="45dp"
             android:layout_weight="450"
             android:clipChildren="false"
+            android:clipToPadding="false"
             android:orientation="vertical">
 
             <TextView
@@ -90,7 +93,7 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <ScrollView
+        <com.gentv.tv.FocusScrollView
             android:id="@+id/settingsList"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
@@ -106,6 +109,6 @@
             android:scrollbars="none">
 
             <include layout="@layout/launcher_settings_rows" />
-        </ScrollView>
+        </com.gentv.tv.FocusScrollView>
     </LinearLayout>
 </FrameLayout>

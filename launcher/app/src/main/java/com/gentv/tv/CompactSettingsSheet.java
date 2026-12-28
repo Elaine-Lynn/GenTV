@@ -9,11 +9,10 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 /** The single-column glass layout used by the two remote and Home setup dialogs. */
-final class CompactSettingsSheet extends ScrollView {
+final class CompactSettingsSheet extends FocusScrollView {
     static final int PANEL_PADDING_DP = 24;
     static final int SCREEN_MARGIN_DP = 48;
     static final int TITLE_SP = 21;
@@ -48,8 +47,6 @@ final class CompactSettingsSheet extends ScrollView {
         super(context);
         motion = QuickSettingsGlass.motion(context);
         setFocusable(false);
-        setClipChildren(false);
-        setClipToPadding(false);
         setVerticalScrollBarEnabled(false);
         setOverScrollMode(OVER_SCROLL_NEVER);
         column = new LinearLayout(context);
@@ -89,7 +86,6 @@ final class CompactSettingsSheet extends ScrollView {
             Rect bounds = new Rect();
             focused.getDrawingRect(bounds);
             offsetDescendantRectToMyCoords(focused, bounds);
-            bounds.inset(0, -dp(6));
             int delta = computeScrollDeltaToGetChildRectOnScreen(bounds);
             if (delta != 0) smoothScrollBy(0, delta);
         }

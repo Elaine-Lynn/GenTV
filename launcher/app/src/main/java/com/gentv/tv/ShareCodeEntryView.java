@@ -113,7 +113,6 @@ final class ShareCodeEntryView extends LinearLayout {
 
         slots = row();
         slots.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        slots.setClipChildren(false);
         addView(slots, centered(ViewGroup.LayoutParams.WRAP_CONTENT, size(70), 22));
         for (int index = 0; index < CODE_LENGTH; index++) {
             TextView cell = label(31, INK_LIGHT, font);
@@ -148,7 +147,6 @@ final class ShareCodeEntryView extends LinearLayout {
 
         savedCards = row();
         savedCards.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
-        savedCards.setClipChildren(false);
         savedCards.setWeightSum(ShareCodeLinks.MAX_LINKS);
         addView(savedCards, centered(ViewGroup.LayoutParams.MATCH_PARENT, size(60), 10));
         addButton = shareButton(add);
@@ -176,7 +174,6 @@ final class ShareCodeEntryView extends LinearLayout {
     private Button addKeys(LinearLayout plate, String keys, int topMargin, boolean deleteKey) {
         LinearLayout keysRow = row();
         keysRow.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
-        keysRow.setClipChildren(false);
         // Each row has thirteen equal columns. Backspace takes the last three on the number row.
         keysRow.setWeightSum(13);
         LayoutParams rowParams = new LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, size(40));
@@ -304,6 +301,8 @@ final class ShareCodeEntryView extends LinearLayout {
     private LinearLayout row() {
         LinearLayout row = new LinearLayout(getContext());
         row.setGravity(Gravity.CENTER);
+        row.setClipChildren(false);
+        row.setClipToPadding(false);
         return row;
     }
 

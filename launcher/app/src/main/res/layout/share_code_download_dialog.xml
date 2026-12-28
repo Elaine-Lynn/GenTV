@@ -4,6 +4,8 @@
     android:layout_height="wrap_content"
     android:gravity="center_horizontal"
     android:orientation="vertical"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:paddingStart="26dp"
     android:paddingTop="28dp"
     android:paddingEnd="26dp"

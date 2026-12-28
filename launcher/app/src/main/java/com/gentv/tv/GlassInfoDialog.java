@@ -10,7 +10,6 @@ import android.view.Window;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 /** Shared glass sheet for launcher-owned information and confirmation prompts. */
@@ -130,7 +129,7 @@ final class GlassInfoDialog {
             body.setLineSpacing(3 * density, 1f);
             body.setGravity(Gravity.START);
             int limit = activity.getResources().getDisplayMetrics().heightPixels / 3;
-            ScrollView scroll = new ScrollView(activity) {
+            FocusScrollView scroll = new FocusScrollView(activity) {
                 @Override protected void onMeasure(int width, int height) {
                     super.onMeasure(width, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST));
                     setFocusable(body.getMeasuredHeight() > getMeasuredHeight());

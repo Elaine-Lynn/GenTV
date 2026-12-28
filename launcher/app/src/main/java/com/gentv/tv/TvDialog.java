@@ -6,6 +6,8 @@ import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewParent;
 
 /** Shares transitions, focus boundaries and opt-in rounded glass. */
 class TvDialog extends Dialog {
@@ -60,6 +62,14 @@ class TvDialog extends Dialog {
         DialogMotion.apply(this);
         FocusBoundaryMotion.install(getWindow(), getContext());
         if (glass != null) {
+            // The panel and the framework content frame can both clip focused descendants.
+            ViewParent parent = glass instanceof ViewGroup ? (ViewGroup) glass : glass.getParent();
+            while (parent instanceof ViewGroup) {
+                ViewGroup frame = (ViewGroup) parent;
+                frame.setClipChildren(false);
+                frame.setClipToPadding(false);
+                parent = frame.getParent();
+            }
             backdrop = QuickSettingsGlass.frost(glass, R.dimen.glass_panel_corner_radius,
                     DialogBackdrop.hostWindow(host), getWindow());
         }
