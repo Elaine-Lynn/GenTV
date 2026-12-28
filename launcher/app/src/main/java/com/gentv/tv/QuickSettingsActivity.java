@@ -97,11 +97,10 @@ public final class QuickSettingsActivity extends Activity {
         View glassPanel = findViewById(R.id.panel);
         glassPanel.setFocusable(false);
         CompatApi.disableDefaultFocusHighlight(glassPanel);
-                final float panelRadius = dpF(30);
+        final float panelRadius = dpF(QuickSettingsGlass.DIALOG_RADIUS);
         CompatApi.roundClip(glassPanel, panelRadius);
 
-        // True ~50% translucent Apple smoked glass directly over the live translucent window.
-        glassPanel.setBackground(QuickSettingsGlass.surface(panelRadius, dpF(1), true));
+        QuickSettingsGlass.frost(glassPanel, QuickSettingsGlass.DIALOG_RADIUS, QuickSettingsGlass.homeWindow(), null);
 
         if (getResources().getBoolean(R.bool.rtl_menu_bar)) {
             applyLeftEdgePosition(glassPanel);
@@ -481,7 +480,7 @@ public final class QuickSettingsActivity extends Activity {
         // Reading order: share code, file transfer, startup app, default Home, child mode, key mapping, update, about.
         LinearLayout r1 = plateRow(plate);
         utilityItem(r1, R.drawable.ic_qs_share_code, R.string.quick_share_code,
-                () -> launch(new Intent(this, ShareCodeActivity.class)));
+                () -> launch(QuickSettingsGlass.from(this, ShareCodeActivity.class)));
         utilityItem(r1, R.drawable.ic_qs_file_upload, R.string.file_transfer_title,
                 () -> launch(new Intent(this, FileTransferActivity.class)));
 
@@ -503,7 +502,7 @@ public final class QuickSettingsActivity extends Activity {
 
         LinearLayout r4 = plateRow(plate);
         LinearLayout update = utilityItem(r4, R.drawable.ic_qs_update, R.string.cloud_settings,
-                () -> launch(new Intent(this, CloudSettingsActivity.class)));
+                () -> launch(QuickSettingsGlass.from(this, CloudSettingsActivity.class)));
         updateDot = UpdateDot.view(update, getResources().getDisplayMetrics().density);
         updateDot.setVisibility(TvCloud.updateAvailable(this) ? View.VISIBLE : View.GONE);
         utilityItem(r4, R.drawable.ic_qs_info, R.string.quick_about, this::showAbout);
@@ -852,7 +851,7 @@ public final class QuickSettingsActivity extends Activity {
 
     private void showAbout() {
         View previousFocus = getCurrentFocus();
-        DialogSlot.show(this, infoDialog, AboutSheet.create(this, () -> launch(new Intent(this, CloudSettingsActivity.class))),
+        DialogSlot.show(this, infoDialog, AboutSheet.create(this, () -> launch(QuickSettingsGlass.from(this, CloudSettingsActivity.class))),
                 () -> { if (previousFocus != null) previousFocus.requestFocus(); });
     }
 

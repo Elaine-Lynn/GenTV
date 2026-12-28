@@ -3,7 +3,6 @@ package com.gentv.tv;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Intent;
-import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.os.Build;
 import android.os.Handler;
@@ -60,7 +59,6 @@ final class DesktopGuardDialog extends TvDialog {
         scroll.setClipChildren(false);
         scroll.setClipToPadding(false);
         scroll.setFillViewport(false);
-        scroll.setBackground(QuickSettingsGlass.dialogSurface(dp(26), Math.max(1, dp(1))));
         LinearLayout panel = new LinearLayout(host);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(25), dp(22), dp(25), dp(22));
@@ -78,7 +76,7 @@ final class DesktopGuardDialog extends TvDialog {
         revival = row(panel, this::guideSetup);
         home.setNextFocusUpId(home.getId());
         revival.setNextFocusDownId(revival.getId());
-        setContentView(scroll);
+        setGlassContent(scroll);
         DialogMotion.configure(this, Math.min(dp(620), host.getResources().getDisplayMetrics().widthPixels - dp(48)),
                 ViewGroup.LayoutParams.WRAP_CONTENT, .58f);
         setOnShowListener(ignored -> {
@@ -182,7 +180,7 @@ final class DesktopGuardDialog extends TvDialog {
             return;
         }
         int message = step == DesktopGuardState.Step.USAGE ? R.string.watchdog_guide_usage : R.string.watchdog_guide_listener;
-        Dialog sheet = GlassInfoDialog.create(host, R.drawable.ic_qs_home, R.string.watchdog_guide_title, text(message),
+        Dialog sheet = GlassInfoDialog.create(host, R.string.watchdog_guide_title, text(message),
                 R.string.watchdog_go_authorize,
                 () -> {
                     setupHelp = null;
@@ -198,7 +196,7 @@ final class DesktopGuardDialog extends TvDialog {
     }
 
     private void beginLocalAdb() {
-        Dialog progress = GlassInfoDialog.createWaiting(host, R.drawable.ic_qs_home, R.string.watchdog_local_title,
+        Dialog progress = GlassInfoDialog.createWaiting(host, R.string.watchdog_local_title,
                 text(R.string.watchdog_local_waiting), R.string.watchdog_back);
         setupHelp = progress;
         progress.setOnDismissListener(ignored -> {
@@ -226,7 +224,7 @@ final class DesktopGuardDialog extends TvDialog {
             String body = text(message);
             if (needsRepair) body += "\n\n" + text(R.string.watchdog_guide_repair) + "\n\nadb shell pm grant "
                     + host.getPackageName() + " android.permission.WRITE_SECURE_SETTINGS";
-            Dialog fallback = GlassInfoDialog.create(host, R.drawable.ic_qs_home, R.string.watchdog_local_title,
+            Dialog fallback = GlassInfoDialog.create(host, R.string.watchdog_local_title,
                     body, needsRepair ? R.string.watchdog_check_again : R.string.watchdog_go_authorize,
                     () -> {
                         setupHelp = null;
@@ -248,8 +246,7 @@ final class DesktopGuardDialog extends TvDialog {
         String message = host.getString(R.string.watchdog_conflict_explain,
                 candidate.appName, candidate.serviceName)
                 + (candidate.securePermission ? "\n\n" + text(R.string.watchdog_conflict_secure) : "");
-        Dialog confirm = GlassInfoDialog.create(host, R.drawable.ic_qs_home,
-                R.string.watchdog_conflict_title, message, R.string.watchdog_conflict_disable,
+        Dialog confirm = GlassInfoDialog.create(host, R.string.watchdog_conflict_title, message, R.string.watchdog_conflict_disable,
                 () -> {
                     setupHelp = null;
                     beginConflictResolution(candidate);
@@ -260,8 +257,7 @@ final class DesktopGuardDialog extends TvDialog {
     }
 
     private void beginConflictResolution(HomeGuardConflict.Candidate candidate) {
-        Dialog progress = GlassInfoDialog.createWaiting(host, R.drawable.ic_qs_home,
-                R.string.watchdog_conflict_title, text(R.string.watchdog_conflict_waiting), R.string.watchdog_back);
+        Dialog progress = GlassInfoDialog.createWaiting(host, R.string.watchdog_conflict_title, text(R.string.watchdog_conflict_waiting), R.string.watchdog_back);
         progress.setCancelable(false);
         setupHelp = progress;
         progress.show();
@@ -276,8 +272,7 @@ final class DesktopGuardDialog extends TvDialog {
                 android.widget.Toast.makeText(host, R.string.watchdog_conflict_done,
                         android.widget.Toast.LENGTH_LONG).show();
             } else {
-                Dialog error = GlassInfoDialog.create(host, R.drawable.ic_qs_home,
-                        R.string.watchdog_conflict_title, text(result == HomeGuardConflict.Result.UNAVAILABLE
+                Dialog error = GlassInfoDialog.create(host, R.string.watchdog_conflict_title, text(result == HomeGuardConflict.Result.UNAVAILABLE
                                 ? R.string.watchdog_conflict_no_adb : R.string.watchdog_conflict_failed),
                         android.R.string.ok, null, 0, null);
                 setupHelp = error;
@@ -337,9 +332,8 @@ final class DesktopGuardDialog extends TvDialog {
         TextView view = label(R.string.watchdog_setup, 17);
         view.setGravity(Gravity.CENTER_VERTICAL);
         view.setPadding(dp(18), dp(12), dp(18), dp(12));
-        view.setMinHeight(dp(48));
-        view.setTextColor(new ColorStateList(new int[][]{new int[]{android.R.attr.state_focused}, new int[]{}},
-                new int[]{0xff111418, Color.WHITE}));
+        view.setMinHeight(dp(QuickSettingsGlass.ROW_HEIGHT));
+        view.setTextColor(QuickSettingsGlass.ink(false));
         view.setOnClickListener(v -> click.run());
         addRow(parent, view);
         return view;
@@ -350,7 +344,7 @@ final class DesktopGuardDialog extends TvDialog {
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(18), dp(10), dp(18), dp(10));
-        row.setMinimumHeight(dp(48));
+        row.setMinimumHeight(dp(QuickSettingsGlass.ROW_HEIGHT));
         TextView title = label(R.string.watchdog_toggle, 17);
         row.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         toggleButton = new GuardToggleButton(host);
@@ -371,7 +365,7 @@ final class DesktopGuardDialog extends TvDialog {
 
     private void addRow(LinearLayout parent, View view) {
         view.setId(View.generateViewId());
-        view.setBackgroundResource(R.drawable.watchdog_row);
+        QuickSettingsGlass.row(view, false, false);
         view.setFocusable(true);
         view.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(view);

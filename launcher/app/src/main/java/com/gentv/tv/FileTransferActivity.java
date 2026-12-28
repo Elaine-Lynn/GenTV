@@ -637,8 +637,7 @@ public final class FileTransferActivity extends Activity {
             Toast.makeText(this, R.string.file_transfer_delete_installing, Toast.LENGTH_LONG).show();
             return;
         }
-        Dialog dialog = GlassInfoDialog.createConfirmation(this, R.drawable.ic_qs_file_upload,
-                R.string.file_transfer_delete, getString(R.string.file_transfer_delete_confirm, file.getName()),
+        Dialog dialog = GlassInfoDialog.createConfirmation(this, R.string.file_transfer_delete, getString(R.string.file_transfer_delete_confirm, file.getName()),
                 R.string.file_transfer_delete, () -> delete(file));
         showDeletePrompt(dialog);
     }
@@ -693,8 +692,7 @@ public final class FileTransferActivity extends Activity {
             Toast.makeText(this, R.string.file_transfer_delete_installing, Toast.LENGTH_LONG).show();
             return;
         }
-        Dialog dialog = GlassInfoDialog.createConfirmation(this, R.drawable.ic_qs_file_upload,
-                R.string.file_transfer_clear, getString(R.string.file_transfer_clear_confirm),
+        Dialog dialog = GlassInfoDialog.createConfirmation(this, R.string.file_transfer_clear, getString(R.string.file_transfer_clear_confirm),
                 R.string.file_transfer_clear, this::clearFiles);
         showDeletePrompt(dialog);
     }

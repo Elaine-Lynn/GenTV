@@ -17,11 +17,10 @@
         android:paddingTop="8dp"
         android:paddingBottom="6dp"
         android:text="@string/module_cards"
-        android:textColor="#8CFFFFFF"
-        android:textSize="11sp"
+        android:textColor="#F5F7FA"
+        android:textSize="20sp"
         android:fontFamily="@string/font_medium"
-        android:letterSpacing="0.18"
-        android:textAllCaps="true" />
+        android:letterSpacing="0.01" />
 
     <ScrollView
         android:layout_width="match_parent"
@@ -34,6 +33,9 @@
             android:id="@+id/rows"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:orientation="vertical" />
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:orientation="vertical"
+            android:padding="4dp" />
     </ScrollView>
 </LinearLayout>

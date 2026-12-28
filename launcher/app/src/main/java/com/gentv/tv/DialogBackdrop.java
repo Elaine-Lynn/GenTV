@@ -1,0 +1,283 @@
+package com.gentv.tv;
+
+import android.annotation.TargetApi;
+import android.app.Activity;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.RectF;
+import android.graphics.Shader;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.view.PixelCopy;
+import android.view.SurfaceView;
+import android.view.TextureView;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+
+/** Captures one small frame per opening. All filtering runs on a single bounded worker. */
+final class DialogBackdrop implements View.OnAttachStateChangeListener {
+    private static final Handler MAIN = new Handler(Looper.getMainLooper());
+    private static final ThreadPoolExecutor WORKER = new ThreadPoolExecutor(
+            0, 1, 5, TimeUnit.SECONDS, new ArrayBlockingQueue<>(2));
+    private static final int MAX_EDGE = 384;
+    private static int pending;
+    private static final ArrayList<WeakReference<TvDialog>> dialogs = new ArrayList<>();
+
+    private final View panel;
+    private final QuickSettingsGlass.GlassSurfaceDrawable surface;
+    private final Window source;
+    private final View sourceView;
+    private int generation;
+    private Runnable removeBlurListener;
+
+    static Activity activity(Context context) {
+        while (context instanceof ContextWrapper) {
+            if (context instanceof Activity) return (Activity) context;
+            Context base = ((ContextWrapper) context).getBaseContext();
+            if (base == context) break;
+            context = base;
+        }
+        return null;
+    }
+
+    static Window hostWindow(Activity host) {
+        if (host == null) return null;
+        for (int i = dialogs.size() - 1; i >= 0; i--) {
+            TvDialog dialog = dialogs.get(i).get();
+            if (dialog == null) {
+                dialogs.remove(i);
+            } else if (dialog.host == host && dialog.isShowing()) {
+                View decor = dialog.getWindow().peekDecorView();
+                if (decor != null && decor.getWindowToken() != null && decor.isShown()) return dialog.getWindow();
+            }
+        }
+        return host.getWindow();
+    }
+
+    static void opened(TvDialog dialog) { dialogs.add(new WeakReference<>(dialog)); }
+
+    static void closed(TvDialog dialog) {
+        for (int i = dialogs.size() - 1; i >= 0; i--) {
+            TvDialog open = dialogs.get(i).get();
+            if (open == null || open == dialog) dialogs.remove(i);
+        }
+    }
+
+    DialogBackdrop(View panel, QuickSettingsGlass.GlassSurfaceDrawable surface, Window source, View sourceView, Window target) {
+        this.panel = panel;
+        this.surface = surface;
+        this.source = source;
+        this.sourceView = sourceView;
+        panel.addOnAttachStateChangeListener(this);
+        if (Build.VERSION.SDK_INT < 21) return;
+        Context context = panel.getContext();
+        Config config = Config.load(context);
+        boolean reduced = config.reducedMotion || !CompatApi.animatorsEnabled(context);
+        if (DialogBlur.mode(Build.VERSION.SDK_INT, reduced, target != null, false) == DialogBlur.GLASS) return;
+        if (Build.VERSION.SDK_INT >= 31 && target != null) {
+            try {
+                removeBlurListener = Api31.observe(target, surface.radius, this);
+                return;
+            } catch (RuntimeException | LinkageError unavailable) {
+                // Some TV firmware exposes the API without a working cross-window compositor.
+            }
+        }
+        capture();
+    }
+
+    private void nativeChanged(boolean enabled) {
+        if (enabled) {
+            generation++;
+            surface.setFrame(null);
+        } else {
+            capture();
+        }
+    }
+
+    private void capture() {
+        if (pending >= 2) return;
+        boolean pixelCopy = sourceView == null && Build.VERSION.SDK_INT >= 26;
+        View decor = sourceView != null ? sourceView : source == null ? null : source.peekDecorView();
+        if (decor == null || decor.getWindowToken() == null || decor.getWidth() <= 0 || decor.getHeight() <= 0) return;
+        // PixelCopy can include TextureView. SurfaceView is a separate layer and the CPU draw cannot sample either.
+        if (hasVideoLayer(decor, !pixelCopy)) return;
+
+        int[] origin = new int[2];
+        decor.getLocationOnScreen(origin);
+        int width = decor.getWidth(), height = decor.getHeight();
+        float limit = Math.min(1f, (float) MAX_EDGE / DialogBlur.sampleSize(Math.max(width, height)));
+        Bitmap bitmap;
+        try {
+            bitmap = Bitmap.createBitmap(Math.max(1, Math.round(DialogBlur.sampleSize(width) * limit)),
+                    Math.max(1, Math.round(DialogBlur.sampleSize(height) * limit)), Bitmap.Config.ARGB_8888);
+        } catch (OutOfMemoryError unavailable) {
+            return;
+        }
+        Frame frame = new Frame(bitmap, origin[0], origin[1], width, height);
+        int ticket = ++generation;
+        pending++;
+        if (pixelCopy && Build.VERSION.SDK_INT >= 26) {
+            try {
+                Api26.copy(source, bitmap, ok -> {
+                    if (ok && generation == ticket) filter(frame, ticket);
+                    else complete(frame, ticket, false);
+                });
+            } catch (RuntimeException unavailable) {
+                complete(frame, ticket, false);
+            }
+        } else {
+            try {
+                // View traversal must run on UI. Draw directly at thumbnail size, with no full-size pixel readback.
+                Canvas canvas = new Canvas(bitmap);
+                canvas.scale((float) bitmap.getWidth() / width, (float) bitmap.getHeight() / height);
+                decor.draw(canvas);
+                filter(frame, ticket);
+            } catch (RuntimeException | OutOfMemoryError unavailable) {
+                complete(frame, ticket, false);
+            }
+        }
+    }
+
+    private static boolean hasVideoLayer(View view, boolean software) {
+        if (view.getVisibility() != View.VISIBLE || view.getAlpha() == 0f) return false;
+        if (view instanceof SurfaceView || (software && view instanceof TextureView)) return true;
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (hasVideoLayer(group.getChildAt(i), software)) return true;
+            }
+        }
+        return false;
+    }
+
+    private void filter(Frame frame, int ticket) {
+        WORKER.execute(() -> {
+            boolean ready = false;
+            Bitmap bitmap = frame.bitmap;
+            try {
+                int w = bitmap.getWidth(), h = bitmap.getHeight();
+                int[] pixels = new int[w * h];
+                bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
+                DialogBlur.blur(pixels, w, h);
+                bitmap.setPixels(pixels, 0, w, 0, 0, w, h);
+                ready = true;
+            } catch (RuntimeException | OutOfMemoryError unavailable) {
+                // The smoked glass already drawn above the live host remains usable.
+            }
+            boolean success = ready;
+            MAIN.post(() -> complete(frame, ticket, success));
+        });
+    }
+
+    private void complete(Frame frame, int ticket, boolean success) {
+        pending--;
+        if (success && generation == ticket) {
+            frame.shader = new BitmapShader(frame.bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            surface.setFrame(frame);
+        } else {
+            frame.bitmap.recycle();
+        }
+    }
+
+    void close() {
+        generation++;
+        if (removeBlurListener != null) {
+            removeBlurListener.run();
+            removeBlurListener = null;
+        }
+        // A displayed bitmap may still be referenced by a hardware display list. Release references here.
+        surface.setFrame(null);
+        panel.removeOnAttachStateChangeListener(this);
+    }
+
+    @Override public void onViewAttachedToWindow(View view) { }
+    @Override public void onViewDetachedFromWindow(View view) { close(); }
+
+    static final class Frame {
+        final Bitmap bitmap;
+        final int x, y, width, height;
+        BitmapShader shader;
+        private final Matrix matrix = new Matrix();
+        private final int[] origin = new int[2], clip = new int[4];
+
+        Frame(Bitmap bitmap, int x, int y, int width, int height) {
+            this.bitmap = bitmap;
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.height = height;
+        }
+
+        void draw(View panel, Canvas canvas, RectF bounds, float radius, Paint paint) {
+            panel.getLocationOnScreen(origin);
+            if (!DialogBlur.clip(x, y, width, height, origin[0], origin[1],
+                    (int) bounds.left, (int) bounds.top, (int) bounds.right, (int) bounds.bottom, clip)) return;
+            matrix.setScale((float) width / bitmap.getWidth(), (float) height / bitmap.getHeight());
+            matrix.postTranslate(x - origin[0], y - origin[1]);
+            shader.setLocalMatrix(matrix);
+            paint.setShader(shader);
+            int saved = canvas.save();
+            canvas.clipRect(clip[0], clip[1], clip[2], clip[3]);
+            canvas.drawRoundRect(bounds, radius, radius, paint);
+            canvas.restoreToCount(saved);
+            paint.setShader(null);
+        }
+    }
+
+    private interface CopyResult { void received(boolean ok); }
+
+    @TargetApi(26)
+    private static final class Api26 {
+        static void copy(Window window, Bitmap bitmap, CopyResult done) {
+            PixelCopy.request(window, bitmap, result -> done.received(result == PixelCopy.SUCCESS), MAIN);
+        }
+    }
+
+    @TargetApi(31)
+    private static final class Api31 {
+        static Runnable observe(Window window, float cornerRadius, DialogBackdrop backdrop) {
+            WindowManager manager = window.getWindowManager();
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor(0x010D101A);
+            shape.setCornerRadius(cornerRadius);
+            window.setBackgroundDrawable(shape);
+            int radius = Math.min(80, Math.round(DialogBlur.SAMPLE * DialogBlur.RADIUS
+                    * window.getContext().getResources().getDisplayMetrics().density));
+            java.util.function.Consumer<Boolean> listener = enabled -> {
+                window.setBackgroundBlurRadius(enabled ? radius : 0);
+                backdrop.nativeChanged(enabled);
+            };
+            final boolean[] last = {manager.isCrossWindowBlurEnabled()};
+            listener.accept(DialogBlur.mode(Build.VERSION.SDK_INT, false, true, last[0]) == DialogBlur.NATIVE);
+            // AOSP also reports the current state on registration. Only react to transitions.
+            final boolean[] listening = {true};
+            java.util.function.Consumer<Boolean> observer = enabled -> {
+                if (listening[0] && enabled != last[0]) {
+                    last[0] = enabled;
+                    listener.accept(enabled);
+                }
+            };
+            manager.addCrossWindowBlurEnabledListener(observer);
+            return () -> {
+                listening[0] = false;
+                manager.removeCrossWindowBlurEnabledListener(observer);
+                window.setBackgroundBlurRadius(0);
+            };
+        }
+    }
+}

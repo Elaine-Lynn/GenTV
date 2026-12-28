@@ -2,10 +2,19 @@ package com.gentv.tv;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.Context;
+import android.content.res.ColorStateList;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.view.View;
+import android.view.Window;
+import android.widget.TextView;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -20,7 +29,23 @@ import android.graphics.drawable.Drawable;
 final class QuickSettingsGlass {
     private static java.lang.ref.WeakReference<MainActivity> home = new java.lang.ref.WeakReference<>(null);
 
+    static final int DIALOG_RADIUS = 30, MENU_RADIUS = 26, CONTROL_RADIUS = 18;
+    static final int ROW_HEIGHT = 70, BUTTON_HEIGHT = 64;
+    static final float RIM_PX = 1.5f, FOCUS_SCALE = 1.02f;
+    static final int TOP = 0xCA141927, BOTTOM = 0xDE090E19;
+    static final int WHITE = 0xFFFFFFFF, DARK = 0xFF121418, LIGHT = 0xFFF5F7FA;
+    static final int DANGER = 0xFFFF9C9E, DANGER_FOCUS = 0xFFCA242D;
+    private static final int[] FOCUSED = {android.R.attr.state_focused};
+    private static final int[] PRESSED = {android.R.attr.state_pressed};
+    private static final int[] DISABLED = {-android.R.attr.state_enabled};
+    private static final int[] IDLE = {};
+
     private QuickSettingsGlass() {}
+
+    static Window homeWindow() {
+        MainActivity source = home.get();
+        return source == null || source.isDestroyed() ? null : source.getWindow();
+    }
 
     static void trimHomeMemory() {
         MainActivity source = home.get();
@@ -49,18 +74,141 @@ final class QuickSettingsGlass {
                 translucent ? 0xC40A0D14 : 0xE60D1017);
     }
 
-    /** Denser smoked glass surface for centered foreground modal sheets. */
-    static Drawable dialogSurface(float radiusPx, float strokePx) {
-        return new GlassSurfaceDrawable(radiusPx, strokePx, 0xF0161A23, 0xF70E1118);
+    private static final java.util.HashMap<Class<?>, java.lang.ref.WeakReference<Activity>> underlays =
+            new java.util.HashMap<>();
+
+    static Intent from(Activity activity, Class<? extends Activity> target) {
+        rememberUnderlay(activity, target);
+        return new Intent(activity, target);
     }
 
-    /** dialogSurface's glass, more see-through: Home shows through a tile menu (FolderSheet.list). */
-    static Drawable lightDialogSurface(float radiusPx, float strokePx) {
-        return new GlassSurfaceDrawable(radiusPx, strokePx, 0xE0161A23, 0xE80E1118);
+    static void rememberUnderlay(Activity activity, Class<? extends Activity> target) {
+        underlays.put(target, new java.lang.ref.WeakReference<>(activity));
     }
 
-    private static final class GlassSurfaceDrawable extends Drawable {
-        private final float radius;
+    static Window takeUnderlay(Activity target) {
+        java.lang.ref.WeakReference<Activity> ref = underlays.remove(target.getClass());
+        Activity source = ref == null ? null : ref.get();
+        return source == null || source.isDestroyed() ? null : DialogBackdrop.hostWindow(source);
+    }
+
+    static Drawable panelSurface(Context context, int radiusDp) {
+        return new GlassSurfaceDrawable(radiusDp * density(context), RIM_PX, TOP, BOTTOM);
+    }
+
+    static DialogBackdrop frost(View panel, int radiusDp, Window source, Window target) {
+        GlassSurfaceDrawable surface = localSurface(panel, radiusDp);
+        panel.setBackground(surface);
+        return new DialogBackdrop(panel, surface, source, null, target);
+    }
+
+    static void frostBehind(View panel, int radiusDp, View source) {
+        GlassSurfaceDrawable surface = localSurface(panel, radiusDp);
+        panel.setBackground(surface);
+        new DialogBackdrop(panel, surface, null, source, null);
+    }
+
+    static GlassSurfaceDrawable localSurface(View panel, int radiusDp) {
+        GlassSurfaceDrawable surface = new GlassSurfaceDrawable(radiusDp * density(panel.getContext()),
+                RIM_PX, TOP, BOTTOM);
+        surface.panel = panel;
+        return surface;
+    }
+
+    static int dp(Context context, float size) { return Math.round(density(context) * size); }
+
+    private static float density(Context context) {
+        return context.getResources().getDisplayMetrics().density;
+    }
+
+    static boolean motion(Context context) {
+        Config config = Config.load(context);
+        return config.animations && !config.reducedMotion;
+    }
+
+    static ColorStateList ink(boolean destructive) {
+        return new ColorStateList(new int[][]{DISABLED, FOCUSED, PRESSED, IDLE},
+                new int[]{0x80FFFFFF, destructive ? WHITE : DARK, destructive ? WHITE : DARK,
+                        destructive ? DANGER : LIGHT});
+    }
+
+    static StateListDrawable control(float unit, boolean destructive, boolean emphasized) {
+        StateListDrawable result = new StateListDrawable();
+        result.addState(DISABLED, shape(unit, 0x0AFFFFFF, 0));
+        result.addState(FOCUSED, shape(unit, destructive ? DANGER_FOCUS : WHITE, 0));
+        result.addState(PRESSED, shape(unit, destructive ? 0xFFAA1924 : 0xFFE6EFFB, 0));
+        result.addState(IDLE, shape(unit, destructive ? 0x34F34953 : emphasized ? 0x26FFFFFF : 0x15FFFFFF,
+                destructive ? 0x54FA727B : 0x22FFFFFF));
+        return result;
+    }
+
+    static void row(View view, boolean destructive, boolean emphasized) {
+        row(view, destructive, emphasized, motion(view.getContext()));
+    }
+
+    static void row(View view, boolean destructive, boolean emphasized, boolean motion) {
+        view.setBackground(control(density(view.getContext()), destructive, emphasized));
+        CompatApi.disableDefaultFocusHighlight(view);
+        View.OnFocusChangeListener previous = view.getOnFocusChangeListener();
+        view.setOnFocusChangeListener((v, focused) -> {
+            if (previous != null) previous.onFocusChange(v, focused);
+            lift(v, focused, motion);
+        });
+    }
+
+    static void action(TextView view, boolean destructive, boolean emphasized) {
+        view.setTextColor(ink(destructive));
+        row(view, destructive, emphasized);
+    }
+
+    static void lift(View view, boolean focused, boolean motion) {
+        CompatApi.elevation(view, focused ? dp(view.getContext(), 4) : 0f);
+        float scale = focused && motion ? FOCUS_SCALE : 1f;
+        view.animate().cancel();
+        if (motion) view.animate().scaleX(scale).scaleY(scale).setDuration(150)
+                .setInterpolator(CompatApi.easeOut()).start();
+        else {
+            view.setScaleX(scale);
+            view.setScaleY(scale);
+        }
+    }
+
+    static void input(View view) {
+        float unit = density(view.getContext());
+        GradientDrawable glow = shape(unit, 0x244A9EFF, 0x606CB4FF);
+        GradientDrawable field = shape(unit, 0x24223751, WHITE);
+        LayerDrawable focused = new LayerDrawable(new Drawable[]{glow, field});
+        int inset = Math.max(1, Math.round(2 * unit));
+        focused.setLayerInset(1, inset, inset, inset, inset);
+        StateListDrawable states = new StateListDrawable();
+        states.addState(FOCUSED, focused);
+        states.addState(IDLE, shape(unit, 0x18FFFFFF, 0x40FFFFFF));
+        int left = view.getPaddingLeft(), top = view.getPaddingTop();
+        int right = view.getPaddingRight(), bottom = view.getPaddingBottom();
+        view.setBackground(states);
+        view.setPadding(left, top, right, bottom);
+        CompatApi.disableDefaultFocusHighlight(view);
+    }
+
+    private static GradientDrawable shape(float unit, int fill, int stroke) {
+        GradientDrawable result = new GradientDrawable();
+        result.setCornerRadius(unit * CONTROL_RADIUS);
+        result.setColor(fill);
+        if (stroke != 0) result.setStroke(Math.max(1, Math.round(unit)), stroke);
+        return result;
+    }
+
+    static final class GlassSurfaceDrawable extends Drawable {
+        final float radius;
+        private View panel;
+        private DialogBackdrop.Frame frame;
+        private final Paint blur = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+
+        void setFrame(DialogBackdrop.Frame frame) {
+            this.frame = frame;
+            invalidateSelf();
+        }
+
         private final float strokeWidth;
         private final int topColor;
         private final int bottomColor;
@@ -98,6 +246,7 @@ final class QuickSettingsGlass {
 
         @Override
         public void draw(Canvas canvas) {
+            if (frame != null) frame.draw(panel, canvas, boundsF, radius, blur);
             canvas.drawRoundRect(boundsF, radius, radius, fill);
             canvas.save();
             canvas.clipRect(boundsF.left, boundsF.top, boundsF.right, boundsF.top + boundsF.height() * 0.32f);
@@ -109,6 +258,7 @@ final class QuickSettingsGlass {
 
         @Override
         public void setAlpha(int alpha) {
+            blur.setAlpha(alpha);
             fill.setAlpha(alpha);
             sheen.setAlpha(alpha);
             rim.setAlpha(alpha);
@@ -126,6 +276,54 @@ final class QuickSettingsGlass {
         @Override
         public int getOpacity() {
             return PixelFormat.TRANSLUCENT;
+        }
+    }
+    /** The row's radio: a thin ring, or a filled disc with a check for the saved choice; inverted on a white row. */
+    static final class SelectionMark extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path check = new Path();
+        private boolean on;
+        private boolean inverted;
+
+        SelectionMark(Context c) {
+            super(c);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+        }
+
+        void setOn(boolean on) {
+            if (this.on == on) return;
+            this.on = on;
+            invalidate();
+        }
+
+        void setInverted(boolean inverted) {
+            if (this.inverted == inverted) return;
+            this.inverted = inverted;
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            float d = getResources().getDisplayMetrics().density;
+            float r = Math.min(getWidth(), getHeight()) / 2f, cx = getWidth() / 2f, cy = getHeight() / 2f;
+            if (!on) {
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setStrokeWidth(1.5f * d);
+                paint.setColor(inverted ? 0x55121418 : 0x55FFFFFF);
+                canvas.drawCircle(cx, cy, r - d, paint);
+                return;
+            }
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(inverted ? DARK : 0xFFFFFFFF);
+            canvas.drawCircle(cx, cy, r, paint);
+            check.reset();
+            check.moveTo(cx - r * .42f, cy + r * .02f);
+            check.lineTo(cx - r * .10f, cy + r * .34f);
+            check.lineTo(cx + r * .45f, cy - r * .30f);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeWidth(2f * d);
+            paint.setColor(inverted ? 0xFFFFFFFF : DARK);
+            canvas.drawPath(check, paint);
         }
     }
 }

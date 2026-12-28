@@ -8,7 +8,6 @@ import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
@@ -21,7 +20,6 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -53,7 +51,7 @@ final class OpenOnStartDialog {
     private final float density;
     private final boolean motion;
     private final Typeface medium, regular;
-    private final Dialog dialog;
+    private final TvDialog dialog;
     private final PackageManager packages;
     private final PageWorker iconWorker = new PageWorker(Executors.newSingleThreadExecutor(
             PageWorker.daemonThreads("open-on-start-icons")));
@@ -85,7 +83,6 @@ final class OpenOnStartDialog {
         sheet.setClipChildren(false);
         sheet.setClipToPadding(false);
         sheet.setPadding(dp(22), dp(22), dp(22), dp(16));
-        sheet.setBackground(QuickSettingsGlass.dialogSurface(26 * density, density));
 
         sheet.addView(header());
 
@@ -103,7 +100,7 @@ final class OpenOnStartDialog {
         footerParams.topMargin = dp(12);
         sheet.addView(footer, footerParams);
 
-        dialog.setContentView(sheet);
+        dialog.setGlassContent(sheet);
         DialogMotion.configure(dialog, width, ViewGroup.LayoutParams.WRAP_CONTENT, .42f);
         dialog.setOnShowListener(d -> list.requestFocus());
     }
@@ -231,8 +228,8 @@ final class OpenOnStartDialog {
         heading.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, sheetWidth - 2 * dp(22)),
                 View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
         int label = lineHeight(14.5f, medium), note = lineHeight(11.5f, regular);
-        int plain = Math.max(dp(52), Math.max(dp(32), label) + 2 * dp(8));
-        int withNote = Math.max(dp(52), Math.max(dp(32), label + note) + 2 * dp(8));
+        int plain = Math.max(dp(QuickSettingsGlass.ROW_HEIGHT), Math.max(dp(32), label) + 2 * dp(8));
+        int withNote = Math.max(dp(QuickSettingsGlass.ROW_HEIGHT), Math.max(dp(32), label + note) + 2 * dp(8));
         int height = 2 * dp(6) + heading.getMeasuredHeight() + withNote + items.apps.size() * (plain + dp(8));
         if (items.initialPosition != OFF) height += withNote - plain;
         return Math.min(max, height);
@@ -247,32 +244,15 @@ final class OpenOnStartDialog {
         return metrics.bottom - metrics.top;
     }
 
-    // ---- header: glyph badge, title and when it applies ------------------------------------------------------
-
     private View header() {
-        LinearLayout header = new LinearLayout(activity);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-
-        FrameLayout badge = new FrameLayout(activity);
-        badge.setBackground(shape(21, 0x18FFFFFF, 0x22FFFFFF));
-        ImageView glyph = new ImageView(activity);
-        glyph.setImageResource(R.drawable.ic_qs_startup);
-        CompatApi.imageTint(glyph, ColorStateList.valueOf(INK));
-        badge.addView(glyph, new FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER));
-        header.addView(badge, new LinearLayout.LayoutParams(dp(42), dp(42)));
-
         LinearLayout words = new LinearLayout(activity);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.addView(text(activity.getString(R.string.open_on_start_title), 17.5f, 0xFFFFFFFF, medium));
+        words.addView(text(activity.getString(R.string.open_on_start_title), 22f, QuickSettingsGlass.WHITE, medium));
         TextView hint = text(activity.getString(R.string.open_on_start_hint), 12.5f, INK_SOFT, regular);
         LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
-        hintParams.topMargin = dp(2);
+        hintParams.topMargin = dp(4);
         words.addView(hint, hintParams);
-        LinearLayout.LayoutParams wordsParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        wordsParams.leftMargin = dp(14);
-        header.addView(words, wordsParams);
-        return header;
+        return words;
     }
 
     // ---- rows: a white pill on focus, a quiet glass pill otherwise --------------------------------------------
@@ -282,8 +262,9 @@ final class OpenOnStartDialog {
         private final boolean off;
         private final ImageView icon;
         private final TextView name, subtitle;
-        private final Mark mark;
-        private final StateListDrawable checkedFill = rowFill(true), plainFill = rowFill(false);
+        private final QuickSettingsGlass.SelectionMark mark;
+        private final StateListDrawable checkedFill = QuickSettingsGlass.control(density, false, true);
+        private final StateListDrawable plainFill = QuickSettingsGlass.control(density, false, false);
         private final ListArtworkRequests.Binding<Bitmap> binding;
         private Choice choice;
 
@@ -293,7 +274,7 @@ final class OpenOnStartDialog {
             this.off = off;
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(dp(52));
+            row.setMinimumHeight(dp(QuickSettingsGlass.ROW_HEIGHT));
             row.setPadding(dp(10), dp(8), dp(14), dp(8));
             row.setFocusable(true);
             row.setClickable(true);
@@ -330,7 +311,7 @@ final class OpenOnStartDialog {
             wordsParams.rightMargin = dp(10);
             row.addView(words, wordsParams);
 
-            mark = new Mark(activity);
+            mark = new QuickSettingsGlass.SelectionMark(activity);
             row.addView(mark, new LinearLayout.LayoutParams(dp(20), dp(20)));
             row.setOnFocusChangeListener((v, focused) -> paintFocus(focused));
             row.setOnClickListener(v -> {
@@ -370,21 +351,8 @@ final class OpenOnStartDialog {
             subtitle.setTextColor(focused ? 0x99121418 : INK_SOFT);
             if (off) CompatApi.imageTint(icon, ColorStateList.valueOf(focused ? INK_DARK : INK));
             mark.setInverted(focused);
-            CompatApi.elevation(row, focused ? 6 * density : 0);
-            row.animate().cancel();
-            float scale = focused ? 1.02f : 1f;
-            if (motion) row.animate().scaleX(scale).scaleY(scale).setDuration(160)
-                    .setInterpolator(CompatApi.easeOut()).start();
-            else { row.setScaleX(scale); row.setScaleY(scale); }
+            QuickSettingsGlass.lift(row, focused, motion);
         }
-    }
-
-    private StateListDrawable rowFill(boolean chosen) {
-        StateListDrawable fill = new StateListDrawable();
-        fill.addState(new int[]{android.R.attr.state_focused}, shape(16, 0xF7FFFFFF, 0));
-        fill.addState(new int[]{android.R.attr.state_pressed}, shape(16, 0xDDFFFFFF, 0));
-        fill.addState(new int[0], chosen ? shape(16, 0x26FFFFFF, 0x40FFFFFF) : shape(16, 0x12FFFFFF, 0x1EFFFFFF));
-        return fill;
     }
 
     private void choose(String pkg, String label) {
@@ -420,52 +388,4 @@ final class OpenOnStartDialog {
         return Math.round(v * density);
     }
 
-    /** The row's radio: a thin ring, or a filled disc with a check for the saved choice; inverted on a white row. */
-    private static final class Mark extends View {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Path check = new Path();
-        private boolean on;
-        private boolean inverted;
-
-        Mark(Context c) {
-            super(c);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-            paint.setStrokeJoin(Paint.Join.ROUND);
-        }
-
-        void setOn(boolean on) {
-            if (this.on == on) return;
-            this.on = on;
-            invalidate();
-        }
-
-        void setInverted(boolean inverted) {
-            if (this.inverted == inverted) return;
-            this.inverted = inverted;
-            invalidate();
-        }
-
-        @Override protected void onDraw(Canvas canvas) {
-            float d = getResources().getDisplayMetrics().density;
-            float r = Math.min(getWidth(), getHeight()) / 2f, cx = getWidth() / 2f, cy = getHeight() / 2f;
-            if (!on) {
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setStrokeWidth(1.5f * d);
-                paint.setColor(inverted ? 0x55121418 : 0x55FFFFFF);
-                canvas.drawCircle(cx, cy, r - d, paint);
-                return;
-            }
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(inverted ? INK_DARK : 0xFFFFFFFF);
-            canvas.drawCircle(cx, cy, r, paint);
-            check.reset();
-            check.moveTo(cx - r * .42f, cy + r * .02f);
-            check.lineTo(cx - r * .10f, cy + r * .34f);
-            check.lineTo(cx + r * .45f, cy - r * .30f);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(2f * d);
-            paint.setColor(inverted ? 0xFFFFFFFF : INK_DARK);
-            canvas.drawPath(check, paint);
-        }
-    }
 }

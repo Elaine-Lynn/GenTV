@@ -6,7 +6,6 @@ import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.TextUtils;
@@ -17,7 +16,6 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
@@ -61,16 +59,10 @@ final class FolderSheet {
     interface Pick { void pick(int index); }
 
     private static final int[] FOCUSED = {android.R.attr.state_focused};
-    private static final int[] PRESSED = {android.R.attr.state_pressed};
-    private static final int[] DISABLED = {-android.R.attr.state_enabled};
     private static final int[] IDLE = {};
-    private static final int AMBER = 0xFFF5B85A;
-    /** Rows are flat lines, not cards: no surface or rim until focus, packed close together. */
-    private static final int ROW_DP = 46;
-    /** list(): a lighter, narrower sheet with shorter rows, so a tile menu leaves more of Home in view. */
-    private static final int LIGHT_ROW_DP = 40;
-    private static final int LIGHT_WIDTH_DP = 320;
-    private static final int ROW_GAP_DP = 2;
+    private static final int ROW_DP = QuickSettingsGlass.ROW_HEIGHT;
+    private static final int LIGHT_WIDTH_DP = 380;
+    private static final int ROW_GAP_DP = 6;
     /** A glyph at rest is quieter than its title; under focus both turn dark. */
     private static final int GLYPH_IDLE = 0xB3FFFFFF;
 
@@ -79,7 +71,7 @@ final class FolderSheet {
     private final boolean motion;
     private final Typeface medium;
     private final Typeface regular;
-    private final Dialog dialog;
+    private final TvDialog dialog;
     private final LinearLayout sheet;
     private final Runnable style;
     /** The light look of list(): more see-through glass, less dimming, smaller type and padding. */
@@ -108,22 +100,13 @@ final class FolderSheet {
         sheet.setClipToPadding(false);
         if (light) {
             sheet.setPadding(px(16), px(16), px(16), px(12));
-            sheet.setBackground(QuickSettingsGlass.lightDialogSurface(px(24), Math.max(1, px(1))));
         } else {
             sheet.setPadding(px(22), px(20), px(22), px(18));
-            sheet.setBackground(QuickSettingsGlass.dialogSurface(px(28), Math.max(1, px(1))));
         }
-        dialog.setContentView(sheet);
-        style = () -> {
-            Window window = dialog.getWindow();
-            if (window != null) {
-                window.setBackgroundDrawableResource(android.R.color.transparent);
-                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-                window.setDimAmount(light ? .2f : .35f);
-                int available = metrics.widthPixels - px(48);
-                window.setLayout(Math.min(available, px(widthDp)), ViewGroup.LayoutParams.WRAP_CONTENT);
-            }
-        };
+        dialog.setGlassContent(sheet);
+        int available = metrics.widthPixels - px(48);
+        style = () -> DialogMotion.configure(dialog, Math.min(available, px(widthDp)),
+                ViewGroup.LayoutParams.WRAP_CONTENT, light ? .2f : .35f);
     }
 
     /** Shows the sheet: window styling first, then focus on its first control. */
@@ -149,7 +132,7 @@ final class FolderSheet {
                 s.dialog.dismiss();
                 pick.pick(at);
             });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, s.px(LIGHT_ROW_DP));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, s.px(ROW_DP));
             if (index > 0) params.topMargin = s.px(ROW_GAP_DP);
             list.addView(row, params);
             if (first == null) first = row;
@@ -215,12 +198,8 @@ final class FolderSheet {
         field.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
         field.setPadding(s.px(18), 0, s.px(18), 0);
         field.setGravity(Gravity.CENTER_VERTICAL);
-        StateListDrawable fieldStates = new StateListDrawable();
-        fieldStates.addState(FOCUSED, ShareCodeEntryView.surface(s.px(16), 0x1FFFFFFF, Math.max(1, s.px(2)), 0xE6FFFFFF));
-        fieldStates.addState(IDLE, ShareCodeEntryView.surface(s.px(16), 0x14FFFFFF, Math.max(1, s.px(1)), 0x26FFFFFF));
-        field.setBackground(fieldStates);
-        CompatApi.disableDefaultFocusHighlight(field);
-        s.sheet.addView(field, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(48), 14));
+        QuickSettingsGlass.input(field);
+        s.sheet.addView(field, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(56), 14));
 
         // Suggestions: a remote can name a folder without the on-screen keyboard.
         LinearLayout chips = new LinearLayout(activity);
@@ -340,7 +319,7 @@ final class FolderSheet {
             LinearLayout footer = new LinearLayout(activity);
             footer.setGravity(Gravity.CENTER);
             footer.setClipChildren(false);
-            s.sheet.addView(footer, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(38), 14));
+            s.sheet.addView(footer, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(QuickSettingsGlass.BUTTON_HEIGHT), 14));
             Button button = s.pill(activity.getString(R.string.folder_manage), false, () -> {
                 s.dialog.dismiss();
                 manage.run();
@@ -357,7 +336,7 @@ final class FolderSheet {
     // ---------------------------------------------------------------- parts
 
     private void header(String title, String subtitle) {
-        TextView heading = text(title, light ? 15 : 17, ShareCodeEntryView.INK_LIGHT, medium);
+        TextView heading = text(title, light ? 20 : 22, ShareCodeEntryView.INK_LIGHT, medium);
         heading.setSingleLine(true);
         heading.setEllipsize(TextUtils.TruncateAt.END);
         CompatApi.letterSpacing(heading, -0.01f);
@@ -405,9 +384,8 @@ final class FolderSheet {
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(px(12), 0, px(14), 0);
-        focusable(row, px(12), 0, 0, action, 1.0f);
-        int ink = model.destructive ? AMBER : ShareCodeEntryView.INK_LIGHT;
-        ColorStateList titleInk = new ColorStateList(new int[][]{FOCUSED, IDLE}, new int[]{ShareCodeEntryView.INK_DARK, ink});
+        focusable(row, model.destructive, action);
+        ColorStateList titleInk = QuickSettingsGlass.ink(model.destructive);
         if (model.icon != null) {
             FrameLayout well = new FrameLayout(activity);
             well.setDuplicateParentStateEnabled(true);
@@ -425,7 +403,7 @@ final class FolderSheet {
             }
             row.addView(well, new LinearLayout.LayoutParams(px(26), px(26)));
         }
-        TextView title = text(model.title, light ? 15 : 14.5f, ink, regular);
+        TextView title = text(model.title, light ? 15 : 14.5f, QuickSettingsGlass.LIGHT, regular);
         title.setDuplicateParentStateEnabled(true);
         title.setTextColor(titleInk);
         title.setSingleLine(true);
@@ -436,7 +414,7 @@ final class FolderSheet {
         if (model.detail != null && !model.detail.isEmpty()) {
             TextView detail = text(model.detail, 12, ShareCodeEntryView.INK_MUTED, regular);
             detail.setDuplicateParentStateEnabled(true);
-            detail.setTextColor(new ColorStateList(new int[][]{FOCUSED, IDLE}, new int[]{0x99121418, ShareCodeEntryView.INK_MUTED}));
+            detail.setTextColor(new ColorStateList(new int[][]{FOCUSED, IDLE}, new int[]{model.destructive ? QuickSettingsGlass.WHITE : 0x99121418, ShareCodeEntryView.INK_MUTED}));
             detail.setSingleLine(true);
             LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -486,7 +464,7 @@ final class FolderSheet {
         tile.setOrientation(LinearLayout.VERTICAL);
         tile.setGravity(Gravity.CENTER);
         tile.setPadding(px(8), px(12), px(8), px(10));
-        focusable(tile, px(16), 0, 0, action, 1.04f);
+        focusable(tile, false, action);
         View face = face(model);
         tile.addView(face, new LinearLayout.LayoutParams(face.getLayoutParams()));
         TextView label = text(model.title, 13, ShareCodeEntryView.INK_LIGHT, medium);
@@ -541,9 +519,10 @@ final class FolderSheet {
     /** Cancel and a primary action, right-aligned. */
     private Button[] actions(int secondaryRes, int primaryRes, Runnable secondary, Runnable primary) {
         LinearLayout actions = new LinearLayout(activity);
-        actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+        actions.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        actions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         actions.setClipChildren(false);
-        sheet.addView(actions, margins(ViewGroup.LayoutParams.MATCH_PARENT, px(40), 16));
+        sheet.addView(actions, margins(ViewGroup.LayoutParams.MATCH_PARENT, px(QuickSettingsGlass.BUTTON_HEIGHT), 16));
         Button cancel = pill(activity.getString(secondaryRes), false, secondary);
         actions.addView(cancel, new LinearLayout.LayoutParams(px(120), ViewGroup.LayoutParams.MATCH_PARENT));
         Button confirm = pill(activity.getString(primaryRes), true, primary == null ? () -> { } : primary);
@@ -556,30 +535,21 @@ final class FolderSheet {
     }
 
     private Button pill(String label, boolean emphasized, Runnable action) {
-        Button button = ShareCodeEntryView.button(activity, medium, label, sp(14), px(20), action);
-        if (emphasized) {
-            StateListDrawable states = new StateListDrawable();
-            states.addState(DISABLED, ShareCodeEntryView.surface(px(20), 0x0AFFFFFF, 0, 0));
-            states.addState(FOCUSED, ShareCodeEntryView.surface(px(20), ShareCodeEntryView.FOCUS_WHITE, 0, 0));
-            states.addState(PRESSED, ShareCodeEntryView.surface(px(20), 0xDDFFFFFF, 0, 0));
-            states.addState(IDLE, ShareCodeEntryView.surface(px(20), 0x3369B9F0, 1, 0x5569B9F0));
-            button.setBackground(states);
-        }
-        button.setOnFocusChangeListener((view, focused) -> lift(view, focused, 1.04f));
+        Button button = ShareCodeEntryView.button(activity, medium, label, sp(14),
+                px(QuickSettingsGlass.CONTROL_RADIUS), action);
+        button.setBackground(QuickSettingsGlass.control(unit, false, emphasized));
+        button.setTextColor(QuickSettingsGlass.ink(false));
+        button.setOnFocusChangeListener((view, focused) -> QuickSettingsGlass.lift(view, focused, motion));
         return button;
     }
 
-    private void focusable(View view, int radius, int fill, int rim, Runnable action, float liftTo) {
+    private void focusable(View view, boolean destructive, Runnable action) {
         view.setFocusable(true);
         view.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(view);
-        StateListDrawable states = new StateListDrawable();
-        states.addState(FOCUSED, ShareCodeEntryView.surface(radius, ShareCodeEntryView.FOCUS_WHITE, 0, 0));
-        states.addState(PRESSED, ShareCodeEntryView.surface(radius, 0xDDFFFFFF, 0, 0));
-        states.addState(IDLE, ShareCodeEntryView.surface(radius, fill, 1, rim));
-        view.setBackground(states);
+        view.setBackground(QuickSettingsGlass.control(unit, destructive, false));
         view.setOnClickListener(v -> action.run());
-        view.setOnFocusChangeListener((v, focused) -> lift(v, focused, liftTo));
+        view.setOnFocusChangeListener((v, focused) -> QuickSettingsGlass.lift(v, focused, motion));
     }
 
     /** Hold OK (a long click) or Menu runs action, as either opens a tile's menu on Home. */
@@ -594,14 +564,6 @@ final class FolderSheet {
             if (event.getAction() == KeyEvent.ACTION_UP) action.run();
             return true;
         });
-    }
-
-    private void lift(View view, boolean focused, float to) {
-        // Only tiles that grow under focus get a shadow; flat rows just turn white.
-        CompatApi.elevation(view, focused && to > 1f ? px(6) : 0f);
-        float scale = focused ? to : 1f;
-        if (motion) view.animate().scaleX(scale).scaleY(scale).setDuration(150).setInterpolator(CompatApi.easeOut()).start();
-        else { view.setScaleX(scale); view.setScaleY(scale); }
     }
 
     private TextView text(String value, float sp, int color, Typeface typeface) {

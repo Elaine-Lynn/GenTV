@@ -93,7 +93,7 @@ final class AppLibraryDialog {
     private int totalApps;
     /** Launchable apps found by the last load, on Home or not: tells "all on Home" from "none found". */
     private int installedApps;
-    final PopupWindow popup;
+    final TvPopupWindow popup;
     private final float density;
     private List<ResolveInfo> apps = new ArrayList<>();
     private String selectedPackage;
@@ -105,7 +105,7 @@ final class AppLibraryDialog {
     private PopupWindow actionPopup;
     private RecyclerView catalog;
     private FrameLayout shelf;
-    private GlassView highlight;
+    private View highlight;
     private SpringAnimation spring;
     private float scrollOffset;
     private boolean highlightShown;
@@ -182,7 +182,8 @@ final class AppLibraryDialog {
         panel.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         panel.setOrientation(LinearLayout.VERTICAL);
         panel.setPadding(dp(12), dp(8), dp(12), dp(12));
-        panel.setBackgroundResource(R.drawable.glass_panel);
+        panel.setClipChildren(false);
+        panel.setClipToPadding(false);
         View decor = activity.getWindow().getDecorView();
         catalogWidth = Math.min(dp(800), Math.max(dp(200), decor.getWidth() - dp(64)));
         int width = catalogWidth;
@@ -214,7 +215,9 @@ final class AppLibraryDialog {
     }
 
     private void reveal() {
-        popup.showAtLocation(activity.getWindow().getDecorView(), Gravity.CENTER, 0, 0);
+        View decor = activity.getWindow().getDecorView();
+        popup.prepareGlass(panel, decor, QuickSettingsGlass.DIALOG_RADIUS);
+        popup.showAtLocation(decor, Gravity.CENTER, 0, 0);
         View container = panel.getRootView();
         if (container.getLayoutParams() instanceof WindowManager.LayoutParams) {
             WindowManager.LayoutParams params = (WindowManager.LayoutParams) container.getLayoutParams();
@@ -430,12 +433,12 @@ final class AppLibraryDialog {
         list.setPadding(dp(10), dp(8), dp(10), dp(8));
         list.setAdapter(new Catalog());
         shelf.addView(list, new FrameLayout.LayoutParams(-1, -1));
-        highlight = new GlassView(activity, null);
-        highlight.setRadius(dp(20));
+        highlight = new View(activity);
+        highlight.setBackground(surface(0x35FFFFFF, QuickSettingsGlass.CONTROL_RADIUS));
         highlight.setAlpha(0f);
         highlight.setFocusable(false);
         highlight.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        shelf.addView(highlight, new FrameLayout.LayoutParams(dp(144), dp(180)));
+        shelf.addView(highlight, 0, new FrameLayout.LayoutParams(dp(144), dp(180)));
         FocusBoundaryMotion.pair(list, highlight);
         scrollOffset = 0;
         spring = new SpringAnimation(highlight, new FloatPropertyCompat<View>("libraryScrollX") {
@@ -594,13 +597,18 @@ final class AppLibraryDialog {
                 panelLocation[0] + panel.getWidth(), panelLocation[1] + panel.getHeight());
         int x = Math.max(screen.left + dp(12), Math.min(location[0] + anchor.getWidth() - dp(12), screen.right - menuWidth - dp(12)));
         int y = Math.max(screen.top + dp(12), Math.min(location[1] + dp(8), screen.bottom - menuPanel.getMeasuredHeight() - dp(12)));
+        QuickSettingsGlass.frostBehind(menuPanel, QuickSettingsGlass.MENU_RADIUS, panel);
         menu.showAtLocation(activity.getWindow().getDecorView(), Gravity.TOP | Gravity.START, x, y);
         rows.getChildAt(0).requestFocus();
     }
 
     private void addAction(LinearLayout rows, int label, Runnable action) {
         View row = activity.getLayoutInflater().inflate(R.layout.item_input, rows, false);
-        ((TextView) row.findViewById(R.id.title)).setText(label);
+        boolean destructive = label == R.string.library_remove_shortcut;
+        TextView title = row.findViewById(R.id.title);
+        title.setText(label);
+        title.setTextColor(QuickSettingsGlass.ink(destructive));
+        QuickSettingsGlass.row(row, destructive, false);
         row.setFocusableInTouchMode(true);
         row.findViewById(R.id.icon).setVisibility(View.GONE);
         row.findViewById(R.id.dot).setVisibility(View.GONE);
@@ -643,7 +651,9 @@ final class AppLibraryDialog {
             row.setPadding(dp(10), dp(12), dp(10), dp(10));
             row.setFocusableInTouchMode(true);
             row.setClickable(true);
+            CompatApi.disableDefaultFocusHighlight(row);
             LinearLayout content = new LinearLayout(activity);
+            content.setDuplicateParentStateEnabled(true);
             content.setOrientation(LinearLayout.VERTICAL);
             content.setGravity(Gravity.CENTER_HORIZONTAL);
             row.addView(content, new FrameLayout.LayoutParams(-1, -1));
@@ -653,6 +663,7 @@ final class AppLibraryDialog {
             content.addView(icon, new LinearLayout.LayoutParams(dp(60), dp(60)));
             TextView name = text("", 15, Color.WHITE);
             name.setId(R.id.title);
+            name.setDuplicateParentStateEnabled(true);
             name.setGravity(Gravity.CENTER);
             name.setMaxLines(2);
             LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, dp(44));
@@ -660,6 +671,7 @@ final class AppLibraryDialog {
             content.addView(name, nameParams);
             TextView status = text("", 11, 0xBBFFFFFF);
             status.setId(R.id.status);
+            status.setDuplicateParentStateEnabled(true);
             status.setGravity(Gravity.CENTER);
             status.setMaxLines(2);
             content.addView(status, new LinearLayout.LayoutParams(-1, -2));
@@ -691,6 +703,7 @@ final class AppLibraryDialog {
             });
             holder.itemView.setOnLongClickListener(selectionMode || pick != null ? null : v -> { showActions(app, v); return true; });
             holder.itemView.setOnFocusChangeListener((v, focused) -> {
+                QuickSettingsGlass.lift(v, focused, animations && !reducedMotion);
                 if (focused) {
                     selectedPackage = pkg;
                     instructions.setText(hint(onHome.test(pkg)));
@@ -724,7 +737,9 @@ final class AppLibraryDialog {
         boolean recent = !selectionMode && pick == null && LibraryApps.recent(installTimes.getOrDefault(pkg, 0L), catalogTime);
         status.setText(home ? R.string.library_on_home : recent ? R.string.library_recent : R.string.library_add_home);
         status.setVisibility(home || !(okOpens || pick != null) ? View.VISIBLE : View.INVISIBLE);
-        card.setBackground(surface(home ? 0x1475BBA4 : 0x0CFFFFFF, 18));
+        card.setBackground(QuickSettingsGlass.control(density, false, home));
+        ((TextView) card.findViewById(R.id.title)).setTextColor(QuickSettingsGlass.ink(false));
+        status.setTextColor(QuickSettingsGlass.ink(false));
         View check = card.findViewById(R.id.dot);
         check.getLayoutParams().width = dp(home ? 18 : 8);
         check.getLayoutParams().height = dp(home ? 18 : 8);

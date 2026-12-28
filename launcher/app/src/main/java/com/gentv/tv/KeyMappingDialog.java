@@ -3,13 +3,11 @@ package com.gentv.tv;
 import android.app.Activity;
 import android.app.Dialog;
 import android.view.Window;
-import android.view.WindowManager;
 import android.view.ViewGroup;
 import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -75,7 +73,6 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         };
         scroll.setClipChildren(false);
         scroll.setClipToPadding(false);
-        scroll.setBackground(QuickSettingsGlass.dialogSurface(dp(26), Math.max(1, dp(1))));
         LinearLayout root = new LinearLayout(host);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(26), dp(24), dp(26), dp(24));
@@ -120,7 +117,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         mappings.setClipChildren(false);
         mappings.setClipToPadding(false);
         root.addView(mappings, gap(0, 10));
-        setContentView(scroll);
+        setGlassContent(scroll);
         modelChoice.requestFocus();
         refreshStatus();
     }
@@ -153,7 +150,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
             return;
         }
         if (setupTask != null) return;
-        Dialog progress = GlassInfoDialog.createWaiting(host, R.drawable.ic_settings, R.string.key_mapping_service_step,
+        Dialog progress = GlassInfoDialog.createWaiting(host, R.string.key_mapping_service_step,
                 getString(R.string.watchdog_local_waiting), R.string.watchdog_back);
         childDialog = progress;
         progress.setOnDismissListener(ignored -> {
@@ -178,7 +175,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
             }
             int message = result == HomeKeyLocalAdb.Result.UNAVAILABLE ? R.string.watchdog_local_unavailable
                     : result == HomeKeyLocalAdb.Result.UNBOUND ? R.string.watchdog_local_unbound : R.string.watchdog_local_failed;
-            showChild(GlassInfoDialog.create(host, R.drawable.ic_settings, R.string.key_mapping_service_step,
+            showChild(GlassInfoDialog.create(host, R.string.key_mapping_service_step,
                     getString(message), R.string.watchdog_go_authorize, this::openAccessibility, android.R.string.cancel, null));
         });
     }
@@ -194,7 +191,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         for (RemoteKeyMappings.Entry entry : entries) {
             String label = appLabel(entry.packageName);
             Button row = button(getString(R.string.key_mapping_button_to_app, entry.button(), label));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(64));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(QuickSettingsGlass.ROW_HEIGHT));
             params.bottomMargin = dp(10);
             mappings.addView(row, params);
             row.setOnClickListener(v -> edit(entry));
@@ -205,16 +202,18 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         String detected = RemoteKeyMappings.detectedModel();
         String[] options = {getString(R.string.key_mapping_detected, detected),
                 getString(R.string.key_mapping_tcl_c655), getString(R.string.key_mapping_custom)};
-        showChild(GlassOptionsDialog.create(host, getString(R.string.key_mapping_choose_model), options, which -> {
+        String current = RemoteKeyMappings.selectedModel(host);
+        int checked = detected.equals(current) ? 0 : "TCL C655".equals(current) ? 1 : 2;
+        showChild(GlassOptionsDialog.create(host, getString(R.string.key_mapping_choose_model), options, checked, which -> {
             if (which == 2) {
                 EditText input = new EditText(host);
                 input.setSingleLine(true);
                 input.setTextColor(0xfff5f7fa);
                 input.setHintTextColor(0xffaebac7);
                 input.setPadding(dp(14), dp(10), dp(14), dp(10));
-                input.setBackground(shape(0x223e5264, 0x556b8096));
+                QuickSettingsGlass.input(input);
                 input.setHint(R.string.key_mapping_custom_hint);
-                Dialog editor = GlassInfoDialog.create(host, R.drawable.ic_settings, R.string.key_mapping_custom,
+                Dialog editor = GlassInfoDialog.create(host, R.string.key_mapping_custom,
                         getString(R.string.key_mapping_custom_hint), android.R.string.ok,
                         () -> selectModel(input.getText().toString()), android.R.string.cancel, null, input);
                 showChild(editor);
@@ -252,7 +251,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
             Toast.makeText(host, R.string.key_mapping_limit, Toast.LENGTH_SHORT).show();
             return;
         }
-        Dialog capture = GlassInfoDialog.create(host, R.drawable.ic_settings, R.string.key_mapping_capture_title,
+        Dialog capture = GlassInfoDialog.create(host, R.string.key_mapping_capture_title,
                 getString(R.string.key_mapping_capture_hint), android.R.string.cancel, null, 0, null);
         captureDialog = capture;
         capture.setOnDismissListener(dialog -> { if (captureDialog == capture) stopCapture(); });
@@ -315,9 +314,9 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
     }
 
     private void edit(RemoteKeyMappings.Entry entry) {
-        showChild(GlassOptionsDialog.create(host,
+        showChild(GlassOptionsDialog.actions(host,
                 getString(R.string.key_mapping_button_to_app, entry.button(), appLabel(entry.packageName)),
-                new String[]{getString(R.string.key_mapping_change), getString(R.string.key_mapping_delete)}, which -> {
+                new String[]{getString(R.string.key_mapping_change), getString(R.string.key_mapping_delete)}, 1, which -> {
                     if (which == 0) {
                         capturedKey = entry.keyCode;
                         capturedScan = entry.scanCode;
@@ -380,22 +379,8 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         button.setTextSize(17);
         button.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         button.setPadding(dp(24), 0, dp(24), 0);
-        button.setTextColor(0xFFF5F7FA);
-        StateListDrawable states = new StateListDrawable();
-        states.addState(new int[]{android.R.attr.state_focused}, shape(0xF7FFFFFF, 0));
-        states.addState(new int[]{}, shape(0x223e5264, 0x445f7487));
-        button.setBackground(states);
-        button.setOnFocusChangeListener((view, focused) ->
-                button.setTextColor(focused ? 0xFF121418 : 0xFFF5F7FA));
+        QuickSettingsGlass.action(button, false, false);
         return button;
-    }
-
-    private GradientDrawable shape(int fill, int stroke) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(fill);
-        drawable.setCornerRadius(dp(16));
-        if (stroke != 0) drawable.setStroke(dp(1), stroke);
-        return drawable;
     }
 
     private LinearLayout.LayoutParams gap(int left, int top) {

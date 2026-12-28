@@ -1295,12 +1295,11 @@ public final class WallpaperGalleryActivity extends Activity {
      */
     private void showUserMenu(String id, String name, boolean video) {
         if (applying) return;
-        android.app.Dialog sheet = new TvDialog(this);
+        TvDialog sheet = new TvDialog(this);
         sheet.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
         LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setPadding(dp(22), dp(22), dp(22), dp(20));
-        body.setBackground(QuickSettingsGlass.dialogSurface(dpF(22), Math.max(1f, dpF(1))));
 
         TextView title = new TextView(this);
         title.setText(name);
@@ -1322,11 +1321,11 @@ public final class WallpaperGalleryActivity extends Activity {
 
         boolean current = id.equals(BundledWallpapers.selected(this));
         TextView use = menuOption(current ? copy("正在使用", "In use") : copy("设置为壁纸", "Set as wallpaper"), false);
-        LinearLayout.LayoutParams useLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        LinearLayout.LayoutParams useLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(QuickSettingsGlass.ROW_HEIGHT));
         useLp.topMargin = dp(18);
         body.addView(use, useLp);
         TextView remove = menuOption(copy("删除文件", "Delete file"), true);
-        LinearLayout.LayoutParams removeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
+        LinearLayout.LayoutParams removeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(QuickSettingsGlass.ROW_HEIGHT));
         removeLp.topMargin = dp(10);
         body.addView(remove, removeLp);
 
@@ -1349,16 +1348,12 @@ public final class WallpaperGalleryActivity extends Activity {
                 armed[0] = false;
                 remove.setText(copy("删除文件", "Delete file"));
             }
-            styleMenuOption(remove, focused, true);
+            QuickSettingsGlass.lift(remove, focused, QuickSettingsGlass.motion(this));
         });
 
-        sheet.setContentView(body);
-        android.view.Window window = sheet.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(Color.TRANSPARENT));
-            window.setLayout(dp(340), ViewGroup.LayoutParams.WRAP_CONTENT);
-            window.setDimAmount(0.55f);
-        }
+        sheet.setGlassContent(body);
+        DialogMotion.configure(sheet, Math.min(dp(380), getResources().getDisplayMetrics().widthPixels - dp(48)),
+                ViewGroup.LayoutParams.WRAP_CONTENT, .55f);
         if (DialogSlot.show(this, userMenu, sheet)) use.requestFocus();
     }
 
@@ -1372,20 +1367,8 @@ public final class WallpaperGalleryActivity extends Activity {
         option.setSingleLine(true);
         option.setFocusable(true);
         option.setClickable(true);
-        CompatApi.disableDefaultFocusHighlight(option);
-        styleMenuOption(option, false, destructive);
-        if (!destructive) option.setOnFocusChangeListener((v, focused) -> styleMenuOption(option, focused, false));
+        QuickSettingsGlass.action(option, destructive, false);
         return option;
-    }
-
-    /** Glass rows that turn solid on focus: white for the wallpaper, a warm red for deleting. */
-    private void styleMenuOption(TextView option, boolean focused, boolean destructive) {
-        int warm = 0xFFFF8A80;
-        option.setTextColor(focused ? (destructive ? 0xFFFFFFFF : INK_DARK) : destructive ? warm : INK_SOFT);
-        option.setBackground(focused
-                ? roundRect(destructive ? 0xFFE5534B : FOCUS_WHITE, 0, 14)
-                : roundRect(0x12FFFFFF, 0x1FFFFFFF, 14));
-        springScale(option, focused ? 1.03f : 1f);
     }
 
     private void deleteUserWallpaper(String id) {

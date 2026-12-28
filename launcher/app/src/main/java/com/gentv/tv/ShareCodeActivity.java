@@ -186,6 +186,7 @@ public final class ShareCodeActivity extends Activity {
         panel.addView(entry, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         layoutEntryPanel();
+        QuickSettingsGlass.frost(panel, QuickSettingsGlass.DIALOG_RADIUS, QuickSettingsGlass.takeUnderlay(this), null);
         entry.showSavedLinks(links.list(), false);
         entry.focusCodeAction();
         Config appearance = Config.load(this);
@@ -479,68 +480,26 @@ public final class ShareCodeActivity extends Activity {
     private void confirmDeleteLink(ShareCodeLinks.Link link) {
         showConfirmation(R.string.share_code_delete_prompt,
                 getString(R.string.share_code_delete_detail, link.name, ShareCodeLinks.formatted(link.code)),
-                R.string.share_code_remove, dialog -> deleteLink(dialog, link));
+                R.string.share_code_remove, true, dialog -> deleteLink(dialog, link));
     }
 
-    private void showConfirmation(int promptId, CharSequence detailText, int actionId, Consumer<Dialog> onConfirm) {
+    private void showConfirmation(int promptId, CharSequence detailText, int actionId,
+                                  boolean destructive, Consumer<Dialog> onConfirm) {
         if (confirmationDialog != null || isFinishing() || isDestroyed()) return;
         entryConfirmFocus = null;
-        Dialog dialog = new TvDialog(this);
+        Dialog dialog = GlassInfoDialog.confirm(this, getText(promptId), detailText, actionId,
+                android.R.string.cancel, destructive, onConfirm::accept);
         confirmationDialog = dialog;
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         dialog.setCanceledOnTouchOutside(false);
         dialog.setOnDismissListener(window -> {
             ignoreConfirmDownTimeThrough = SystemClock.uptimeMillis();
             confirmationDialog = null;
         });
-
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(entry.size(24), entry.size(20), entry.size(24), entry.size(20));
-        content.setBackground(QuickSettingsGlass.dialogSurface(dp(20), dp(1)));
-        TextView prompt = new TextView(this);
-        prompt.setText(promptId);
-        prompt.setTextColor(TEXT_COLOR);
-        prompt.setTextSize(entry.textSize(18));
-        prompt.setTypeface(UiFont.get(this, R.string.font_medium));
-        content.addView(prompt);
-        TextView name = new TextView(this);
-        name.setText(detailText);
-        name.setTextColor(0xFFB4B6BE);
-        name.setTextSize(entry.textSize(14));
-        LinearLayout.LayoutParams detail = new LinearLayout.LayoutParams(-1, -2);
-        detail.topMargin = entry.size(8);
-        content.addView(name, detail);
-
-        LinearLayout actions = new LinearLayout(this);
-        actions.setGravity(Gravity.END);
-        LinearLayout.LayoutParams actionRow = new LinearLayout.LayoutParams(-1, entry.size(36));
-        actionRow.topMargin = entry.size(20);
-        content.addView(actions, actionRow);
-        Button cancel = ShareCodeEntryView.button(this, prompt.getTypeface(), getString(android.R.string.cancel),
-                entry.textSize(14), entry.size(8), dialog::dismiss);
-        actions.addView(cancel, new LinearLayout.LayoutParams(entry.size(84), -1));
-        Button confirm = ShareCodeEntryView.button(this, prompt.getTypeface(), getString(actionId),
-                entry.textSize(14), entry.size(8), () -> onConfirm.accept(dialog));
-        LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(entry.size(84), -1);
-        confirmParams.setMarginStart(entry.size(8));
-        actions.addView(confirm, confirmParams);
-
-        // Each dialog action takes a fresh press and runs when the key is released.
         long openedAt = SystemClock.uptimeMillis();
         dialog.setOnKeyListener((window, key, event) ->
                 isConfirmKey(key) && (event.getDownTime() <= openedAt
                         || event.getRepeatCount() > 0 || event.isLongPress()));
-        dialog.setContentView(content);
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawableResource(android.R.color.transparent);
-            window.setDimAmount(0.42f);
-            int available = getResources().getDisplayMetrics().widthPixels - dp(48);
-            window.setLayout(Math.min(available, entry.size(320)), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
         dialog.show();
-        cancel.requestFocusFromTouch();
     }
 
     private void deleteLink(Dialog dialog, ShareCodeLinks.Link link) {
@@ -623,7 +582,7 @@ public final class ShareCodeActivity extends Activity {
         showConfirmation(
                 update ? R.string.share_code_playtv_update_prompt : R.string.share_code_playtv_download_prompt,
                 getText(update ? R.string.share_code_playtv_update_detail : R.string.share_code_playtv_download_detail),
-                update ? R.string.share_code_playtv_download_update : R.string.share_code_playtv_download,
+                update ? R.string.share_code_playtv_download_update : R.string.share_code_playtv_download, false,
                 dialog -> {
                     dialog.dismiss();
                     downloadApk(null);
@@ -649,8 +608,7 @@ public final class ShareCodeActivity extends Activity {
         panel.setLayoutParams(size);
         panel.setPadding(entry.size(28), entry.size(26), entry.size(28), entry.size(26));
         // The Control Center's denser smoked glass for centred sheets; the pages carry their own headings.
-        float radius = entry.size(30);
-        panel.setBackground(QuickSettingsGlass.dialogSurface(radius, Math.max(1, dp(1))));
+        float radius = dp(QuickSettingsGlass.DIALOG_RADIUS);
         CompatApi.roundClip(panel, radius);
         // The padding is the room a focused card or key grows into; the rounded outline still clips the sheet.
         panel.setClipChildren(false);
@@ -703,7 +661,7 @@ public final class ShareCodeActivity extends Activity {
         resolutionOverlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         CompatApi.elevation(resolutionOverlay, dp(PANEL_ELEVATION_DP + 1));
         results = new FrameLayout(this);
-        results.setBackground(QuickSettingsGlass.dialogSurface(entry.size(24), Math.max(1, dp(1))));
+        QuickSettingsGlass.frostBehind(results, QuickSettingsGlass.DIALOG_RADIUS, panel);
         results.setPadding(entry.size(24), entry.size(22), entry.size(24), entry.size(22));
         int available = getResources().getDisplayMetrics().widthPixels - dp(48);
         resolutionOverlay.addView(results, new FrameLayout.LayoutParams(Math.min(entry.size(320), available),
@@ -1363,19 +1321,16 @@ public final class ShareCodeActivity extends Activity {
         boolean playTv = listedApk == null;
         String app = playTv ? "tivplay" : "listed";
         share("download", "result", "start", "app", app);
-        Dialog dialog = new TvDialog(this);
+        TvDialog dialog = new TvDialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         View content = getLayoutInflater().inflate(R.layout.share_code_download_dialog, null);
-        content.setBackground(QuickSettingsGlass.dialogSurface(dp(26), dp(1)));
-        dialog.setContentView(content);
+        dialog.setGlassContent(content);
 
         TextView fileName = content.findViewById(R.id.share_download_name);
         fileName.setTypeface(UiFont.get(this, R.string.font_medium));
         String displayName = playTv ? getString(R.string.share_code_playtv_name)
                 : ShareApkNames.parse(listedApk.fileName).title;
         fileName.setText(displayName);
-        ImageView appIcon = content.findViewById(R.id.share_download_icon);
-        appIcon.setImageResource(placeholderIcon(playTv ? displayName : listedApk.fileName));
         ProgressBar progress = content.findViewById(R.id.share_download_progress);
         TextView status = content.findViewById(R.id.share_download_status);
         TextView percentage = content.findViewById(R.id.share_download_percentage);
@@ -1390,10 +1345,7 @@ public final class ShareCodeActivity extends Activity {
 
         TextView cancel = content.findViewById(R.id.share_download_cancel);
         cancel.setTypeface(UiFont.get(this, R.string.font_medium));
-        CompatApi.disableDefaultFocusHighlight(cancel);
-        cancel.setTextColor(new ColorStateList(
-                new int[][]{{android.R.attr.state_focused}, {}},
-                new int[]{FOCUS_TEXT_COLOR, TEXT_COLOR}));
+        QuickSettingsGlass.action(cancel, false, true);
         cancel.setOnClickListener(view -> dialog.dismiss());
         dialog.setCanceledOnTouchOutside(false);
         dialog.setOnDismissListener(window -> {
@@ -1406,13 +1358,8 @@ public final class ShareCodeActivity extends Activity {
         dialog.setOnKeyListener((window, key, event) ->
                 isConfirmKey(key) && event.getDownTime() <= openedAt);
         downloadDialog = dialog;
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawableResource(android.R.color.transparent);
-            window.setDimAmount(0.42f);
-            int available = getResources().getDisplayMetrics().widthPixels - dp(48);
-            window.setLayout(Math.min(available, dp(380)), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        int available = getResources().getDisplayMetrics().widthPixels - dp(48);
+        DialogMotion.configure(dialog, Math.min(available, dp(380)), ViewGroup.LayoutParams.WRAP_CONTENT, .42f);
         dialog.show();
         cancel.requestFocus();
 

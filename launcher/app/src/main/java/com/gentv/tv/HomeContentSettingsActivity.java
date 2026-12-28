@@ -798,40 +798,9 @@ public final class HomeContentSettingsActivity extends Activity {
     }
 
     private void prompt(String title, int reason, int action, Runnable confirm) {
-        Dialog prompt = new TvDialog(this);
-        prompt.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(32), dp(30), dp(32), dp(30));
-        body.setBackground(QuickSettingsGlass.dialogSurface(dpF(24), dpF(1)));
-        TextView heading = new TextView(this);
-        heading.setText(title);
-        heading.setTypeface(fontMedium);
-        heading.setTextColor(INK_LIGHT);
-        heading.setTextSize(25);
-        body.addView(heading);
-        TextView note = new TextView(this);
-        note.setText(reason);
-        note.setTextSize(17);
-        note.setTextColor(0xffdae5f3);
-        note.setPadding(0, dp(16), 0, dp(26));
-        body.addView(note);
-        LinearLayout buttons = new LinearLayout(this);
-        TextView yes = dialogPillButton(action, true);
-        TextView back = dialogPillButton(R.string.watchdog_back, false);
-        buttons.setClipChildren(false);
-        buttons.setClipToPadding(false);
-        buttons.setPadding(dp(6), dp(4), dp(6), dp(4));
-        buttons.addView(yes, new LinearLayout.LayoutParams(dp(280), dp(50)));
-        buttons.addView(back, new LinearLayout.LayoutParams(dp(150), dp(50)));
-        ((LinearLayout.LayoutParams) back.getLayoutParams()).leftMargin = dp(16);
-        body.addView(buttons);
-        yes.setOnClickListener(v -> { prompt.dismiss(); confirm.run(); });
-        back.setOnClickListener(v -> prompt.dismiss());
-        prompt.setContentView(body);
-        DialogMotion.configure(prompt, Math.min(getResources().getDisplayMetrics().widthPixels - dp(48), dp(600)),
-                ViewGroup.LayoutParams.WRAP_CONTENT, 0.65f);
-        if (DialogSlot.show(this, detailOverlay, prompt)) yes.requestFocus();
+        Dialog prompt = GlassInfoDialog.confirm(this, title, getText(reason), action, R.string.watchdog_back,
+                action == R.string.ext_action_revoke, GlassInfoDialog.dismissThen(confirm));
+        DialogSlot.show(this, detailOverlay, prompt);
     }
 
     /** The whole description, on a sheet that scrolls with the remote's arrows; Back closes it. */
@@ -840,12 +809,11 @@ public final class HomeContentSettingsActivity extends Activity {
     }
 
     void showFullText(String title, String text, Runnable stopShowing) {
-        Dialog sheet = new TvDialog(this);
+        TvDialog sheet = new TvDialog(this);
         sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(32), dp(26), dp(32), dp(26));
-        box.setBackground(QuickSettingsGlass.dialogSurface(dpF(24), dpF(1)));
         TextView heading = new TextView(this);
         heading.setText(title);
         heading.setTextColor(0xFFFFFFFF);
@@ -875,15 +843,15 @@ public final class HomeContentSettingsActivity extends Activity {
         });
         ((LinearLayout.LayoutParams) scroll.getLayoutParams()).topMargin = dp(14);
         if (stopShowing != null) {
-            TextView stop = dialogPillButton(R.string.ext_action_revoke, false);
+            TextView stop = dialogPillButton(R.string.ext_action_revoke);
             stop.setPadding(dp(22), 0, dp(22), 0);
             stop.setOnClickListener(v -> { sheet.dismiss(); stopShowing.run(); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(46));
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(QuickSettingsGlass.BUTTON_HEIGHT));
             lp.topMargin = dp(16);
             box.addView(stop, lp);
         }
-        sheet.setContentView(box);
+        sheet.setGlassContent(box);
         DialogMotion.configure(sheet, Math.min(getResources().getDisplayMetrics().widthPixels - dp(96), dp(640)),
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0.6f);
         if (DialogSlot.show(this, detailOverlay, sheet)) scroll.requestFocus();
@@ -998,24 +966,13 @@ public final class HomeContentSettingsActivity extends Activity {
             Toast.makeText(this, R.string.ext_install_failed, Toast.LENGTH_LONG).show();
             return;
         }
-        Dialog dialog = new TvDialog(this);
+        TvDialog dialog = new TvDialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         View content = getLayoutInflater().inflate(R.layout.share_code_download_dialog, null);
-        content.setBackground(QuickSettingsGlass.dialogSurface(dp(26), dp(1)));
-        dialog.setContentView(content);
+        dialog.setGlassContent(content);
         TextView fileName = content.findViewById(R.id.share_download_name);
         fileName.setTypeface(fontMedium);
         fileName.setText(entry.name);
-        ImageView icon = content.findViewById(R.id.share_download_icon);
-        icon.setImageResource(R.drawable.ic_qs_extensions);
-        if (!entry.iconUrl.isEmpty()) {
-            icon.getLayoutParams().width = dp(96);
-            ListArtworkRequests.Binding<Bitmap> binding = new ListArtworkRequests.Binding<>(
-                    bitmap -> ExtensionScreen.applyCover(icon, bitmap, bitmap.getWidth() > bitmap.getHeight() * 1.2f, 0));
-            icon.setTag(binding);
-            loadCover(entry.iconUrl, 258, binding);
-            CompatApi.roundClip(icon, dp(9));
-        }
         ProgressBar progress = content.findViewById(R.id.share_download_progress);
         TextView status = content.findViewById(R.id.share_download_status);
         status.setText(entry.repository != null
@@ -1027,9 +984,7 @@ public final class HomeContentSettingsActivity extends Activity {
         percentage.setText(percent.format(0));
         TextView cancel = content.findViewById(R.id.share_download_cancel);
         cancel.setTypeface(fontMedium);
-        CompatApi.disableDefaultFocusHighlight(cancel);
-        cancel.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
-                new int[]{INK_DARK, INK_LIGHT}));
+        QuickSettingsGlass.action(cancel, false, true);
         cancel.setOnClickListener(v -> dialog.dismiss());
         dialog.setCanceledOnTouchOutside(false);
         dialog.setOnDismissListener(window -> {
@@ -1049,13 +1004,8 @@ public final class HomeContentSettingsActivity extends Activity {
         dialog.setOnKeyListener((window, key, event) -> (key == android.view.KeyEvent.KEYCODE_DPAD_CENTER
                 || key == android.view.KeyEvent.KEYCODE_ENTER) && event.getDownTime() <= openedAt);
         installDialog = dialog;
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawableResource(android.R.color.transparent);
-            window.setDimAmount(0.42f);
-            int available = getResources().getDisplayMetrics().widthPixels - dp(48);
-            window.setLayout(Math.min(available, dp(380)), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        int available = getResources().getDisplayMetrics().widthPixels - dp(48);
+        DialogMotion.configure(dialog, Math.min(available, dp(380)), ViewGroup.LayoutParams.WRAP_CONTENT, .42f);
         dialog.show();
         cancel.requestFocus();
 
@@ -1228,7 +1178,7 @@ public final class HomeContentSettingsActivity extends Activity {
         }
     }
 
-    private TextView dialogPillButton(int labelRes, boolean emphasized) {
+    private TextView dialogPillButton(int labelRes) {
         TextView button = new TextView(this);
         button.setText(labelRes);
         button.setTextSize(13.5f);
@@ -1237,14 +1187,7 @@ public final class HomeContentSettingsActivity extends Activity {
         button.setSingleLine(true);
         button.setFocusable(true);
         button.setClickable(true);
-        CompatApi.disableDefaultFocusHighlight(button);
-        button.setTextColor(INK_LIGHT);
-        button.setBackground(pillSurface(emphasized ? 0x24FFFFFF : 0x12FFFFFF, 0x22FFFFFF, 21));
-        button.setOnFocusChangeListener((v, focused) -> {
-            button.setTextColor(focused ? INK_DARK : INK_LIGHT);
-            CompatApi.elevation(button, focused ? dpF(8) : 0f);
-            animateScale(button, focused ? 1.03f : 1f);
-        });
+        QuickSettingsGlass.action(button, true, false);
         return button;
     }
     void animateScale(View view, float target) {

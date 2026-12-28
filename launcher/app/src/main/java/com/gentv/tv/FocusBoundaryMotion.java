@@ -101,7 +101,7 @@ final class FocusBoundaryMotion {
             ((FocusBoundaryWindowCallback) window.getCallback()).clear();
     }
 
-    static void pair(RecyclerView list, GlassView glass) {
+    static void pair(RecyclerView list, View glass) {
         list.setTag(R.id.focus_boundary_glass, glass);
     }
 

@@ -115,11 +115,11 @@ final class DesktopFolders {
                     List<String> members=new ArrayList<>();
                     try { JSONArray apps=folder.getJSONArray("apps");for(int i=0;i<apps.length();i++)members.add(apps.getString(i)); }
                     catch(Exception ignored) { }
-                    GlassInfoDialog.create(ctx,R.drawable.ic_folder_dissolve,R.string.desktop_folder_dissolve,
+                    GlassInfoDialog.createDestructive(ctx, R.string.desktop_folder_dissolve,
                         ctx.getString(R.string.folder_dissolve_detail,name),R.string.desktop_folder_dissolve,()->save(ctx,snap,next->{
                             next.getJSONObject("folders").remove(key);next.getJSONObject("names").remove(key);
                             for(String field:new String[]{"order","hidden"}) {JSONArray a=next.getJSONArray(field),b=new JSONArray();for(int i=0;i<a.length();i++)if(!key.equals(a.getString(i)))b.put(a.getString(i));next.put(field,b);}
-                        },toHome(ctx,members)),R.string.folder_cancel,null).show();
+                        },toHome(ctx,members)),R.string.folder_cancel).show();
                 }
             });
         }catch(Exception e) { Toast.makeText(ctx,R.string.library_save_failed,Toast.LENGTH_LONG).show(); }

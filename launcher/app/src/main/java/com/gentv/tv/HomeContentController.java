@@ -505,6 +505,10 @@ final class HomeContentController {
     private void openContent(Intent intent,String id,String activityName,String actionId,HomeContentRegistry.Extension e,HomeContentModel model){
         returnFocus.prepare(key,e.identity(),id,activityName,actionId);
         ProductEvents.send(activity,"home_content_open","template",model.template);
+        ComponentName component = intent.getComponent();
+        if (component != null && ShareCodeActivity.class.getName().equals(component.getClassName())) {
+            QuickSettingsGlass.rememberUnderlay(activity, ShareCodeActivity.class);
+        }
         if(!host.openContent(intent))returnFocus.clear();
     }
     void leftWindow(){returnFocus.leftWindow();}

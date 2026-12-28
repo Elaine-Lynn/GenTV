@@ -264,7 +264,7 @@ final class TvCloud {
         }
         promptPending = false;
         prompted(activity);
-        activity.startActivity(new android.content.Intent(activity, CloudSettingsActivity.class).putExtra("check",true));
+        activity.startActivity(QuickSettingsGlass.from(activity, CloudSettingsActivity.class).putExtra("check",true));
     }
     /**
      * Home's automatic check: at most once a day, and once more after each boot while a persistent release
@@ -274,7 +274,7 @@ final class TvCloud {
     static void checkOnHome(android.app.Activity activity, Runnable changed) {
         if (!enabled()) return;
         if (required(activity)) {
-            activity.startActivity(new android.content.Intent(activity,CloudSettingsActivity.class).putExtra("check",true)); return;
+            activity.startActivity(QuickSettingsGlass.from(activity, CloudSettingsActivity.class).putExtra("check",true)); return;
         }
         SharedPreferences cached = prefs(activity);
         if (promptPending && UpdatePolicy.prompts(cached.getInt("promptLevel", UpdatePolicy.STANDARD), BuildConfig.VERSION_CODE,

@@ -40,7 +40,7 @@ final class ExtensionDetail extends ExtensionScreen {
         }
         addView(background, new LayoutParams(-1, -1));
         View scrim = new View(page);
-        scrim.setBackgroundColor(0xe506101e);
+        QuickSettingsGlass.frostBehind(scrim, QuickSettingsGlass.DIALOG_RADIUS, wallpaper);
         addView(scrim, new LayoutParams(-1, -1));
         title();
         // A compact masthead keeps the app identity, source and download size in one place.

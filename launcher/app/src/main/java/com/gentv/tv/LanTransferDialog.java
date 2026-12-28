@@ -5,7 +5,6 @@ import android.app.Dialog;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
-import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
@@ -51,7 +50,7 @@ final class LanTransferDialog {
     private final Activity activity;
     private final Handler main = new Handler(Looper.getMainLooper());
     private LanWallpaperReceiver receiver;
-    private Dialog dialog;
+    private TvDialog dialog;
     private TextView status;
     private View dot;
     private android.animation.ValueAnimator pulse;
@@ -118,7 +117,6 @@ final class LanTransferDialog {
         body.setOrientation(LinearLayout.HORIZONTAL);
         body.setGravity(Gravity.CENTER_VERTICAL);
         body.setPadding(dp(34), dp(34), dp(40), dp(34));
-        body.setBackground(QuickSettingsGlass.dialogSurface(28f * density, Math.max(1f, density)));
 
         // White quiet zone around the code so phone cameras read it on any TV panel.
         FrameLayout qrFrame = new FrameLayout(activity);
@@ -168,15 +166,11 @@ final class LanTransferDialog {
 
         dialog = new TvDialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        dialog.setContentView(body);
+        dialog.setGlassContent(body);
         dialog.setOnDismissListener(closed -> stop());
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            window.setLayout(Math.min(dp(620), activity.getResources().getDisplayMetrics().widthPixels - dp(48)),
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
-            window.setDimAmount(0.66f);
-        }
+        DialogMotion.configure(dialog, Math.min(dp(620),
+                activity.getResources().getDisplayMetrics().widthPixels - dp(48)),
+                ViewGroup.LayoutParams.WRAP_CONTENT, .66f);
         dialog.show();
     }
 

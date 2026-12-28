@@ -1,7 +1,7 @@
 package com.gentv.tv;
 
 import android.app.Activity;
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -29,7 +29,7 @@ public final class LauncherSettingsActivity extends Activity {
     private static final int[] SPACINGS = ints(TileStyle.MIN_SPACING, TileStyle.MAX_SPACING);
     private static final int[] DOCK_OPACITIES = {100, 70, 50, 30};
 
-    private final DialogSlot<AlertDialog> advancedPrompt = new DialogSlot<>(AlertDialog::dismiss);
+    private final DialogSlot<Dialog> advancedPrompt = new DialogSlot<>(Dialog::dismiss);
     private SharedPreferences choices;
     private LinearLayout rows;
     private LauncherSettingRow shape;
@@ -179,12 +179,9 @@ public final class LauncherSettingsActivity extends Activity {
         if (advancedEffects) {
             setAdvanced(false);
         } else {
-            DialogSlot.show(this, advancedPrompt, new TvAlertDialogBuilder(this)
-                    .setTitle(R.string.advanced_effects)
-                    .setMessage(R.string.advanced_effects_warning)
-                    .setPositiveButton(R.string.enable, (dialog, which) -> setAdvanced(true))
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .create());
+            DialogSlot.show(this, advancedPrompt, GlassInfoDialog.create(this, R.string.advanced_effects,
+                    getText(R.string.advanced_effects_warning), R.string.enable, () -> setAdvanced(true),
+                    android.R.string.cancel, null));
         }
     }
 

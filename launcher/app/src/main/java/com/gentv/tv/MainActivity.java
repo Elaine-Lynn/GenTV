@@ -5198,8 +5198,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 labels[index] = source.labelRes == 0 ? source.label : getString(source.labelRes);
             }
             dismissInputShelf();
-            DialogSlot.show(this, sourceInputsDialog, new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
-                    .setItems(labels, (dialog, index) -> {
+            DialogSlot.show(this, sourceInputsDialog,
+                    GlassOptionsDialog.create(this, getText(R.string.inputs), labels, index -> {
                         if (childLock.showIfLocked()) return;
                         String port = letvSources.get(index).port;
                         if (DeviceNativeRoutes.openLetvInputs(this, this::startExternalActivity, port)) {
@@ -5207,7 +5207,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         } else {
                             openLegacyInputFallback(port != null);
                         }
-                    }).create());
+                    }));
             return;
         }
         List<CoocaaSources.Source> olderSources = availableCoocaaInputs();
@@ -5231,8 +5231,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             labels[index] = source.labelRes == 0 ? source.label : getString(source.labelRes);
         }
         dismissInputShelf();
-        DialogSlot.show(this, sourceInputsDialog, new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
-                .setItems(labels, (dialog, index) -> {
+        DialogSlot.show(this, sourceInputsDialog,
+                GlassOptionsDialog.create(this, getText(R.string.inputs), labels, index -> {
                     if (childLock.showIfLocked()) return;
                     Intent target = xiaomiSources.get(index).intent();
                     if (SystemSettings.trySystemActivity(this, target, this::startExternalActivity)) {
@@ -5240,7 +5240,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     } else {
                         openLegacyInputFallback(false);
                     }
-                }).create());
+                }));
     }
 
     private void openLegacyInputFallback(boolean tryLetvManager) {
@@ -5295,12 +5295,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
         }
         dismissInputShelf();
-        return DialogSlot.show(this, sourceInputsDialog, new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
-                .setItems(labels, (dialog, index) -> {
+        return DialogSlot.show(this, sourceInputsDialog,
+                GlassOptionsDialog.create(this, getText(R.string.inputs), labels, index -> {
                     if (childLock.showIfLocked()) return;
                     TvMetrics.action(this, "switch_input");
                     if (!PhilipsHdmiSources.open(this, index + 1)) showInputUnavailable();
-                }).create());
+                }));
     }
 
     private boolean showCoocaaInputs(List<CoocaaSources.Source> sources, Runnable onFailure) {
@@ -5308,10 +5308,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         String[] labels = new String[sources.size()];
         for (int index = 0; index < labels.length; index++) labels[index] = sources.get(index).label;
         dismissInputShelf();
-        return DialogSlot.show(this, sourceInputsDialog, new TvAlertDialogBuilder(this).setTitle(R.string.inputs)
-                .setItems(labels, (dialog, index) -> {
+        return DialogSlot.show(this, sourceInputsDialog,
+                GlassOptionsDialog.create(this, getText(R.string.inputs), labels, index -> {
                     if (!CoocaaSources.open(this, sources.get(index))) onFailure.run();
-                }).create());
+                }));
     }
 
     private void showInputUnavailable() {
@@ -5443,8 +5443,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         else inputShelf.update(snapshot);
     }
 
-    private PopupWindow glassPopup(View panel, int width) {
-        final PopupWindow popup = new TvPopupWindow(panel, width, ViewGroup.LayoutParams.WRAP_CONTENT, true);
+    private TvPopupWindow glassPopup(View panel, int width) {
+        final TvPopupWindow popup = new TvPopupWindow(panel, width, ViewGroup.LayoutParams.WRAP_CONTENT, true);
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));   // needed for Back to dismiss
         popup.setOutsideTouchable(true);
         if (Build.VERSION.SDK_INT >= 21) popup.setElevation(0f);
@@ -5456,15 +5456,25 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /** Anchored menu, using the same window transition as the other app popups. */
-    private void dropIn(PopupWindow popup, View panel, View anchor, int gravity) {
-        if (Build.VERSION.SDK_INT >= 19) popup.showAsDropDown(anchor, 0, (int) (10 * density), gravity);
-        else popup.showAsDropDown(anchor, 0, (int) (10 * density));
+    private void dropIn(TvPopupWindow popup, View panel, View anchor, int gravity) {
+        int offset = (int) (10 * density);
+        if (popup.getHeight() == ViewGroup.LayoutParams.WRAP_CONTENT) {
+            panel.measure(View.MeasureSpec.makeMeasureSpec(popup.getWidth(), View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.UNSPECIFIED);
+            popup.setHeight(Math.min(panel.getMeasuredHeight(), Math.max(1, popup.getMaxAvailableHeight(anchor, offset))));
+        }
+        popup.prepareGlass(panel, anchor, QuickSettingsGlass.MENU_RADIUS);
+        if (Build.VERSION.SDK_INT >= 19) popup.showAsDropDown(anchor, 0, offset, gravity);
+        else popup.showAsDropDown(anchor, 0, offset);
     }
 
     private View addInputRow(LinearLayout rows, PopupWindow popup, int iconRes, String title, int state, Runnable action) {
         View row = getLayoutInflater().inflate(R.layout.item_input, rows, false);
         ((ImageView) row.findViewById(R.id.icon)).setImageResource(iconRes);
-        ((TextView) row.findViewById(R.id.title)).setText(title);
+        TextView label = row.findViewById(R.id.title);
+        label.setText(title);
+        label.setTextColor(QuickSettingsGlass.ink(false));
+        QuickSettingsGlass.row(row, false, false);
         TextView status = row.findViewById(R.id.status);
         View dot = row.findViewById(R.id.dot);
         // This TV reports "standby" for every port whether or not something is plugged in, so only
@@ -5495,7 +5505,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         View anchor = findViewById(R.id.btnSettings);
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
         LinearLayout rows = panel.findViewById(R.id.rows);
-        PopupWindow popup = glassPopup(panel, (int) (220 * density));
+        TvPopupWindow popup = glassPopup(panel, (int) (220 * density));
         addInputRow(rows, popup, R.drawable.ic_settings, getString(R.string.desktop_control_center), -1,
                 () -> QuickSettingsGlass.open(this));
         // Inputs opens its own list once this one has closed.
@@ -5527,7 +5537,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         View anchor = findViewById(R.id.btnSettings);
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
         LinearLayout rows = panel.findViewById(R.id.rows);
-        PopupWindow popup = glassPopup(panel, (int) (200 * density));
+        TvPopupWindow popup = glassPopup(panel, (int) (200 * density));
         if (!launcherSettingsButton) addSettingsMenuRow(rows, popup, R.string.launcher_settings, () -> startActivityForResult(
                 new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST));
         // Firmware that ships its own settings app next to the AOSP one (Xiaomi China is one): the
@@ -5552,7 +5562,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // A launcher may not restart the TV itself; the Home key helper can open the system power menu instead.
         if (HomeKeyService.canOpenPowerMenu()) addSettingsMenuRow(rows, popup, R.string.power_menu, HomeKeyService::openPowerMenu);
         panel.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-        popup.setWidth(Math.max((int) (200 * density), panel.getMeasuredWidth()));
+        popup.setWidth(Math.max((int) (200 * density), Math.min(panel.getMeasuredWidth(), (int) (360 * density))));
         // Hebrew puts Settings at the left of the header: grow the menu inward from it.
         dropIn(popup, panel, anchor, getResources().getBoolean(R.bool.rtl_menu_bar)
                 ? Gravity.START : Gravity.END);
@@ -5739,10 +5749,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (at >= 0 && at < adapter.movableCount())
             sheetRow(rows, actions, R.drawable.ic_folder_move, R.string.tile_move, null, false, () -> moveFolderTile(key));
         sheetRow(rows, actions, R.drawable.ic_folder_dissolve, R.string.system_folder_off, null, true,
-                () -> GlassInfoDialog.create(this, R.drawable.ic_folder_dissolve, R.string.system_folder_off,
+                () -> GlassInfoDialog.createDestructive(this, R.string.system_folder_off,
                         getString(R.string.system_folder_off_detail), R.string.system_folder_off_confirm, () -> {
                             changeSystemFolder((choices, state) -> choices.off = true);
-                        }, R.string.folder_cancel, null).show());
+                        }, R.string.folder_cancel).show());
         FolderSheet.list(this, name, getString(R.string.folder_manage), rows, which -> actions.get(which).run());
     }
 
@@ -5901,7 +5911,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         else icon.setImageResource(iconRes);
         row.findViewById(R.id.dot).setVisibility(View.GONE);
         row.findViewById(R.id.status).setVisibility(View.GONE);
-        ((TextView) row.findViewById(R.id.title)).setText(title);
+        boolean destructive = title == R.string.power_menu;
+        TextView label = row.findViewById(R.id.title);
+        label.setText(title);
+        label.setTextColor(QuickSettingsGlass.ink(destructive));
+        QuickSettingsGlass.row(row, destructive, false);
         String item = getResources().getResourceEntryName(title);
         row.setOnClickListener(v -> {
             popup.dismiss();
@@ -5974,16 +5988,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             show.setNextFocusRightId(R.id.btnKeep);
         }
 
-        final Dialog dialog = new TvDialog(this);
+        QuickSettingsGlass.action(keep, false, false);
+        QuickSettingsGlass.action(show, false, true);
+        final TvDialog dialog = new TvDialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        dialog.setContentView(panel);
+        dialog.setGlassContent(panel);
         dialog.setCanceledOnTouchOutside(false);
-        Window w = dialog.getWindow();
-        if (w != null) {
-            w.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-            w.setLayout((int) (440 * density), ViewGroup.LayoutParams.WRAP_CONTENT);
-            w.setDimAmount(0.6f);
-        }
+        DialogMotion.configure(dialog, Math.min((int) (480 * density), root.getWidth() - (int) (48 * density)),
+                ViewGroup.LayoutParams.WRAP_CONTENT, .6f);
         // One decision per prompt: the buttons and Back (cancel) all end here.
         final boolean[] decided = {false};
         View.OnClickListener choose = v -> {
@@ -6050,11 +6062,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (getResources().getBoolean(R.bool.rtl_menu_bar))
             panel.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         LinearLayout rows = panel.findViewById(R.id.rows);
-        final PopupWindow popup = glassPopup(panel, (int) (400 * density));
+        final TvPopupWindow popup = glassPopup(panel, (int) (400 * density));
         List<Cards.Card> listed = new ArrayList<>(cards);
         Collections.sort(listed, Cards::byLabel);
         for (Cards.Card card : listed) {
             View row = getLayoutInflater().inflate(R.layout.item_card_row, rows, false);
+            QuickSettingsGlass.row(row, false, false);
+            row.setMinimumHeight(QuickSettingsGlass.dp(this, QuickSettingsGlass.ROW_HEIGHT));
             row.setTag(card.pkg);
             ((TextView) row.findViewById(R.id.title)).setText(card.label);
             if (getResources().getBoolean(R.bool.rtl_menu_bar)) {

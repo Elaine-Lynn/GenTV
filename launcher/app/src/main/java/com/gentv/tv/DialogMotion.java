@@ -15,8 +15,7 @@ final class DialogMotion {
     private DialogMotion() { }
 
     static int style(Context context) {
-        Config config = Config.load(context);
-        return config.animations && !config.reducedMotion ? android.R.style.Animation_Dialog : 0;
+        return QuickSettingsGlass.motion(context) ? android.R.style.Animation_Dialog : 0;
     }
 
     static void apply(Dialog dialog) {
