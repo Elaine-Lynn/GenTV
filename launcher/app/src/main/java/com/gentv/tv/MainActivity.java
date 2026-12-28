@@ -5630,10 +5630,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 return;
             }
             reloadApps(false);
-            // The app has no tile left to hold OK on: name the way back (Launcher settings, "More apps").
+            // The app has no tile left to hold OK on: point to its entry in Launcher settings.
             Toast.makeText(this, getString(R.string.library_removed_hint,
                     getString(launcherSettingsButton ? R.string.launcher_settings : R.string.quick_gentv_settings),
-                    getString(R.string.more_apps)), Toast.LENGTH_LONG).show();
+                    getString(R.string.settings_removed_apps)), Toast.LENGTH_LONG).show();
         });
         Intent uninstall = SystemSettings.uninstall(this, pkg);
         if (uninstall != null) sheetRow(rows, actions, R.drawable.ic_menu_uninstall, R.string.tile_uninstall, null, true,

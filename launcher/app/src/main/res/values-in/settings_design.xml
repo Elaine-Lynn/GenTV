@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">Atur aplikasi favorit Anda. Perubahan langsung terlihat di pratinjau.</string>
+    <string name="settings_shape_banner">Banner</string>
+    <string name="settings_shape_square">Kotak bersudut bulat</string>
+    <string name="settings_shape_circle">Lingkaran</string>
+    <string name="settings_animations">Animasi</string>
+    <string name="settings_system_folder">Folder aplikasi sistem</string>
+    <string name="settings_removed_apps">Aplikasi yang dihapus dari layar utama</string>
+    <string name="settings_summary_corners">" · Sudut %1$s"</string>
+    <string name="settings_summary">Setelan saat ini: %1$s%2$s · %3$s per baris · Jarak %4$s · Opasitas dok %5$s</string>
+</resources>

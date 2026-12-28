@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">Asettele suosikkisovelluksesi. Muutokset näkyvät heti esikatselussa.</string>
+    <string name="settings_shape_banner">Banneri</string>
+    <string name="settings_shape_square">Pyöristetty neliö</string>
+    <string name="settings_shape_circle">Ympyrä</string>
+    <string name="settings_animations">Animaatiot</string>
+    <string name="settings_system_folder">Järjestelmäsovellusten kansio</string>
+    <string name="settings_removed_apps">Aloitusnäytöltä poistetut sovellukset</string>
+    <string name="settings_summary_corners">" · Kulmat %1$s"</string>
+    <string name="settings_summary">Nykyiset asetukset: %1$s%2$s · %3$s rivillä · Väli %4$s · Telakan peittävyys %5$s</string>
+</resources>

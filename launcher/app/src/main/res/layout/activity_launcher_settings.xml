@@ -1,9 +1,111 @@
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:background="@drawable/gentv_settings_background" android:padding="32dp">
-<LinearLayout android:layout_width="0dp" android:layout_weight="0.9" android:layout_height="match_parent" android:orientation="vertical" android:paddingEnd="32dp">
-<TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="GenTV" android:textColor="#FF78B9F0" android:textSize="18sp" android:fontFamily="sans-serif-medium"/>
-<TextView android:id="@+id/settingsTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="@string/launcher_settings" android:textColor="#FFF2F5FA" android:textSize="30sp" android:fontFamily="sans-serif-light"/>
-<TextView android:id="@+id/settingsHint" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:text="@string/settings_design_hint" android:textColor="#FF9CAEC2" android:textSize="15sp"/>
-<com.gentv.tv.SettingsPreview android:id="@+id/settingsPreview" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="20dp" android:layout_marginBottom="20dp" android:importantForAccessibility="no"/>
-<TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/settings_remote_hint" android:textColor="#FF91A5BC" android:textSize="12sp"/>
-</LinearLayout>
-<androidx.leanback.widget.VerticalGridView android:id="@+id/settingsList" android:layout_width="0dp" android:layout_weight="1.25" android:layout_height="match_parent" android:clipToPadding="false" android:padding="8dp" android:scrollbars="none" /></LinearLayout>
+<?xml version="1.0" encoding="utf-8"?>
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent">
+
+    <View
+        android:id="@+id/settingsWallpaper"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no" />
+
+    <LinearLayout
+        android:id="@+id/settingsContent"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/gentv_settings_background"
+        android:baselineAligned="false"
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="53dp"
+        android:paddingTop="16dp"
+        android:paddingEnd="53dp"
+        android:paddingBottom="16dp">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="11dp"
+            android:layout_marginEnd="45dp"
+            android:layout_weight="450"
+            android:clipChildren="false"
+            android:orientation="vertical">
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:text="@string/launcher_settings"
+                android:textColor="#FFF6F7FA"
+                android:textSize="34sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="11dp"
+                android:includeFontPadding="false"
+                android:text="@string/settings_design_hint"
+                android:textColor="#FFA2A9B6"
+                android:textSize="14sp" />
+
+            <com.gentv.tv.SettingsPreview
+                android:id="@+id/settingsPreview"
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="32dp"
+                android:layout_weight="1"
+                android:importantForAccessibility="no" />
+
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="15dp">
+
+                <TextView
+                    android:id="@+id/settingsSummary"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:textColor="#FFA2A9B6"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/settingsAdvancedHelp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:includeFontPadding="false"
+                    android:textColor="#FFA2A9B6"
+                    android:textSize="13sp"
+                    android:visibility="invisible" />
+            </FrameLayout>
+
+            <com.gentv.tv.LauncherSettingRow
+                android:id="@+id/reorderChoice"
+                style="@style/LauncherSettingRow"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="0dp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <ScrollView
+            android:id="@+id/settingsList"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="388"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:focusable="false"
+            android:overScrollMode="never"
+            android:paddingStart="11dp"
+            android:paddingTop="8dp"
+            android:paddingEnd="11dp"
+            android:paddingBottom="8dp"
+            android:scrollbars="none">
+
+            <include layout="@layout/launcher_settings_rows" />
+        </ScrollView>
+    </LinearLayout>
+</FrameLayout>

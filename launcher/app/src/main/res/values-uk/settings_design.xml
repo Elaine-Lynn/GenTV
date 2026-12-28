@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">Розташуйте улюблені програми. Зміни одразу видно в попередньому перегляді.</string>
+    <string name="settings_shape_banner">Банер</string>
+    <string name="settings_shape_square">Заокруглений квадрат</string>
+    <string name="settings_shape_circle">Коло</string>
+    <string name="settings_animations">Анімація</string>
+    <string name="settings_system_folder">Папка системних програм</string>
+    <string name="settings_removed_apps">Програми, прибрані з головного екрана</string>
+    <string name="settings_summary_corners">" · Кути %1$s"</string>
+    <string name="settings_summary">Поточні налаштування: %1$s%2$s · %3$s в рядку · Проміжок %4$s · Непрозорість панелі %5$s</string>
+</resources>

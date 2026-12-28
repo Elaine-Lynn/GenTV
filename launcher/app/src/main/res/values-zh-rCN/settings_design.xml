@@ -1,1 +1,17 @@
-<resources><string name="settings_design_hint">让常用应用各就其位，调整效果即时预览。</string><string name="settings_remote_hint">方向键移动 · 确认键选择 · 返回键回到桌面</string></resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_detail_with_title">%1$s：%2$s</string>
+    <string name="settings_on">开启</string>
+    <string name="settings_off">关闭</string>
+    <string name="settings_count">%1$s 个</string>
+    <string name="settings_spacing_level">%1$s 档</string>
+    <string name="settings_design_hint">让常用应用各就其位，调整效果即时预览。</string>
+    <string name="settings_shape_banner">横幅</string>
+    <string name="settings_shape_square">圆角方</string>
+    <string name="settings_shape_circle">圆形</string>
+    <string name="settings_animations">动态效果</string>
+    <string name="settings_system_folder">系统应用文件夹</string>
+    <string name="settings_removed_apps">已经被移除首页的应用</string>
+    <string name="settings_summary_corners">" · 圆角 %1$s"</string>
+    <string name="settings_summary">当前配置：%1$s%2$s · 每行 %3$s · 间距 %4$s · 程序坞透明度 %5$s</string>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">Plasser favorittappene dine. Endringer vises straks i forhåndsvisningen.</string>
+    <string name="settings_shape_banner">Banner</string>
+    <string name="settings_shape_square">Avrundet kvadrat</string>
+    <string name="settings_shape_circle">Sirkel</string>
+    <string name="settings_animations">Animasjoner</string>
+    <string name="settings_system_folder">Mappe for systemapper</string>
+    <string name="settings_removed_apps">Apper fjernet fra startskjermen</string>
+    <string name="settings_summary_corners">" · Hjørner %1$s"</string>
+    <string name="settings_summary">Gjeldende innstillinger: %1$s%2$s · %3$s per rad · Avstand %4$s · Dokkens opasitet %5$s</string>
+</resources>

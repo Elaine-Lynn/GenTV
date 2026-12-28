@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">Rasporedite omiljene aplikacije. Promene se odmah vide u pregledu.</string>
+    <string name="settings_shape_banner">Baner</string>
+    <string name="settings_shape_square">Zaobljen kvadrat</string>
+    <string name="settings_shape_circle">Krug</string>
+    <string name="settings_animations">Animacije</string>
+    <string name="settings_system_folder">Fascikla sistemskih aplikacija</string>
+    <string name="settings_removed_apps">Aplikacije uklonjene sa početnog ekrana</string>
+    <string name="settings_summary_corners">" · Uglovi %1$s"</string>
+    <string name="settings_summary">Trenutna podešavanja: %1$s%2$s · %3$s po redu · Razmak %4$s · Neprozirnost doka %5$s</string>
+</resources>

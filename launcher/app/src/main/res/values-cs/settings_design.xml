@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">Uspořádejte oblíbené aplikace. Změny ihned uvidíte v náhledu.</string>
+    <string name="settings_shape_banner">Banner</string>
+    <string name="settings_shape_square">Zaoblený čtverec</string>
+    <string name="settings_shape_circle">Kruh</string>
+    <string name="settings_animations">Animace</string>
+    <string name="settings_system_folder">Složka systémových aplikací</string>
+    <string name="settings_removed_apps">Aplikace odebrané z plochy</string>
+    <string name="settings_summary_corners">" · Rohy %1$s"</string>
+    <string name="settings_summary">Aktuální nastavení: %1$s%2$s · %3$s na řádek · Rozestup %4$s · Neprůhlednost doku %5$s</string>
+</resources>

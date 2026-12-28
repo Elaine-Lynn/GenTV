@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">Organize seus apps favoritos. As mudanças aparecem na prévia na hora.</string>
+    <string name="settings_shape_banner">Banner</string>
+    <string name="settings_shape_square">Quadrado arredondado</string>
+    <string name="settings_shape_circle">Círculo</string>
+    <string name="settings_animations">Animações</string>
+    <string name="settings_system_folder">Pasta de apps do sistema</string>
+    <string name="settings_removed_apps">Apps removidos da tela inicial</string>
+    <string name="settings_summary_corners">" · Cantos %1$s"</string>
+    <string name="settings_summary">Configuração atual: %1$s%2$s · %3$s por linha · Espaçamento %4$s · Opacidade do dock %5$s</string>
+</resources>

@@ -1,1 +1,17 @@
-<resources><string name="settings_design_hint">Make room for your favourites. Changes appear in the preview.</string><string name="settings_remote_hint">D-pad to move · OK to select · Back to return</string></resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_detail_with_title">%1$s: %2$s</string>
+    <item type="string" name="settings_on">@string/on</item>
+    <item type="string" name="settings_off">@string/off</item>
+    <string name="settings_count">%1$s</string>
+    <string name="settings_spacing_level">%1$s</string>
+    <string name="settings_design_hint">Make room for your favourites. Changes appear in the preview.</string>
+    <string name="settings_shape_banner">Banner</string>
+    <string name="settings_shape_square">Rounded square</string>
+    <string name="settings_shape_circle">Circle</string>
+    <string name="settings_animations">Animations</string>
+    <string name="settings_system_folder">System apps folder</string>
+    <string name="settings_removed_apps">Apps removed from Home</string>
+    <string name="settings_summary_corners">" · Corners %1$s"</string>
+    <string name="settings_summary">Current setup: %1$s%2$s · %3$s per row · Spacing %4$s · Dock opacity %5$s</string>
+</resources>

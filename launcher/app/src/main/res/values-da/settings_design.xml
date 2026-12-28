@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">Placér dine yndlingsapps. Ændringer vises med det samme i forhåndsvisningen.</string>
+    <string name="settings_shape_banner">Banner</string>
+    <string name="settings_shape_square">Afrundet firkant</string>
+    <string name="settings_shape_circle">Cirkel</string>
+    <string name="settings_animations">Animationer</string>
+    <string name="settings_system_folder">Mappe til systemapps</string>
+    <string name="settings_removed_apps">Apps fjernet fra startskærmen</string>
+    <string name="settings_summary_corners">" · Hjørner %1$s"</string>
+    <string name="settings_summary">Aktuelle indstillinger: %1$s%2$s · %3$s pr. række · Afstand %4$s · Dokkens opacitet %5$s</string>
+</resources>

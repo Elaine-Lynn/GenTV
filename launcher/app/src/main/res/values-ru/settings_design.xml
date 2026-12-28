@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">Расположите любимые приложения. Изменения сразу видны в предпросмотре.</string>
+    <string name="settings_shape_banner">Баннер</string>
+    <string name="settings_shape_square">Скруглённый квадрат</string>
+    <string name="settings_shape_circle">Круг</string>
+    <string name="settings_animations">Анимация</string>
+    <string name="settings_system_folder">Папка системных приложений</string>
+    <string name="settings_removed_apps">Приложения, убранные с главного экрана</string>
+    <string name="settings_summary_corners">" · Углы %1$s"</string>
+    <string name="settings_summary">Текущие настройки: %1$s%2$s · %3$s в ряду · Интервал %4$s · Непрозрачность дока %5$s</string>
+</resources>

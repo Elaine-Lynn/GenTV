@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">จัดวางแอปโปรด การเปลี่ยนแปลงจะแสดงในตัวอย่างทันที</string>
+    <string name="settings_shape_banner">แบนเนอร์</string>
+    <string name="settings_shape_square">สี่เหลี่ยมมุมมน</string>
+    <string name="settings_shape_circle">วงกลม</string>
+    <string name="settings_animations">ภาพเคลื่อนไหว</string>
+    <string name="settings_system_folder">โฟลเดอร์แอประบบ</string>
+    <string name="settings_removed_apps">แอปที่นำออกจากหน้าจอหลัก</string>
+    <string name="settings_summary_corners">" · มุม %1$s"</string>
+    <string name="settings_summary">การตั้งค่าปัจจุบัน: %1$s%2$s · %3$s ต่อแถว · ระยะห่าง %4$s · ความทึบของแถบ %5$s</string>
+</resources>

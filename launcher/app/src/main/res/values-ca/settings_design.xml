@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">Ordena les aplicacions preferides. Els canvis es veuen de seguida a la previsualització.</string>
+    <string name="settings_shape_banner">Bàner</string>
+    <string name="settings_shape_square">Quadrat arrodonit</string>
+    <string name="settings_shape_circle">Cercle</string>
+    <string name="settings_animations">Animacions</string>
+    <string name="settings_system_folder">Carpeta d’aplicacions del sistema</string>
+    <string name="settings_removed_apps">Aplicacions retirades de la pantalla d’inici</string>
+    <string name="settings_summary_corners">" · Cantonades %1$s"</string>
+    <string name="settings_summary">Configuració actual: %1$s%2$s · %3$s per fila · Separació %4$s · Opacitat del dic %5$s</string>
+</resources>

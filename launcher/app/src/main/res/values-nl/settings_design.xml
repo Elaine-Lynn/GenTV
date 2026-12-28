@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">Orden je favoriete apps. Wijzigingen zie je meteen in het voorbeeld.</string>
+    <string name="settings_shape_banner">Banner</string>
+    <string name="settings_shape_square">Afgerond vierkant</string>
+    <string name="settings_shape_circle">Cirkel</string>
+    <string name="settings_animations">Animaties</string>
+    <string name="settings_system_folder">Map voor systeemapps</string>
+    <string name="settings_removed_apps">Apps die van het startscherm zijn verwijderd</string>
+    <string name="settings_summary_corners">" · Hoeken %1$s"</string>
+    <string name="settings_summary">Huidige instellingen: %1$s%2$s · %3$s per rij · Afstand %4$s · Dockdekking %5$s</string>
+</resources>

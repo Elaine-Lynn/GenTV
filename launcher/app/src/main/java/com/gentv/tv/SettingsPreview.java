@@ -3,58 +3,118 @@ package com.gentv.tv;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.RadialGradient;
 import android.graphics.RectF;
+import android.graphics.Shader;
 import android.util.AttributeSet;
 import android.view.View;
 
-/** Lightweight schematic preview, drawn without wallpaper decoding or extra allocations per frame. */
+/** Draws an abstract desktop with gradients and a single dock row on legacy Canvas APIs. */
 public final class SettingsPreview extends View {
-    private final Paint paint = new Paint(3);
+    private static final float WIDTH = 900f;
+    private static final float HEIGHT = WIDTH * 9 / 16;
+    private static final float INSET = 41f;
+    private static final float DOCK_BOTTOM = HEIGHT - 34f;
+    private static final float DOCK_HEIGHT = 132f;
+    private static final float TILE_GAP_MIN = 7f;
+    private static final float TILE_GAP_MAX = 18f;
+
+    private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
-    private int columns = 4, rows, opacity = 30, shape = TileStyle.BANNER, cornerDp = TileStyle.DEFAULT_CORNER_DP;
-    private int spacing = TileStyle.MAX_SPACING;
+    private final Shader glass = new LinearGradient(100f, 20f, 730f, HEIGHT, 0xff101a2b, 0xff2a2035,
+            Shader.TileMode.CLAMP);
+    private final Shader blueGlow = new RadialGradient(195f, 125f, 215f, 0x7d20516d, 0x0020516d,
+            Shader.TileMode.CLAMP);
+    private final Shader amberGlow = new RadialGradient(660f, 155f, 275f, 0xa9996721, 0x00996721,
+            Shader.TileMode.CLAMP);
+    private final Shader skeleton = new LinearGradient(INSET, 0f, INSET + 210f, 0f,
+            0xffc7d0de, 0xff8598ad, Shader.TileMode.CLAMP);
+    private Shader tileGlass;
+    private int columns;
+    private int opacity;
+    private float gap;
+    private float tileWidth;
+    private float tileHeight;
+    private float tileRadius;
+
     public SettingsPreview(Context context, AttributeSet attrs) { super(context, attrs); }
-    void update(int columns, int rows, int opacity, int shape, int cornerDp, int spacing) {
-        this.columns = columns; this.rows = rows; this.opacity = opacity; this.shape = shape; this.cornerDp = cornerDp;
-        this.spacing = spacing;
+
+    void update(int columns, int opacity, int shape, int cornerDp, int spacing) {
+        this.columns = columns;
+        this.opacity = opacity;
+        gap = TILE_GAP_MIN + (TILE_GAP_MAX - TILE_GAP_MIN) * (spacing - TileStyle.MIN_SPACING)
+                / (TileStyle.MAX_SPACING - TileStyle.MIN_SPACING);
+        float bannerWidth = Math.min(168f,
+                (WIDTH - 2 * (INSET + 21f) - (columns - 1) * TILE_GAP_MAX) / columns);
+        tileWidth = shape == TileStyle.BANNER ? bannerWidth : bannerWidth * TileStyle.ICON_SIDE;
+        tileHeight = shape == TileStyle.BANNER ? tileWidth * 2 / 3 : tileWidth;
+        tileRadius = shape == TileStyle.CIRCLE ? tileWidth / 2f
+                : cornerDp * tileWidth / TileStyle.designCardWidthDp(shape);
+        tileGlass = new LinearGradient(0f, 0f, 0f, tileHeight,
+                new int[]{0xc9788294, 0x9a4d576c, 0xa6475168},
+                new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP);
         invalidate();
     }
-    private void box(Canvas canvas, float x, float y, float w, float h, float radius, int color) {
-        paint.setColor(color); rect.set(x, y, x+w, y+h); canvas.drawRoundRect(rect, radius, radius, paint);
+
+    @Override protected void onMeasure(int widthSpec, int heightSpec) {
+        int width = MeasureSpec.getSize(widthSpec);
+        setMeasuredDimension(width, resolveSize(Math.round(width * HEIGHT / WIDTH), heightSpec));
     }
+
     @Override protected void onDraw(Canvas canvas) {
         super.onDraw(canvas);
-        float w=getWidth(), h=w*0.5625f, top=Math.max(0,(getHeight()-h)/2f);
-        canvas.save(); canvas.translate(0,top);
-        box(canvas,0,0,w,h,14,0xff304a62);
-        box(canvas,w*.06f,h*.13f,w*.23f,h*.035f,3,0xffd8e8f5);
-        box(canvas,w*.06f,h*.21f,w*.36f,h*.016f,2,0xff7e9db6);
-        // Like Home: the dock row and the rows below it sit at the bottom, centred, with tiles sized to fill the
-        // width for this column count and shrunk together when the rows would climb into the clock.
-        int count=Math.max(1,columns), lines=rows+1;
-        // Lay the row out as Home does on a 1080p TV (AppAdapter.tileWidthPx at 240 dpi), scaled to this preview.
-        float homeInner=1722f, homeCell=homeInner/count, homeTile=Math.min(270f,(homeCell-18f)/AppAdapter.FOCUS_SCALE);
-        float k=w*.86f/homeInner;
-        float tileW=homeTile*k, cell=homeCell*k, pad=w*.012f, rowGap=h*.045f;
-        // A square or circle tile is narrower than its column (TileStyle.ICON_SIDE), as on Home.
-        float tileH=tileW*TileStyle.heightRatio(shape);
-        float bottom=h*.93f, room=bottom-h*.30f;
-        float stack=lines*tileH+(lines-1)*rowGap+pad;
-        if(stack>room){ float f=room/stack; tileW*=f; tileH*=f; cell*=f; rowGap*=f; pad*=f; }
-        float cardW=shape==TileStyle.BANNER?tileW:tileH;
-        // Tile spacing (TileStyle.gapPx): the same cards, closer together, the row centred.
-        float full=cell-cardW, closest=Math.min(full,cardW*TileStyle.CLOSEST_GAP);
-        float gap=spacing>=TileStyle.MAX_SPACING?full
-                :closest+(full-closest)*(spacing-TileStyle.MIN_SPACING)/(TileStyle.MAX_SPACING-TileStyle.MIN_SPACING);
-        float rowW=count*cardW+(count-1)*gap, x0=(w-rowW)/2f;
-        float radius=shape==TileStyle.CIRCLE?cardW/2f:cornerDp*cardW/TileStyle.designCardWidthDp(shape);
-        float band=Math.min(gap,pad*2.5f);
-        float dockY=bottom-lines*tileH-(lines-1)*rowGap;
-        box(canvas,x0-band,dockY-band,rowW+2*band,tileH+2*band,radius+band,Color.argb(opacity*255/100,12,22,35));
-        for(int row=0;row<lines;row++) for(int col=0;col<count;col++) {
-            box(canvas,x0+col*(cardW+gap),dockY+row*(tileH+rowGap),cardW,tileH,radius,row==0?0xff8bb7d8:0xff607e99);
+        float scale = Math.min(getWidth() / WIDTH, getHeight() / HEIGHT);
+        if (scale <= 0f) return;
+        canvas.save();
+        canvas.translate((getWidth() - WIDTH * scale) / 2f, (getHeight() - HEIGHT * scale) / 2f);
+        canvas.scale(scale, scale);
+
+        rect.set(0f, 0f, WIDTH, HEIGHT);
+        gradient(canvas, 33f, glass);
+        gradient(canvas, 33f, blueGlow);
+        gradient(canvas, 33f, amberGlow);
+        outline(canvas, 33f, 0x66d6e4ff, 1f / scale);
+
+        rect.set(INSET, 44f, INSET + 210f, 66f);
+        gradient(canvas, 11f, skeleton);
+        rect.set(INSET, 84f, INSET + 310f, 94f);
+        fill(canvas, 5f, 0x677e93ab);
+
+        rect.set(INSET, DOCK_BOTTOM - DOCK_HEIGHT, WIDTH - INSET, DOCK_BOTTOM);
+        fill(canvas, 24f, Color.argb(opacity * 255 / 100, 8, 13, 23));
+        outline(canvas, 24f, 0x40b8c5d8, 1f / scale);
+        if (tileGlass != null) {
+            float rowWidth = columns * tileWidth + (columns - 1) * gap;
+            canvas.translate((WIDTH - rowWidth) / 2f, DOCK_BOTTOM - (DOCK_HEIGHT + tileHeight) / 2f);
+            for (int i = 0; i < columns; i++) {
+                float start = i * (tileWidth + gap);
+                rect.set(start, 0f, start + tileWidth, tileHeight);
+                gradient(canvas, tileRadius, tileGlass);
+                outline(canvas, tileRadius, 0x32d9e3f7, 1f / scale);
+            }
         }
         canvas.restore();
+    }
+
+    private void gradient(Canvas canvas, float radius, Shader shader) {
+        paint.setColor(Color.WHITE);
+        paint.setShader(shader);
+        canvas.drawRoundRect(rect, radius, radius, paint);
+        paint.setShader(null);
+    }
+
+    private void fill(Canvas canvas, float radius, int color) {
+        paint.setColor(color);
+        canvas.drawRoundRect(rect, radius, radius, paint);
+    }
+
+    private void outline(Canvas canvas, float radius, int color, float width) {
+        paint.setStrokeWidth(width);
+        paint.setStyle(Paint.Style.STROKE);
+        rect.inset(width / 2f, width / 2f);
+        fill(canvas, Math.max(0f, radius - width / 2f), color);
+        paint.setStyle(Paint.Style.FILL);
     }
 }
