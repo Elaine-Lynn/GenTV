@@ -20,9 +20,16 @@ import java.net.URLConnection;
 import java.net.URLStreamHandler;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -161,6 +168,155 @@ public class ShareCodeApkRepositoryTest {
         assertFalse(completed.exists());
         assertTrue(unrelated.isFile());
         assertTrue(metadata.isFile());
+    }
+
+    @Test
+    public void clearsParallelChunkStateFilesFromShareCodeCache() throws IOException {
+        File partial = new File(directory, "download-active.part");
+        File chunks = new File(directory, "download-active.part.chunks");
+        File chunksTmp = new File(directory, "download-active.part.chunks.tmp");
+        File unrelated = new File(cache.getRoot(), "unrelated.part.chunks");
+        write(partial);
+        write(chunks);
+        write(chunksTmp);
+        write(unrelated);
+
+        ShareCodeApkRepository.clearCache(cache.getRoot());
+
+        assertFalse(partial.exists());
+        assertFalse(chunks.exists());
+        assertFalse(chunksTmp.exists());
+        assertTrue(unrelated.isFile());
+    }
+
+    @Test
+    public void downloadsLargePinnedApkInParallelRangesOutOfOrder() throws Exception {
+        byte[] payload = patternBytes(100);
+        String sha = sha256Hex(payload);
+        ShareCodeApkRepository.Apk pinned = ShareCodeApkRepository.pinned(
+                "parallel.apk", payload.length, sha, new URL("https://example.test/parallel.apk"));
+        ParallelFixture fixture = new ParallelFixture(payload);
+        // Hold chunk 0 briefly so later chunks finish out of order and confirm real concurrency.
+        fixture.holdChunk0 = new CountDownLatch(1);
+        fixture.releaseHoldAfterLaterChunk = true;
+        File apk = new File(directory, "parallel.apk");
+
+        ShareCodeApkRepository.download(pinned, apk, fixture,
+                Collections.singletonList(fixture.source()), 10, 25);
+
+        assertArrayEquals(payload, Files.readAllBytes(apk.toPath()));
+        assertArrayEquals(new String[]{"parallel.apk"}, directory.list());
+        assertTrue("expected concurrent Range requests", fixture.maxInFlight.get() >= 2);
+        assertEquals(Arrays.asList("bytes=0-24", "bytes=25-49", "bytes=50-74", "bytes=75-99"),
+                sorted(fixture.ranges));
+        assertMonotonicNonDecreasing(fixture.progressPercents);
+        assertEquals(Integer.valueOf(100), fixture.progressPercents.get(fixture.progressPercents.size() - 1));
+    }
+
+    @Test
+    public void fallsBackToSingleConnectionWhenProbeReturns200() throws Exception {
+        byte[] payload = patternBytes(100);
+        String sha = sha256Hex(payload);
+        ShareCodeApkRepository.Apk pinned = ShareCodeApkRepository.pinned(
+                "norange.apk", payload.length, sha, new URL("https://example.test/norange.apk"));
+        ParallelFixture fixture = new ParallelFixture(payload);
+        fixture.supportsRange = false;
+        File apk = new File(directory, "norange.apk");
+
+        ShareCodeApkRepository.download(pinned, apk, fixture,
+                Collections.singletonList(fixture.source()), 10, 25);
+
+        assertArrayEquals(payload, Files.readAllBytes(apk.toPath()));
+        assertEquals(1, fixture.ranges.size());
+        assertEquals("bytes=0-24", fixture.ranges.get(0));
+        assertArrayEquals(new String[]{"norange.apk"}, directory.list());
+    }
+
+    @Test
+    public void retriesTimedOutParallelChunkFromLastWrittenOffset() throws Exception {
+        byte[] payload = patternBytes(100);
+        String sha = sha256Hex(payload);
+        ShareCodeApkRepository.Apk pinned = ShareCodeApkRepository.pinned(
+                "retry.apk", payload.length, sha, new URL("https://example.test/retry.apk"));
+        ParallelFixture fixture = new ParallelFixture(payload);
+        fixture.timeoutOnceStart = 25;
+        fixture.timeoutOnceAfterBytes = 10;
+        File apk = new File(directory, "retry.apk");
+
+        ShareCodeApkRepository.download(pinned, apk, fixture,
+                Collections.singletonList(fixture.source()), 10, 25);
+
+        assertArrayEquals(payload, Files.readAllBytes(apk.toPath()));
+        assertTrue("expected chunk retry from offset 35", fixture.ranges.contains("bytes=35-49"));
+        assertTrue(fixture.reconnects.get() >= 1);
+        assertArrayEquals(new String[]{"retry.apk"}, directory.list());
+    }
+
+    @Test
+    public void resumesParallelDownloadSkippingCompletedChunks() throws Exception {
+        byte[] payload = patternBytes(100);
+        String sha = sha256Hex(payload);
+        ShareCodeApkRepository.Apk pinned = ShareCodeApkRepository.pinned(
+                "resume.apk", payload.length, sha, new URL("https://example.test/resume.apk"));
+        ParallelFixture first = new ParallelFixture(payload);
+        first.failStatusForRangeStart.put(50L, 503);
+        first.failStatusForRangeStart.put(75L, 503);
+        first.waitForChunk0DoneBeforeFailing = true;
+        File apk = new File(directory, "resume.apk");
+
+        assertThrows(IOException.class, () -> ShareCodeApkRepository.download(
+                pinned, apk, first, Collections.singletonList(first.source()), 10, 25));
+
+        File partial = new File(directory, sha + ".part");
+        File chunks = new File(directory, sha + ".part.chunks");
+        assertFalse(apk.exists());
+        assertTrue("completed chunk partial should remain", partial.isFile());
+        assertTrue("chunk state should remain", chunks.isFile());
+
+        ParallelFixture second = new ParallelFixture(payload);
+        ShareCodeApkRepository.download(pinned, apk, second,
+                Collections.singletonList(second.source()), 10, 25);
+
+        assertArrayEquals(payload, Files.readAllBytes(apk.toPath()));
+        assertFalse("chunk 0 should not be requested again", second.ranges.contains("bytes=0-24"));
+        assertArrayEquals(new String[]{"resume.apk"}, directory.list());
+    }
+
+    @Test
+    public void deletesPreallocatedFileWhenNoParallelChunkFinished() throws Exception {
+        byte[] payload = patternBytes(100);
+        String sha = sha256Hex(payload);
+        ShareCodeApkRepository.Apk pinned = ShareCodeApkRepository.pinned(
+                "empty-fail.apk", payload.length, sha, new URL("https://example.test/empty-fail.apk"));
+        ParallelFixture fixture = new ParallelFixture(payload);
+        fixture.failAllWithIoOnStream = true;
+        File apk = new File(directory, "empty-fail.apk");
+
+        assertThrows(IOException.class, () -> ShareCodeApkRepository.download(
+                pinned, apk, fixture, Collections.singletonList(fixture.source()), 10, 25));
+
+        assertArrayEquals(new String[0], directory.list());
+    }
+
+    @Test
+    public void deletesParallelFilesWhenEtagChangesOrHashFails() throws Exception {
+        byte[] payload = patternBytes(100);
+        String sha = sha256Hex(payload);
+        ShareCodeApkRepository.Apk pinned = ShareCodeApkRepository.pinned(
+                "etag.apk", payload.length, sha, new URL("https://example.test/etag.apk"));
+        ParallelFixture changedEtag = new ParallelFixture(payload);
+        changedEtag.alternateEtagStart = 50L;
+        File apk = new File(directory, "etag.apk");
+
+        assertThrows(IOException.class, () -> ShareCodeApkRepository.download(
+                pinned, apk, changedEtag, Collections.singletonList(changedEtag.source()), 10, 25));
+        assertArrayEquals(new String[0], directory.list());
+
+        ParallelFixture corrupted = new ParallelFixture(payload);
+        corrupted.corruptByteAt = 80;
+        assertThrows(IOException.class, () -> ShareCodeApkRepository.download(
+                pinned, apk, corrupted, Collections.singletonList(corrupted.source()), 10, 25));
+        assertArrayEquals(new String[0], directory.list());
     }
 
     @Test
@@ -502,6 +658,189 @@ public class ShareCodeApkRepositoryTest {
 
     private static byte[] bytes(String text) {
         return text.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static byte[] patternBytes(int length) {
+        byte[] data = new byte[length];
+        for (int i = 0; i < length; i++) data[i] = (byte) ((i * 31 + 7) & 0xFF);
+        return data;
+    }
+
+    private static String sha256Hex(byte[] data) throws Exception {
+        return UpdatePackage.hex(MessageDigest.getInstance("SHA-256").digest(data));
+    }
+
+    private static List<String> sorted(List<String> items) {
+        List<String> copy = new ArrayList<>(items);
+        Collections.sort(copy);
+        return copy;
+    }
+
+    private static void assertMonotonicNonDecreasing(List<Integer> values) {
+        assertFalse(values.isEmpty());
+        for (int i = 1; i < values.size(); i++) {
+            assertTrue("progress went backwards: " + values, values.get(i) >= values.get(i - 1));
+        }
+    }
+
+    private static final class ParallelFixture extends URLStreamHandler implements ShareCodeApkRepository.Progress {
+        private static final Pattern RANGE_HEADER = Pattern.compile("bytes=(\\d+)-(\\d*)");
+        final byte[] payload;
+        final List<String> ranges = Collections.synchronizedList(new ArrayList<>());
+        final List<Integer> progressPercents = Collections.synchronizedList(new ArrayList<>());
+        final AtomicInteger inFlight = new AtomicInteger();
+        final AtomicInteger maxInFlight = new AtomicInteger();
+        final AtomicInteger reconnects = new AtomicInteger();
+        final AtomicInteger timeoutInjected = new AtomicInteger();
+        final java.util.Map<Long, Integer> failStatusForRangeStart = new java.util.concurrent.ConcurrentHashMap<>();
+        boolean supportsRange = true;
+        boolean releaseHoldAfterLaterChunk;
+        boolean waitForChunk0DoneBeforeFailing;
+        boolean failAllWithIoOnStream;
+        CountDownLatch holdChunk0;
+        long timeoutOnceStart = -1;
+        int timeoutOnceAfterBytes;
+        long alternateEtagStart = -1;
+        int corruptByteAt = -1;
+        private final CountDownLatch chunk0Read = new CountDownLatch(1);
+
+        ParallelFixture(byte[] payload) {
+            this.payload = payload;
+        }
+
+        URL source() throws IOException {
+            return new URL(null, "https://example.test/parallel.apk", this);
+        }
+
+        @Override
+        protected URLConnection openConnection(URL url) {
+            return new HttpURLConnection(url) {
+                private String rangeHeader;
+                private int status;
+                private String contentRange;
+                private String responseEtag = "\"v1\"";
+                private byte[] body = new byte[0];
+                private long startOffset;
+                private boolean injectTimeout;
+                private boolean isChunk0;
+
+                @Override public void connect() {}
+
+                @Override
+                public void disconnect() {}
+
+                @Override public boolean usingProxy() { return false; }
+
+                @Override
+                public int getResponseCode() throws IOException {
+                    assertEquals("identity", getRequestProperty("Accept-Encoding"));
+                    rangeHeader = getRequestProperty("Range");
+                    ranges.add(rangeHeader);
+                    int active = inFlight.incrementAndGet();
+                    maxInFlight.accumulateAndGet(active, Math::max);
+                    if (!supportsRange) {
+                        status = HttpURLConnection.HTTP_OK;
+                        body = payload.clone();
+                        return status;
+                    }
+                    Matcher m = RANGE_HEADER.matcher(rangeHeader == null ? "" : rangeHeader);
+                    if (!m.matches()) {
+                        status = HttpURLConnection.HTTP_BAD_REQUEST;
+                        return status;
+                    }
+                    long start = Long.parseLong(m.group(1));
+                    long end = m.group(2).isEmpty() ? payload.length - 1 : Long.parseLong(m.group(2));
+                    startOffset = start;
+                    isChunk0 = (start == 0);
+                    if (waitForChunk0DoneBeforeFailing && failStatusForRangeStart.containsKey(start)) {
+                        try {
+                            chunk0Read.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException ignored) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                    Integer forced = failStatusForRangeStart.get(start);
+                    if (forced != null) {
+                        inFlight.decrementAndGet();
+                        status = forced;
+                        return status;
+                    }
+                    if (alternateEtagStart >= 0 && start >= alternateEtagStart) {
+                        responseEtag = "\"v2\"";
+                    }
+                    status = HttpURLConnection.HTTP_PARTIAL;
+                    contentRange = "bytes " + start + "-" + end + "/" + payload.length;
+                    body = Arrays.copyOfRange(payload, (int) start, (int) end + 1);
+                    if (corruptByteAt >= start && corruptByteAt <= end) {
+                        body[(int) (corruptByteAt - start)] ^= 0x55;
+                    }
+                    if (timeoutOnceStart == start && timeoutInjected.compareAndSet(0, 1)) {
+                        injectTimeout = true;
+                        body = Arrays.copyOf(body, Math.min(body.length, timeoutOnceAfterBytes));
+                    }
+                    return status;
+                }
+
+                @Override
+                public String getHeaderField(String name) {
+                    if ("ETag".equals(name)) return responseEtag;
+                    if ("Content-Range".equals(name)) return contentRange;
+                    return null;
+                }
+
+                @Override
+                public InputStream getInputStream() {
+                    return new FilterInputStream(new ByteArrayInputStream(body)) {
+                        private boolean closed;
+
+                        @Override
+                        public int read(byte[] b, int off, int len) throws IOException {
+                            if (failAllWithIoOnStream) {
+                                throw new IOException("forced stream failure");
+                            }
+                            if (isChunk0 && holdChunk0 != null) {
+                                try {
+                                    holdChunk0.await(5, TimeUnit.SECONDS);
+                                } catch (InterruptedException e) {
+                                    Thread.currentThread().interrupt();
+                                    throw new InterruptedIOException();
+                                }
+                            }
+                            int n = super.read(b, off, len);
+                            if (n == -1) {
+                                if (injectTimeout) {
+                                    throw new SocketTimeoutException("injected chunk timeout");
+                                }
+                                if (isChunk0) chunk0Read.countDown();
+                                if (!isChunk0 && releaseHoldAfterLaterChunk && holdChunk0 != null) {
+                                    holdChunk0.countDown();
+                                }
+                            }
+                            return n;
+                        }
+
+                        @Override
+                        public void close() throws IOException {
+                            super.close();
+                            if (!closed) {
+                                closed = true;
+                                inFlight.decrementAndGet();
+                            }
+                        }
+                    };
+                }
+            };
+        }
+
+        @Override
+        public void update(int percent, long received) {
+            progressPercents.add(percent);
+        }
+
+        @Override
+        public void reconnecting(int attempt, int maximum) {
+            reconnects.incrementAndGet();
+        }
     }
 
     private static final class Reply {

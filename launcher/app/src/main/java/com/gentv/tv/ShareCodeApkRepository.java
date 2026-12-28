@@ -30,6 +30,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.InterruptedIOException;
+import java.io.RandomAccessFile;
 import java.net.HttpURLConnection;
 import java.net.ProtocolException;
 import java.net.SocketException;
@@ -51,7 +52,17 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.zip.ZipFile;
@@ -75,6 +86,12 @@ final class ShareCodeApkRepository {
     private static final Charset UTF_8 = Charset.forName("UTF-8");
     private static final int MAX_RECONNECTS = 3;
     private static final int RELEASE_PAGE_SIZE = 30;
+    static final long PARALLEL_MIN_BYTES = 4L * 1024 * 1024;
+    static final int PARALLEL_WORKERS = 4;
+    static final long PARALLEL_CHUNK_SMALL = 2L * 1024 * 1024;
+    static final long PARALLEL_CHUNK_LARGE = 4L * 1024 * 1024;
+    private static final int CHUNK_STATE_MAGIC = 0x47544348; // "GTCH"
+    private static final int CHUNK_STATE_VERSION = 1;
     private static final Pattern GITHUB_URL_PREFIX = Pattern.compile(
             "^(?:(https?|htps):/{1,2})?(?:www\\.)?(github\\.com|raw\\.githubusercontent\\.com)(?=/|:\\d+/)",
             Pattern.CASE_INSENSITIVE);
@@ -428,6 +445,11 @@ final class ShareCodeApkRepository {
     }
 
     static void download(Apk apk, File apkFile, Progress progress, List<URL> urls) throws IOException {
+        download(apk, apkFile, progress, urls, PARALLEL_MIN_BYTES, 0);
+    }
+
+    static void download(Apk apk, File apkFile, Progress progress, List<URL> urls,
+                         long parallelMinBytes, long chunkBytes) throws IOException {
         checkInterrupted();
         File directory = apkFile.getParentFile();
         if (!directory.isDirectory() && !directory.mkdirs() && !directory.isDirectory()) {
@@ -435,25 +457,39 @@ final class ShareCodeApkRepository {
         }
         File partial = new File(directory, apk.cacheKey + ".part");
         File etagFile = new File(directory, partial.getName() + ".etag");
+        File chunksFile = new File(directory, partial.getName() + ".chunks");
+        File chunksTmpFile = new File(directory, chunksFile.getName() + ".tmp");
         if (apkFile.isFile()) {
             // Cancellation may happen after the APK has been verified and saved.
             if (apkFile.length() == apk.size && (apk.checksum == null ? hasManifest(apkFile)
                     : apk.cacheKey.equals(readHash(apkFile, apk.size, apk.checksum)))) {
                 deleteCachedApk(partial);
                 deleteCachedApk(etagFile);
+                deleteChunkFiles(chunksFile, chunksTmpFile);
                 progress.update(100, apk.size);
                 return;
             }
             deleteCachedApk(apkFile);
         }
+        boolean[] parallelActive = new boolean[1];
         try {
             try {
-                transfer(apk, partial, etagFile, progress, urls);
+                boolean hasSequentialPartial = partial.isFile() && partial.length() > 0 && !chunksFile.isFile();
+                long effectiveChunk = chooseChunkSize(apk.size, chunkBytes);
+                long chunkCount = (apk.size + effectiveChunk - 1) / effectiveChunk;
+                if (!hasSequentialPartial && canDownloadParallel(apk, urls, parallelMinBytes)
+                        && chunkCount >= 2 && chunkCount <= Integer.MAX_VALUE) {
+                    transferParallel(apk, partial, chunksFile, chunksTmpFile, progress, urls.get(0),
+                            effectiveChunk, (int) chunkCount, parallelActive);
+                } else {
+                    transfer(apk, partial, etagFile, progress, urls);
+                }
             } catch (InvalidApk error) {
                 if (urls.size() == 1) throw error;
                 // A failed integrity check cannot identify which source supplied the bad bytes.
                 if (!partial.delete() && partial.exists()) throw error;
                 deleteCachedApk(etagFile);
+                deleteChunkFiles(chunksFile, chunksTmpFile);
                 progress.update(0, 0);
                 transfer(apk, partial, etagFile, progress, Collections.singletonList(urls.get(urls.size() - 1)));
             }
@@ -461,7 +497,15 @@ final class ShareCodeApkRepository {
             // Player downloads keep their prefix across network errors, even after the dialog closes.
             boolean canResume = error instanceof InterruptedIOException || canUseMirror(error)
                     || (PLAYER_CACHE_DIRECTORY.equals(directory.getName()) && !(error instanceof InvalidApk));
-            if (!canResume || partial.length() == 0) {
+            if (parallelActive[0] || chunksFile.isFile() || chunksTmpFile.isFile()) {
+                if (!canResume || error instanceof InvalidApk || !hasCompletedChunks(chunksFile, apk.size)) {
+                    deleteCachedApk(partial);
+                    deleteCachedApk(etagFile);
+                    deleteChunkFiles(chunksFile, chunksTmpFile);
+                } else {
+                    deleteCachedApk(chunksTmpFile);
+                }
+            } else if (!canResume || partial.length() == 0) {
                 deleteCachedApk(partial);
                 deleteCachedApk(etagFile);
             }
@@ -471,7 +515,25 @@ final class ShareCodeApkRepository {
         // Publish the .apk path only after the complete download has been verified.
         if (!partial.renameTo(apkFile)) throw new IOException("Cannot save the verified APK");
         deleteCachedApk(etagFile);
+        deleteChunkFiles(chunksFile, chunksTmpFile);
         progress.update(100, apk.size);
+    }
+
+    private static boolean canDownloadParallel(Apk apk, List<URL> urls, long parallelMinBytes) {
+        return apk.checksum != null && parallelMinBytes > 0 && apk.size >= parallelMinBytes
+                && urls.size() == 1 && !GitHubMirrors.isMirror(urls.get(0).toString());
+    }
+
+    private static long chooseChunkSize(long size, long requestedChunkBytes) {
+        if (requestedChunkBytes > 0) return requestedChunkBytes;
+        if (size > 64L * 1024 * 1024) return PARALLEL_CHUNK_LARGE;
+        if (size >= 8L * 1024 * 1024) return PARALLEL_CHUNK_SMALL;
+        return Math.max(1024L * 1024L, (size + PARALLEL_WORKERS - 1) / PARALLEL_WORKERS);
+    }
+
+    private static void deleteChunkFiles(File chunksFile, File chunksTmpFile) {
+        deleteCachedApk(chunksFile);
+        deleteCachedApk(chunksTmpFile);
     }
 
     static File completedFile(File cache, String key) {
@@ -535,7 +597,8 @@ final class ShareCodeApkRepository {
     private static void clearDownloads(File directory, String keepKey) {
         File[] files = directory.listFiles((parent, name) ->
                 (keepKey == null || !name.startsWith(keepKey + "."))
-                        && (name.endsWith(".apk") || name.endsWith(".part") || name.endsWith(".part.etag")));
+                        && (name.endsWith(".apk") || name.endsWith(".part") || name.endsWith(".part.etag")
+                        || name.endsWith(".part.chunks") || name.endsWith(".part.chunks.tmp")));
         if (files == null) return;
         for (File file : files) deleteCachedApk(file);
     }
@@ -647,6 +710,535 @@ final class ShareCodeApkRepository {
                 digest.update(buffer, 0, count);
             }
             return received == size;
+        }
+    }
+
+    private static void transferParallel(Apk apk, File file, File chunksFile, File chunksTmpFile,
+                                         Progress progress, URL url, long chunkSize, int chunkCount,
+                                         boolean[] parallelActive) throws IOException {
+        ChunkState state = null;
+        if (chunksFile.isFile() && file.isFile() && file.length() == apk.size) {
+            ChunkState saved = readChunkState(chunksFile);
+            if (saved != null && saved.matches(apk.size, chunkSize, chunkCount)) {
+                state = saved;
+            }
+        }
+        if (state == null && (chunksFile.isFile() || chunksTmpFile.isFile() || file.isFile())) {
+            deleteCachedApk(file);
+            deleteChunkFiles(chunksFile, chunksTmpFile);
+        }
+
+        long chunk0End = Math.min(chunkSize, apk.size);
+        HttpURLConnection probeConnection = null;
+        HttpResponse probeResponse = null;
+        long probeEnd = 0;
+        boolean startedFromProbe = false;
+        try {
+            if (state == null) {
+                int probeReconnects = 0;
+                while (true) {
+                    checkInterrupted();
+                    HttpURLConnection connection = null;
+                    HttpResponse response = null;
+                    boolean keepOpen = false;
+                    try {
+                        connection = connect(url);
+                        connection.setRequestProperty("Accept-Encoding", "identity");
+                        if (url.toString().startsWith(PLAYTV_ASSETS)) {
+                            connection.setRequestProperty("Accept", "application/octet-stream");
+                        }
+                        connection.setRequestProperty("Range", "bytes=0-" + (chunk0End - 1));
+                        response = new HttpResponse(connection);
+                        int status = response.status();
+                        if (status == HttpURLConnection.HTTP_OK) {
+                            String contentType = connection.getContentType();
+                            if (isHtml(contentType) || (contentType != null && contentType.contains("json"))) {
+                                throw new GitHubUnavailable("Download returned a page or metadata instead of an APK");
+                            }
+                            MessageDigest digest = apk.checksum.start(apk.size);
+                            byte[] buffer = new byte[64 * 1024];
+                            try (InputStream input = response.takeBody();
+                                 FileOutputStream output = new FileOutputStream(file, false)) {
+                                copyResponse(input, output, digest, buffer, 0, apk.size, apk.size, progress);
+                            }
+                            checkInterrupted();
+                            if (file.length() != apk.size
+                                    || !apk.cacheKey.equals(UpdatePackage.hex(digest.digest()))) {
+                                throw new InvalidApk("APK does not match the GitHub listing");
+                            }
+                            return;
+                        }
+                        if (status == HttpURLConnection.HTTP_PARTIAL) {
+                            long end = rangeEndWithin(connection.getHeaderField("Content-Range"), 0, chunk0End, apk.size);
+                            if (end < 0) throw new InvalidApk("Unexpected APK Content-Range");
+                            String contentType = connection.getContentType();
+                            if (isHtml(contentType) || (contentType != null && contentType.contains("json"))) {
+                                throw new GitHubUnavailable("Download returned a page or metadata instead of an APK");
+                            }
+                            String etag = strongEtag(connection.getHeaderField("ETag"));
+                            parallelActive[0] = true;
+                            try (RandomAccessFile raf = new RandomAccessFile(file, "rw")) {
+                                raf.setLength(apk.size);
+                            }
+                            state = new ChunkState(apk.size, chunkSize, chunkCount, etag);
+                            writeChunkState(chunksFile, chunksTmpFile, state);
+                            probeConnection = connection;
+                            probeResponse = response;
+                            probeEnd = end;
+                            startedFromProbe = true;
+                            keepOpen = true;
+                            break;
+                        }
+                        if (status == HttpURLConnection.HTTP_CLIENT_TIMEOUT
+                                || status == HttpURLConnection.HTTP_GATEWAY_TIMEOUT) {
+                            throw new SocketTimeoutException("APK download HTTP " + status);
+                        }
+                        throw githubHttpError("APK download", status);
+                    } catch (IOException error) {
+                        checkInterrupted();
+                        if (parallelActive[0] || probeReconnects >= MAX_RECONNECTS || !isReconnectable(error)) {
+                            throw error;
+                        }
+                    } finally {
+                        if (!keepOpen) {
+                            if (response != null) response.close();
+                            if (connection != null) connection.disconnect();
+                        }
+                    }
+                    progress.reconnecting(++probeReconnects, MAX_RECONNECTS);
+                    sleepBackoff(probeReconnects);
+                }
+            } else {
+                parallelActive[0] = true;
+            }
+
+            long[] chunkHighWater = new long[chunkCount];
+            long completedBytes = 0;
+            ConcurrentLinkedQueue<Integer> queue = new ConcurrentLinkedQueue<>();
+            for (int i = 0; i < chunkCount; i++) {
+                long len = chunkEnd(i, chunkSize, apk.size) - chunkStart(i, chunkSize);
+                if (state.done[i] == 1) {
+                    chunkHighWater[i] = len;
+                    completedBytes += len;
+                } else if (!startedFromProbe || i != 0) {
+                    queue.add(i);
+                }
+            }
+            AtomicLong totalReceived = new AtomicLong(completedBytes);
+            AtomicInteger lastPercent = new AtomicInteger(-1);
+            if (completedBytes > 0) {
+                publishParallelProgress(completedBytes, apk.size, lastPercent, progress);
+            }
+
+            if (startedFromProbe || !queue.isEmpty()) {
+                ParallelContext ctx = new ParallelContext(apk, file, chunksFile, chunksTmpFile, url,
+                        state, chunkHighWater, totalReceived, lastPercent, progress, queue);
+                int maxWorkers = startedFromProbe
+                        ? Math.min(PARALLEL_WORKERS - 1, Math.max(0, chunkCount - 1))
+                        : Math.min(PARALLEL_WORKERS - 1, Math.max(0, queue.size() - 1));
+                ExecutorService executor = maxWorkers > 0 ? Executors.newFixedThreadPool(maxWorkers) : null;
+                List<Future<?>> futures = new ArrayList<>(maxWorkers);
+                try {
+                    if (executor != null) {
+                        for (int w = 0; w < maxWorkers; w++) {
+                            futures.add(executor.submit(() -> {
+                                try {
+                                    drainChunks(ctx);
+                                } catch (IOException error) {
+                                    ctx.fail(error, executor);
+                                } catch (RuntimeException error) {
+                                    ctx.fail(new IOException("Parallel chunk download failed", error), executor);
+                                }
+                            }));
+                        }
+                    }
+
+                    if (startedFromProbe) {
+                        ctx.activeConnections.add(probeConnection);
+                        try {
+                            long written = 0;
+                            IOException probeReadError = null;
+                            try (RandomAccessFile raf = new RandomAccessFile(file, "rw");
+                                 InputStream input = probeResponse.takeBody()) {
+                                written = copyRange(input, raf, 0, probeEnd, 0, chunk0End, ctx);
+                            } catch (IOException error) {
+                                probeReadError = error;
+                                written = ctx.chunkHighWater[0];
+                            } finally {
+                                ctx.activeConnections.remove(probeConnection);
+                                probeResponse.close();
+                                probeResponse = null;
+                                probeConnection.disconnect();
+                                probeConnection = null;
+                            }
+                            if (probeReadError != null) {
+                                if (ctx.cancelled.get() || Thread.currentThread().isInterrupted()
+                                        || !isReconnectable(probeReadError)) {
+                                    throw probeReadError;
+                                }
+                            }
+                            if (written < chunk0End) {
+                                downloadChunk(ctx, 0, written, chunk0End);
+                            } else {
+                                ctx.markDone(0);
+                            }
+                        } catch (IOException error) {
+                            ctx.fail(error, executor);
+                            throw error;
+                        }
+                    }
+
+                    drainChunks(ctx);
+
+                    for (Future<?> future : futures) {
+                        try {
+                            future.get();
+                        } catch (ExecutionException error) {
+                            Throwable cause = error.getCause();
+                            if (cause instanceof IOException) ctx.fail((IOException) cause, executor);
+                            else ctx.fail(new IOException("Parallel chunk download failed", cause), executor);
+                        } catch (InterruptedException error) {
+                            Thread.currentThread().interrupt();
+                            ctx.abort(executor);
+                        }
+                    }
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new InterruptedIOException();
+                    }
+                    IOException failed = ctx.firstError.get();
+                    if (failed != null) throw failed;
+                } catch (IOException error) {
+                    ctx.fail(error, executor);
+                    if (Thread.currentThread().isInterrupted()) {
+                        throw new InterruptedIOException();
+                    }
+                    IOException failed = ctx.firstError.get();
+                    throw failed != null ? failed : error;
+                } finally {
+                    ctx.abortConnections();
+                    if (executor != null) {
+                        executor.shutdownNow();
+                        try {
+                            executor.awaitTermination(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException ignored) {
+                            Thread.currentThread().interrupt();
+                        }
+                    }
+                }
+            }
+        } finally {
+            if (probeResponse != null) probeResponse.close();
+            if (probeConnection != null) probeConnection.disconnect();
+        }
+
+        checkInterrupted();
+        if (file.length() != apk.size
+                || !apk.cacheKey.equals(readHash(file, apk.size, apk.checksum))) {
+            throw new InvalidApk("APK does not match the GitHub listing");
+        }
+    }
+
+    private static void drainChunks(ParallelContext ctx) throws IOException {
+        Integer index;
+        while ((index = ctx.queue.poll()) != null) {
+            if (ctx.cancelled.get() || Thread.currentThread().isInterrupted()) {
+                throw new InterruptedIOException();
+            }
+            long start = chunkStart(index, ctx.state.chunkSize);
+            long end = chunkEnd(index, ctx.state.chunkSize, ctx.apk.size);
+            downloadChunk(ctx, index, start, end);
+        }
+    }
+
+    private static void downloadChunk(ParallelContext ctx, int index, long pos, long chunkEnd) throws IOException {
+        long chunkStart = chunkStart(index, ctx.state.chunkSize);
+        int reconnects = 0;
+        try (RandomAccessFile raf = new RandomAccessFile(ctx.file, "rw")) {
+            while (pos < chunkEnd) {
+                if (ctx.cancelled.get() || Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedIOException();
+                }
+                long before = pos;
+                HttpURLConnection connection = null;
+                HttpResponse response = null;
+                try {
+                    connection = connect(ctx.url);
+                    ctx.activeConnections.add(connection);
+                    connection.setRequestProperty("Accept-Encoding", "identity");
+                    if (ctx.url.toString().startsWith(PLAYTV_ASSETS)) {
+                        connection.setRequestProperty("Accept", "application/octet-stream");
+                    }
+                    connection.setRequestProperty("Range", "bytes=" + pos + "-" + (chunkEnd - 1));
+                    if (ctx.state.etag != null) {
+                        connection.setRequestProperty("If-Range", ctx.state.etag);
+                    }
+                    response = new HttpResponse(connection);
+                    int status = response.status();
+                    if (status == HttpURLConnection.HTTP_OK) {
+                        throw new InvalidApk("APK changed during download");
+                    }
+                    if (status == HttpURLConnection.HTTP_PARTIAL) {
+                        long expectedEnd = rangeEndWithin(connection.getHeaderField("Content-Range"),
+                                pos, chunkEnd, ctx.apk.size);
+                        if (expectedEnd < 0) {
+                            throw new InvalidApk("Unexpected APK Content-Range");
+                        }
+                        String etag = connection.getHeaderField("ETag");
+                        if (ctx.state.etag != null && etag != null && !ctx.state.etag.equals(etag)) {
+                            throw new InvalidApk("APK changed during download");
+                        }
+                        String contentType = connection.getContentType();
+                        if (isHtml(contentType) || (contentType != null && contentType.contains("json"))) {
+                            throw new GitHubUnavailable("Download returned a page or metadata instead of an APK");
+                        }
+                        try (InputStream input = response.takeBody()) {
+                            pos = copyRange(input, raf, pos, expectedEnd, chunkStart, chunkEnd, ctx);
+                        }
+                        if (pos > before) reconnects = 0;
+                        continue;
+                    }
+                    if (status == HttpURLConnection.HTTP_CLIENT_TIMEOUT
+                            || status == HttpURLConnection.HTTP_GATEWAY_TIMEOUT) {
+                        throw new SocketTimeoutException("APK download HTTP " + status);
+                    }
+                    throw githubHttpError("APK download", status);
+                } catch (IOException error) {
+                    if (ctx.cancelled.get() || Thread.currentThread().isInterrupted()) {
+                        throw new InterruptedIOException();
+                    }
+                    pos = chunkStart + ctx.chunkHighWater[index];
+                    if (pos > before) reconnects = 0;
+                    if (reconnects >= MAX_RECONNECTS || !isReconnectable(error)) {
+                        throw error;
+                    }
+                } finally {
+                    if (response != null) response.close();
+                    if (connection != null) {
+                        ctx.activeConnections.remove(connection);
+                        connection.disconnect();
+                    }
+                }
+                if (ctx.cancelled.get() || Thread.currentThread().isInterrupted()) {
+                    throw new InterruptedIOException();
+                }
+                ctx.progress.reconnecting(++reconnects, MAX_RECONNECTS);
+                sleepBackoff(reconnects);
+            }
+        }
+        ctx.markDone(index);
+    }
+
+    private static long copyRange(InputStream input, RandomAccessFile raf, long startPos, long expectedEnd,
+                                  long chunkStart, long chunkEnd, ParallelContext ctx) throws IOException {
+        byte[] buffer = new byte[64 * 1024];
+        int chunkIndex = (int) (chunkStart / ctx.state.chunkSize);
+        long pos = startPos;
+        raf.seek(pos);
+        while (true) {
+            if (ctx.cancelled.get() || Thread.currentThread().isInterrupted()) {
+                throw new InterruptedIOException();
+            }
+            int count = input.read(buffer);
+            if (count == -1) {
+                if (pos != expectedEnd) throw new EOFException("Incomplete APK response");
+                return pos;
+            }
+            if (ctx.cancelled.get() || Thread.currentThread().isInterrupted()) {
+                throw new InterruptedIOException();
+            }
+            if (count > expectedEnd - pos || count > chunkEnd - pos) {
+                throw new InvalidApk("APK response exceeds the expected length");
+            }
+            raf.write(buffer, 0, count);
+            pos += count;
+            ctx.advanceChunk(chunkIndex, pos - chunkStart);
+        }
+    }
+
+    private static void publishParallelProgress(long received, long size, AtomicInteger lastPercent,
+                                                Progress progress) {
+        int percent = downloadPercent(received, size);
+        while (true) {
+            int previous = lastPercent.get();
+            if (percent <= previous) return;
+            if (lastPercent.compareAndSet(previous, percent)) {
+                progress.update(percent, Math.min(size, received));
+                return;
+            }
+        }
+    }
+
+    private static long chunkStart(int index, long chunkSize) {
+        return index * chunkSize;
+    }
+
+    private static long chunkEnd(int index, long chunkSize, long totalSize) {
+        return Math.min(totalSize, (index + 1L) * chunkSize);
+    }
+
+    private static void sleepBackoff(int reconnects) throws InterruptedIOException {
+        try {
+            Thread.sleep(500L << (reconnects - 1));
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new InterruptedIOException();
+        }
+    }
+
+    private static final class ParallelContext {
+        final Apk apk;
+        final File file;
+        final File chunksFile;
+        final File chunksTmpFile;
+        final URL url;
+        final ChunkState state;
+        final long[] chunkHighWater;
+        final AtomicLong totalReceived;
+        final AtomicInteger lastPercent;
+        final Progress progress;
+        final ConcurrentLinkedQueue<Integer> queue;
+        final Set<HttpURLConnection> activeConnections = Collections.newSetFromMap(new ConcurrentHashMap<>());
+        final AtomicBoolean cancelled = new AtomicBoolean();
+        final AtomicReference<IOException> firstError = new AtomicReference<>();
+        private final Object stateLock = new Object();
+        private final Object progressLock = new Object();
+
+        ParallelContext(Apk apk, File file, File chunksFile, File chunksTmpFile, URL url, ChunkState state,
+                        long[] chunkHighWater, AtomicLong totalReceived, AtomicInteger lastPercent,
+                        Progress progress, ConcurrentLinkedQueue<Integer> queue) {
+            this.apk = apk;
+            this.file = file;
+            this.chunksFile = chunksFile;
+            this.chunksTmpFile = chunksTmpFile;
+            this.url = url;
+            this.state = state;
+            this.chunkHighWater = chunkHighWater;
+            this.totalReceived = totalReceived;
+            this.lastPercent = lastPercent;
+            this.progress = progress;
+            this.queue = queue;
+        }
+
+        void advanceChunk(int index, long bytesInChunk) {
+            synchronized (progressLock) {
+                long prev = chunkHighWater[index];
+                if (bytesInChunk > prev) {
+                    chunkHighWater[index] = bytesInChunk;
+                    long total = totalReceived.addAndGet(bytesInChunk - prev);
+                    publishParallelProgress(total, apk.size, lastPercent, progress);
+                }
+            }
+        }
+
+        void markDone(int index) throws IOException {
+            synchronized (stateLock) {
+                if (firstError.get() instanceof InvalidApk) return;
+                state.done[index] = 1;
+                writeChunkState(chunksFile, chunksTmpFile, state);
+            }
+        }
+
+        void fail(IOException error, ExecutorService executor) {
+            firstError.compareAndSet(null, error);
+            abort(executor);
+        }
+
+        void abort(ExecutorService executor) {
+            cancelled.set(true);
+            if (executor != null) executor.shutdownNow();
+            abortConnections();
+        }
+
+        void abortConnections() {
+            for (HttpURLConnection connection : activeConnections) {
+                try {
+                    connection.disconnect();
+                } catch (RuntimeException ignored) {
+                    // Best-effort abort to wake blocked reads.
+                }
+            }
+        }
+    }
+
+    private static final class ChunkState {
+        final long size;
+        final long chunkSize;
+        final int chunkCount;
+        final String etag;
+        final byte[] done;
+
+        ChunkState(long size, long chunkSize, int chunkCount, String etag) {
+            this(size, chunkSize, chunkCount, etag, new byte[chunkCount]);
+        }
+
+        ChunkState(long size, long chunkSize, int chunkCount, String etag, byte[] done) {
+            this.size = size;
+            this.chunkSize = chunkSize;
+            this.chunkCount = chunkCount;
+            this.etag = etag;
+            this.done = done;
+        }
+
+        boolean matches(long expectedSize, long expectedChunkSize, int expectedChunkCount) {
+            return size == expectedSize && chunkSize == expectedChunkSize && chunkCount == expectedChunkCount;
+        }
+
+        boolean hasCompleted() {
+            for (byte flag : done) {
+                if (flag == 1) return true;
+            }
+            return false;
+        }
+    }
+
+    private static boolean hasCompletedChunks(File chunksFile, long expectedSize) {
+        ChunkState state = readChunkState(chunksFile);
+        return state != null && state.size == expectedSize && state.hasCompleted();
+    }
+
+    private static ChunkState readChunkState(File file) {
+        if (!file.isFile()) return null;
+        try (DataInputStream input = new DataInputStream(new FileInputStream(file))) {
+            int magic = input.readInt();
+            int version = input.readInt();
+            long size = input.readLong();
+            long chunkSize = input.readLong();
+            int chunkCount = input.readInt();
+            String rawEtag = input.readUTF();
+            if (magic != CHUNK_STATE_MAGIC || version != CHUNK_STATE_VERSION
+                    || size <= 0 || chunkSize <= 0 || chunkCount < 2) {
+                return null;
+            }
+            long expectedCount = (size + chunkSize - 1) / chunkSize;
+            if (expectedCount != chunkCount) return null;
+            byte[] done = new byte[chunkCount];
+            input.readFully(done);
+            for (byte flag : done) {
+                if (flag != 0 && flag != 1) return null;
+            }
+            return new ChunkState(size, chunkSize, chunkCount, strongEtag(rawEtag), done);
+        } catch (IOException error) {
+            return null;
+        }
+    }
+
+    private static void writeChunkState(File target, File temp, ChunkState state) throws IOException {
+        try (DataOutputStream output = new DataOutputStream(new FileOutputStream(temp, false))) {
+            output.writeInt(CHUNK_STATE_MAGIC);
+            output.writeInt(CHUNK_STATE_VERSION);
+            output.writeLong(state.size);
+            output.writeLong(state.chunkSize);
+            output.writeInt(state.chunkCount);
+            output.writeUTF(state.etag == null ? "" : state.etag);
+            output.write(state.done);
+            output.flush();
+        }
+        if (!temp.renameTo(target)) {
+            target.delete();
+            if (!temp.renameTo(target)) {
+                deleteCachedApk(temp);
+                throw new IOException("Cannot save chunk download state");
+            }
         }
     }
 
@@ -798,11 +1390,16 @@ final class ShareCodeApkRepository {
 
     /** Returns the exclusive end offset, or -1 when the response is incompatible with the saved bytes. */
     private static long rangeEnd(String contentRange, long offset, long size) {
+        return rangeEndWithin(contentRange, offset, size, size);
+    }
+
+    /** Returns the exclusive end offset within {@code maxEndExclusive}, or -1 when incompatible. */
+    private static long rangeEndWithin(String contentRange, long offset, long maxEndExclusive, long size) {
         Matcher range = CONTENT_RANGE.matcher(String.valueOf(contentRange));
         if (range.matches()) {
             try {
                 long end = Long.parseLong(range.group(2));
-                if (Long.parseLong(range.group(1)) == offset && end >= offset && end < size
+                if (Long.parseLong(range.group(1)) == offset && end >= offset && end < maxEndExclusive
                         && Long.parseLong(range.group(3)) == size) {
                     return end + 1;
                 }
