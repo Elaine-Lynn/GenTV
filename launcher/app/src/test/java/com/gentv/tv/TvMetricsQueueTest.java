@@ -497,4 +497,15 @@ public class TvMetricsQueueTest {
         JSONObject body(int index) throws Exception { return new JSONObject(requests.get(index)); }
         JSONArray events(int index) throws Exception { return body(index).getJSONArray("events"); }
     }
+
+    @Test public void constructorAvoidsDesugaredSecondaryDexTypesForPreLollipopApplicationVerification() {
+        for (java.lang.reflect.Constructor<?> ctor : TvMetricsQueue.class.getDeclaredConstructors()) {
+            for (Class<?> param : ctor.getParameterTypes()) {
+                String name = param.getName();
+                assertFalse("Application.onCreate must not synthesize pre-MultiDex lambdas for " + name,
+                        name.startsWith("java.util.function.") || name.startsWith("java.time.")
+                                || name.startsWith("java.nio.file."));
+            }
+        }
+    }
 }

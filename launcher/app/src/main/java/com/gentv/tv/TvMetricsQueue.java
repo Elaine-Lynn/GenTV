@@ -13,8 +13,6 @@ import java.util.Locale;
 import java.util.TimeZone;
 import java.util.UUID;
 import java.util.concurrent.Executor;
-import java.util.function.DoubleSupplier;
-import java.util.function.LongSupplier;
 import java.util.logging.Logger;
 
 /** Owns the queue and retry state on one worker while POSTs run on the network executor. */
@@ -28,6 +26,9 @@ final class TvMetricsQueue {
     interface Transport { Response post(byte[] body) throws IOException; }
     /** Schedules on the queue worker and returns a cancellation action. */
     interface Wakeup { Runnable schedule(Runnable task, long delayMs); }
+    /** Local functional interfaces keep Application (TvMetrics) free of secondary-dex desugared types on API 17-20. */
+    interface Clock { long now(); }
+    interface Jitter { double next(); }
 
     static final class Response {
         final int status;
@@ -49,9 +50,9 @@ final class TvMetricsQueue {
     private final Wakeup wakeup;
     private final Executor network;
     private final Transport transport;
-    private final LongSupplier wallTime;
-    private final LongSupplier elapsedTime;
-    private final DoubleSupplier jitter;
+    private final Clock wallTime;
+    private final Clock elapsedTime;
+    private final Jitter jitter;
     private final ArrayDeque<TvMetricsStore.Batch> outstanding = new ArrayDeque<>();
     private TvMetricsStore store;
     private TvMetricsStore.Envelope envelope;
@@ -63,7 +64,7 @@ final class TvMetricsQueue {
     private long wakeupAt;
 
     TvMetricsQueue(QueueFile file, SessionMetadata metadata, Executor worker, Wakeup wakeup, Executor network,
-                   Transport transport, LongSupplier wallTime, LongSupplier elapsedTime, DoubleSupplier jitter) {
+                   Transport transport, Clock wallTime, Clock elapsedTime, Jitter jitter) {
         this.file = file;
         this.metadata = metadata;
         this.worker = worker;
@@ -118,7 +119,7 @@ final class TvMetricsQueue {
     }
 
     private void flush(boolean afterRejection) {
-        long now = wallTime.getAsLong();
+        long now = wallTime.now();
         store.expire(now);
         try {
             store.save();
@@ -134,7 +135,7 @@ final class TvMetricsQueue {
         if (sending) return;
 
         TvMetricsStore.Batch next = nextOutstanding();
-        long elapsed = elapsedTime.getAsLong();
+        long elapsed = elapsedTime.now();
         long batchDelay = next != null || afterRejection ? 0 : store.delayUntilDue(now);
         long delay = Math.max(retryAt - elapsed, batchDelay);
         if (delay > 0) {
@@ -202,12 +203,12 @@ final class TvMetricsQueue {
             }
         } else {
             outstanding.addFirst(batch);
-            long retryAfter = retryAfterMillis(response.retryAfter, wallTime.getAsLong());
+            long retryAfter = retryAfterMillis(response.retryAfter, wallTime.now());
             long baseDelay = RETRY_SECONDS[failures] * 1000L;
             // A zero or elapsed Retry-After still yields briefly before another automatic attempt.
             long delay = retryAfter >= 0 ? Math.max(1000L, retryAfter)
-                    : Math.min(MAX_RETRY_MS, baseDelay + (long) (baseDelay * 0.2 * jitter.getAsDouble()));
-            retryAt = elapsedTime.getAsLong() + delay;
+                    : Math.min(MAX_RETRY_MS, baseDelay + (long) (baseDelay * 0.2 * jitter.next()));
+            retryAt = elapsedTime.now() + delay;
             failures = Math.min(failures + 1, RETRY_SECONDS.length - 1);
         }
         flush(rejected);
