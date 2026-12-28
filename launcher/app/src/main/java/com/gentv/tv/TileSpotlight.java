@@ -11,6 +11,8 @@ import android.view.ViewParent;
 
 /** A full-resolution copy of the card and its sibling label, with no other tile pixels. */
 final class TileSpotlight {
+    static final int BLUR_SAMPLE = 8;
+    static final int BLUR_RADIUS = 14;
     private static final float SCALE = 1.04f;
     private final Bitmap bitmap;
     private final int x, y;
@@ -24,6 +26,11 @@ final class TileSpotlight {
         this.y = y;
         this.content = content;
         this.centerY = centerY;
+    }
+
+    static boolean blurEnabled(int sdk, boolean animations) {
+        // The backdrop is a still frame, so animation speed and advanced effects do not affect it.
+        return sdk >= 21 && animations;
     }
 
     static TileSpotlight capture(View card, float density) {

@@ -5,6 +5,7 @@ import org.junit.Test;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
@@ -71,12 +72,72 @@ public class AppMenuDialogTest {
         assertTrue(source("MainActivity").contains("manageSystemFolder(null);"));
     }
 
+    @Test public void defaultMotionEnablesSpotlightBlurWithoutAdvancedEffects() throws Exception {
+        String defaults = read("src/main/res/values/config.xml");
+        assertTrue(defaults.contains("<bool name=\"animations\">true</bool>"));
+        assertTrue(defaults.contains("<bool name=\"advanced_effects\">false</bool>"));
+        assertTrue(TileSpotlight.blurEnabled(28, true));
+        assertTrue(TileSpotlight.blurEnabled(21, true));
+        assertTrue(TileSpotlight.blurEnabled(34, true));
+        assertFalse(TileSpotlight.blurEnabled(28, false));
+        assertFalse(TileSpotlight.blurEnabled(20, true));
+        assertTrue(source("AppMenuDialog").contains("DialogBackdrop.spotlight(layer, source, layer::setFrame)"));
+        assertTrue(source("DialogBackdrop").contains("TileSpotlight.blurEnabled(Build.VERSION.SDK_INT, config.animations)"));
+    }
+
+    @Test public void spotlightBlurSoftensEdgesWellPastTheRegularDialogRadius() {
+        int width = DialogBlur.sampleSize(1920, TileSpotlight.BLUR_SAMPLE);
+        assertEquals(240, width);
+        assertEquals(135, DialogBlur.sampleSize(1080, TileSpotlight.BLUR_SAMPLE));
+        int[] edge = new int[width];
+        Arrays.fill(edge, 0, width / 2, 0xFF000000);
+        Arrays.fill(edge, width / 2, width, 0xFFFFFFFF);
+        DialogBlur.blur(edge, width, 1, TileSpotlight.BLUR_RADIUS);
+        assertEquals(0xFF000000, edge[105]);
+        assertEquals(0xFF0B0B0B, edge[109]);
+        assertEquals(0xFFF3F3F3, edge[130]);
+        assertEquals(0xFFFFFFFF, edge[134]);
+    }
+
+    @Test public void closingReleasesTheDisplayedFrameAndDiscardsAnyLateCapture() {
+        List<String> displayed = new ArrayList<>();
+        List<String> discarded = new ArrayList<>();
+        DialogBlur.Snapshot<String> snapshot = new DialogBlur.Snapshot<>(displayed::add, discarded::add);
+        int stale = snapshot.begin();
+        int current = snapshot.begin();
+        snapshot.finish(stale, "superseded", true);
+        snapshot.finish(current, "shown", true);
+        snapshot.finish(snapshot.begin(), "failed", false);
+        int pending = snapshot.begin();
+        snapshot.close();
+        snapshot.close();
+        assertFalse(snapshot.isCurrent(pending));
+        snapshot.finish(pending, "late", true);
+        assertEquals(Arrays.asList("shown", null), displayed);
+        assertEquals(Arrays.asList("superseded", "failed", "late"), discarded);
+    }
+
+    @Test public void fullscreenBackdropDrawsBelowTheSharpTileAndMenuAndClearsOnDetach() throws Exception {
+        String menu = source("AppMenuDialog");
+        assertTrue(menu.contains("window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)"));
+        assertTrue(menu.contains("addView(sheet)"));
+        int blur = menu.indexOf("frame.draw(this, canvas, bounds, 0, artwork)");
+        int scrim = menu.indexOf("canvas.drawColor(", blur);
+        int tile = menu.indexOf("spotlight.draw(canvas", scrim);
+        assertTrue(blur >= 0 && scrim > blur && tile > scrim);
+        assertTrue(menu.contains("spotlight = null;\n            setFrame(null);"));
+        assertTrue(menu.contains("onDetachedFromWindow() {\n            release();"));
+    }
+
     private static FolderSheet.Row row(boolean destructive) {
         return new FolderSheet.Row(null, true, "App action", null, destructive);
     }
 
     private static String source(String type) throws Exception {
-        return new String(Files.readAllBytes(Paths.get("src/main/java/com/gentv/tv", type + ".java")),
-                StandardCharsets.UTF_8);
+        return read("src/main/java/com/gentv/tv/" + type + ".java");
+    }
+
+    private static String read(String path) throws Exception {
+        return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
     }
 }

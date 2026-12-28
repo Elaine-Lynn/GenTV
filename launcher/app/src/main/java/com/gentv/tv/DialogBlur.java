@@ -1,5 +1,7 @@
 package com.gentv.tv;
 
+import java.util.function.Consumer;
+
 /** Geometry and the two separable triangular passes of StackBlur. No Android dependencies. */
 final class DialogBlur {
     static final int SAMPLE = 11;
@@ -36,8 +38,45 @@ final class DialogBlur {
         }
     }
 
+    /** Publishes only the current frame and discards late captures after the panel is closed. */
+    static final class Snapshot<T> {
+        private final Consumer<T> display;
+        private final Consumer<T> discard;
+        private int generation;
+        private boolean closed;
+
+        Snapshot(Consumer<T> display, Consumer<T> discard) {
+            this.display = display;
+            this.discard = discard;
+        }
+
+        int begin() { return ++generation; }
+
+        boolean isCurrent(int ticket) { return !closed && ticket == generation; }
+
+        void finish(int ticket, T frame, boolean success) {
+            if (success && isCurrent(ticket)) display.accept(frame);
+            else discard.accept(frame);
+        }
+
+        void clear() {
+            generation++;
+            display.accept(null);
+        }
+
+        void close() {
+            if (closed) return;
+            closed = true;
+            clear();
+        }
+    }
+
     static int sampleSize(int pixels) {
-        return Math.max(1, (pixels + SAMPLE - 1) / SAMPLE);
+        return sampleSize(pixels, SAMPLE);
+    }
+
+    static int sampleSize(int pixels, int sample) {
+        return Math.max(1, (pixels + sample - 1) / sample);
     }
 
     /** Intersect a screen-space source with drawable bounds, returning drawable-local coordinates. */
@@ -52,6 +91,12 @@ final class DialogBlur {
     }
 
     static void blur(int[] pixels, int width, int height) {
+        blur(pixels, width, height, RADIUS);
+    }
+
+    static void blur(int[] pixels, int width, int height, int radius) {
+        // Each channel's maximum weighted sum must fit in its 16-bit lane.
+        if (radius < 0 || radius > 15) throw new IllegalArgumentException("StackBlur radius must be 0–15");
         // Use premultiplied channels so transparent pixels in a translucent host cannot darken the sample.
         long[] input = new long[pixels.length];
         long[] scratch = new long[pixels.length];
@@ -63,8 +108,8 @@ final class DialogBlur {
             long b = (pixel & 255) * a / 255;
             input[i] = ((long) a << 48) | (r << 32) | (g << 16) | b;
         }
-        pass(input, scratch, width, height, 1, width);
-        pass(scratch, input, height, width, width, 1);
+        pass(input, scratch, width, height, 1, width, radius);
+        pass(scratch, input, height, width, width, 1, radius);
         for (int i = 0; i < pixels.length; i++) {
             long pixel = input[i];
             int a = (int) (pixel >>> 48);
@@ -79,14 +124,14 @@ final class DialogBlur {
         }
     }
 
-    private static void pass(long[] input, long[] output, int length, int lines, int step, int lineStep) {
-        int divisor = (RADIUS + 1) * (RADIUS + 1);
+    private static void pass(long[] input, long[] output, int length, int lines, int step, int lineStep, int radius) {
+        int divisor = (radius + 1) * (radius + 1);
         for (int line = 0; line < lines; line++) {
             int start = line * lineStep;
             long weighted = 0, incoming = 0, outgoing = 0;
-            for (int j = -RADIUS; j <= RADIUS + 1; j++) {
+            for (int j = -radius; j <= radius + 1; j++) {
                 long sample = sample(input, start, step, length, j);
-                if (j <= RADIUS) weighted += sample * (RADIUS + 1 - Math.abs(j));
+                if (j <= radius) weighted += sample * (radius + 1 - Math.abs(j));
                 if (j <= 0) outgoing += sample;
                 else incoming += sample;
             }
@@ -98,8 +143,8 @@ final class DialogBlur {
                         | (weighted & 65535) / divisor;
                 weighted += incoming - outgoing;
                 long middle = sample(input, start, step, length, x + 1);
-                incoming += sample(input, start, step, length, x + RADIUS + 2) - middle;
-                outgoing += middle - sample(input, start, step, length, x - RADIUS);
+                incoming += sample(input, start, step, length, x + radius + 2) - middle;
+                outgoing += middle - sample(input, start, step, length, x - radius);
             }
         }
     }

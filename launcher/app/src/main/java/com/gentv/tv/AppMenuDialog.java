@@ -117,7 +117,7 @@ final class AppMenuDialog extends TvDialog {
     @Override protected void onStart() {
         Window source = DialogBackdrop.hostWindow(host);
         super.onStart();
-        backdrop = DialogBackdrop.snapshot(layer, source, layer::setFrame);
+        backdrop = DialogBackdrop.spotlight(layer, source, layer::setFrame);
     }
 
     @Override protected void onStop() {
@@ -280,7 +280,7 @@ final class AppMenuDialog extends TvDialog {
 
         @Override protected void onDraw(Canvas canvas) {
             if (frame != null) frame.draw(this, canvas, bounds, 0, artwork);
-            canvas.drawColor(0x90090B14);
+            canvas.drawColor(frame == null ? 0x90090B14 : 0x57080A10);
             if (anchored && spotlight != null) spotlight.draw(canvas, origin[0], origin[1], artwork);
             // A soft panel shadow on both legacy and hardware canvases.
             shadow.setColor(0x19000000);
