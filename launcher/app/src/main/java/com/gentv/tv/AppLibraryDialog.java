@@ -47,7 +47,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import java.util.function.Predicate;
 
-/** On-demand installed-app picker. Uses the launcher's glass resources; no backdrop capture or blur. */
+/** On-demand installed-app picker with a glass shelf and an anchored action menu. */
 final class AppLibraryDialog {
     /**
      * The catalogue, the labels and the icons load here, off the UI thread: each label and icon opens the app's
@@ -597,7 +597,7 @@ final class AppLibraryDialog {
                 panelLocation[0] + panel.getWidth(), panelLocation[1] + panel.getHeight());
         int x = Math.max(screen.left + dp(12), Math.min(location[0] + anchor.getWidth() - dp(12), screen.right - menuWidth - dp(12)));
         int y = Math.max(screen.top + dp(12), Math.min(location[1] + dp(8), screen.bottom - menuPanel.getMeasuredHeight() - dp(12)));
-        QuickSettingsGlass.frostBehind(menuPanel, QuickSettingsGlass.MENU_RADIUS, panel);
+        menuPanel.setBackground(QuickSettingsGlass.panelSurface(activity, QuickSettingsGlass.MENU_RADIUS));
         menu.showAtLocation(activity.getWindow().getDecorView(), Gravity.TOP | Gravity.START, x, y);
         rows.getChildAt(0).requestFocus();
     }

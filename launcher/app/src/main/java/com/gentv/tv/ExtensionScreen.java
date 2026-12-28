@@ -115,13 +115,19 @@ class ExtensionScreen extends FrameLayout {
     final class Cover extends ImageView {
         private final int width, height, pad = px(15);
         private final Drawable placeholder;
+        private StoreEntry entry;
         private boolean remoteReady;
+        private boolean localReady;
         private final ListArtworkRequests.Binding<Bitmap> remote = new ListArtworkRequests.Binding<>(bitmap -> {
             remoteReady = true;
+            cancelLocal();
             applyCover(this, bitmap, bitmap.getWidth() > bitmap.getHeight() * 1.2f, pad);
         });
         private final ListArtworkRequests.Binding<InstalledArtwork> local = new ListArtworkRequests.Binding<>(art -> {
-            if (!remoteReady) applyCover(this, art.bitmap, art.banner, pad);
+            if (!remoteReady) {
+                localReady = true;
+                applyCover(this, art.bitmap, art.banner, pad);
+            }
         });
 
         Cover(int width, int height, int radius) {
@@ -136,16 +142,35 @@ class ExtensionScreen extends FrameLayout {
 
         void bind(StoreEntry entry) {
             reset();
-            page.loadCover(entry.iconUrl, 258, remote);
-            if (remoteReady || page.loadInstalledArtwork(entry, width, height, local)) return;
+            this.entry = entry;
             setCoverScale(this, false, pad);
             setImageDrawable(placeholder);
+            page.loadCover(entry.iconUrl, 258, remote);
+            if (getWindowToken() != null) loadLocal();
+        }
+
+        void loadLocal() {
+            if (entry != null && !remoteReady && !localReady) page.loadInstalledArtwork(entry, width, height, local);
+        }
+
+        private void cancelLocal() { local.reset(); }
+
+        @Override protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            loadLocal();
+        }
+
+        @Override protected void onDetachedFromWindow() {
+            cancelLocal();
+            super.onDetachedFromWindow();
         }
 
         void reset() {
             remote.reset();
-            local.reset();
+            cancelLocal();
+            entry = null;
             remoteReady = false;
+            localReady = false;
         }
     }
 

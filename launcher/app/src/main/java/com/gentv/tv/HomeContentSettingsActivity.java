@@ -163,7 +163,7 @@ public final class HomeContentSettingsActivity extends Activity {
     private final LruCache<String, Bitmap> screenshots = new ScreenshotCache();
     private final ListArtworkRequests<String, Bitmap> covers =
             new ListArtworkRequests<>(screenshots, imageLoader, imageResults::post);
-    private final ListArtworkRequests<String, InstalledArtwork> installedArtwork = new ListArtworkRequests<>(
+    private final ListArtworkRequests<String, InstalledArtwork> installedArtwork = ListArtworkRequests.local(
             new LruCache<String, InstalledArtwork>(4 * 1024 * 1024) {
                 @Override protected int sizeOf(String key, InstalledArtwork art) { return art.bitmap.getByteCount(); }
             }, localImageLoader, imageResults::post);
@@ -526,23 +526,28 @@ public final class HomeContentSettingsActivity extends Activity {
         String key = entry.installed.key() + ":" + version + ":" + width + "x" + height;
         Context app = getApplicationContext();
         return installedArtwork.load(key, target,
-                () -> readInstalledArtwork(app.getPackageManager(), component, width, height));
+                valid -> readInstalledArtwork(app.getPackageManager(), component, width, height, valid));
     }
 
     private static InstalledArtwork readInstalledArtwork(PackageManager pm, ComponentName component,
-                                                         int width, int height)
+                                                         int width, int height, ListArtworkRequests.Validity valid)
             throws PackageManager.NameNotFoundException {
         if (Build.VERSION.SDK_INT >= 20) {
             try {
                 Drawable banner = pm.getActivityBanner(component);
+                if (!valid.current()) return null;
                 if (banner == null) banner = pm.getApplicationBanner(component.getPackageName());
+                if (!valid.current()) return null;
                 Bitmap bitmap = ListArtwork.render(banner, width, height, true);
                 if (bitmap != null) return new InstalledArtwork(bitmap, true);
             } catch (Exception | LinkageError | OutOfMemoryError missing) {
                 // A missing or unreadable banner still has an app icon as a fallback.
             }
         }
-        Bitmap icon = ListArtwork.render(pm.getActivityIcon(component), width, height, false);
+        if (!valid.current()) return null;
+        Drawable drawable = pm.getActivityIcon(component);
+        if (!valid.current()) return null;
+        Bitmap icon = ListArtwork.render(drawable, width, height, false);
         return icon == null ? null : new InstalledArtwork(icon, false);
     }
 
@@ -798,8 +803,11 @@ public final class HomeContentSettingsActivity extends Activity {
     }
 
     private void prompt(String title, int reason, int action, Runnable confirm) {
+        boolean revoke = action == R.string.ext_action_revoke;
+        GlassInfoDialog.InitialAction focus = revoke
+                ? GlassInfoDialog.InitialAction.CANCEL : GlassInfoDialog.InitialAction.CONFIRM;
         Dialog prompt = GlassInfoDialog.confirm(this, title, getText(reason), action, R.string.watchdog_back,
-                action == R.string.ext_action_revoke, GlassInfoDialog.dismissThen(confirm));
+                revoke, focus, GlassInfoDialog.dismissThen(confirm));
         DialogSlot.show(this, detailOverlay, prompt);
     }
 

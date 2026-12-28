@@ -9,6 +9,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
@@ -55,7 +56,7 @@ final class OpenOnStartDialog {
     private final PackageManager packages;
     private final PageWorker iconWorker = new PageWorker(Executors.newSingleThreadExecutor(
             PageWorker.daemonThreads("open-on-start-icons")));
-    private final ListArtworkRequests<String, Bitmap> icons = new ListArtworkRequests<>(
+    private final ListArtworkRequests<String, Bitmap> icons = ListArtworkRequests.local(
             new LruCache<String, Bitmap>(512 * 1024) {
                 @Override protected int sizeOf(String key, Bitmap bitmap) { return bitmap.getByteCount(); }
             }, iconWorker, new Handler(Looper.getMainLooper())::post);
@@ -194,6 +195,14 @@ final class OpenOnStartDialog {
                 if (holder instanceof Row) ((Row) holder).bind(items.choiceAt(position));
             }
 
+            @Override public void onViewAttachedToWindow(@NonNull RecyclerView.ViewHolder holder) {
+                if (holder instanceof Row) ((Row) holder).requestIcon();
+            }
+
+            @Override public void onViewDetachedFromWindow(@NonNull RecyclerView.ViewHolder holder) {
+                if (holder instanceof Row) ((Row) holder).binding.reset();
+            }
+
             @Override public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
                 if (holder instanceof Row) ((Row) holder).reset();
             }
@@ -267,6 +276,7 @@ final class OpenOnStartDialog {
         private final StateListDrawable plainFill = QuickSettingsGlass.control(density, false, false);
         private final ListArtworkRequests.Binding<Bitmap> binding;
         private Choice choice;
+        private boolean iconReady;
 
         Row(boolean off) {
             super(new LinearLayout(activity));
@@ -294,7 +304,10 @@ final class OpenOnStartDialog {
                 icon.setBackground(badge);
                 CompatApi.imageTint(icon, ColorStateList.valueOf(INK));
             }
-            binding = new ListArtworkRequests.Binding<>(icon::setImageBitmap);
+            binding = new ListArtworkRequests.Binding<>(bitmap -> {
+                iconReady = true;
+                icon.setImageBitmap(bitmap);
+            });
             row.addView(icon, new LinearLayout.LayoutParams(dp(32), dp(32)));
 
             LinearLayout words = new LinearLayout(activity);
@@ -329,12 +342,20 @@ final class OpenOnStartDialog {
             row.setBackground(item.chosen ? checkedFill : plainFill);
             if (off) return;
             binding.reset();
+            iconReady = false;
+            icon.setImageDrawable(null);
+            if (row.getWindowToken() != null) requestIcon();
+        }
+
+        void requestIcon() {
+            if (off || iconReady || choice == null) return;
             int size = dp(32);
-            String pkg = item.pkg;
+            String pkg = choice.pkg;
             PackageManager pm = packages;
-            if (!icons.load(pkg, binding, () -> ListArtwork.render(pm.getApplicationIcon(pkg), size, size, false))) {
-                icon.setImageDrawable(null);
-            }
+            icons.load(pkg, binding, valid -> {
+                Drawable drawable = pm.getApplicationIcon(pkg);
+                return valid.current() ? ListArtwork.render(drawable, size, size, false) : null;
+            });
         }
 
         void reset() {
@@ -351,6 +372,7 @@ final class OpenOnStartDialog {
             subtitle.setTextColor(focused ? 0x99121418 : INK_SOFT);
             if (off) CompatApi.imageTint(icon, ColorStateList.valueOf(focused ? INK_DARK : INK));
             mark.setInverted(focused);
+            if (focused && row.getWindowToken() != null) requestIcon();
             QuickSettingsGlass.lift(row, focused, motion);
         }
     }

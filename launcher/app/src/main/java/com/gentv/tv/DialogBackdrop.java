@@ -25,6 +25,7 @@ import android.view.WindowManager;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.WeakHashMap;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -37,13 +38,15 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
     private static final int MAX_EDGE = 384;
     private static int pending;
     private static final ArrayList<WeakReference<TvDialog>> dialogs = new ArrayList<>();
+    private static final WeakHashMap<View, Boolean> blurPanels = new WeakHashMap<>();
 
     private final View panel;
     private final QuickSettingsGlass.GlassSurfaceDrawable surface;
     private final Window source;
     private final View sourceView;
     private int generation;
-    private Runnable removeBlurListener;
+    private final DialogBlur.Attachment attachment = new DialogBlur.Attachment();
+    private Window nativeWindow;
 
     static Activity activity(Context context) {
         while (context instanceof ContextWrapper) {
@@ -88,16 +91,30 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         Context context = panel.getContext();
         Config config = Config.load(context);
         boolean reduced = config.reducedMotion || !CompatApi.animatorsEnabled(context);
-        if (DialogBlur.mode(Build.VERSION.SDK_INT, reduced, target != null, false) == DialogBlur.GLASS) return;
+        View underlay = sourceView != null ? sourceView : source == null ? null : source.peekDecorView();
+        boolean nested = hasBlurredUnderlay(underlay);
+        if (nested) blurPanels.put(panel, true);
+        if (DialogBlur.mode(Build.VERSION.SDK_INT, reduced, target != null, false, nested) == DialogBlur.GLASS) return;
+
         if (Build.VERSION.SDK_INT >= 31 && target != null) {
-            try {
-                removeBlurListener = Api31.observe(target, surface.radius, this);
-                return;
-            } catch (RuntimeException | LinkageError unavailable) {
-                // Some TV firmware exposes the API without a working cross-window compositor.
-            }
+            nativeWindow = target;
+            blurPanels.put(panel, true);
+            if (panel.isAttachedToWindow()) onViewAttachedToWindow(panel);
+        } else if (underlay != null) {
+            blurPanels.put(panel, true);
+            capture();
         }
-        capture();
+    }
+
+    private static boolean hasBlurredUnderlay(View source) {
+        if (source == null) return false;
+        for (View blurred : blurPanels.keySet()) {
+            if (blurred == null || blurred.getWindowToken() == null || !blurred.isShown()) continue;
+            if (blurred == source
+                    || source instanceof ViewGroup && CompatApi.isDescendantOf((ViewGroup) source, blurred)
+                    || blurred instanceof ViewGroup && CompatApi.isDescendantOf((ViewGroup) blurred, source)) return true;
+        }
+        return false;
     }
 
     private void nativeChanged(boolean enabled) {
@@ -196,16 +213,26 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
 
     void close() {
         generation++;
-        if (removeBlurListener != null) {
-            removeBlurListener.run();
-            removeBlurListener = null;
-        }
+        nativeWindow = null;
+        attachment.release();
+        blurPanels.remove(panel);
         // A displayed bitmap may still be referenced by a hardware display list. Release references here.
         surface.setFrame(null);
         panel.removeOnAttachStateChangeListener(this);
     }
 
-    @Override public void onViewAttachedToWindow(View view) { }
+    @Override public void onViewAttachedToWindow(View view) {
+        Window target = nativeWindow;
+        if (Build.VERSION.SDK_INT < 31 || target == null) return;
+        try {
+            attachment.attach(() -> Api31.observe(target, surface.radius, this));
+        } catch (RuntimeException | LinkageError unavailable) {
+            // The local snapshot still works on firmware without a usable cross-window compositor.
+            nativeWindow = null;
+            capture();
+        }
+    }
+
     @Override public void onViewDetachedFromWindow(View view) { close(); }
 
     static final class Frame {
@@ -262,22 +289,29 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                 window.setBackgroundBlurRadius(enabled ? radius : 0);
                 backdrop.nativeChanged(enabled);
             };
-            final boolean[] last = {manager.isCrossWindowBlurEnabled()};
-            listener.accept(DialogBlur.mode(Build.VERSION.SDK_INT, false, true, last[0]) == DialogBlur.NATIVE);
-            // AOSP also reports the current state on registration. Only react to transitions.
+            final Boolean[] last = {null};
             final boolean[] listening = {true};
             java.util.function.Consumer<Boolean> observer = enabled -> {
-                if (listening[0] && enabled != last[0]) {
+                if (listening[0] && !enabled.equals(last[0])) {
                     last[0] = enabled;
                     listener.accept(enabled);
                 }
             };
-            manager.addCrossWindowBlurEnabledListener(observer);
-            return () -> {
+            Runnable unregister = () -> {
                 listening[0] = false;
-                manager.removeCrossWindowBlurEnabledListener(observer);
-                window.setBackgroundBlurRadius(0);
+                try { manager.removeCrossWindowBlurEnabledListener(observer); }
+                catch (RuntimeException | LinkageError unavailable) { /* Window may already be gone. */ }
+                try { window.setBackgroundBlurRadius(0); }
+                catch (RuntimeException | LinkageError unavailable) { /* Window may already be gone. */ }
             };
+            try {
+                manager.addCrossWindowBlurEnabledListener(observer);
+                observer.accept(manager.isCrossWindowBlurEnabled());
+            } catch (RuntimeException | LinkageError unavailable) {
+                unregister.run();
+                throw unavailable;
+            }
+            return unregister;
         }
     }
 }

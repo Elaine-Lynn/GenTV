@@ -373,6 +373,9 @@ final class ExtensionGallery extends ExtensionScreen {
             @Override public void onChildViewHolderSelected(RecyclerView parent, RecyclerView.ViewHolder holder,
                                                             int position, int subposition) {
                 if (grid != view || position < 0 || position >= entries.size()) return;
+                if (holder instanceof Card && holder.itemView.getWindowToken() != null) {
+                    ((Card) holder).image.loadLocal();
+                }
                 // A scroll cut short by the next press still reports the cover it was heading for. Following it
                 // would move the selection back and lose that press.
                 if (requested >= 0) {

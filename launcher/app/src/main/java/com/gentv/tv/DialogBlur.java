@@ -8,9 +8,32 @@ final class DialogBlur {
 
     private DialogBlur() {}
 
-    static int mode(int sdk, boolean reduced, boolean windowSurface, boolean crossWindowBlur) {
-        if (sdk < 21 || reduced) return GLASS;
+    static int mode(int sdk, boolean reduced, boolean windowSurface, boolean crossWindowBlur,
+                    boolean nested) {
+        if (sdk < 21 || reduced || nested) return GLASS;
         return sdk >= 31 && windowSurface && crossWindowBlur ? NATIVE : SNAPSHOT;
+    }
+
+    /** Owns one native listener for the lifetime of an attached surface. */
+    static final class Attachment {
+        interface Register { Runnable start(); }
+
+        private Runnable unregister;
+        private boolean released;
+
+        void attach(Register register) {
+            if (released || unregister != null) return;
+            Runnable cleanup = register.start();
+            if (released) cleanup.run();
+            else unregister = cleanup;
+        }
+
+        void release() {
+            released = true;
+            Runnable cleanup = unregister;
+            unregister = null;
+            if (cleanup != null) cleanup.run();
+        }
     }
 
     static int sampleSize(int pixels) {

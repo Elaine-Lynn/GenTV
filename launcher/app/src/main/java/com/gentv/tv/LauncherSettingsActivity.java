@@ -50,6 +50,7 @@ public final class LauncherSettingsActivity extends Activity {
     private boolean reducedMotion;
     private boolean advancedEffects;
     private boolean systemFolderCollects;
+    private int rowsBelowDock;
 
     @Override protected void attachBaseContext(Context base) {
         super.attachBaseContext(LauncherLocale.wrap(base));
@@ -65,6 +66,7 @@ public final class LauncherSettingsActivity extends Activity {
         animations = config.animations;
         advancedEffects = config.animations && config.advancedEffects;
         reducedMotion = config.reducedMotion;
+        rowsBelowDock = config.rowsBelowDock;
         systemFolderCollects = !SystemFolder.choices(this).off;
 
         numbers = NumberFormat.getIntegerInstance(getResources().getConfiguration().locale);
@@ -221,7 +223,7 @@ public final class LauncherSettingsActivity extends Activity {
         int count = columns.chosenValue();
         int gap = spacing.chosenValue();
         int opacity = dock.chosenValue();
-        preview.update(count, opacity, tileShape, cornerDp, gap);
+        preview.update(count, rowsBelowDock, opacity, tileShape, cornerDp, gap);
 
         boolean hasCorners = tileShape != TileStyle.CIRCLE;
         corner.setLabel(hasCorners ? R.string.corner_radius_label : R.string.corner_radius_label_circle);

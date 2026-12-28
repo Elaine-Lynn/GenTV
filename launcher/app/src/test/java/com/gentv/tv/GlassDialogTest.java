@@ -2,6 +2,8 @@ package com.gentv.tv;
 
 import org.junit.Test;
 
+import java.util.concurrent.atomic.AtomicInteger;
+
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -10,15 +12,57 @@ import static org.junit.Assert.assertTrue;
 public class GlassDialogTest {
     @Test public void blurChoosesNativeOnlyForAnEnabledWindowSurface() {
         for (int sdk = 17; sdk <= 20; sdk++) {
-            assertEquals(DialogBlur.GLASS, DialogBlur.mode(sdk, false, true, true));
+            assertEquals(DialogBlur.GLASS, DialogBlur.mode(sdk, false, true, true, false));
         }
-        assertEquals(DialogBlur.SNAPSHOT, DialogBlur.mode(21, false, true, false));
-        assertEquals(DialogBlur.SNAPSHOT, DialogBlur.mode(30, false, true, true));
-        assertEquals(DialogBlur.SNAPSHOT, DialogBlur.mode(31, false, true, false));
-        assertEquals(DialogBlur.SNAPSHOT, DialogBlur.mode(36, false, false, true));
-        assertEquals(DialogBlur.NATIVE, DialogBlur.mode(31, false, true, true));
-        assertEquals(DialogBlur.GLASS, DialogBlur.mode(36, true, true, true));
-        assertEquals(DialogBlur.GLASS, DialogBlur.mode(23, true, false, false));
+        assertEquals(DialogBlur.SNAPSHOT, DialogBlur.mode(21, false, true, false, false));
+        assertEquals(DialogBlur.SNAPSHOT, DialogBlur.mode(30, false, true, true, false));
+        assertEquals(DialogBlur.SNAPSHOT, DialogBlur.mode(31, false, true, false, false));
+        assertEquals(DialogBlur.SNAPSHOT, DialogBlur.mode(36, false, false, true, false));
+        assertEquals(DialogBlur.NATIVE, DialogBlur.mode(31, false, true, true, false));
+        assertEquals(DialogBlur.GLASS, DialogBlur.mode(36, true, true, true, false));
+        assertEquals(DialogBlur.GLASS, DialogBlur.mode(23, true, false, false, false));
+    }
+
+    @Test public void nestedGlassSkipsBothBlurPaths() {
+        assertEquals(DialogBlur.GLASS, DialogBlur.mode(30, false, false, false, true));
+        assertEquals(DialogBlur.GLASS, DialogBlur.mode(36, false, true, false, true));
+        assertEquals(DialogBlur.GLASS, DialogBlur.mode(36, false, true, true, true));
+    }
+
+    @Test public void nativeListenerStartsOnAttachAndIsReleasedOnce() {
+        DialogBlur.Attachment attachment = new DialogBlur.Attachment();
+        AtomicInteger starts = new AtomicInteger();
+        AtomicInteger stops = new AtomicInteger();
+        DialogBlur.Attachment.Register register = () -> {
+            starts.incrementAndGet();
+            return stops::incrementAndGet;
+        };
+        assertEquals(0, starts.get());
+        attachment.attach(register);
+        attachment.attach(register);
+        assertEquals(1, starts.get());
+        attachment.release();
+        attachment.release();
+        attachment.attach(register);
+        assertEquals(1, starts.get());
+        assertEquals(1, stops.get());
+    }
+
+    @Test public void failedOrDismissedOpeningCannotRegisterOnALateAttach() {
+        DialogBlur.Attachment attachment = new DialogBlur.Attachment();
+        attachment.release();
+        attachment.attach(() -> { throw new AssertionError("released surface registered for blur"); });
+    }
+
+    @Test public void releaseDuringAttachmentImmediatelyUnregisters() {
+        DialogBlur.Attachment attachment = new DialogBlur.Attachment();
+        AtomicInteger stops = new AtomicInteger();
+        attachment.attach(() -> {
+            attachment.release();
+            return stops::incrementAndGet;
+        });
+        attachment.release();
+        assertEquals(1, stops.get());
     }
 
     @Test public void samplingRoundsUpEvenForAnOddSizedHost() {
@@ -60,10 +104,10 @@ public class GlassDialogTest {
         assertArrayEquals(new int[]{0x28FF0000, 0x33FF0000, 0x28FF0000}, pixels);
     }
 
-    @Test public void destructiveConfirmationStartsOnCancelWhenPresent() {
-        assertTrue(GlassInfoDialog.startsOnCancel(true, true));
-        assertFalse(GlassInfoDialog.startsOnCancel(false, true));
-        assertFalse(GlassInfoDialog.startsOnCancel(true, false));
+    @Test public void explicitCancelFocusAlsoWorksForOrdinaryConfirmations() {
+        assertTrue(GlassInfoDialog.startsOnCancel(GlassInfoDialog.InitialAction.CANCEL, true));
+        assertFalse(GlassInfoDialog.startsOnCancel(GlassInfoDialog.InitialAction.CONFIRM, true));
+        assertFalse(GlassInfoDialog.startsOnCancel(GlassInfoDialog.InitialAction.CANCEL, false));
     }
 
     @Test public void selectionRemembersTheValidCheckedIndex() {

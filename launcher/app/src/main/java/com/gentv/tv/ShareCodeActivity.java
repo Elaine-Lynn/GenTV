@@ -488,7 +488,7 @@ public final class ShareCodeActivity extends Activity {
         if (confirmationDialog != null || isFinishing() || isDestroyed()) return;
         entryConfirmFocus = null;
         Dialog dialog = GlassInfoDialog.confirm(this, getText(promptId), detailText, actionId,
-                android.R.string.cancel, destructive, onConfirm::accept);
+                android.R.string.cancel, destructive, GlassInfoDialog.InitialAction.CANCEL, onConfirm::accept);
         confirmationDialog = dialog;
         dialog.setCanceledOnTouchOutside(false);
         dialog.setOnDismissListener(window -> {
@@ -661,7 +661,7 @@ public final class ShareCodeActivity extends Activity {
         resolutionOverlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         CompatApi.elevation(resolutionOverlay, dp(PANEL_ELEVATION_DP + 1));
         results = new FrameLayout(this);
-        QuickSettingsGlass.frostBehind(results, QuickSettingsGlass.DIALOG_RADIUS, panel);
+        results.setBackground(QuickSettingsGlass.panelSurface(this, QuickSettingsGlass.DIALOG_RADIUS));
         results.setPadding(entry.size(24), entry.size(22), entry.size(24), entry.size(22));
         int available = getResources().getDisplayMetrics().widthPixels - dp(48);
         resolutionOverlay.addView(results, new FrameLayout.LayoutParams(Math.min(entry.size(320), available),

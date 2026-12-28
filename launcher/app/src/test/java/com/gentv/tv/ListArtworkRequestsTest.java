@@ -70,4 +70,70 @@ public class ListArtworkRequestsTest {
         requests.load("app", holder, () -> "closed");
         assertTrue(worker.isEmpty());
     }
+
+    @Test public void localQueueSkipsDetachedRowsBeforeReading() {
+        ListArtworkRequests<String, String> local = ListArtworkRequests.local(new LruCache<>(4), worker::add, ui::add);
+        List<String> shown = new ArrayList<>();
+        ListArtworkRequests.Binding<String> row = new ListArtworkRequests.Binding<>(shown::add);
+        local.load("detached-before-start", row, valid -> { throw new AssertionError("queried detached row"); });
+        row.reset();
+        local.load("scrolled-away", row, valid -> { throw new AssertionError("queried recycled row"); });
+        row.reset();
+        local.load("visible", row, valid -> "icon");
+        drain();
+        assertEquals(Arrays.asList("icon"), shown);
+    }
+
+    @Test public void localQueueRunsNewestFirstAndEvictsItsOldestWhenFull() {
+        ListArtworkRequests<String, String> local = new ListArtworkRequests<>(new LruCache<>(4),
+                worker::add, ui::add, 2);
+        List<String> shown = new ArrayList<>();
+        ListArtworkRequests.Binding<String> active = new ListArtworkRequests.Binding<>(shown::add);
+        ListArtworkRequests.Binding<String> oldest = new ListArtworkRequests.Binding<>(shown::add);
+        ListArtworkRequests.Binding<String> newer = new ListArtworkRequests.Binding<>(shown::add);
+        ListArtworkRequests.Binding<String> newest = new ListArtworkRequests.Binding<>(shown::add);
+        local.load("active", active, valid -> "active");
+        local.load("oldest", oldest, valid -> { throw new AssertionError("queue exceeded its bound"); });
+        local.load("newer", newer, valid -> "newer");
+        local.load("newest", newest, valid -> "newest");
+        assertEquals(1, worker.size());
+        drain();
+        assertEquals(Arrays.asList("active", "newest", "newer"), shown);
+    }
+
+    @Test public void localReadCanSkipRenderingAndRetrySameKeyAfterRebind() {
+        ListArtworkRequests<String, String> local = ListArtworkRequests.local(new LruCache<>(4), worker::add, ui::add);
+        List<String> shown = new ArrayList<>();
+        ListArtworkRequests.Binding<String> row = new ListArtworkRequests.Binding<>(shown::add);
+        local.load("app", row, valid -> {
+            assertTrue(valid.current());
+            row.reset(); // The package query returned after this row left the viewport.
+            assertFalse(valid.current());
+            return null;
+        });
+        worker.remove().run();
+        local.load("app", row, valid -> {
+            assertTrue(valid.current());
+            return "reattached";
+        });
+        drain();
+        assertEquals(Arrays.asList("reattached"), shown);
+    }
+
+    @Test public void localCloseCancelsScheduledAndQueuedReads() {
+        ListArtworkRequests<String, String> local = ListArtworkRequests.local(new LruCache<>(4), worker::add, ui::add);
+        ListArtworkRequests.Binding<String> row = new ListArtworkRequests.Binding<>(
+                icon -> fail("closed page received an icon"));
+        local.load("running", row, valid -> { throw new AssertionError("closed page queried an app"); });
+        local.load("waiting", row, valid -> { throw new AssertionError("closed page queried a queued app"); });
+        local.close();
+        drain();
+    }
+
+    private void drain() {
+        while (!worker.isEmpty() || !ui.isEmpty()) {
+            if (!worker.isEmpty()) worker.remove().run();
+            if (!ui.isEmpty()) ui.remove().run();
+        }
+    }
 }

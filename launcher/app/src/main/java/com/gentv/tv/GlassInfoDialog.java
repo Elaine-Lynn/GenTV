@@ -18,6 +18,7 @@ final class GlassInfoDialog {
     private GlassInfoDialog() {}
 
     interface Action { void run(Dialog dialog); }
+    enum InitialAction { CONFIRM, CANCEL }
 
     static Dialog create(Activity activity, int titleRes, CharSequence message,
                          int primaryRes, Runnable primaryAction, int secondaryRes, Runnable secondaryAction) {
@@ -27,7 +28,7 @@ final class GlassInfoDialog {
     static Dialog create(Activity activity, int titleRes, CharSequence message,
                          int primaryRes, Runnable primaryAction, int secondaryRes, Runnable secondaryAction, View input) {
         return create(activity, activity.getText(titleRes), message, primaryRes, dismissThen(primaryAction),
-                secondaryRes, secondaryAction, input, false, false, input);
+                secondaryRes, secondaryAction, input, false, false, InitialAction.CONFIRM, input);
     }
 
     static Dialog createConfirmation(Activity activity, int titleRes, CharSequence message,
@@ -37,18 +38,20 @@ final class GlassInfoDialog {
 
     static Dialog createDestructive(Activity activity, int titleRes, CharSequence message,
                                     int confirmRes, Runnable confirmAction, int cancelRes) {
-        return confirm(activity, activity.getText(titleRes), message, confirmRes, cancelRes, true, dismissThen(confirmAction));
+        return confirm(activity, activity.getText(titleRes), message, confirmRes, cancelRes, true,
+                InitialAction.CANCEL, dismissThen(confirmAction));
     }
 
     static Dialog confirm(Activity activity, CharSequence title, CharSequence message, int confirmRes,
-                          int cancelRes, boolean destructive, Action confirm) {
-        return create(activity, title, message, confirmRes, confirm, cancelRes, null, null, false, destructive, null);
+                          int cancelRes, boolean destructive, InitialAction initialAction, Action confirm) {
+        return create(activity, title, message, confirmRes, confirm, cancelRes, null, null,
+                false, destructive, initialAction, null);
     }
 
     static Dialog createWithControl(Activity activity, int titleRes, View control, View initialFocus, int primaryRes,
                                     int secondaryRes, Runnable secondaryAction) {
         return create(activity, activity.getText(titleRes), null, primaryRes, dismissThen(null),
-                secondaryRes, secondaryAction, control, false, false, initialFocus);
+                secondaryRes, secondaryAction, control, false, false, InitialAction.CONFIRM, initialFocus);
     }
 
     static Dialog createWaiting(Activity activity, int titleRes, CharSequence message, int cancelRes) {
@@ -59,7 +62,7 @@ final class GlassInfoDialog {
         spinner.getIndeterminateDrawable().mutate().setColorFilter(0xff9fcefa, android.graphics.PorterDuff.Mode.SRC_IN);
         busy.addView(spinner, new FrameLayout.LayoutParams(dp(density, 28), dp(density, 28), Gravity.CENTER));
         return create(activity, activity.getText(titleRes), message, cancelRes, dismissThen(null),
-                0, null, busy, true, false, null);
+                0, null, busy, true, false, InitialAction.CONFIRM, null);
     }
 
     static Action dismissThen(Runnable action) {
@@ -69,13 +72,14 @@ final class GlassInfoDialog {
         };
     }
 
-    static boolean startsOnCancel(boolean destructive, boolean hasCancel) {
-        return destructive && hasCancel;
+    static boolean startsOnCancel(InitialAction initialAction, boolean hasCancel) {
+        return initialAction == InitialAction.CANCEL && hasCancel;
     }
 
     private static Dialog create(Activity activity, CharSequence heading, CharSequence message,
                                  int primaryRes, Action primaryAction, int secondaryRes, Runnable secondaryAction,
-                                 View input, boolean waitBeforeCancel, boolean destructive, View focusControl) {
+                                 View input, boolean waitBeforeCancel, boolean destructive, InitialAction initialAction,
+                                 View focusControl) {
         float density = activity.getResources().getDisplayMetrics().density;
         TvDialog dialog = new TvDialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -140,7 +144,8 @@ final class GlassInfoDialog {
         dialog.setGlassContent(container);
         int available = activity.getResources().getDisplayMetrics().widthPixels - dp(density, 48);
         DialogMotion.configure(dialog, Math.min(available, dp(density, 480)), ViewGroup.LayoutParams.WRAP_CONTENT, .42f);
-        View initialFocus = focusControl != null ? focusControl : startsOnCancel(destructive, secondary != null) ? secondary : primary;
+        View actionFocus = startsOnCancel(initialAction, secondary != null) ? secondary : primary;
+        View initialFocus = focusControl != null ? focusControl : actionFocus;
         dialog.setOnShowListener(d -> {
             initialFocus.requestFocusFromTouch();
             if (waitBeforeCancel) deferCancel(dialog, container, primary, primaryRes);
