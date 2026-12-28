@@ -12,7 +12,7 @@
     <string name="settings_animations">動態效果</string>
     <string name="settings_system_folder">系統應用程式資料夾</string>
     <string name="settings_other_entries">其他入口</string>
-    <string name="settings_removed_apps">已從首頁移除的應用程式</string>
+    <string name="settings_removed_apps">移除首頁的應用列表</string>
     <string name="settings_summary_corners">" · 圓角 %1$s"</string>
     <string name="settings_summary">目前設定：%1$s%2$s · 每列 %3$s · 間距 %4$s · Dock 不透明度 %5$s</string>
 </resources>
