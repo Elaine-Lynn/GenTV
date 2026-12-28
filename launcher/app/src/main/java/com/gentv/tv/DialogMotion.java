@@ -19,8 +19,12 @@ final class DialogMotion {
     }
 
     static void apply(Dialog dialog) {
+        apply(dialog, true);
+    }
+
+    static void apply(Dialog dialog, boolean animateWindow) {
         Window window = dialog.getWindow();
-        if (window != null) window.setWindowAnimations(style(dialog.getContext()));
+        if (window != null) window.setWindowAnimations(animateWindow ? style(dialog.getContext()) : 0);
     }
 
     static void apply(PopupWindow popup, Context context) {

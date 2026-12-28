@@ -23,7 +23,6 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
@@ -96,18 +95,13 @@ final class FolderSheet {
     static final float GRID_ALIGNMENT_PERCENT = 50f;
     private static final int[] FOCUSED = {android.R.attr.state_focused};
     private static final int[] IDLE = {};
-    static final int LIGHT_WIDTH_DP = 320;
-    static final int LIGHT_ROW_DP = 40;
     static final int ROW_DP = 46;
     static final int ROW_GAP_DP = 2;
-    static final int LIGHT_LIST_TOP_DP = 8;
     static final int ACTION_HEIGHT_DP = 40;
     static final int NAME_FIELD_HEIGHT_DP = 48;
     static final int SUGGESTION_HEIGHT_DP = 38;
     static final int MANAGE_HEIGHT_DP = 38;
-    static final float LIGHT_TITLE_SP = 15f;
     static final float TITLE_SP = 17f;
-    static final float LIGHT_ROW_SP = 15f;
     static final float ROW_SP = 14.5f;
     private static final int[] TILE_FILL = {0xFF202A38, 0xFF161D28};
     /** A glyph at rest is quieter than its title; under focus both turn dark. */
@@ -122,16 +116,8 @@ final class FolderSheet {
     private final TvDialog dialog;
     private final LinearLayout sheet;
     private final Runnable style;
-    /** The light look of list(): more see-through glass, less dimming and smaller type. */
-    private final boolean light;
-
     private FolderSheet(Activity activity, int widthDp) {
-        this(activity, widthDp, false);
-    }
-
-    private FolderSheet(Activity activity, int widthDp, boolean light) {
         this.activity = activity;
-        this.light = light;
         DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
         scale = Math.max(0.5f, Math.min(1f, (metrics.widthPixels / metrics.density - 48) / widthDp));
         unit = metrics.density * scale;
@@ -145,12 +131,11 @@ final class FolderSheet {
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setClipChildren(false);
         sheet.setClipToPadding(false);
-        if (light) sheet.setPadding(px(16), px(16), px(16), px(12));
-        else sheet.setPadding(px(22), px(20), px(22), px(18));
+        sheet.setPadding(px(22), px(20), px(22), px(18));
         dialog.setGlassContent(sheet);
         width = Math.min(metrics.widthPixels - px(48), px(widthDp));
         style = () -> DialogMotion.configure(dialog, width,
-                ViewGroup.LayoutParams.WRAP_CONTENT, light ? .2f : .35f);
+                ViewGroup.LayoutParams.WRAP_CONTENT, .35f);
     }
 
     /** Shows the sheet: window styling first, then focus on its first control. */
@@ -166,54 +151,14 @@ final class FolderSheet {
 
     /** A list of rows; picking one closes the sheet. */
     static Dialog list(Activity activity, String title, String subtitle, List<Row> rows, Pick pick) {
-        return list(activity, title, subtitle, rows, 0, activity.getResources().getDisplayMetrics().heightPixels, pick);
+        return list(activity, title, subtitle, rows, null, pick);
     }
 
     static Dialog list(Activity activity, String title, String subtitle, List<Row> rows,
-                       int safeTop, int safeBottom, Pick pick) {
-        FolderSheet s = new FolderSheet(activity, LIGHT_WIDTH_DP, true);
-        s.header(title, subtitle);
-        DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
-        int widthSpec = View.MeasureSpec.makeMeasureSpec(s.width, View.MeasureSpec.EXACTLY);
-        s.sheet.measure(widthSpec, View.MeasureSpec.UNSPECIFIED);
-        int inset = s.px(6);
-        int listTop = s.px(LIGHT_LIST_TOP_DP) - inset;
-        int rowHeight = s.px(LIGHT_ROW_DP);
-        int maxHeight = Math.max(s.px(120), Math.min(s.px(420), metrics.heightPixels - s.px(250)));
-        int room = safeBottom - safeTop - s.sheet.getMeasuredHeight() - listTop;
-        // Leave enough room to read and focus at least one action before constraining the viewport.
-        boolean keepClear = room >= rowHeight + 2 * inset
-                && (safeTop > 0 || safeBottom < metrics.heightPixels);
-        if (keepClear) maxHeight = Math.min(maxHeight, room);
-        LinearLayout list = s.scrollingColumn(listTop, maxHeight);
-        View first = null;
-        for (int index = 0; index < rows.size(); index++) {
-            int at = index;
-            View row = s.row(rows.get(index), () -> {
-                s.dialog.dismiss();
-                pick.pick(at);
-            });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, rowHeight);
-            if (index > 0) params.topMargin = s.px(ROW_GAP_DP);
-            list.addView(row, params);
-            if (first == null) first = row;
-        }
-        Window window = s.dialog.getWindow();
-        if (window != null && keepClear) {
-            s.sheet.measure(widthSpec, View.MeasureSpec.UNSPECIFIED);
-            WindowManager.LayoutParams layout = window.getAttributes();
-            layout.gravity = Gravity.CENTER;
-            layout.y = menuCenterOffset(metrics.heightPixels, s.sheet.getMeasuredHeight(), safeTop, safeBottom);
-            window.setAttributes(layout);
-        }
-        s.show(first);
-        return s.dialog;
-    }
-
-    static int menuCenterOffset(int screenHeight, int menuHeight, int safeTop, int safeBottom) {
-        int center = (screenHeight - menuHeight) / 2;
-        return Math.max(safeTop, Math.min(center, safeBottom - menuHeight)) - center;
+                       View anchor, Pick pick) {
+        AppMenuDialog menu = new AppMenuDialog(activity, title, subtitle, rows, anchor, pick);
+        menu.show();
+        return menu;
     }
 
     /** Rows with check marks; Done hands back the rows that are checked. */
@@ -476,43 +421,17 @@ final class FolderSheet {
     }
 
     private void header(String title, String subtitle) {
-        TextView heading = text(title, light ? LIGHT_TITLE_SP : TITLE_SP, ShareCodeEntryView.INK_LIGHT, medium);
+        TextView heading = text(title, TITLE_SP, ShareCodeEntryView.INK_LIGHT, medium);
         heading.setSingleLine(true);
         heading.setEllipsize(TextUtils.TruncateAt.END);
         CompatApi.letterSpacing(heading, -0.01f);
         sheet.addView(heading);
         if (subtitle != null && !subtitle.isEmpty()) {
-            TextView sub = text(subtitle, light ? 11.5f : 12, ShareCodeEntryView.INK_MUTED, regular);
+            TextView sub = text(subtitle, 12, ShareCodeEntryView.INK_MUTED, regular);
             sub.setSingleLine(true);
             sub.setEllipsize(TextUtils.TruncateAt.END);
             sheet.addView(sub, margins(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 4));
         }
-    }
-
-    /** A scrollable column with room for focused rows to lift inside the clip. */
-    private LinearLayout scrollingColumn(int topMargin, int maxHeight) {
-        LinearLayout column = new LinearLayout(activity);
-        column.setOrientation(LinearLayout.VERTICAL);
-        column.setClipChildren(false);
-        column.setClipToPadding(false);
-        int inset = px(6);
-        column.setPadding(inset, inset, inset, inset);
-        FocusScrollView scroll = new FocusScrollView(activity) {
-            @Override protected void onMeasure(int width, int height) {
-                super.onMeasure(width, MeasureSpec.makeMeasureSpec(maxHeight, MeasureSpec.AT_MOST));
-            }
-        };
-        scroll.setVerticalScrollBarEnabled(false);
-        scroll.setVerticalFadingEdgeEnabled(true);
-        scroll.setFadingEdgeLength(px(20));
-        scroll.setFocusable(false);
-        scroll.addView(column);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.topMargin = topMargin;
-        params.leftMargin = params.rightMargin = -inset;
-        sheet.addView(scroll, params);
-        return column;
     }
 
     private View row(Row model, Runnable action) {
@@ -538,7 +457,7 @@ final class FolderSheet {
             }
             row.addView(well, new LinearLayout.LayoutParams(px(26), px(26)));
         }
-        TextView title = text(model.title, light ? LIGHT_ROW_SP : ROW_SP, QuickSettingsGlass.LIGHT, regular);
+        TextView title = text(model.title, ROW_SP, QuickSettingsGlass.LIGHT, regular);
         title.setDuplicateParentStateEnabled(true);
         title.setTextColor(titleInk);
         title.setSingleLine(true);

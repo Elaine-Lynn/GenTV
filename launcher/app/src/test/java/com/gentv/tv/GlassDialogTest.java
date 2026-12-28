@@ -250,23 +250,15 @@ public class GlassDialogTest {
         assertEquals(0xFFFFFFFF, QuickSettingsGlass.WHITE);
     }
 
-    @Test public void appMenuStaysCenteredUnlessItWouldCoverTheClockOrDock() {
-        assertEquals(0, FolderSheet.menuCenterOffset(720, 388, 120, 575));
-        assertEquals(-29, FolderSheet.menuCenterOffset(720, 388, 120, 525));
-        assertEquals(14, FolderSheet.menuCenterOffset(720, 388, 180, 580));
-    }
-
     @Test public void folderFocusCanGrowThroughTheSheetAndItsControlRows() throws Exception {
         String folder = source("FolderSheet");
-        for (String container : new String[]{"sheet", "chips", "actions", "footer", "column"}) {
+        for (String container : new String[]{"sheet", "chips", "actions", "footer"}) {
             allowsFocusOverflow(folder, container);
         }
         assertFalse(folder.contains("sheet.setClipChildren(true)"));
         assertTrue(folder.contains("QuickSettingsGlass.input(field)"));
-        assertTrue(folder.contains("new FocusScrollView(activity)"));
         assertTrue(folder.contains("class FolderGrid extends FocusVerticalGrid"));
         assertTrue(folder.contains("grid.setPadding(inset, inset, inset, inset)"));
-        assertTrue(folder.contains("column.setPadding(inset, inset, inset, inset)"));
         assertEquals(40, FolderSheet.ACTION_HEIGHT_DP);
         assertEquals(38, FolderSheet.SUGGESTION_HEIGHT_DP);
         assertEquals(38, FolderSheet.MANAGE_HEIGHT_DP);

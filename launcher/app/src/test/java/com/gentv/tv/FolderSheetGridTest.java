@@ -9,11 +9,6 @@ import static org.junit.Assert.assertEquals;
 
 public class FolderSheetGridTest {
     @Test public void folderSheetsUseTheirCompactWidthsHeightsAndTextSizes() {
-        assertEquals(320, FolderSheet.LIGHT_WIDTH_DP);
-        assertEquals(40, FolderSheet.LIGHT_ROW_DP);
-        assertEquals(8, FolderSheet.LIGHT_LIST_TOP_DP);
-        assertEquals(15f, FolderSheet.LIGHT_TITLE_SP, 0f);
-        assertEquals(15f, FolderSheet.LIGHT_ROW_SP, 0f);
         assertEquals(17f, FolderSheet.TITLE_SP, 0f);
         assertEquals(14.5f, FolderSheet.ROW_SP, 0f);
         assertEquals(40, FolderSheet.ACTION_HEIGHT_DP);

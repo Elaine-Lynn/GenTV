@@ -29,6 +29,7 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 /** Captures one small frame per opening. All filtering runs on a single bounded worker. */
 final class DialogBackdrop implements View.OnAttachStateChangeListener {
@@ -42,6 +43,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
 
     private final View panel;
     private final QuickSettingsGlass.GlassSurfaceDrawable surface;
+    private final Consumer<Frame> display;
     private final Window source;
     private final View sourceView;
     private int generation;
@@ -81,16 +83,34 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         }
     }
 
+    static void dismiss(Activity host, Class<? extends TvDialog> type) {
+        for (WeakReference<TvDialog> reference : new ArrayList<>(dialogs)) {
+            TvDialog dialog = reference.get();
+            if (type.isInstance(dialog) && dialog.host == host) dialog.dismiss();
+        }
+    }
+
+    static DialogBackdrop snapshot(View panel, Window source, Consumer<Frame> display) {
+        return new DialogBackdrop(panel, null, source, null, null, display);
+    }
+
     DialogBackdrop(View panel, QuickSettingsGlass.GlassSurfaceDrawable surface, Window source, View sourceView, Window target) {
+        this(panel, surface, source, sourceView, target, surface::setFrame);
+    }
+
+    private DialogBackdrop(View panel, QuickSettingsGlass.GlassSurfaceDrawable surface, Window source,
+                           View sourceView, Window target, Consumer<Frame> display) {
         this.panel = panel;
         this.surface = surface;
+        this.display = display;
         this.source = source;
         this.sourceView = sourceView;
         panel.addOnAttachStateChangeListener(this);
         if (Build.VERSION.SDK_INT < 21) return;
         Context context = panel.getContext();
         Config config = Config.load(context);
-        boolean reduced = config.reducedMotion || !CompatApi.animatorsEnabled(context);
+        boolean reduced = config.reducedMotion || !CompatApi.animatorsEnabled(context)
+                || (surface == null && !config.animations);
         View underlay = sourceView != null ? sourceView : source == null ? null : source.peekDecorView();
         boolean nested = hasBlurredUnderlay(underlay);
         if (nested) blurPanels.put(panel, true);
@@ -120,7 +140,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
     private void nativeChanged(boolean enabled) {
         if (enabled) {
             generation++;
-            surface.setFrame(null);
+            display.accept(null);
         } else {
             capture();
         }
@@ -147,15 +167,18 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         }
         Frame frame = new Frame(bitmap, origin[0], origin[1], width, height);
         int ticket = ++generation;
+        WeakReference<DialogBackdrop> receiver = new WeakReference<>(this);
         pending++;
         if (pixelCopy && Build.VERSION.SDK_INT >= 26) {
             try {
                 Api26.copy(source, bitmap, ok -> {
-                    if (ok && generation == ticket) filter(frame, ticket);
-                    else complete(frame, ticket, false);
+                    DialogBackdrop backdrop = receiver.get();
+                    if (ok && backdrop != null && backdrop.generation == ticket) {
+                        filter(receiver, frame, ticket);
+                    } else complete(receiver, frame, ticket, false);
                 });
             } catch (RuntimeException unavailable) {
-                complete(frame, ticket, false);
+                complete(receiver, frame, ticket, false);
             }
         } else {
             try {
@@ -163,9 +186,9 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                 Canvas canvas = new Canvas(bitmap);
                 canvas.scale((float) bitmap.getWidth() / width, (float) bitmap.getHeight() / height);
                 decor.draw(canvas);
-                filter(frame, ticket);
+                filter(receiver, frame, ticket);
             } catch (RuntimeException | OutOfMemoryError unavailable) {
-                complete(frame, ticket, false);
+                complete(receiver, frame, ticket, false);
             }
         }
     }
@@ -182,7 +205,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         return false;
     }
 
-    private void filter(Frame frame, int ticket) {
+    private static void filter(WeakReference<DialogBackdrop> receiver, Frame frame, int ticket) {
         WORKER.execute(() -> {
             boolean ready = false;
             Bitmap bitmap = frame.bitmap;
@@ -197,15 +220,16 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                 // The smoked glass already drawn above the live host remains usable.
             }
             boolean success = ready;
-            MAIN.post(() -> complete(frame, ticket, success));
+            MAIN.post(() -> complete(receiver, frame, ticket, success));
         });
     }
 
-    private void complete(Frame frame, int ticket, boolean success) {
+    private static void complete(WeakReference<DialogBackdrop> receiver, Frame frame, int ticket, boolean success) {
         pending--;
-        if (success && generation == ticket) {
+        DialogBackdrop backdrop = receiver.get();
+        if (success && backdrop != null && backdrop.generation == ticket) {
             frame.shader = new BitmapShader(frame.bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-            surface.setFrame(frame);
+            backdrop.display.accept(frame);
         } else {
             frame.bitmap.recycle();
         }
@@ -217,7 +241,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         attachment.release();
         blurPanels.remove(panel);
         // A displayed bitmap may still be referenced by a hardware display list. Release references here.
-        surface.setFrame(null);
+        display.accept(null);
         panel.removeOnAttachStateChangeListener(this);
     }
 
