@@ -56,6 +56,8 @@ The Philips/Tencent HiSilicon HDMI implementation in `PhilipsHdmiSources.java`, 
 
 The Xiaomi API 17–20 port mapping and DTMB entry in `LegacyXiaomiInputs.java` reference Aerial TV Lite, commit `7fe396146816532534c5213b59a65dcf0f2b1b66` (`SystemIntents.kt`, [MiTV2-49 report #1094](https://github.com/pengchujin/aerial-tv/issues/1094)), copyright (c) 2026 pengchujin, MIT licence ([aerial-tv-MIT.txt](licenses/aerial-tv-MIT.txt)).
 
+The firmware that restarts while a controller or mouse is connected (`GamepadPassthrough.java`) and the broadcast for apps on adopted USB storage (`MainActivity.java`) reference Aerial TV v2.35 (`HomeGuardService.kt`, `GamepadDevices.kt`, `MainActivity.kt`), copyright (c) 2026 pengchujin, MIT licence ([aerial-tv-MIT.txt](licenses/aerial-tv-MIT.txt)).
+
 The OPPO M632 input and picture routes, Hisense HDMI release and backlight, Sony Home guard exceptions, Xiaomi backlight probe, JMGO/VIMGO light-engine control, and Tianci backlight reference Aerial TV commits 24186ef, cb245c0, 0501ce0, fa0c270, 9a3bd7c and d1067cf, copyright (c) 2026 pengchujin and contributors, MIT licence (licenses/aerial-tv-MIT.txt).
 
 The Smartisan settings priority, TCL RT51 source panel, Haier YunOS settings and input routes, MiTV4S network recovery, and HiMW/MStar backlight adapters reference Aerial TV commits `c975ffe`, `ec04b04`, `6cd4985`, `b01785f` and `3e993ca`. Copyright (c) 2026 pengchujin and contributors, MIT licence ([aerial-tv-MIT.txt](licenses/aerial-tv-MIT.txt)).
