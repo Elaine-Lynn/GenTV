@@ -5,6 +5,7 @@ import java.text.Collator;
 import java.util.Locale;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import static org.junit.Assert.*;
 
@@ -99,6 +100,35 @@ public class LibraryAppsTest {
         assertFalse(LibraryApps.visible(false, false, true, true));
         assertTrue(LibraryApps.visible(false, false, true, false));
         assertTrue(LibraryApps.visible(true, false, false, false));
+    }
+
+    @Test public void restoredShortcutLeavesTheSettingsCatalogueAndIsEligibleForHome() {
+        String pkg = "com.example.removed", key = pkg + "/.Launcher";
+        Set<String> themeHidden = Collections.singleton(pkg);
+        Set<String> empty = Collections.emptySet();
+        Set<String> removed = Collections.singleton(pkg);
+        AppAdapter.HomeVisibility before = new AppAdapter.HomeVisibility("com.gentv.tv", themeHidden,
+                empty, removed, Collections.singleton(key), Collections.emptyMap());
+        List<String> catalogue = Collections.singletonList(pkg);
+        assertEquals(catalogue, MoreApps.missing(catalogue, p -> p, p -> before.shows(p, key)));
+
+        AppAdapter.HomeVisibility after = new AppAdapter.HomeVisibility("com.gentv.tv", themeHidden,
+                LibraryApps.change(empty, pkg, true), LibraryApps.change(removed, pkg, false),
+                empty, Collections.emptyMap());
+        assertTrue(after.shows(pkg, key));
+        assertTrue(MoreApps.missing(catalogue, p -> p, p -> after.shows(p, key)).isEmpty());
+    }
+
+    @Test public void catalogueSharesHomesComponentAndModuleCardRules() {
+        String pkg = "com.example.multiple", card = pkg + "/.Card", shortcut = pkg + "/.Launcher";
+        Set<String> empty = Collections.emptySet();
+        AppAdapter.HomeVisibility visibility = new AppAdapter.HomeVisibility("com.gentv.tv",
+                empty, empty, empty, Collections.singleton("com.example.other/.Hidden"),
+                Collections.singletonMap(pkg, card));
+        assertTrue(visibility.shows(pkg, card));
+        assertFalse(visibility.shows(pkg, shortcut));
+        assertFalse(visibility.shows("com.example.other", "com.example.other/.Hidden"));
+        assertTrue(visibility.shows("com.example.other", "com.example.other/.Visible"));
     }
 
     @Test public void addingAdvancesPastCheckedAppsToTheNextMissingShortcut() {

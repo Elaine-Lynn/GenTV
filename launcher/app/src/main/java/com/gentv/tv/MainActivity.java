@@ -440,8 +440,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     };
     private final ViewTreeObserver.OnGlobalLayoutListener dockSizeLayout = this::dockLayoutChanged;
     private AppLibraryDialog appLibrary;
-    private boolean appLibrarySelection;
-    private boolean libraryOkOpens;
     private RecyclerView.OnScrollListener pendingFocusScroll;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -523,8 +521,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         TileStyle.load(this);   // tile shape and corner radius from Launcher settings, before any tile is laid out
         DesktopStore.initialize(this);
         loadHomeKeyMappings(cfg);
-        appLibrarySelection = cfg.appLibrarySelection;
-        libraryOkOpens = cfg.libraryOkOpens;
         // restore_key_services: after a force stop, put back the remote's accessibility helpers that Android took
         // off the list (needs WRITE_SECURE_SETTINGS, granted over ADB).
         if (cfg.restoreKeyServices) ServiceRepair.restore(this);
@@ -1174,11 +1170,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             grid.post(this::startPendingSettingsReorder);
             return;
         }
-        if (intent != null && intent.getBooleanExtra(LauncherSettingsActivity.EXTRA_MORE_APPS, false)) {
-            getIntent().putExtra(LauncherSettingsActivity.EXTRA_MORE_APPS, true);
-            grid.post(this::startPendingMoreApps);
-            return;
-        }
         if (openInputPreviewIfAsked(intent)) return;
         if (openLauncherSettingsIfAsked(intent)) return;
         if (openInputsIfAsked(intent)) return;
@@ -1399,9 +1390,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /**
-     * "Reorder tiles" and "More apps" in Launcher settings answer with a result. For the first Home rebuilds (the
-     * saved choices are reloaded) and then enters reorder mode; the second opens the app library once Home is back
-     * in front. Every other change is picked up in onResume through the change count.
+     * "Reorder tiles" asks Home to rebuild with the saved settings before entering reorder mode.
+     * Other settings and desktop changes are picked up through their revisions in onResume.
      */
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -1415,22 +1405,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             settingsRevision = settingsRevision();
             rebuildHome();
         }
-        if (requestCode == LAUNCHER_SETTINGS_REQUEST && resultCode == RESULT_OK
-                && data != null && data.getBooleanExtra(LauncherSettingsActivity.EXTRA_MORE_APPS, false)) {
-            getIntent().putExtra(LauncherSettingsActivity.EXTRA_MORE_APPS, true);
-        }
-    }
-
-    /**
-     * "More apps" in Launcher settings: the app library opens over Home. When a setting changed on the same visit,
-     * onResume rebuilds Home first and the rebuilt Home opens it.
-     */
-    private void startPendingMoreApps() {
-        if (settingsRecreationPending || !tilesReady || !hasWindowFocus() || isFinishing() || reordering
-                || Config.settingsChanged(settingsRevision, settingsRevision())
-                || !getIntent().getBooleanExtra(LauncherSettingsActivity.EXTRA_MORE_APPS, false)) return;
-        getIntent().removeExtra(LauncherSettingsActivity.EXTRA_MORE_APPS);
-        if (appLibraryEnabled) onLibraryRequested(appLibrarySelection, libraryOkOpens);
     }
 
     private void startPendingSettingsReorder() {
@@ -1539,7 +1513,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             if (appLibrary != null) appLibrary.homeChanged();
             startPendingSettingsReorder();
             startPendingTileFocus();
-            startPendingMoreApps();
             finishDockReplacement();
             showCardPrompt();
         }
@@ -1638,7 +1611,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             tilesReady = true;
             startPendingSettingsReorder();
             startPendingTileFocus();
-            startPendingMoreApps();
             finishDockReplacement();
             showCardPrompt();
         });
@@ -1813,7 +1785,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             reopenToolboxIfPending();
             startPendingSettingsReorder();
             startPendingTileFocus();
-            startPendingMoreApps();
             finishDockReplacement();
             showCardPrompt();
             // A key pressed while the screensaver faded acts here, as if Home had been in front already.
@@ -3109,16 +3080,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     // ---- glass highlight -------------------------------------------------------------------------
 
-    /**
-     * The App library, which holds the apps that are not on Home: from "More apps" in Launcher settings, where OK
-     * adds an app back to Home unless the theme chose otherwise (app_library_selection, library_ok_opens), and from
-     * the VPN pill when no VPN app is installed (vpn_pill), where OK opens it.
-     */
-    private void onLibraryRequested(boolean selection, boolean okOpens) {
+    /** From the VPN pill, OK opens the chosen app. */
+    private void openVpnLibrary() {
         if (appLibrary != null) appLibrary.close();
         if (openPopup != null) openPopup.dismiss();
         libraryFromVpnPill = false;
-        appLibrary = new AppLibraryDialog(this, animations, reducedMotion, selection, okOpens, adapter::containsPackage, () -> reloadApps(false), () -> {
+        appLibrary = new AppLibraryDialog(this, animations, reducedMotion, false, true, adapter::containsPackage, () -> reloadApps(false), () -> {
             appLibrary = null;
             openPopup = null;
             boolean fromVpnPill = libraryFromVpnPill;
@@ -4905,7 +4872,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             else openSystemSettings(Settings.ACTION_VPN_SETTINGS);
             return;
         }
-        onLibraryRequested(false, true);
+        openVpnLibrary();
         libraryFromVpnPill = true;
     }
 

@@ -2,8 +2,11 @@ package com.gentv.tv;
 
 import android.app.Activity;
 import android.content.ActivityNotFoundException;
+import android.content.BroadcastReceiver;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
@@ -12,9 +15,11 @@ import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -36,6 +41,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import java.text.Collator;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -76,6 +82,9 @@ final class AppLibraryDialog {
     /** Only the latest load fills the catalogue, and it shows the popup if an opening is waiting. */
     private final LibraryLoads loads = new LibraryLoads();
     private final Activity activity;
+    /** Settings computes Home membership from saved layout even when Home's activity is stopped. */
+    private final Config settingsConfig;
+    private Set<String> settingsHomePackages = Collections.emptySet();
     private final Predicate<String> onHome;
     private final Runnable changed;
     private final LinearLayout panel;
@@ -110,6 +119,13 @@ final class AppLibraryDialog {
     private float scrollOffset;
     private boolean highlightShown;
     private final int catalogWidth;
+    private boolean watchingPackages;
+    private final BroadcastReceiver packageChanges = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            if (!Intent.ACTION_PACKAGE_REMOVED.equals(intent.getAction())
+                    || !intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) refresh();
+        }
+    };
 
     private void stopHighlight() {
         if (spring != null) spring.cancel();
@@ -152,7 +168,14 @@ final class AppLibraryDialog {
     }
 
     AppLibraryDialog(Activity activity, boolean animations, boolean reducedMotion, boolean selectionMode, boolean okOpens, Predicate<String> onHome, Runnable changed, Runnable dismissed) {
-        this(activity, animations, reducedMotion, selectionMode, okOpens, onHome, changed, dismissed, null, null);
+        this(activity, animations, reducedMotion, selectionMode, okOpens, onHome, changed, dismissed, null, null, null);
+    }
+
+    static AppLibraryDialog fromSettings(Activity activity, Config config, boolean animations, boolean reducedMotion,
+                                         Runnable dismissed) {
+        // LibraryApps.save already advances the desktop revision that Home checks on resume.
+        return new AppLibraryDialog(activity, animations, reducedMotion, config.appLibrarySelection, config.libraryOkOpens,
+                null, () -> { }, dismissed, null, null, config);
     }
 
     /**
@@ -161,14 +184,16 @@ final class AppLibraryDialog {
      */
     static AppLibraryDialog picker(Activity activity, boolean animations, boolean reducedMotion, Predicate<String> onHome,
                                    String except, Consumer<ResolveInfo> pick, Runnable dismissed) {
-        return new AppLibraryDialog(activity, animations, reducedMotion, false, false, onHome, () -> { }, dismissed, except, pick);
+        return new AppLibraryDialog(activity, animations, reducedMotion, false, false, onHome, () -> { }, dismissed, except, pick, null);
     }
 
     private AppLibraryDialog(Activity activity, boolean animations, boolean reducedMotion, boolean selectionMode, boolean okOpens,
-                             Predicate<String> onHome, Runnable changed, Runnable dismissed, String except, Consumer<ResolveInfo> pick) {
+                             Predicate<String> onHome, Runnable changed, Runnable dismissed, String except,
+                             Consumer<ResolveInfo> pick, Config settingsConfig) {
         this.except = except;
         this.pick = pick;
         this.activity = activity;
+        this.settingsConfig = settingsConfig;
         this.animations = animations;
         this.rtl = activity.getResources().getBoolean(R.bool.rtl_app_grid);
         this.reducedMotion = reducedMotion;
@@ -191,33 +216,55 @@ final class AppLibraryDialog {
         popup = new TvPopupWindow(panel, width, height, true);
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
-        popup.setOnDismissListener(() -> {
-            closed = true;
-            dismissActions();
-            stopHighlight();
-            icons.clear();
-            dismissed.run();
-        });
+        popup.setOnDismissListener(this::onClosed);
     }
 
     void close() {
         dismissActions();
-        if (popup.isShowing()) {
-            popup.dismiss();
-        } else if (!closed) {
-            closed = true;   // still loading: it never shows
-            dismissed.run();
+        if (popup.isShowing()) popup.dismiss();
+        else onClosed(); // Still loading, so there is no dismissal callback from the window.
+    }
+
+    private void onClosed() {
+        if (closed) return;
+        closed = true;
+        dismissActions();
+        stopHighlight();
+        icons.clear();
+        if (watchingPackages) {
+            activity.unregisterReceiver(packageChanges);
+            watchingPackages = false;
         }
+        dismissed.run();
     }
 
     void show() {
+        if (settingsConfig != null) {
+            IntentFilter changes = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
+            changes.addAction(Intent.ACTION_PACKAGE_REMOVED);
+            changes.addAction(Intent.ACTION_PACKAGE_CHANGED);
+            changes.addDataScheme("package");
+            if (Build.VERSION.SDK_INT >= 33) {
+                activity.registerReceiver(packageChanges, changes, Context.RECEIVER_NOT_EXPORTED);
+            } else activity.registerReceiver(packageChanges, changes);
+            watchingPackages = true;
+        }
         load(true);
     }
 
     private void reveal() {
         View decor = activity.getWindow().getDecorView();
+        if (activity.isFinishing() || activity.isDestroyed() || decor.getWindowToken() == null) {
+            close();
+            return;
+        }
         popup.prepareGlass(panel, decor, R.dimen.glass_panel_corner_radius);
-        popup.showAtLocation(decor, Gravity.CENTER, 0, 0);
+        try {
+            popup.showAtLocation(decor, Gravity.CENTER, 0, 0);
+        } catch (WindowManager.BadTokenException gone) {
+            close();
+            return;
+        }
         View container = panel.getRootView();
         if (container.getLayoutParams() instanceof WindowManager.LayoutParams) {
             WindowManager.LayoutParams params = (WindowManager.LayoutParams) container.getLayoutParams();
@@ -243,7 +290,7 @@ final class AppLibraryDialog {
         if (catalog == null || catalog.getAdapter() == null || pick != null || !popup.isShowing()) return;
         catalog.getAdapter().notifyItemRangeChanged(0, apps.size(), Boolean.TRUE);
         View focused = catalog.getFocusedChild();
-        if (focused != null && selectedPackage != null) instructions.setText(hint(onHome.test(selectedPackage)));
+        if (focused != null && selectedPackage != null) instructions.setText(hint(isOnHome(selectedPackage)));
     }
 
     /**
@@ -251,65 +298,92 @@ final class AppLibraryDialog {
      * appears once the latest load has filled it, even when a refresh replaced the opening's own load.
      */
     private void load(boolean reveal) {
+        if (closed) return;
         dismissActions();
         int load = loads.start(reveal);
         PackageManager pm = activity.getPackageManager();
         String self = activity.getPackageName();
         LOADER.execute(() -> {
-            Map<String, ResolveInfo> unique = new LinkedHashMap<>();
-            Set<String> tv = new HashSet<>();
-            // Prefer the TV entry when an app declares both categories.
-            for (String category : new String[]{Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER}) {
-                for (ResolveInfo info : pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(category), 0)) {
-                    if (info.activityInfo == null || !info.activityInfo.exported) continue;
-                    String pkg = info.activityInfo.packageName;
-                    if (Intent.CATEGORY_LEANBACK_LAUNCHER.equals(category)) tv.add(pkg);
-                    if (!pkg.equals(self) && !unique.containsKey(pkg)) unique.put(pkg, info);
-                }
+            try {
+                loadCatalogue(load, pm, self);
+            } catch (RuntimeException | LinkageError unavailable) {
+                Log.w("GenTV.Library", "Could not load the app catalogue", unavailable);
+                main.post(() -> {
+                    if (closed || !loads.isLatest(load)) return;
+                    close();
+                    Toast.makeText(activity, R.string.not_available, Toast.LENGTH_SHORT).show();
+                });
             }
-            Map<String, String> names = new HashMap<>();
-            Map<String, Long> installed = new HashMap<>();
-            for (Map.Entry<String, ResolveInfo> entry : unique.entrySet()) {
-                String pkg = entry.getKey();
-                long updated = 0;
-                try {
-                    PackageInfo info = pm.getPackageInfo(pkg, 0);
-                    installed.put(pkg, info.firstInstallTime);
-                    updated = info.lastUpdateTime;
-                } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) {
-                    installed.put(pkg, 0L);
-                }
-                Known known = KNOWN.get(pkg);
-                if (known == null || known.updated != updated) {
-                    known = new Known(updated, loadLabel(pm, entry.getValue()));
-                    KNOWN.put(pkg, known);
-                }
-                names.put(pkg, known.label);
-            }
-            KNOWN.keySet().retainAll(unique.keySet());
-            main.post(() -> {
-                if (closed || !loads.isLatest(load)) return;
-                tvPackages.clear();
-                tvPackages.addAll(tv);
-                installTimes.clear();
-                installTimes.putAll(installed);
-                labels.clear();
-                labels.putAll(names);
-                fill(new ArrayList<>(unique.values()));
-                if (loads.takeReveal()) reveal();
-            });
         });
+    }
+
+    private void loadCatalogue(int load, PackageManager pm, String self) {
+        Map<String, ResolveInfo> unique = new LinkedHashMap<>();
+        List<ResolveInfo> leanback = pm.queryIntentActivities(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER), 0);
+        List<ResolveInfo> handheld = pm.queryIntentActivities(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0);
+        // Prefer the TV entry when an app declares both categories.
+        addLaunchers(unique, leanback, self);
+        Set<String> tv = new HashSet<>(unique.keySet());
+        addLaunchers(unique, handheld, self);
+        Set<String> home = settingsConfig == null ? Collections.emptySet()
+                : AppAdapter.packagesOnHome(activity, settingsConfig, leanback, handheld);
+        Map<String, String> names = new HashMap<>();
+        Map<String, Long> installed = new HashMap<>();
+        for (Map.Entry<String, ResolveInfo> entry : unique.entrySet()) {
+            String pkg = entry.getKey();
+            long updated = 0;
+            try {
+                PackageInfo info = pm.getPackageInfo(pkg, 0);
+                installed.put(pkg, info.firstInstallTime);
+                updated = info.lastUpdateTime;
+            } catch (PackageManager.NameNotFoundException | RuntimeException unavailable) {
+                installed.put(pkg, 0L);
+            }
+            Known known = KNOWN.get(pkg);
+            if (known == null || known.updated != updated) {
+                known = new Known(updated, loadLabel(pm, entry.getValue()));
+                KNOWN.put(pkg, known);
+            }
+            names.put(pkg, known.label);
+        }
+        KNOWN.keySet().retainAll(unique.keySet());
+        main.post(() -> {
+            if (closed || !loads.isLatest(load)) return;
+            settingsHomePackages = home;
+            tvPackages.clear();
+            tvPackages.addAll(tv);
+            installTimes.clear();
+            installTimes.putAll(installed);
+            labels.clear();
+            labels.putAll(names);
+            fill(new ArrayList<>(unique.values()));
+            if (loads.takeReveal()) reveal();
+        });
+    }
+
+    private static void addLaunchers(Map<String, ResolveInfo> unique, List<ResolveInfo> launchers, String self) {
+        for (ResolveInfo info : launchers) {
+            if (info.activityInfo == null || !info.activityInfo.exported) continue;
+            String pkg = info.activityInfo.packageName;
+            if (!pkg.equals(self)) unique.putIfAbsent(pkg, info);
+        }
+    }
+
+    private boolean isOnHome(String pkg) {
+        return settingsConfig == null ? onHome.test(pkg) : settingsHomePackages.contains(pkg);
     }
 
     private void fill(List<ResolveInfo> catalogue) {
         installedApps = catalogue.size();
         apps = pick != null ? MoreApps.others(catalogue,app -> app.activityInfo.packageName,except)
-                : MoreApps.missing(catalogue,app -> app.activityInfo.packageName,onHome);
+                : MoreApps.missing(catalogue, app -> app.activityInfo.packageName, this::isOnHome);
         totalApps = apps.size();
         Map<String, Boolean> home = new HashMap<>();
         for (ResolveInfo app : apps) {
             String pkg = app.activityInfo.packageName;
-            home.put(pkg, onHome.test(pkg));
+            home.put(pkg, isOnHome(pkg));
         }
         catalogTime = System.currentTimeMillis();
         Collator collator = Collator.getInstance();
@@ -495,7 +569,8 @@ final class AppLibraryDialog {
         if (selectionMode) {
             updateSelectionFocus(app, add);
             changed.run();
-            fill(new ArrayList<>(apps));
+            if (settingsConfig == null) fill(new ArrayList<>(apps));
+            else refresh();
             return;
         }
         selectedOffset = 0;
@@ -513,7 +588,7 @@ final class AppLibraryDialog {
             // Advance through missing shortcuts instead of following the newly checked app
             // into the Home group. Preserve its screen slot when the catalogue is rebuilt.
             int next = LibraryApps.nextFocus(selectedPosition, apps.size(),
-                    index -> !onHome.test(apps.get(index).activityInfo.packageName));
+                    index -> !isOnHome(apps.get(index).activityInfo.packageName));
             if (next >= 0) {
                 selectedPackage = apps.get(next).activityInfo.packageName;
                 selectedPosition = next;
@@ -544,13 +619,20 @@ final class AppLibraryDialog {
     }
 
     private void open(ResolveInfo app) {
-        close();
         Intent intent = new Intent(Intent.ACTION_MAIN).setComponent(
                 new ComponentName(app.activityInfo.packageName, app.activityInfo.name));
         // TV apps keep the leanback launch intent, so an app already running resumes instead of restarting.
         if (tvPackages.contains(app.activityInfo.packageName)) intent.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
-        try { DesktopGuard.allowIntent(activity, intent);activity.startActivity(intent); }
+        launch(app, intent);
+    }
+
+    private void launch(ResolveInfo app, Intent intent) {
+        close();
+        try {
+            DesktopGuard.allowIntent(activity, intent);
+            activity.startActivity(intent);
+        }
         catch (ActivityNotFoundException | SecurityException e) {
             Toast.makeText(activity, activity.getString(R.string.cant_open, label(app)), Toast.LENGTH_SHORT).show();
         }
@@ -573,18 +655,15 @@ final class AppLibraryDialog {
             restoreCardFocus();
         });
         addAction(rows, R.string.library_open, () -> open(app));
-        boolean home = onHome.test(pkg);
+        boolean home = isOnHome(pkg);
         addAction(rows, home ? R.string.library_remove_shortcut : R.string.library_add_home,
                 () -> changeHome(app, !home));
         Intent info = SystemSettings.appInfo(activity, pkg);
-        if (info != null) addAction(rows, R.string.library_app_info, () -> {
-            close();
-            try {
-                activity.startActivity(info);
-            } catch (ActivityNotFoundException | SecurityException e) {
-                Toast.makeText(activity, activity.getString(R.string.cant_open, label(app)), Toast.LENGTH_SHORT).show();
-            }
-        });
+        if (info != null) addAction(rows, R.string.library_app_info, () -> launch(app, info));
+        if (settingsConfig != null) {
+            Intent uninstall = SystemSettings.uninstall(activity, pkg);
+            if (uninstall != null) addAction(rows, R.string.tile_uninstall, () -> launch(app, uninstall));
+        }
         int menuWidth = dp(220);
         int menuPadding = menuPanel.getPaddingLeft() + menuPanel.getPaddingRight()
                 + rows.getPaddingLeft() + rows.getPaddingRight();
@@ -615,7 +694,7 @@ final class AppLibraryDialog {
 
     private void addAction(LinearLayout rows, int label, Runnable action) {
         View row = activity.getLayoutInflater().inflate(R.layout.item_input, rows, false);
-        boolean destructive = label == R.string.library_remove_shortcut;
+        boolean destructive = label == R.string.library_remove_shortcut || label == R.string.tile_uninstall;
         TextView title = row.findViewById(R.id.title);
         title.setText(label);
         title.setTextColor(QuickSettingsGlass.ink(destructive));
@@ -708,16 +787,17 @@ final class AppLibraryDialog {
                     pick.accept(app);
                     return;
                 }
-                boolean onHomeNow = onHome.test(pkg);
+                boolean onHomeNow = isOnHome(pkg);
                 if (LibraryApps.okOpens(selectionMode, okOpens, onHomeNow)) open(app);
                 else changeHome(app, !onHomeNow);
             });
-            holder.itemView.setOnLongClickListener(selectionMode || pick != null ? null : v -> { showActions(app, v); return true; });
+            boolean hasActions = pick == null && (!selectionMode || settingsConfig != null);
+            holder.itemView.setOnLongClickListener(hasActions ? v -> { showActions(app, v); return true; } : null);
             holder.itemView.setOnFocusChangeListener((v, focused) -> {
                 QuickSettingsGlass.lift(v, focused, animations && !reducedMotion);
                 if (focused) {
                     selectedPackage = pkg;
-                    instructions.setText(hint(onHome.test(pkg)));
+                    instructions.setText(hint(isOnHome(pkg)));
                     v.post(() -> { if (v.hasFocus() && catalog != null) highlight(v, true); });
                     int index = holder.getBindingAdapterPosition();
                     if (index != RecyclerView.NO_POSITION) selectedPosition = index;
@@ -744,7 +824,7 @@ final class AppLibraryDialog {
     private void bindState(View card, String pkg) {
         TextView status = card.findViewById(R.id.status);
         // The picker shows plain cards: where an app is now makes no difference to choosing it.
-        boolean home = pick == null && onHome.test(pkg);
+        boolean home = pick == null && isOnHome(pkg);
         boolean recent = !selectionMode && pick == null && LibraryApps.recent(installTimes.getOrDefault(pkg, 0L), catalogTime);
         status.setText(home ? R.string.library_on_home : recent ? R.string.library_recent : R.string.library_add_home);
         status.setVisibility(home || !(okOpens || pick != null) ? View.VISIBLE : View.INVISIBLE);

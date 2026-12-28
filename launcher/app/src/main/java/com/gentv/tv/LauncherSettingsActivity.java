@@ -17,8 +17,6 @@ import java.util.function.IntFunction;
 /** Remote-friendly settings owned by the launcher; system settings stay one row away. */
 public final class LauncherSettingsActivity extends ActivityTransitions.Page {
     static final String EXTRA_REORDER = "com.gentv.tv.extra.REORDER_FROM_SETTINGS";
-    /** Home opens the app library, where apps removed from Home can be added back. */
-    static final String EXTRA_MORE_APPS = "com.gentv.tv.extra.MORE_APPS_FROM_SETTINGS";
 
     private static final int[] SHAPES = {TileStyle.BANNER, TileStyle.SQUARE, TileStyle.CIRCLE};
     private static final int[] SHAPE_LABELS = {
@@ -29,6 +27,8 @@ public final class LauncherSettingsActivity extends ActivityTransitions.Page {
     private static final int[] DOCK_OPACITIES = {100, 70, 50, 30};
 
     private final DialogSlot<Dialog> advancedPrompt = new DialogSlot<>(Dialog::dismiss);
+    private AppLibraryDialog removedAppsLibrary;
+    private boolean restoreRemovedAppsFocus;
     private SharedPreferences choices;
     private LinearLayout rows;
     private LauncherSettingRow shape;
@@ -114,7 +114,7 @@ public final class LauncherSettingsActivity extends ActivityTransitions.Page {
         systemFolderChoice.bindToggle(v -> toggleSystemFolder());
         LauncherSettingRow removedApps = row(R.id.moreAppsChoice, R.string.settings_removed_apps);
         removedApps.setVisibility(config.appLibrary ? View.VISIBLE : View.GONE);
-        removedApps.bindLink(R.drawable.ic_apps, v -> finishWith(EXTRA_MORE_APPS));
+        removedApps.bindLink(R.drawable.ic_apps, v -> showRemovedApps(config));
         LauncherSettingRow tvSettings = row(R.id.tvSettingsChoice, R.string.tv_settings);
         tvSettings.bindLink(R.drawable.ic_settings, v -> SystemSettings.open(this, Settings.ACTION_SETTINGS));
         if (!config.appLibrary) {
@@ -123,7 +123,7 @@ public final class LauncherSettingsActivity extends ActivityTransitions.Page {
         }
 
         LauncherSettingRow reorder = row(R.id.reorderChoice, R.string.reorder);
-        reorder.bindLink(v -> finishWith(EXTRA_REORDER));
+        reorder.bindLink(v -> finishForReorder());
         reorder.setVisibility(config.launcherSettingsButton ? View.VISIBLE : View.GONE);
         if (config.launcherSettingsButton) {
             // Keep the theme's shortcut outside the ten setting rows.
@@ -207,8 +207,40 @@ public final class LauncherSettingsActivity extends ActivityTransitions.Page {
         changed("system_folder", next ? 1 : 0);
     }
 
-    private void finishWith(String extra) {
-        setResult(RESULT_OK, new Intent().putExtra(extra, true));
+    private void showRemovedApps(Config config) {
+        if (removedAppsLibrary != null || isFinishing() || isDestroyed()) return;
+        removedAppsLibrary = AppLibraryDialog.fromSettings(this, config, animations, reducedMotion, () -> {
+            removedAppsLibrary = null;
+            restoreRemovedAppsFocus = true;
+            refocusRemovedApps();
+        });
+        removedAppsLibrary.show();
+    }
+
+    private void refocusRemovedApps() {
+        if (!restoreRemovedAppsFocus || removedAppsLibrary != null || !hasWindowFocus() || isFinishing()) return;
+        restoreRemovedAppsFocus = false;
+        findViewById(R.id.moreAppsChoice).requestFocus();
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) refocusRemovedApps();
+    }
+
+    @Override public void onBackPressed() {
+        // The Activity still owns Back while the library's async catalogue has no window yet.
+        if (removedAppsLibrary != null) removedAppsLibrary.close();
+        else super.onBackPressed();
+    }
+
+    @Override protected void onPause() {
+        if (removedAppsLibrary != null) removedAppsLibrary.close();
+        super.onPause();
+    }
+
+    private void finishForReorder() {
+        setResult(RESULT_OK, new Intent().putExtra(EXTRA_REORDER, true));
         finish();
     }
 

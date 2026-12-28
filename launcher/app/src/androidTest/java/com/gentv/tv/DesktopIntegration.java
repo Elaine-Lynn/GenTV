@@ -54,6 +54,43 @@ public final class DesktopIntegration extends Instrumentation {
         runOnMainSync(()->{try{action.run();}catch(Throwable error){failure[0]=error;}});
         if(failure[0]!=null)throw new AssertionError(failure[0]);
     }
+
+    private void checkRemovedAppsPopup() throws Exception {
+        android.content.Context context = getTargetContext();
+        if (!Config.load(context).appLibrary) return;
+        LauncherSettingsActivity settings = (LauncherSettingsActivity) startActivitySync(
+                new android.content.Intent(context, LauncherSettingsActivity.class)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK));
+        try {
+            java.lang.reflect.Field libraryField = LauncherSettingsActivity.class.getDeclaredField("removedAppsLibrary");
+            libraryField.setAccessible(true);
+            View entry = settings.findViewById(R.id.moreAppsChoice);
+            runCloudUi(() -> {
+                check(entry.requestFocus() && entry.performClick(), "open the removed apps entry");
+                check(!settings.isFinishing(), "opening the library keeps Launcher settings alive");
+            });
+            AppLibraryDialog library = (AppLibraryDialog) libraryField.get(settings);
+            check(library != null, "Launcher settings owns the app library");
+            boolean[] showing = {false};
+            long deadline = android.os.SystemClock.uptimeMillis() + 5000;
+            while (!showing[0] && android.os.SystemClock.uptimeMillis() < deadline) {
+                runCloudUi(() -> showing[0] = library.popup.isShowing());
+                if (!showing[0]) android.os.SystemClock.sleep(25);
+            }
+            check(showing[0], "the app library opens above settings");
+            sendKeyDownUpSync(KeyEvent.KEYCODE_BACK);
+            deadline = android.os.SystemClock.uptimeMillis() + 5000;
+            boolean[] returned = {false};
+            while (!returned[0] && android.os.SystemClock.uptimeMillis() < deadline) {
+                runCloudUi(() -> returned[0] = settings.hasWindowFocus() && entry.isFocused());
+                if (!returned[0]) android.os.SystemClock.sleep(25);
+            }
+            runCloudUi(() -> check(returned[0] && !settings.isFinishing() && !library.popup.isShowing(),
+                    "Back closes the library and returns focus to the same settings row"));
+        } finally {
+            runCloudUi(settings::finish);
+        }
+    }
     @SuppressWarnings("deprecation")
     private void checkPendingInstallRecovery() throws Exception {
         android.content.Context ctx=getTargetContext();
@@ -820,8 +857,20 @@ public final class DesktopIntegration extends Instrumentation {
                     "removed library shortcut stays off Home after reload");
             check(MoreApps.missing(fixture, app -> app.activityInfo.packageName, limited::containsPackage).size() == 1,
                     "library catalog distinguishes the removed shortcut");
+            Config libraryConfig = Config.load(isolated);
+            String libraryPkg = "com.gentv.fixture.p30";
+            check(!AppAdapter.packagesOnHome(isolated, libraryConfig, fixture, Collections.emptyList()).contains(libraryPkg),
+                    "settings library also distinguishes the removed shortcut");
+            int removedRevision = DesktopStore.revision(isolated);
+            check(LibraryApps.save(isolated, libraryPkg, true), "restore a shortcut from the library");
+            check(DesktopStore.revision(isolated) > removedRevision, "restoring advances the desktop revision");
+            check(AppAdapter.packagesOnHome(isolated, libraryConfig, fixture, Collections.emptyList()).contains(libraryPkg),
+                    "restored app leaves the settings library");
+            limited.reload(Collections.emptyList(), fixtureApps(fixture));
+            check(limited.containsPackage(libraryPkg), "rebuilt Home shows the restored shortcut");
             limited.clear();
             for(java.io.File file:moreFixture.listFiles())file.delete();moreFixture.delete();
+            checkRemovedAppsPopup();
             result.putString("result", "PASS " + checks + " Android integration checks");
 
         } catch (Throwable e) {

@@ -36,6 +36,7 @@ import androidx.recyclerview.widget.RecyclerView;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -296,19 +297,90 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         }
     }
 
+    private static Set<String> packagesOf(List<ResolveInfo> apps) {
+        Set<String> packages = new HashSet<>();
+        for (ResolveInfo info : apps) if (info.activityInfo != null) packages.add(info.activityInfo.packageName);
+        return packages;
+    }
+
+    private static List<ResolveInfo> homeLaunchers(List<ResolveInfo> leanback, List<ResolveInfo> handheld) {
+        List<ResolveInfo> result = new ArrayList<>(leanback);
+        Set<String> packages = packagesOf(leanback);
+        for (ResolveInfo info : handheld) {
+            if (info.activityInfo != null && info.activityInfo.exported
+                    && packages.add(info.activityInfo.packageName)) result.add(info);
+        }
+        return result;
+    }
+
+    /** Project the Home catalogue for Launcher settings without loading any tile artwork. */
+    static Set<String> packagesOnHome(Context context, Config config, List<ResolveInfo> leanback, List<ResolveInfo> handheld) {
+        Set<String> hidden = new HashSet<>(config.hiddenApps);
+        List<Cards.Card> cards = config.moduleCards ? CardFeature.run(() -> Cards.shown(Cards.discover(
+                context, hidden, () -> Cards.load(Cards.storeFile(context)), leanback)),
+                Collections.emptyList()) : Collections.emptyList();
+        HomeVisibility visibility = HomeVisibility.load(context, hidden, config.libraryApps, cards);
+        org.json.JSONObject folders = DesktopStore.inputSettings(context).optJSONObject("folders");
+        Set<String> grouped = folders == null ? Collections.emptySet() : DesktopExtras.members(folders);
+        Set<String> visibleMembers = new HashSet<>();
+        if (folders != null) {
+            for (java.util.Iterator<String> it = folders.keys(); it.hasNext();) {
+                String folder = it.next();
+                if (visibility.hiddenKeys.contains(folder)) continue;
+                org.json.JSONArray members = folders.optJSONObject(folder).optJSONArray("apps");
+                for (int i = 0; members != null && i < members.length(); i++) visibleMembers.add(members.optString(i));
+            }
+        }
+
+        Set<String> packages = new HashSet<>();
+        for (ResolveInfo info : homeLaunchers(leanback, handheld)) {
+            if (info.activityInfo == null || !info.activityInfo.exported) continue;
+            ComponentName component = new ComponentName(info.activityInfo.packageName, info.activityInfo.name);
+            String key = component.flattenToShortString();
+            if (visibility.shows(component.getPackageName(), key)
+                    && (!grouped.contains(key) || visibleMembers.contains(key))) packages.add(component.getPackageName());
+        }
+        return packages;
+    }
+
+    static final class HomeVisibility {
+        private final String self;
+        private final Set<String> themeHidden, added, removed, hiddenKeys;
+        private final Map<String, String> cardKeys;
+
+        HomeVisibility(String self, Set<String> themeHidden, Set<String> added, Set<String> removed,
+                       Set<String> hiddenKeys, Map<String, String> cardKeys) {
+            this.self = self;
+            this.themeHidden = themeHidden;
+            this.added = added;
+            this.removed = removed;
+            this.hiddenKeys = hiddenKeys;
+            this.cardKeys = cardKeys;
+        }
+
+        static HomeVisibility load(Context context, Set<String> themeHidden, Collection<String> preloaded, List<Cards.Card> cards) {
+            Set<String> added = new HashSet<>(LibraryApps.load(context));
+            added.addAll(preloaded);
+            Map<String, String> cardKeys = new HashMap<>();
+            for (Cards.Card card : cards) cardKeys.put(card.pkg, card.component.flattenToShortString());
+            return new HomeVisibility(context.getPackageName(), themeHidden, added, LibraryApps.loadRemoved(context),
+                    DesktopStore.hiddenKeys(context), cardKeys);
+        }
+
+        boolean shows(String pkg, String key) {
+            String cardKey = cardKeys.get(pkg);
+            return !pkg.equals(self) && !ETNA_PACKAGE.matcher(pkg).matches()
+                    && LibraryApps.visible(true, themeHidden.contains(pkg), added.contains(pkg), removed.contains(pkg))
+                    && !hiddenKeys.contains(key) && (cardKey == null || cardKey.equals(key));
+        }
+    }
+
     /** Package/resource I/O only. Called by Home's app worker, never by a layout or resume callback. */
     LoadedApps loadApps(List<ResolveInfo> leanback) {
         bannerCache.clear();
         PackageManager pm = ctx.getPackageManager();
-        List<ResolveInfo> found = new ArrayList<>(leanback);
-        Set<String> tvPackages = new HashSet<>();
-        for (ResolveInfo ri : leanback) if (ri.activityInfo != null) tvPackages.add(ri.activityInfo.packageName);
-        Set<String> discovered = new HashSet<>(tvPackages);
-        for (ResolveInfo ri : pm.queryIntentActivities(
-                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)) {
-            if (ri.activityInfo != null && ri.activityInfo.exported
-                    && discovered.add(ri.activityInfo.packageName)) found.add(ri);
-        }
+        List<ResolveInfo> found = homeLaunchers(leanback, pm.queryIntentActivities(
+                new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0));
         List<LoadedApp> loaded = new ArrayList<>();
         boolean icons = TileStyle.icons();
         org.json.JSONObject settings = DesktopStore.inputSettings(ctx);
@@ -337,7 +409,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             catch (RuntimeException | LinkageError | OutOfMemoryError unreadable) { /* Keep a text tile. */ }
             loaded.add(new LoadedApp(ri, label, banner, icon));
         }
-        return new LoadedApps(loaded, tvPackages, showHomeSettings
+        return new LoadedApps(loaded, packagesOf(leanback), showHomeSettings
                 && pm.resolveActivity(new Intent(Settings.ACTION_HOME_SETTINGS), 0) != null);
     }
 
@@ -350,10 +422,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         org.json.JSONObject folders = inputSettings.optJSONObject("folders");
         Set<String> grouped = folders == null ? Collections.emptySet() : DesktopExtras.members(folders);
         leanbackPackages = loaded.tvPackages;
-        // Copy before merging: LibraryApps.load() may return an immutable empty set (#419).
-        Set<String> added = new HashSet<>(LibraryApps.load(ctx));
-        added.addAll(libraryPreload);
-        Set<String> removed = LibraryApps.loadRemoved(ctx);
+        HomeVisibility visibility = HomeVisibility.load(ctx, hidden, libraryPreload, cards);
         // Include ordinary Android launchers too; prefer the TV entry for dual-category apps.
         Map<String, Cards.Card> cardByPkg = new HashMap<>();
         for (Cards.Card c : cards) cardByPkg.put(c.pkg, c);
@@ -372,14 +441,11 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         Set<String> seen = new HashSet<>();
         for (LoadedApp app : loaded.apps) {
             ResolveInfo ri = app.info;
-            if (ri.activityInfo == null) continue;
+            if (ri.activityInfo == null || !ri.activityInfo.exported) continue;
             String pkg = ri.activityInfo.packageName;
-            if (pkg.equals(ctx.getPackageName()) || ETNA_PACKAGE.matcher(pkg).matches() || !ri.activityInfo.exported
-                    || !LibraryApps.visible(true, hidden.contains(pkg), added.contains(pkg), removed.contains(pkg))) continue;
             ComponentName component = new ComponentName(pkg, ri.activityInfo.name);
-            if (DesktopStore.hidden(ctx, component.flattenToShortString())) continue;
+            if (!visibility.shows(pkg, component.flattenToShortString())) continue;
             Cards.Card card = cardByPkg.get(pkg);
-            if (card != null && !card.component.equals(component)) continue;   // the card stands in for this tile
             // Same cleaner as the card prompt: an app label with a bidi override or line separator must not
             // redraw the tile name as something else (#117).
             String label = card != null ? card.label : Cards.cleanLabel(
