@@ -283,6 +283,10 @@ public class GlassDialogTest {
         assertTrue(library.contains("list.setPadding(dp(10), dp(8), dp(10), dp(8))"));
     }
 
+    @Test public void glassOptionsRowsLetLeanbackCreateCompatibleLayoutParams() throws Exception {
+        assertFalse(source("GlassOptionsDialog").contains("new RecyclerView.LayoutParams("));
+    }
+
     @Test public void settingsKeepFocusClearanceAtBothEndsOfTheScroll() throws Exception {
         String focusScroll = source("FocusScrollView");
         allowsFocusOverflow(focusScroll, "");

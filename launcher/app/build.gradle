@@ -2,6 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
+// Keep offline unit tests on the existing JUnit classpath. Robolectric also resolves its Android SDK at runtime.
+def runRobolectricTests = !gradle.startParameter.offline
+
 def releaseSecrets = new Properties()
 def signingFile = rootProject.file('../phone/keys/signing.properties')
 if (signingFile.exists()) signingFile.withInputStream { releaseSecrets.load(it) }
@@ -99,8 +102,9 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    testOptions {
-        unitTests.includeAndroidResources = true
+    if (runRobolectricTests) {
+        sourceSets.test.java.srcDir 'src/robolectricTest/java'
+        testOptions.unitTests.includeAndroidResources = true
     }
 }
 
@@ -127,7 +131,9 @@ dependencies {
     implementation 'com.umeng.umsdk:apm:2.1.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.json:json:20180813'
-    testImplementation 'org.robolectric:robolectric:4.16.1'
+    if (runRobolectricTests) {
+        testImplementation 'org.robolectric:robolectric:4.16.1'
+    }
 }
 
 // A release must never silently fall back to an Android debug certificate.
