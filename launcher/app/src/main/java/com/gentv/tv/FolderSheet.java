@@ -391,7 +391,6 @@ final class FolderSheet {
             setId(View.generateViewId());
             if (suggestion != null) suggestion.setNextFocusDownId(getId());
             setNumColumns(columns);
-            setFocusScrollStrategy(BaseGridView.FOCUS_SCROLL_ALIGNED);
             setWindowAlignment(GRID_WINDOW_ALIGNMENT);
             setWindowAlignmentOffsetPercent(GRID_ALIGNMENT_PERCENT);
             setItemAlignmentOffsetPercent(GRID_ALIGNMENT_PERCENT);
