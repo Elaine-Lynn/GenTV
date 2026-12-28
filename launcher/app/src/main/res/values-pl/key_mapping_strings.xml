@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Mapowanie przycisków</string>
+    <string name="key_mapping_device_service">Urządzenie i usługa</string>
+    <string name="key_mapping_rules">Reguły przypisywania przycisków</string>
+    <string name="key_mapping_profile_label">Profil modelu</string>
+    <string name="key_mapping_access_service">Usługa przycisków w ustawieniach dostępności</string>
+    <string name="key_mapping_status_on">Usługa włączona</string>
+    <string name="key_mapping_status_off">Usługa wyłączona</string>
+    <string name="key_mapping_status_setup">Włącz</string>
+    <string name="settings_key_global_label">Przechwytuj przycisk ustawień w innych aplikacjach</string>
+    <string name="settings_key_name">Przycisk ustawień</string>
+    <string name="key_mapping_add">Dodaj przypisanie przycisku</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

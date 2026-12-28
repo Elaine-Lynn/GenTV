@@ -111,6 +111,9 @@ final class AppLibraryDialog {
     private int selectedOffset;
     private final Map<String, Long> installTimes = new HashMap<>();
     private final Map<String, String> labels = new HashMap<>();
+    /** A card cannot save again until the catalogue reflects its committed change. */
+    private final Set<String> pendingHomeChanges = new HashSet<>();
+    private boolean waitingForHome;
     private long catalogTime;
     private PopupWindow actionPopup;
     private RecyclerView catalog;
@@ -288,7 +291,13 @@ final class AppLibraryDialog {
      * added still read "Add to Home" (#118): the cards and the hint are brought up to date where they stand.
      */
     void homeChanged() {
-        if (catalog == null || catalog.getAdapter() == null || pick != null || !popup.isShowing()) return;
+        if (pick != null || !popup.isShowing()) return;
+        if (waitingForHome) {
+            waitingForHome = false;
+            refresh();
+            return;
+        }
+        if (catalog == null || catalog.getAdapter() == null) return;
         catalog.getAdapter().notifyItemRangeChanged(0, apps.size(), Boolean.TRUE);
         View focused = catalog.getFocusedChild();
         if (focused != null && selectedPackage != null) instructions.setText(hint(isOnHome(selectedPackage)));
@@ -359,6 +368,7 @@ final class AppLibraryDialog {
             installTimes.putAll(installed);
             labels.clear();
             labels.putAll(names);
+            if (!waitingForHome) pendingHomeChanges.clear();
             fill(new ArrayList<>(unique.values()));
             if (loads.takeReveal()) reveal();
         });
@@ -559,15 +569,18 @@ final class AppLibraryDialog {
     }
 
     private void changeHome(ResolveInfo app, boolean add) {
-        if (!LibraryApps.save(activity, app.activityInfo.packageName, add)) {
+        String pkg = app.activityInfo.packageName;
+        if (pendingHomeChanges.contains(pkg)) return;
+        if (!LibraryApps.save(activity, pkg, add)) {
             Toast.makeText(activity, R.string.library_save_failed, Toast.LENGTH_LONG).show();
             return;
         }
+        pendingHomeChanges.add(pkg);
+        waitingForHome = settingsConfig == null;
         if (selectionMode) {
             updateSelectionFocus(app, add);
             changed.run();
-            if (settingsConfig == null) fill(new ArrayList<>(apps));
-            else refresh();
+            if (!waitingForHome) refresh();
             return;
         }
         selectedOffset = 0;
@@ -593,7 +606,7 @@ final class AppLibraryDialog {
         }
         dismissActions();
         changed.run();
-        refresh();
+        if (!waitingForHome) refresh();
     }
 
     private void updateSelectionFocus(ResolveInfo app, boolean add) {
@@ -636,6 +649,7 @@ final class AppLibraryDialog {
     }
 
     private void showActions(ResolveInfo app, View anchor) {
+        if (pendingHomeChanges.contains(app.activityInfo.packageName)) return;
         dismissActions();
         selectedPackage = app.activityInfo.packageName;
         String pkg = selectedPackage;
@@ -779,6 +793,7 @@ final class AppLibraryDialog {
             name.setEllipsize(TextUtils.TruncateAt.END);
             bindState(holder.itemView, pkg);
             holder.itemView.setOnClickListener(v -> {
+                if (pendingHomeChanges.contains(pkg)) return;
                 if (pick != null) {
                     close();
                     pick.accept(app);

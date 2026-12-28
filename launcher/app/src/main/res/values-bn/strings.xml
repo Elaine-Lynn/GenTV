@@ -102,4 +102,9 @@
     <string name="watchdog_legacy_accessibility">অ্যাক্সেসিবিলিটি সেটিংস খুলুন</string>
     <string name="key_mapping_legacy_unavailable">সিস্টেমজুড়ে বোতাম ম্যাপিংয়ের জন্য Android 4.3 বা পরবর্তী সংস্করণ প্রয়োজন।</string>
     <string name="home_content_legacy_unavailable">Gen এক্সটেনশনের জন্য Android 5.0 বা পরবর্তী সংস্করণ প্রয়োজন।</string>
+    <string name="settings_key_global_service">অ্যাক্সেসিবিলিটি সেটিংসে হোম বোতাম পরিষেবা চালু করতে হবে।</string>
+    <string name="key_mapping_service_first">প্রথমে বোতাম পরিষেবা চালু করুন।</string>
+    <string name="watchdog_default_set">ডিফল্ট হিসেবে সেট করা হয়েছে</string>
+    <string name="settings_status_enabled">@string/on</string>
+    <string name="settings_key_global_state">অন্য অ্যাপে সেটিংস বোতাম আটকান (%1$s)</string>
 </resources>

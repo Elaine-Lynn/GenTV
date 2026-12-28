@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Attribution des touches</string>
+    <string name="key_mapping_device_service">Appareil et service</string>
+    <string name="key_mapping_rules">Règles d’attribution des touches</string>
+    <string name="key_mapping_profile_label">Profil du modèle</string>
+    <string name="key_mapping_access_service">Service d’accessibilité des touches</string>
+    <string name="key_mapping_status_on">Service activé</string>
+    <string name="key_mapping_status_off">Service désactivé</string>
+    <string name="key_mapping_status_setup">Activer</string>
+    <string name="settings_key_global_label">Intercepter la touche Paramètres dans les autres applications</string>
+    <string name="settings_key_name">Touche Paramètres</string>
+    <string name="key_mapping_add">Ajouter une attribution de touche</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

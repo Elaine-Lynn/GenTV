@@ -102,4 +102,9 @@
     <string name="watchdog_legacy_accessibility">Åbn tilgængelighedsindstillinger</string>
     <string name="key_mapping_legacy_unavailable">Tildeling af knapper på tværs af systemet kræver Android 4.3 eller nyere.</string>
     <string name="home_content_legacy_unavailable">Gen-udvidelser kræver Android 5.0 eller nyere.</string>
+    <string name="settings_key_global_service">Kræver, at tjenesten til startknappen er slået til i tilgængelighedsindstillingerne.</string>
+    <string name="key_mapping_service_first">Slå først knaptjenesten til.</string>
+    <string name="watchdog_default_set">Angivet som standard</string>
+    <string name="settings_status_enabled">Aktiveret</string>
+    <string name="settings_key_global_state">Opfang knappen Indstillinger i andre apps (%1$s)</string>
 </resources>

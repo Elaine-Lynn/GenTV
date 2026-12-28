@@ -72,4 +72,9 @@
     <string name="watchdog_legacy_accessibility">เปิดการตั้งค่าการช่วยเหลือพิเศษ</string>
     <string name="key_mapping_legacy_unavailable">การกำหนดปุ่มทั้งระบบต้องใช้ Android 4.3 ขึ้นไป</string>
     <string name="home_content_legacy_unavailable">ส่วนขยาย Gen ต้องใช้ Android 5.0 ขึ้นไป</string>
+    <string name="settings_key_global_service">ต้องเปิดบริการปุ่มหน้าหลักในการตั้งค่าการช่วยเหลือพิเศษ</string>
+    <string name="key_mapping_service_first">เปิดบริการปุ่มก่อน</string>
+    <string name="watchdog_default_set">ตั้งเป็นค่าเริ่มต้นแล้ว</string>
+    <string name="settings_status_enabled">เปิดใช้งานแล้ว</string>
+    <string name="settings_key_global_state">ดักการกดปุ่มการตั้งค่าในแอปอื่น (%1$s)</string>
 </resources>

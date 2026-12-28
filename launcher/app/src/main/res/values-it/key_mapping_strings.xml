@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Mappatura tasti</string>
+    <string name="key_mapping_device_service">Dispositivo e servizio</string>
+    <string name="key_mapping_rules">Regole di assegnazione dei tasti</string>
+    <string name="key_mapping_profile_label">Profilo del modello</string>
+    <string name="key_mapping_access_service">Servizio di accessibilità per i tasti</string>
+    <string name="key_mapping_status_on">Servizio attivo</string>
+    <string name="key_mapping_status_off">Servizio disattivato</string>
+    <string name="key_mapping_status_setup">Attiva</string>
+    <string name="settings_key_global_label">Intercetta il tasto Impostazioni nelle altre app</string>
+    <string name="settings_key_name">Tasto Impostazioni</string>
+    <string name="key_mapping_add">Aggiungi un’assegnazione</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Mapiranje tastera</string>
+    <string name="key_mapping_device_service">Uređaj i usluga</string>
+    <string name="key_mapping_rules">Pravila mapiranja dugmadi</string>
+    <string name="key_mapping_profile_label">Profil modela</string>
+    <string name="key_mapping_access_service">Usluga dugmadi za pristupačnost</string>
+    <string name="key_mapping_status_on">Usluga je uključena</string>
+    <string name="key_mapping_status_off">Usluga je isključena</string>
+    <string name="key_mapping_status_setup">Uključi</string>
+    <string name="settings_key_global_label">Presretanje dugmeta za podešavanja u drugim aplikacijama</string>
+    <string name="settings_key_name">Dugme za podešavanja</string>
+    <string name="key_mapping_add">Dodaj mapiranje dugmeta</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

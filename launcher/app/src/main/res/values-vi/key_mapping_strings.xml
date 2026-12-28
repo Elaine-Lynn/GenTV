@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Gán nút</string>
+    <string name="key_mapping_device_service">Thiết bị và dịch vụ</string>
+    <string name="key_mapping_rules">Quy tắc gán nút</string>
+    <string name="key_mapping_profile_label">Hồ sơ kiểu máy</string>
+    <string name="key_mapping_access_service">Dịch vụ nút trợ năng</string>
+    <string name="key_mapping_status_on">Dịch vụ đang bật</string>
+    <string name="key_mapping_status_off">Dịch vụ đang tắt</string>
+    <string name="key_mapping_status_setup">Bật</string>
+    <string name="settings_key_global_label">Chặn nút Cài đặt trong ứng dụng khác</string>
+    <string name="settings_key_name">Nút Cài đặt</string>
+    <string name="key_mapping_add">Thêm cách gán nút</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

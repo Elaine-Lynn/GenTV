@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Mapování tlačítek</string>
+    <string name="key_mapping_device_service">Zařízení a služba</string>
+    <string name="key_mapping_rules">Pravidla mapování tlačítek</string>
+    <string name="key_mapping_profile_label">Profil modelu</string>
+    <string name="key_mapping_access_service">Služba tlačítek pro usnadnění</string>
+    <string name="key_mapping_status_on">Služba zapnutá</string>
+    <string name="key_mapping_status_off">Služba vypnutá</string>
+    <string name="key_mapping_status_setup">Zapnout</string>
+    <string name="settings_key_global_label">Zachytávat tlačítko Nastavení v jiných aplikacích</string>
+    <string name="settings_key_name">Tlačítko Nastavení</string>
+    <string name="key_mapping_add">Přidat mapování tlačítka</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

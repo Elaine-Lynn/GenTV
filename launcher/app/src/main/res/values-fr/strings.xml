@@ -97,4 +97,9 @@
     <string name="watchdog_legacy_accessibility">Ouvrir les paramètres d’accessibilité</string>
     <string name="key_mapping_legacy_unavailable">Le mappage global des touches nécessite Android 4.3 ou version ultérieure.</string>
     <string name="home_content_legacy_unavailable">Les extensions Gen nécessitent Android 5.0 ou version ultérieure.</string>
+    <string name="settings_key_global_service">Le service de la touche Accueil doit être activé dans les paramètres d’accessibilité.</string>
+    <string name="key_mapping_service_first">Activez d’abord le service des touches.</string>
+    <string name="watchdog_default_set">Défini par défaut</string>
+    <string name="settings_status_enabled">@string/on</string>
+    <string name="settings_key_global_state">Intercepter la touche Paramètres dans les autres applications (%1$s)</string>
 </resources>

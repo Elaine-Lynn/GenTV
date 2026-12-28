@@ -6,6 +6,9 @@ import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -139,6 +142,27 @@ public class GlassDialogTest {
         assertEquals(52, OpenOnStartDialog.ROW_DP);
         assertEquals(280, AppLibraryDialog.CATALOG_HEIGHT_DP);
         assertEquals(340, WallpaperGalleryActivity.USER_MENU_WIDTH_DP);
+    }
+
+    @Test public void shareCodeConfirmationUsesEntryScaleOnA480DpScreen() throws Exception {
+        float scale = ShareCodeEntryView.scale(854, 480);
+        assertEquals(.8f, scale, 0f);
+        assertEquals(1f, ShareCodeEntryView.scale(1280, 720), 0f);
+        GlassInfoDialog.Size compact = GlassInfoDialog.Size.COMPACT;
+        assertEquals(256, GlassInfoDialog.dp(scale, compact.widthDp));
+        assertEquals(67, GlassInfoDialog.dp(scale, compact.actionWidthDp));
+        assertEquals(29, GlassInfoDialog.dp(scale, compact.actionHeightDp));
+        String activity = source("ShareCodeActivity");
+        assertTrue(activity.contains("destructive, entry.layoutScale(), onConfirm::accept"));
+        String dialog = source("GlassInfoDialog");
+        assertTrue(dialog.contains("float density = displayDensity * scale"));
+        assertTrue(dialog.contains("title.setTextSize(TITLE_SP * scale)"));
+        assertTrue(dialog.contains("body.setTextSize(BODY_SP * scale)"));
+        assertTrue(dialog.contains("view.setTextSize(ACTION_SP * scale)"));
+    }
+
+    private static String source(String type) throws Exception {
+        return new String(Files.readAllBytes(Paths.get("src/main/java/com/gentv/tv", type + ".java")), StandardCharsets.UTF_8);
     }
 
     @Test public void optionsViewportFitsShortAndWrappedListsAndCapsLongLists() {

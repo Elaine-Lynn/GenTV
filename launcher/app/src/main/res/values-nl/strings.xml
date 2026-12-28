@@ -114,4 +114,9 @@
     <string name="watchdog_legacy_accessibility">Toegankelijkheidsinstellingen openen</string>
     <string name="key_mapping_legacy_unavailable">Systeembrede knoptoewijzing vereist Android 4.3 of hoger.</string>
     <string name="home_content_legacy_unavailable">Gen-extensies vereisen Android 5.0 of hoger.</string>
+    <string name="settings_key_global_service">De startknopservice moet ingeschakeld zijn bij de toegankelijkheidsinstellingen.</string>
+    <string name="key_mapping_service_first">Schakel eerst de knopservice in.</string>
+    <string name="watchdog_default_set">Ingesteld als standaard</string>
+    <string name="settings_status_enabled">Ingeschakeld</string>
+    <string name="settings_key_global_state">Instellingenknop onderscheppen in andere apps (%1$s)</string>
 </resources>

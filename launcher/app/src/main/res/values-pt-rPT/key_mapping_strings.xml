@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Mapeamento de botões</string>
+    <string name="key_mapping_device_service">Dispositivo e serviço</string>
+    <string name="key_mapping_rules">Regras de mapeamento de botões</string>
+    <string name="key_mapping_profile_label">Perfil do modelo</string>
+    <string name="key_mapping_access_service">Serviço de acessibilidade para botões</string>
+    <string name="key_mapping_status_on">Serviço ativado</string>
+    <string name="key_mapping_status_off">Serviço desativado</string>
+    <string name="key_mapping_status_setup">Ativar</string>
+    <string name="settings_key_global_label">Intercetar o botão Definições noutras aplicações</string>
+    <string name="settings_key_name">Botão Definições</string>
+    <string name="key_mapping_add">Adicionar mapeamento de botão</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

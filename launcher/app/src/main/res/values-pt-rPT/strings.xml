@@ -17,4 +17,9 @@
     <string name="watchdog_legacy_accessibility">Abrir definições de acessibilidade</string>
     <string name="key_mapping_legacy_unavailable">O mapeamento global de botões requer o Android 4.3 ou posterior.</string>
     <string name="home_content_legacy_unavailable">As extensões Gen requerem o Android 5.0 ou posterior.</string>
+    <string name="settings_key_global_service">O serviço do botão Início tem de estar ativado nas definições de acessibilidade.</string>
+    <string name="key_mapping_service_first">Ative primeiro o serviço de botões.</string>
+    <string name="watchdog_default_set">Definido como predefinido</string>
+    <string name="settings_status_enabled">Ativado</string>
+    <string name="settings_key_global_state">Intercetar o botão Definições noutras aplicações (%1$s)</string>
 </resources>

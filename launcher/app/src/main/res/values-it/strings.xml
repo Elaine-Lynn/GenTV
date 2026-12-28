@@ -147,4 +147,9 @@
     <string name="watchdog_legacy_accessibility">Apri le impostazioni di accessibilità</string>
     <string name="key_mapping_legacy_unavailable">La mappatura globale dei tasti richiede Android 4.3 o versioni successive.</string>
     <string name="home_content_legacy_unavailable">Le estensioni Gen richiedono Android 5.0 o versioni successive.</string>
+    <string name="settings_key_global_service">Il servizio del tasto Home deve essere attivato nelle impostazioni di accessibilità.</string>
+    <string name="key_mapping_service_first">Attiva prima il servizio dei tasti.</string>
+    <string name="watchdog_default_set">Impostata come predefinita</string>
+    <string name="settings_status_enabled">Attivo</string>
+    <string name="settings_key_global_state">Intercetta il tasto Impostazioni nelle altre app (%1$s)</string>
 </resources>

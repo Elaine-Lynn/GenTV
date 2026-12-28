@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Tuş eşleme</string>
+    <string name="key_mapping_device_service">Cihaz ve hizmet</string>
+    <string name="key_mapping_rules">Tuş eşleme kuralları</string>
+    <string name="key_mapping_profile_label">Model profili</string>
+    <string name="key_mapping_access_service">Erişilebilirlik tuş hizmeti</string>
+    <string name="key_mapping_status_on">Hizmet açık</string>
+    <string name="key_mapping_status_off">Hizmet kapalı</string>
+    <string name="key_mapping_status_setup">Aç</string>
+    <string name="settings_key_global_label">Diğer uygulamalarda Ayarlar tuşunu yakala</string>
+    <string name="settings_key_name">Ayarlar tuşu</string>
+    <string name="key_mapping_add">Tuş eşlemesi ekle</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

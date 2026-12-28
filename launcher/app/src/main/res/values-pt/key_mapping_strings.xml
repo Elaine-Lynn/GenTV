@@ -33,4 +33,14 @@
     <string name="key_mapping_step_three">Etapa 3</string>
     <string name="key_mapping_service_step">Ativar serviço de botões</string>
     <string name="key_mapping_service_enabled">Serviço de botões ativado</string>
+    <string name="key_mapping_device_service">Dispositivo e serviço</string>
+    <string name="key_mapping_rules">Regras de mapeamento de botões</string>
+    <string name="key_mapping_profile_label">Perfil do modelo</string>
+    <string name="key_mapping_access_service">Serviço de acessibilidade para botões</string>
+    <string name="key_mapping_status_on">Serviço ativado</string>
+    <string name="key_mapping_status_off">Serviço desativado</string>
+    <string name="key_mapping_status_setup">Ativar</string>
+    <string name="settings_key_global_label">Interceptar o botão Configurações em outros apps</string>
+    <string name="settings_key_name">Botão Configurações</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

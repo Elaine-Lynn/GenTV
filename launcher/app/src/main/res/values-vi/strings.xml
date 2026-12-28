@@ -124,4 +124,9 @@
     <string name="watchdog_legacy_accessibility">Mở cài đặt Trợ năng</string>
     <string name="key_mapping_legacy_unavailable">Ánh xạ nút trên toàn hệ thống yêu cầu Android 4.3 trở lên.</string>
     <string name="home_content_legacy_unavailable">Tiện ích Gen yêu cầu Android 5.0 trở lên.</string>
+    <string name="settings_key_global_service">Cần bật dịch vụ nút Trang chủ trong phần cài đặt Trợ năng.</string>
+    <string name="key_mapping_service_first">Hãy bật dịch vụ nút trước.</string>
+    <string name="watchdog_default_set">Đã đặt làm mặc định</string>
+    <string name="settings_status_enabled">Đã bật</string>
+    <string name="settings_key_global_state">Chặn nút Cài đặt trong ứng dụng khác (%1$s)</string>
 </resources>

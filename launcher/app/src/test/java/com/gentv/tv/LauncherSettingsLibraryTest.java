@@ -30,7 +30,7 @@ public class LauncherSettingsLibraryTest {
         String library = source("AppLibraryDialog");
         assertTrue(library.contains("popup.prepareGlass(panel, decor, R.dimen.glass_panel_corner_radius)"));
         String change = between(library, "private void changeHome(", "private void updateSelectionFocus(");
-        assertTrue(change.contains("LibraryApps.save(activity, app.activityInfo.packageName, add)"));
+        assertTrue(change.contains("LibraryApps.save(activity, pkg, add)"));
         assertTrue(change.contains("refresh()"));
         assertTrue(library.contains("SystemSettings.uninstall(activity, pkg)"));
         String home = source("MainActivity");
@@ -39,6 +39,19 @@ public class LauncherSettingsLibraryTest {
         String reload = between(home, "private void applyDesktopChange()", "private void restoreFocus()");
         assertTrue(reload.contains("DesktopStore.revision(this)"));
         assertTrue(reload.contains("reloadApps(false)"));
+    }
+
+    @Test public void savedCardStaysLockedUntilTheLatestCatalogueRefresh() throws Exception {
+        String library = source("AppLibraryDialog");
+        String change = between(library, "private void changeHome(", "private void updateSelectionFocus(");
+        int guard = change.indexOf("if (pendingHomeChanges.contains(pkg)) return;");
+        int save = change.indexOf("LibraryApps.save(activity, pkg, add)");
+        int lock = change.indexOf("pendingHomeChanges.add(pkg)");
+        assertTrue(guard >= 0 && guard < save && save < lock && lock < change.indexOf("changed.run()"));
+        String result = between(library, "KNOWN.keySet().retainAll", "private static void addLaunchers");
+        assertTrue(result.indexOf("!loads.isLatest(load)") < result.indexOf("pendingHomeChanges.clear()"));
+        assertTrue(result.contains("if (!waitingForHome) pendingHomeChanges.clear()"));
+        assertTrue(library.contains("waitingForHome = false;\n            refresh();"));
     }
 
     private static String between(String source, String start, String end) {

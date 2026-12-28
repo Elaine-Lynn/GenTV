@@ -79,4 +79,9 @@
     <string name="watchdog_legacy_accessibility">Otvori podešavanja pristupačnosti</string>
     <string name="key_mapping_legacy_unavailable">Globalno mapiranje tastera zahteva Android 4.3 ili noviji.</string>
     <string name="home_content_legacy_unavailable">Gen proširenja zahtevaju Android 5.0 ili noviji.</string>
+    <string name="settings_key_global_service">Potrebno je uključiti uslugu dugmeta za početni ekran u podešavanjima pristupačnosti.</string>
+    <string name="key_mapping_service_first">Prvo uključite uslugu dugmadi.</string>
+    <string name="watchdog_default_set">Postavljeno kao podrazumevano</string>
+    <string name="settings_status_enabled">Uključeno</string>
+    <string name="settings_key_global_state">Presretanje dugmeta za podešavanja u drugim aplikacijama (%1$s)</string>
 </resources>

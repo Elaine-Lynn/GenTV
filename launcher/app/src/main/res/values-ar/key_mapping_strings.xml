@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">تعيين الأزرار</string>
+    <string name="key_mapping_device_service">الجهاز والخدمة</string>
+    <string name="key_mapping_rules">قواعد تعيين الأزرار</string>
+    <string name="key_mapping_profile_label">ملف تعريف الطراز</string>
+    <string name="key_mapping_access_service">خدمة أزرار تسهيل الاستخدام</string>
+    <string name="key_mapping_status_on">الخدمة مفعّلة</string>
+    <string name="key_mapping_status_off">الخدمة متوقفة</string>
+    <string name="key_mapping_status_setup">تفعيل</string>
+    <string name="settings_key_global_label">اعتراض زر الإعدادات في التطبيقات الأخرى</string>
+    <string name="settings_key_name">زر الإعدادات</string>
+    <string name="key_mapping_add">إضافة تعيين زر</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

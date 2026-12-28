@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Tugmalarni moslash</string>
+    <string name="key_mapping_device_service">Qurilma va xizmat</string>
+    <string name="key_mapping_rules">Tugmalarni biriktirish qoidalari</string>
+    <string name="key_mapping_profile_label">Model profili</string>
+    <string name="key_mapping_access_service">Maxsus imkoniyatlar tugma xizmati</string>
+    <string name="key_mapping_status_on">Xizmat yoqilgan</string>
+    <string name="key_mapping_status_off">Xizmat oʻchiq</string>
+    <string name="key_mapping_status_setup">Yoqish</string>
+    <string name="settings_key_global_label">Boshqa ilovalarda Sozlamalar tugmasi bosilishini ushlab qolish</string>
+    <string name="settings_key_name">Sozlamalar tugmasi</string>
+    <string name="key_mapping_add">Tugma biriktirmasini qoʻshish</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

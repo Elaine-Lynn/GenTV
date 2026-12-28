@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Pemetaan tombol</string>
+    <string name="key_mapping_device_service">Perangkat dan layanan</string>
+    <string name="key_mapping_rules">Aturan pemetaan tombol</string>
+    <string name="key_mapping_profile_label">Profil model</string>
+    <string name="key_mapping_access_service">Layanan tombol aksesibilitas</string>
+    <string name="key_mapping_status_on">Layanan aktif</string>
+    <string name="key_mapping_status_off">Layanan nonaktif</string>
+    <string name="key_mapping_status_setup">Aktifkan</string>
+    <string name="settings_key_global_label">Cegat tombol Setelan di aplikasi lain</string>
+    <string name="settings_key_name">Tombol Setelan</string>
+    <string name="key_mapping_add">Tambahkan pemetaan tombol</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

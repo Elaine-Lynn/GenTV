@@ -152,4 +152,9 @@
     <string name="watchdog_legacy_accessibility">Відкрити налаштування спеціальних можливостей</string>
     <string name="key_mapping_legacy_unavailable">Для системного перепризначення кнопок потрібен Android 4.3 або новіший.</string>
     <string name="home_content_legacy_unavailable">Для розширень Gen потрібен Android 5.0 або новіший.</string>
+    <string name="settings_key_global_service">У налаштуваннях спеціальних можливостей потрібно ввімкнути службу кнопки «Додому».</string>
+    <string name="key_mapping_service_first">Спочатку ввімкніть службу кнопок.</string>
+    <string name="watchdog_default_set">Установлено за умовчанням</string>
+    <string name="settings_status_enabled">Увімкнено</string>
+    <string name="settings_key_global_state">Перехоплювати кнопку налаштувань в інших програмах (%1$s)</string>
 </resources>

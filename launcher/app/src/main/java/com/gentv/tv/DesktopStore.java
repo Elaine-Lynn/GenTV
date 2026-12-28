@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** One atomic authority for owner layout changes, whether made by the remote or phone.
  * Original Order/LibraryApps encodings remain reusable; their text is stored in this transaction.
@@ -80,7 +81,8 @@ final class DesktopStore {
 
     private static JSONObject copy(JSONObject value) throws Exception { return new JSONObject(value.toString()); }
 
-    private static void commit(File dir, JSONObject before, JSONObject next, boolean undo) throws Exception {
+    static void commit(File dir, JSONObject before, JSONObject next, boolean undo) throws Exception {
+        if (!undo && sameValue(before, next)) return;
         JSONObject previous = copy(before); previous.remove("previous");
         if (undo) next.remove("previous"); else next.put("previous", previous);
         next.put("revision", Math.addExact(before.getInt("revision"), 1));
@@ -92,6 +94,25 @@ final class DesktopStore {
             file.finishWrite(out);
         } catch (Exception e) { if (out != null) file.failWrite(out); throw e; }
         cachedDir = dir; cached = copy(next);
+    }
+
+    private static boolean sameValue(Object before, Object next) {
+        if (before instanceof JSONObject && next instanceof JSONObject) {
+            JSONObject a = (JSONObject) before, b = (JSONObject) next;
+            if (a.length() != b.length()) return false;
+            for (Iterator<String> it = a.keys(); it.hasNext();) {
+                String key = it.next();
+                if (!b.has(key) || !sameValue(a.opt(key), b.opt(key))) return false;
+            }
+            return true;
+        }
+        if (before instanceof JSONArray && next instanceof JSONArray) {
+            JSONArray a = (JSONArray) before, b = (JSONArray) next;
+            if (a.length() != b.length()) return false;
+            for (int i = 0; i < a.length(); i++) if (!sameValue(a.opt(i), b.opt(i))) return false;
+            return true;
+        }
+        return before == null ? next == null : before.equals(next);
     }
 
     static void initialize(Context ctx) {
@@ -122,18 +143,58 @@ final class DesktopStore {
 
     static synchronized boolean library(Context ctx, String pkg, boolean onHome) {
         try {
-            JSONObject before = observed(ctx), next = copy(before), files = next.getJSONObject("files");
-            Set<String> added = LibraryApps.decode(files.optString("library_apps.txt", ""));
-            Set<String> removed = LibraryApps.decode(files.optString("library_home_removed.txt", ""));
-            files.put("library_apps.txt", LibraryApps.encode(LibraryApps.change(added, pkg, onHome)));
-            files.put("library_home_removed.txt", LibraryApps.encode(LibraryApps.change(removed, pkg, !onHome)));
-            Set<String> hidden = strings(next.getJSONArray("hidden"));
-            for (String key : catalog(ctx).keySet()) if (ComponentName.unflattenFromString(key).getPackageName().equals(pkg)) {
-                if (onHome) hidden.remove(key); else hidden.add(key);
-            }
-            next.put("hidden", array(hidden));
+            JSONObject before = observed(ctx), next = copy(before);
+            Map<String, ResolveInfo> installed = catalog(ctx);
+            Set<String> keys = new HashSet<>();
+            for (Map.Entry<String, ResolveInfo> entry : installed.entrySet())
+                if (entry.getValue().activityInfo.packageName.equals(pkg)) keys.add(entry.getKey());
+            changeLibrary(next, pkg, onHome, keys,
+                    key -> SystemFolder.systemApp(installed.get(key).activityInfo.applicationInfo));
             commit(ctx.getFilesDir(), before, next, false); return true;
         } catch (Exception e) { android.util.Log.e("GenTV.Desktop", "Shortcut not saved", e); return false; }
+    }
+
+    static void changeLibrary(JSONObject state, String pkg, boolean onHome, Set<String> keys,
+                              Predicate<String> systemApp) throws Exception {
+        JSONObject files = state.getJSONObject("files");
+        updateLibraryFile(files, "library_apps.txt", pkg, onHome);
+        updateLibraryFile(files, "library_home_removed.txt", pkg, !onHome);
+        Set<String> hidden = strings(state.getJSONArray("hidden"));
+        if (onHome) {
+            if (hidden.removeAll(keys)) state.put("hidden", array(hidden));
+            restoreFromHiddenFolders(state, hidden, keys, systemApp);
+        } else if (hidden.addAll(keys)) {
+            state.put("hidden", array(hidden));
+        }
+    }
+
+    private static void updateLibraryFile(JSONObject files, String file, String pkg, boolean contains) throws Exception {
+        Set<String> before = LibraryApps.decode(files.optString(file, ""));
+        Set<String> after = LibraryApps.change(before, pkg, contains);
+        if (!before.equals(after)) files.put(file, LibraryApps.encode(after));
+    }
+
+    private static void restoreFromHiddenFolders(JSONObject state, Set<String> hidden, Set<String> keys,
+                                                 Predicate<String> systemApp) throws Exception {
+        JSONObject folders = state.getJSONObject("folders");
+        Set<String> restoredSystemApps = new HashSet<>();
+        for (Iterator<String> it = folders.keys(); it.hasNext();) {
+            String id = it.next();
+            if (!hidden.contains(id)) continue;
+            JSONObject folder = folders.getJSONObject(id);
+            JSONArray apps = folder.getJSONArray("apps"), remaining = new JSONArray();
+            for (int i = 0; i < apps.length(); i++) {
+                String key = apps.getString(i);
+                if (!keys.contains(key)) remaining.put(key);
+                else if (systemApp.test(key)) restoredSystemApps.add(key);
+            }
+            if (apps.length() != remaining.length()) folder.put("apps", remaining);
+        }
+        if (!restoredSystemApps.isEmpty()) {
+            SystemFolder.Choices choices = SystemFolder.Choices.of(state);
+            for (String key : restoredSystemApps) choices.showOnHome(key);
+            state.put(SystemFolder.FIELD, choices.json());
+        }
     }
 
     static Map<String, ResolveInfo> catalog(Context ctx) {

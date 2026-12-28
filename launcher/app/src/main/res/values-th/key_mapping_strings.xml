@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">กำหนดปุ่ม</string>
+    <string name="key_mapping_device_service">อุปกรณ์และบริการ</string>
+    <string name="key_mapping_rules">กฎการกำหนดปุ่ม</string>
+    <string name="key_mapping_profile_label">โปรไฟล์รุ่น</string>
+    <string name="key_mapping_access_service">บริการปุ่มสำหรับการช่วยเหลือพิเศษ</string>
+    <string name="key_mapping_status_on">เปิดบริการแล้ว</string>
+    <string name="key_mapping_status_off">ปิดบริการแล้ว</string>
+    <string name="key_mapping_status_setup">เปิด</string>
+    <string name="settings_key_global_label">ดักการกดปุ่มการตั้งค่าในแอปอื่น</string>
+    <string name="settings_key_name">ปุ่มการตั้งค่า</string>
+    <string name="key_mapping_add">เพิ่มการกำหนดปุ่ม</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

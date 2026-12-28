@@ -123,4 +123,9 @@
     <string name="watchdog_legacy_accessibility">Öppna tillgänglighetsinställningarna</string>
     <string name="key_mapping_legacy_unavailable">Systemomfattande knapptilldelning kräver Android 4.3 eller senare.</string>
     <string name="home_content_legacy_unavailable">Gen-tillägg kräver Android 5.0 eller senare.</string>
+    <string name="settings_key_global_service">Tjänsten för hemknappen måste vara aktiverad i tillgänglighetsinställningarna.</string>
+    <string name="key_mapping_service_first">Slå på knapptjänsten först.</string>
+    <string name="watchdog_default_set">Angiven som standard</string>
+    <string name="settings_status_enabled">Aktiverad</string>
+    <string name="settings_key_global_state">Fånga upp inställningsknappen i andra appar (%1$s)</string>
 </resources>

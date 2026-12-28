@@ -24,12 +24,13 @@ final class GlassInfoDialog {
     interface Action { void run(Dialog dialog); }
     enum InitialAction { CONFIRM, CANCEL }
     enum Size {
-        STANDARD(380, 42), COMPACT(320, 36);
+        STANDARD(380, 0, 42), COMPACT(320, 84, 36);
 
-        final int widthDp, actionHeightDp;
+        final int widthDp, actionWidthDp, actionHeightDp;
 
-        Size(int widthDp, int actionHeightDp) {
+        Size(int widthDp, int actionWidthDp, int actionHeightDp) {
             this.widthDp = widthDp;
+            this.actionWidthDp = actionWidthDp;
             this.actionHeightDp = actionHeightDp;
         }
     }
@@ -42,7 +43,7 @@ final class GlassInfoDialog {
     static Dialog create(Activity activity, int titleRes, CharSequence message,
                          int primaryRes, Runnable primaryAction, int secondaryRes, Runnable secondaryAction, View input) {
         return create(activity, activity.getText(titleRes), message, primaryRes, dismissThen(primaryAction),
-                secondaryRes, secondaryAction, input, false, false, InitialAction.CONFIRM, input, Size.STANDARD);
+                secondaryRes, secondaryAction, input, false, false, InitialAction.CONFIRM, input, Size.STANDARD, 1f);
     }
 
     static Dialog createConfirmation(Activity activity, int titleRes, CharSequence message,
@@ -59,19 +60,19 @@ final class GlassInfoDialog {
     static Dialog confirm(Activity activity, CharSequence title, CharSequence message, int confirmRes,
                           int cancelRes, boolean destructive, InitialAction initialAction, Action confirm) {
         return create(activity, title, message, confirmRes, confirm, cancelRes, null, null,
-                false, destructive, initialAction, null, Size.STANDARD);
+                false, destructive, initialAction, null, Size.STANDARD, 1f);
     }
 
     static Dialog confirmCompact(Activity activity, CharSequence title, CharSequence message, int confirmRes,
-                                 int cancelRes, boolean destructive, Action confirm) {
+                                 int cancelRes, boolean destructive, float scale, Action confirm) {
         return create(activity, title, message, confirmRes, confirm, cancelRes, null, null,
-                false, destructive, InitialAction.CANCEL, null, Size.COMPACT);
+                false, destructive, InitialAction.CANCEL, null, Size.COMPACT, scale);
     }
 
     static Dialog createWithControl(Activity activity, int titleRes, View control, View initialFocus, int primaryRes,
                                     int secondaryRes, Runnable secondaryAction) {
         return create(activity, activity.getText(titleRes), null, primaryRes, dismissThen(null),
-                secondaryRes, secondaryAction, control, false, false, InitialAction.CONFIRM, initialFocus, Size.STANDARD);
+                secondaryRes, secondaryAction, control, false, false, InitialAction.CONFIRM, initialFocus, Size.STANDARD, 1f);
     }
 
     static Dialog createWaiting(Activity activity, int titleRes, CharSequence message, int cancelRes) {
@@ -82,7 +83,7 @@ final class GlassInfoDialog {
         spinner.getIndeterminateDrawable().mutate().setColorFilter(0xff9fcefa, android.graphics.PorterDuff.Mode.SRC_IN);
         busy.addView(spinner, new FrameLayout.LayoutParams(dp(density, 28), dp(density, 28), Gravity.CENTER));
         return create(activity, activity.getText(titleRes), message, cancelRes, dismissThen(null),
-                0, null, busy, true, false, InitialAction.CONFIRM, null, Size.STANDARD);
+                0, null, busy, true, false, InitialAction.CONFIRM, null, Size.STANDARD, 1f);
     }
 
     static Action dismissThen(Runnable action) {
@@ -99,8 +100,9 @@ final class GlassInfoDialog {
     private static Dialog create(Activity activity, CharSequence heading, CharSequence message,
                                  int primaryRes, Action primaryAction, int secondaryRes, Runnable secondaryAction,
                                  View input, boolean waitBeforeCancel, boolean destructive, InitialAction initialAction,
-                                 View focusControl, Size size) {
-        float density = activity.getResources().getDisplayMetrics().density;
+                                 View focusControl, Size size, float scale) {
+        float displayDensity = activity.getResources().getDisplayMetrics().density;
+        float density = displayDensity * scale;
         boolean compact = size == Size.COMPACT;
         TvDialog dialog = new TvDialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -114,7 +116,7 @@ final class GlassInfoDialog {
         TextView title = new TextView(activity);
         title.setText(heading);
         title.setTextColor(QuickSettingsGlass.WHITE);
-        title.setTextSize(TITLE_SP);
+        title.setTextSize(TITLE_SP * scale);
         title.setTypeface(UiFont.get(activity, R.string.font_medium));
         title.setGravity(Gravity.START);
         add(container, title, density, 0);
@@ -123,7 +125,7 @@ final class GlassInfoDialog {
             TextView body = new TextView(activity);
             body.setText(message);
             body.setTextColor(0xCCFFFFFF);
-            body.setTextSize(BODY_SP);
+            body.setTextSize(BODY_SP * scale);
             body.setTypeface(UiFont.get(activity, R.string.font_regular));
             body.setLineSpacing(3 * density, 1f);
             body.setGravity(Gravity.START);
@@ -146,19 +148,19 @@ final class GlassInfoDialog {
         actions.setClipToPadding(false);
         add(container, actions, density, 20);
         if (compact) actions.setGravity(Gravity.END);
-        int actionWidth = compact ? dp(density, 84) : 0;
+        int actionWidth = dp(density, size.actionWidthDp);
         int actionHeight = dp(density, size.actionHeightDp);
         float actionWeight = compact ? 0f : 1f;
 
         TextView secondary = null;
         if (secondaryRes != 0) {
-            secondary = button(activity, secondaryRes, false, false);
+            secondary = button(activity, secondaryRes, false, false, density, scale);
             secondary.setOnClickListener(v -> dismissThen(secondaryAction).run(dialog));
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(actionWidth, actionHeight, actionWeight);
             params.rightMargin = dp(density, compact ? 8 : 10);
             actions.addView(secondary, params);
         }
-        TextView primary = button(activity, primaryRes, destructive, true);
+        TextView primary = button(activity, primaryRes, destructive, true, density, scale);
         primary.setOnClickListener(v -> primaryAction.run(dialog));
         actions.addView(primary, new LinearLayout.LayoutParams(actionWidth, actionHeight, actionWeight));
         if (secondary != null) {
@@ -166,7 +168,7 @@ final class GlassInfoDialog {
             secondary.setNextFocusRightId(primary.getId());
         }
         dialog.setGlassContent(container);
-        int available = activity.getResources().getDisplayMetrics().widthPixels - dp(density, 48);
+        int available = activity.getResources().getDisplayMetrics().widthPixels - dp(displayDensity, 48);
         DialogMotion.configure(dialog, Math.min(available, dp(density, size.widthDp)), ViewGroup.LayoutParams.WRAP_CONTENT, .42f);
         View actionFocus = startsOnCancel(initialAction, secondary != null) ? secondary : primary;
         View initialFocus = focusControl != null ? focusControl : actionFocus;
@@ -217,16 +219,17 @@ final class GlassInfoDialog {
         parent.addView(child, params);
     }
 
-    private static TextView button(Activity activity, int label, boolean destructive, boolean emphasized) {
+    private static TextView button(Activity activity, int label, boolean destructive, boolean emphasized,
+                                   float density, float scale) {
         TextView view = new TextView(activity);
         view.setId(View.generateViewId());
         view.setText(label);
-        view.setTextSize(ACTION_SP);
+        view.setTextSize(ACTION_SP * scale);
         view.setTypeface(UiFont.get(activity, R.string.font_medium));
         view.setGravity(Gravity.CENTER);
         view.setMaxLines(2);
         view.setEllipsize(TextUtils.TruncateAt.END);
-        int side = QuickSettingsGlass.dp(activity, 8);
+        int side = dp(density, 8);
         view.setPadding(side, 0, side, 0);
         view.setFocusable(true);
         view.setClickable(true);
@@ -234,5 +237,5 @@ final class GlassInfoDialog {
         return view;
     }
 
-    private static int dp(float density, int size) { return Math.round(density * size); }
+    static int dp(float density, int size) { return Math.round(density * size); }
 }

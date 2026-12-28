@@ -379,10 +379,15 @@ final class ShareCodeEntryView extends LinearLayout {
         return value * scale;
     }
 
+    float layoutScale() { return scale; }
+
     /** Fits the 640 × 480 dp share-code sheet on small screens; larger screens keep it at 1× with room around it. */
     static float scale(DisplayMetrics metrics) {
-        return Math.max(0.25f, Math.min(1f, Math.min((metrics.widthPixels / metrics.density - 32) / 640f,
-                (metrics.heightPixels / metrics.density - 96) / 480f)));
+        return scale(metrics.widthPixels / metrics.density, metrics.heightPixels / metrics.density);
+    }
+
+    static float scale(float widthDp, float heightDp) {
+        return Math.max(0.25f, Math.min(1f, Math.min((widthDp - 32) / 640f, (heightDp - 96) / 480f)));
     }
 
     void focusCodeAction() {

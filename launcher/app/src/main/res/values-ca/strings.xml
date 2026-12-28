@@ -111,4 +111,9 @@
     <string name="watchdog_legacy_accessibility">Obre la configuració d’accessibilitat</string>
     <string name="key_mapping_legacy_unavailable">L’assignació global de tecles requereix Android 4.3 o posterior.</string>
     <string name="home_content_legacy_unavailable">Les extensions de Gen requereixen Android 5.0 o posterior.</string>
+    <string name="settings_key_global_service">Cal activar el servei del botó d’inici a la configuració d’accessibilitat.</string>
+    <string name="key_mapping_service_first">Activa primer el servei de botons.</string>
+    <string name="watchdog_default_set">Definit per defecte</string>
+    <string name="settings_status_enabled">@string/on</string>
+    <string name="settings_key_global_state">Intercepta el botó de configuració en altres aplicacions (%1$s)</string>
 </resources>

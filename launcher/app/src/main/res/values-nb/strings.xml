@@ -113,4 +113,9 @@
     <string name="watchdog_legacy_accessibility">Åpne tilgjengelighetsinnstillinger</string>
     <string name="key_mapping_legacy_unavailable">Systemomfattende knappetilordning krever Android 4.3 eller nyere.</string>
     <string name="home_content_legacy_unavailable">Gen-utvidelser krever Android 5.0 eller nyere.</string>
+    <string name="settings_key_global_service">Tjenesten for hjemknappen må være slått på i tilgjengelighetsinnstillingene.</string>
+    <string name="key_mapping_service_first">Slå på knappetjenesten først.</string>
+    <string name="watchdog_default_set">Angitt som standard</string>
+    <string name="settings_status_enabled">Aktivert</string>
+    <string name="settings_key_global_state">Fang opp innstillingsknappen i andre apper (%1$s)</string>
 </resources>

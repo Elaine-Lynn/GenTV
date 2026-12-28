@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Назначение кнопок</string>
+    <string name="key_mapping_device_service">Устройство и служба</string>
+    <string name="key_mapping_rules">Правила назначения кнопок</string>
+    <string name="key_mapping_profile_label">Профиль модели</string>
+    <string name="key_mapping_access_service">Служба кнопок специальных возможностей</string>
+    <string name="key_mapping_status_on">Служба включена</string>
+    <string name="key_mapping_status_off">Служба выключена</string>
+    <string name="key_mapping_status_setup">Включить</string>
+    <string name="settings_key_global_label">Перехватывать кнопку настроек в других приложениях</string>
+    <string name="settings_key_name">Кнопка настроек</string>
+    <string name="key_mapping_add">Добавить назначение кнопки</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

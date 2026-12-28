@@ -114,4 +114,9 @@
     <string name="watchdog_legacy_accessibility">Avaa esteettömyysasetukset</string>
     <string name="key_mapping_legacy_unavailable">Järjestelmänlaajuinen näppäinten määritys vaatii Android 4.3:n tai uudemman.</string>
     <string name="home_content_legacy_unavailable">Gen-laajennukset vaativat Android 5.0:n tai uudemman.</string>
+    <string name="settings_key_global_service">Kotipainikepalvelu on otettava käyttöön esteettömyysasetuksissa.</string>
+    <string name="key_mapping_service_first">Ota ensin painikepalvelu käyttöön.</string>
+    <string name="watchdog_default_set">Asetettu oletukseksi</string>
+    <string name="settings_status_enabled">Käytössä</string>
+    <string name="settings_key_global_state">Sieppaa asetuspainike muissa sovelluksissa (%1$s)</string>
 </resources>

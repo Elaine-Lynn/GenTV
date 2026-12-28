@@ -151,4 +151,9 @@
     <string name="watchdog_legacy_accessibility">פתיחת הגדרות הנגישות</string>
     <string name="key_mapping_legacy_unavailable">מיפוי כפתורים כלל־מערכתי דורש Android 4.3 ואילך.</string>
     <string name="home_content_legacy_unavailable">תוספי Gen דורשים Android 5.0 ואילך.</string>
+    <string name="settings_key_global_service">יש להפעיל את שירות לחצן הבית בהגדרות הנגישות.</string>
+    <string name="key_mapping_service_first">יש להפעיל תחילה את שירות הלחצנים.</string>
+    <string name="watchdog_default_set">הוגדר כברירת מחדל</string>
+    <string name="settings_status_enabled">@string/on</string>
+    <string name="settings_key_global_state">לכידת לחצן ההגדרות באפליקציות אחרות (%1$s)</string>
 </resources>

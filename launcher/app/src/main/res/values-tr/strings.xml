@@ -97,4 +97,9 @@
     <string name="watchdog_legacy_accessibility">Erişilebilirlik ayarlarını aç</string>
     <string name="key_mapping_legacy_unavailable">Sistem genelinde tuş eşleme için Android 4.3 veya üzeri gerekir.</string>
     <string name="home_content_legacy_unavailable">Gen uzantıları için Android 5.0 veya üzeri gerekir.</string>
+    <string name="settings_key_global_service">Erişilebilirlik ayarlarında Ana ekran tuşu hizmeti etkin olmalıdır.</string>
+    <string name="key_mapping_service_first">Önce tuş hizmetini açın.</string>
+    <string name="watchdog_default_set">Varsayılan olarak ayarlandı</string>
+    <string name="settings_status_enabled">Etkin</string>
+    <string name="settings_key_global_state">Diğer uygulamalarda Ayarlar tuşunu yakala (%1$s)</string>
 </resources>

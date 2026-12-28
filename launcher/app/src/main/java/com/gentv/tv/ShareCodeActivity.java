@@ -488,7 +488,7 @@ public final class ShareCodeActivity extends Activity {
         if (confirmationDialog != null || isFinishing() || isDestroyed()) return;
         entryConfirmFocus = null;
         Dialog dialog = GlassInfoDialog.confirmCompact(this, getText(promptId), detailText, actionId,
-                android.R.string.cancel, destructive, onConfirm::accept);
+                android.R.string.cancel, destructive, entry.layoutScale(), onConfirm::accept);
         confirmationDialog = dialog;
         dialog.setCanceledOnTouchOutside(false);
         dialog.setOnDismissListener(window -> {

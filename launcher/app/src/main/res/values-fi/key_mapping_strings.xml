@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Painikkeiden määritys</string>
+    <string name="key_mapping_device_service">Laite ja palvelu</string>
+    <string name="key_mapping_rules">Painikemääritysten säännöt</string>
+    <string name="key_mapping_profile_label">Malliprofiili</string>
+    <string name="key_mapping_access_service">Esteettömyyden painikepalvelu</string>
+    <string name="key_mapping_status_on">Palvelu käytössä</string>
+    <string name="key_mapping_status_off">Palvelu pois käytöstä</string>
+    <string name="key_mapping_status_setup">Ota käyttöön</string>
+    <string name="settings_key_global_label">Sieppaa asetuspainike muissa sovelluksissa</string>
+    <string name="settings_key_name">Asetuspainike</string>
+    <string name="key_mapping_add">Lisää painikemääritys</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

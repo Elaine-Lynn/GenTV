@@ -99,4 +99,9 @@
     <string name="watchdog_legacy_accessibility">Otwórz ustawienia ułatwień dostępu</string>
     <string name="key_mapping_legacy_unavailable">Globalne mapowanie przycisków wymaga Androida 4.3 lub nowszego.</string>
     <string name="home_content_legacy_unavailable">Rozszerzenia Gen wymagają Androida 5.0 lub nowszego.</string>
+    <string name="settings_key_global_service">W ustawieniach dostępności musi być włączona usługa przycisku ekranu głównego.</string>
+    <string name="key_mapping_service_first">Najpierw włącz usługę przycisków.</string>
+    <string name="watchdog_default_set">Ustawiono jako domyślny</string>
+    <string name="settings_status_enabled">Włączono</string>
+    <string name="settings_key_global_state">Przechwytuj przycisk ustawień w innych aplikacjach (%1$s)</string>
 </resources>

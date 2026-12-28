@@ -5,6 +5,10 @@ import org.junit.Test;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Paths;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -72,6 +76,65 @@ public class CompactSettingsSheetTest {
         assertEquals(1f, GuardToggleButton.thumbPosition(1f, false), 0f);
         assertEquals(1f, GuardToggleButton.thumbPosition(0f, true), 0f);
         assertEquals(0f, GuardToggleButton.thumbPosition(1f, true), 0f);
+    }
+
+    @Test public void focusFollowsBothCodesWhenAnEditedMappingMoves() {
+        List<RemoteKeyMappings.Entry> rebuilt = Arrays.asList(mapping(1, 20), mapping(2, 10), mapping(1, 10));
+        assertEquals(2, KeyMappingDialog.rowAfterChange(rebuilt, 1, 10, 0));
+    }
+
+    @Test public void removingAMappingChoosesTheNextRowOrThePreviousAtTheEnd() throws Exception {
+        List<RemoteKeyMappings.Entry> remaining = Arrays.asList(mapping(1, 10), mapping(3, 30));
+        assertEquals(0, KeyMappingDialog.rowAfterChange(remaining, 2, 20, 0));
+        assertEquals(1, KeyMappingDialog.rowAfterChange(remaining, 2, 20, 1));
+        assertEquals(1, KeyMappingDialog.rowAfterChange(remaining, 2, 20, 2));
+        assertEquals(-1, KeyMappingDialog.rowAfterChange(Collections.emptyList(), 2, 20, 0));
+        String dialog = source("KeyMappingDialog");
+        assertTrue(dialog.contains("add.isEnabled() ? add : serviceButton.row"));
+        assertTrue(dialog.contains("previous.getWindowToken() != null"));
+    }
+
+    @Test public void connectionListenersRefreshUntilUnregistered() throws Exception {
+        AtomicInteger refreshes = new AtomicInteger();
+        Runnable listener = refreshes::incrementAndGet;
+        HomeKeyService.addConnectionListener(listener);
+        try {
+            HomeKeyService.addConnectionListener(listener);
+            HomeKeyService.keyServiceConnectionChanged();
+            HomeKeyService.keyServiceConnectionChanged();
+            assertEquals(2, refreshes.get());
+        } finally {
+            HomeKeyService.removeConnectionListener(listener);
+        }
+        HomeKeyService.keyServiceConnectionChanged();
+        assertEquals(2, refreshes.get());
+
+        String dialog = source("KeyMappingDialog");
+        inOrder(dialog, "onStart()", "addConnectionListener(connectionListener)", "refreshStatus()",
+                "onStop()", "removeConnectionListener(connectionListener)");
+        for (String type : new String[]{"HomeKeyService", "InputKeyService"}) {
+            String service = source(type);
+            inOrder(service, "onServiceConnected()", "if (!connected)", "keyServiceConnectionChanged()");
+            inOrder(service, "onUnbind(", "clearConnection()");
+            inOrder(service, "onDestroy()", "clearConnection()");
+        }
+    }
+
+    @Test public void arrowsAndSwitchInheritTheActualRowDirection() throws Exception {
+        String sheet = source("CompactSettingsSheet");
+        assertTrue(sheet.contains("row.setLayoutDirection(LAYOUT_DIRECTION_INHERIT)"));
+        inOrder(sheet, "void addTrailing(", "view.setLayoutDirection(LAYOUT_DIRECTION_INHERIT)",
+                "row.addView(view, params)");
+        assertTrue(sheet.contains("directionalArrow(\"›\", \"‹\""));
+        assertTrue(sheet.contains("directionalArrow(\"→\", \"←\""));
+        inOrder(sheet, "onRtlPropertiesChanged(int direction)", "direction == LAYOUT_DIRECTION_RTL ? rtl : ltr");
+        assertFalse(sheet.contains("getConfiguration().getLayoutDirection()"));
+        assertTrue(source("KeyMappingDialog").contains("sheet.addMappingArrow(row)"));
+        assertTrue(source("GuardToggleButton").contains("getLayoutDirection() == LAYOUT_DIRECTION_RTL"));
+    }
+
+    private static RemoteKeyMappings.Entry mapping(int key, int scan) {
+        return new RemoteKeyMappings.Entry(key, scan, "example.tv");
     }
 
     private static void inOrder(String source, String... markers) {

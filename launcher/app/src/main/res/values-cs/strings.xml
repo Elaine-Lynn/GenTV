@@ -111,4 +111,9 @@
     <string name="watchdog_legacy_accessibility">Otevřít nastavení přístupnosti</string>
     <string name="key_mapping_legacy_unavailable">Globální mapování tlačítek vyžaduje Android 4.3 nebo novější.</string>
     <string name="home_content_legacy_unavailable">Rozšíření Gen vyžadují Android 5.0 nebo novější.</string>
+    <string name="settings_key_global_service">V nastavení přístupnosti je třeba zapnout službu tlačítka Domů.</string>
+    <string name="key_mapping_service_first">Nejprve zapněte službu tlačítek.</string>
+    <string name="watchdog_default_set">Nastaveno jako výchozí</string>
+    <string name="settings_status_enabled">@string/on</string>
+    <string name="settings_key_global_state">Zachytávat tlačítko Nastavení v jiných aplikacích (%1$s)</string>
 </resources>

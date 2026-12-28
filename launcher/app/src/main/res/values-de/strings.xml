@@ -75,4 +75,9 @@
     <string name="watchdog_legacy_accessibility">Bedienungshilfen öffnen</string>
     <string name="key_mapping_legacy_unavailable">Die systemweite Tastenbelegung erfordert Android 4.3 oder neuer.</string>
     <string name="home_content_legacy_unavailable">Gen-Erweiterungen erfordern Android 5.0 oder neuer.</string>
+    <string name="settings_key_global_service">Der Starttastendienst muss in den Bedienungshilfen aktiviert sein.</string>
+    <string name="key_mapping_service_first">Aktiviere zuerst den Tastendienst.</string>
+    <string name="watchdog_default_set">Als Standard festgelegt</string>
+    <string name="settings_status_enabled">Aktiviert</string>
+    <string name="settings_key_global_state">Einstellungstaste in anderen Apps abfangen (%1$s)</string>
 </resources>

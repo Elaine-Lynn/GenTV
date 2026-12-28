@@ -37,6 +37,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
     private final Predicate<Intent> openPage;
     private Dialog childDialog;
     private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable connectionListener = this::refreshStatus;
     private CompactSettingsSheet sheet;
     private CompactSettingsSheet.Status serviceStatus;
     private CompactSettingsSheet.Link modelChoice, serviceButton;
@@ -62,6 +63,13 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         int width = CompactSettingsSheet.windowWidth(getResources().getDisplayMetrics().widthPixels, dp(WIDTH_DP),
                 dp(CompactSettingsSheet.SCREEN_MARGIN_DP));
         DialogMotion.configure(this, width, -2, .58f);
+        HomeKeyService.addConnectionListener(connectionListener);
+        refreshStatus();
+    }
+
+    @Override protected void onStop() {
+        HomeKeyService.removeConnectionListener(connectionListener);
+        super.onStop();
     }
 
     @Override protected void onCreate(Bundle state) {
@@ -182,7 +190,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         });
     }
 
-    private void render() {
+    private List<RemoteKeyMappings.Entry> render() {
         modelChoice.setValue(RemoteKeyMappings.selectedModel(host), CompactSettingsSheet.Tone.NEUTRAL);
         mappings.removeAllViews();
         List<RemoteKeyMappings.Entry> entries = RemoteKeyMappings.read(host);
@@ -196,6 +204,20 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
             row.setOnClickListener(v -> edit(entry));
         }
         linkRows();
+        return entries;
+    }
+
+    private void renderAfterChange(int key, int scan, int previousIndex) {
+        List<RemoteKeyMappings.Entry> entries = render();
+        int index = rowAfterChange(entries, key, scan, previousIndex);
+        View target = index >= 0 ? mappings.getChildAt(index) : add.isEnabled() ? add : serviceButton.row;
+        target.requestFocus();
+    }
+
+    static int rowAfterChange(List<RemoteKeyMappings.Entry> entries, int key, int scan, int previousIndex) {
+        int matching = RemoteKeyMappings.indexOf(entries, key, scan);
+        if (matching >= 0) return matching;
+        return Math.min(Math.max(0, previousIndex), entries.size() - 1);
     }
 
     private void chooseModel() {
@@ -303,6 +325,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
 
     private void save(int key, int scan, String pkg, String label) {
         List<RemoteKeyMappings.Entry> entries = RemoteKeyMappings.read(host);
+        int previousIndex = RemoteKeyMappings.indexOf(entries, key, scan);
         entries.removeIf(entry -> (scan > 0 && entry.scanCode == scan)
                 || (scan == 0 && entry.scanCode == 0 && entry.keyCode == key));
         entries.add(new RemoteKeyMappings.Entry(key, scan, pkg));
@@ -311,7 +334,8 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
             return;
         }
         Toast.makeText(host, getString(R.string.key_mapping_saved, label), Toast.LENGTH_SHORT).show();
-        render();
+        if (previousIndex >= 0) renderAfterChange(key, scan, previousIndex);
+        else render();
     }
 
     private void edit(RemoteKeyMappings.Entry entry) {
@@ -324,10 +348,11 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
                         chooseApp();
                     } else {
                         List<RemoteKeyMappings.Entry> entries = RemoteKeyMappings.read(host);
+                        int previousIndex = RemoteKeyMappings.indexOf(entries, entry.keyCode, entry.scanCode);
                         entries.removeIf(existing -> existing.scanCode == entry.scanCode && existing.keyCode == entry.keyCode);
                         if (RemoteKeyMappings.save(host, entries)) {
                             Toast.makeText(host, R.string.key_mapping_removed, Toast.LENGTH_SHORT).show();
-                            render();
+                            renderAfterChange(entry.keyCode, entry.scanCode, previousIndex);
                         } else Toast.makeText(host, R.string.key_mapping_save_failed, Toast.LENGTH_SHORT).show();
                     }
                 }));
@@ -338,8 +363,9 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         View previous = getCurrentFocus();
         childDialog = dialog;
         dialog.setOnDismissListener(ignored -> {
-            if (childDialog == dialog) childDialog = null;
-            if (isShowing() && childDialog == null && previous != null) previous.requestFocus();
+            if (childDialog != dialog) return;
+            childDialog = null;
+            if (isShowing() && previous != null && previous.getWindowToken() != null) previous.requestFocus();
         });
         dialog.show();
     }
@@ -374,8 +400,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         capSurface.addState(new int[0], sheet.surface(7, 0x19FFFFFF, 0x35FFFFFF));
         keycap.setBackground(capSurface);
         row.addView(keycap, new LinearLayout.LayoutParams(-2, -2));
-        boolean rtl = getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-        sheet.addTrailing(row, sheet.rowText(rtl ? "←" : "→", 14, CompactSettingsSheet.MUTED, R.string.font_regular));
+        sheet.addMappingArrow(row);
         TextView target = sheet.rowText(label, 15, QuickSettingsGlass.LIGHT, R.string.font_medium);
         target.setMaxLines(1);
         target.setEllipsize(TextUtils.TruncateAt.END);
@@ -427,6 +452,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
     }
 
     @Override public void dismiss() {
+        HomeKeyService.removeConnectionListener(connectionListener);
         pauseCapture();
         if (setupTask != null) { setupTask.cancel(); setupTask = null; }
         if (childDialog != null) childDialog.dismiss();

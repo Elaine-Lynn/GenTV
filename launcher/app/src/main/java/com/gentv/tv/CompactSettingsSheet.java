@@ -108,11 +108,15 @@ final class CompactSettingsSheet extends ScrollView {
     TextView text(CharSequence value, float size, int ink, int font) {
         TextView label = new TextView(getContext());
         label.setText(value);
+        styleText(label, size, ink, font);
+        return label;
+    }
+
+    private void styleText(TextView label, float size, int ink, int font) {
         label.setTextSize(size);
         label.setTextColor(ink);
         label.setTypeface(UiFont.get(getContext(), font));
         label.setIncludeFontPadding(false);
-        return label;
     }
 
     TextView title(int resource) {
@@ -121,10 +125,14 @@ final class CompactSettingsSheet extends ScrollView {
 
     TextView rowText(CharSequence value, float size, int ink, int font) {
         TextView label = text(value, size, ink, font);
+        styleRowText(label, ink);
+        return label;
+    }
+
+    private static void styleRowText(TextView label, int ink) {
         label.setDuplicateParentStateEnabled(true);
         label.setTextColor(rowInk(ink));
         label.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        return label;
     }
 
     LinearLayout row(int heightDp) {
@@ -135,6 +143,7 @@ final class CompactSettingsSheet extends ScrollView {
             }
         };
         row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setLayoutDirection(LAYOUT_DIRECTION_INHERIT);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(heightDp));
         row.setPadding(dp(14), dp(6), dp(14), dp(6));
@@ -148,14 +157,34 @@ final class CompactSettingsSheet extends ScrollView {
     }
 
     void addTrailing(LinearLayout row, View view) {
+        view.setLayoutDirection(LAYOUT_DIRECTION_INHERIT);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
         params.setMarginStart(dp(8));
         row.addView(view, params);
     }
 
     void addChevron(LinearLayout row) {
-        boolean rtl = getResources().getConfiguration().getLayoutDirection() == View.LAYOUT_DIRECTION_RTL;
-        addTrailing(row, rowText(rtl ? "‹" : "›", 16, MUTED, R.string.font_medium));
+        addTrailing(row, directionalArrow("›", "‹", 16, R.string.font_medium));
+    }
+
+    void addMappingArrow(LinearLayout row) {
+        addTrailing(row, directionalArrow("→", "←", 14, R.string.font_regular));
+    }
+
+    private TextView directionalArrow(String ltr, String rtl, float size, int font) {
+        TextView arrow = new TextView(getContext()) {
+            @Override public void onRtlPropertiesChanged(int direction) {
+                super.onRtlPropertiesChanged(direction);
+                String glyph = direction == LAYOUT_DIRECTION_RTL ? rtl : ltr;
+                if (glyph != null && !TextUtils.equals(getText(), glyph)) setText(glyph);
+            }
+        };
+        // Choose the glyph from the resolved view direction and keep bidi from mirroring it again.
+        arrow.setTextDirection(TEXT_DIRECTION_LTR);
+        arrow.setText(ltr);
+        styleText(arrow, size, MUTED, font);
+        styleRowText(arrow, MUTED);
+        return arrow;
     }
 
     GradientDrawable surface(int radiusDp, int color, int border) {

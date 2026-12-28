@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">버튼 매핑</string>
+    <string name="key_mapping_device_service">기기 및 서비스</string>
+    <string name="key_mapping_rules">버튼 매핑 규칙</string>
+    <string name="key_mapping_profile_label">모델 프로필</string>
+    <string name="key_mapping_access_service">접근성 버튼 서비스</string>
+    <string name="key_mapping_status_on">서비스 켜짐</string>
+    <string name="key_mapping_status_off">서비스 꺼짐</string>
+    <string name="key_mapping_status_setup">켜기</string>
+    <string name="settings_key_global_label">다른 앱에서 설정 버튼 입력 가로채기</string>
+    <string name="settings_key_name">설정 버튼</string>
+    <string name="key_mapping_add">버튼 매핑 추가</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

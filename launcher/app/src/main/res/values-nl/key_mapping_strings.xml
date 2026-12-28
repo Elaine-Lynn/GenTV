@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Knoptoewijzing</string>
+    <string name="key_mapping_device_service">Apparaat en service</string>
+    <string name="key_mapping_rules">Regels voor knoptoewijzing</string>
+    <string name="key_mapping_profile_label">Modelprofiel</string>
+    <string name="key_mapping_access_service">Toegankelijkheidsservice voor knoppen</string>
+    <string name="key_mapping_status_on">Service aan</string>
+    <string name="key_mapping_status_off">Service uit</string>
+    <string name="key_mapping_status_setup">Inschakelen</string>
+    <string name="settings_key_global_label">Instellingenknop onderscheppen in andere apps</string>
+    <string name="settings_key_name">Instellingenknop</string>
+    <string name="key_mapping_add">Knoptoewijzing toevoegen</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
 </resources>

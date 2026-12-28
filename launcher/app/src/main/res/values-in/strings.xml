@@ -112,4 +112,9 @@
     <string name="watchdog_legacy_accessibility">Buka setelan Aksesibilitas</string>
     <string name="key_mapping_legacy_unavailable">Pemetaan tombol global memerlukan Android 4.3 atau yang lebih baru.</string>
     <string name="home_content_legacy_unavailable">Ekstensi Gen memerlukan Android 5.0 atau yang lebih baru.</string>
+    <string name="settings_key_global_service">Layanan tombol Beranda harus diaktifkan di setelan aksesibilitas.</string>
+    <string name="key_mapping_service_first">Aktifkan layanan tombol terlebih dahulu.</string>
+    <string name="watchdog_default_set">Ditetapkan sebagai default</string>
+    <string name="settings_status_enabled">@string/on</string>
+    <string name="settings_key_global_state">Cegat tombol Setelan di aplikasi lain (%1$s)</string>
 </resources>
