@@ -731,14 +731,20 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
      * TV banner, the owner's image, or a bundled banner. Reuses the worker-loaded app snapshot.
      */
     private Drawable memberBanner(ComponentName component) {
-        String key=component.flattenToShortString(), pkg=component.getPackageName();
-        Drawable mirrored=AppIconMirror.banner(ctx,pkg);
-        Drawable banner=mirrored==null?null:DesktopExtras.image(ctx,key);
-        if(mirrored!=null)return banner!=null?banner:mirrored;
-        LoadedApp loaded = loadedByComponent.get(key);
-        banner = loaded == null ? null : ownCopy(loaded.banner);
-        if(banner==null)banner=DesktopExtras.image(ctx,key);
-        if(banner==null)banner=bundledBanner(appBanners.get(pkg));
+        LoadedApp loaded = loadedByComponent.get(component.flattenToShortString());
+        return memberBanner(component, loaded == null ? null : loaded.banner);
+    }
+
+    private Drawable memberBanner(ComponentName component, Drawable loadedBanner) {
+        String key = component.flattenToShortString(), pkg = component.getPackageName();
+        Drawable mirrored = AppIconMirror.banner(ctx, pkg);
+        if (mirrored != null) {
+            Drawable custom = DesktopExtras.image(ctx, key);
+            return custom != null ? custom : mirrored;
+        }
+        Drawable banner = ownCopy(loadedBanner);
+        if (banner == null) banner = DesktopExtras.image(ctx, key);
+        if (banner == null) banner = bundledBanner(appBanners.get(pkg));
         return banner;
     }
 
@@ -753,25 +759,32 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return loaded == null ? null : ownCopy(loaded.icon);
     }
 
+    private FolderSheet.AppTile folderTile(Entry member) {
+        // Capture the app snapshot on the UI thread. Home can replace its index while the folder is open.
+        LoadedApp loaded = loadedByComponent.get(member.component.flattenToShortString());
+        return new FolderSheet.AppTile(member.label, banner -> {
+            if (banner) {
+                Drawable face = member.banner != null ? ownCopy(member.banner)
+                        : memberBanner(member.component, loaded == null ? null : loaded.banner);
+                return AppBannerCache.forWorkerRender(face);
+            }
+            Drawable icon = loaded != null && loaded.icon != null ? loaded.icon : member.icon;
+            if (icon != null && icon.getConstantState() == null && loaded != null) {
+                // A drawable that cannot be copied must not share mutable bounds with a Home tile.
+                return AppIcons.fit(loaded.info.loadIcon(ctx.getPackageManager()));
+            }
+            return ownCopy(icon);
+        });
+    }
+
     /** Opens the tile's activity by explicit component, with no extras: a card can name nothing else. */
     private void launch(Entry e) {
         if (e.kind == Entry.FOLDER) {
             String key=e.component.flattenToShortString();
             List<Entry> available=folderMembers.get(key);
             if(available==null || !(ctx instanceof Activity))return;
-            boolean iconShapes=TileStyle.icons();
-            List<FolderSheet.Row> rows=new ArrayList<>();
-            for(Entry member:available) {
-                // Each app as it looks on Home: its banner, or its icon edge to edge for square and circle tiles. The
-                // icon gets its own drawable copy; installed-app resources were already read by the app worker.
-                Drawable icon=activityIcon(member.component);
-                if(icon==null)icon=ownCopy(member.icon);
-                Drawable art=iconShapes?IconArt.fullBleed(icon)
-                        :member.banner!=null?ownCopy(member.banner):memberBanner(member.component);
-                FolderSheet.Row row=new FolderSheet.Row(icon,false,member.label,null,false);
-                row.art=art;
-                rows.add(row);
-            }
+            List<FolderSheet.AppTile> tiles = new ArrayList<>(available.size());
+            for (Entry member : available) tiles.add(folderTile(member));
             boolean systemFolder=SystemFolder.is(ctx,key);
             MainActivity home=ctx instanceof MainActivity?(MainActivity)ctx:null;
             // The system apps folder has its own managing sheet: GenTV fills it, the owner picks what stays in it.
@@ -803,7 +816,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
             }
             FolderSheet.grid((Activity)ctx,e.label,
                     ctx.getResources().getQuantityString(R.plurals.folder_app_count,available.size(),available.size()),
-                    rows,which->{
+                    tiles,which->{
                         Entry member=available.get(which);
                         if(systemFolder)SystemFolder.recordOpen(ctx,member.component.flattenToShortString(),System.currentTimeMillis());
                         launch(member);

@@ -3,9 +3,15 @@ package com.gentv.tv;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.Editable;
 import android.text.InputFilter;
 import android.text.TextUtils;
@@ -25,7 +31,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.annotation.NonNull;
+import androidx.collection.LruCache;
+import androidx.leanback.widget.BaseGridView;
+import androidx.leanback.widget.VerticalGridView;
+import androidx.recyclerview.widget.RecyclerView;
+
 import java.util.List;
+import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 /**
@@ -41,12 +54,6 @@ final class FolderSheet {
         final String detail;
         final boolean destructive;
         boolean checked;
-        /**
-         * An open folder's tile face, as the app looks on Home: its TV banner, or its icon edge to edge for square
-         * and circle tiles (TileStyle). Null shows the icon on a backdrop of its colour, as a Home icon tile does.
-         */
-        Drawable art;
-
         Row(Drawable icon, boolean glyph, String title, String detail, boolean destructive) {
             this.icon = icon;
             this.glyph = glyph;
@@ -58,11 +65,27 @@ final class FolderSheet {
 
     interface Pick { void pick(int index); }
 
+    interface AppArtwork { Drawable load(boolean banner); }
+
+    static final class AppTile {
+        final String title;
+        final AppArtwork artwork;
+
+        AppTile(String title, AppArtwork artwork) {
+            this.title = title;
+            this.artwork = artwork;
+        }
+    }
+
+    static final int GRID_COLUMNS = 4;
+    static final int GRID_WINDOW_ALIGNMENT = BaseGridView.WINDOW_ALIGN_BOTH_EDGE;
+    static final float GRID_ALIGNMENT_PERCENT = 50f;
     private static final int[] FOCUSED = {android.R.attr.state_focused};
     private static final int[] IDLE = {};
     private static final int ROW_DP = QuickSettingsGlass.ROW_HEIGHT;
     private static final int LIGHT_WIDTH_DP = 380;
     private static final int ROW_GAP_DP = 6;
+    private static final int[] TILE_FILL = {0xFF202A38, 0xFF161D28};
     /** A glyph at rest is quieter than its title; under focus both turn dark. */
     private static final int GLYPH_IDLE = 0xB3FFFFFF;
 
@@ -260,58 +283,27 @@ final class FolderSheet {
      * managing it. hold (null for none) opens an app's menu on Hold OK or Menu, after closing the sheet. tip (null
      * for none) is a one-off suggestion above the apps, which picking runs tipAction; focus still starts on the apps.
      */
-    static Dialog grid(Activity activity, String title, String subtitle, List<Row> apps, Pick open, Runnable manage,
+    static Dialog grid(Activity activity, String title, String subtitle, List<AppTile> apps, Pick open, Runnable manage,
                        Pick hold, Row tip, Runnable tipAction, int shape, int cornerDp) {
         FolderSheet s = new FolderSheet(activity, 640);
-        s.tileShape = shape;
-        s.tileCornerDp = cornerDp;
         s.header(title, subtitle);
+        View suggestion = null;
         if (tip != null) {
-            View suggestion = s.row(tip, () -> {
+            suggestion = s.row(tip, () -> {
                 s.dialog.dismiss();
                 if (tipAction != null) tipAction.run();
             });
-            suggestion.setFocusable(true);
             s.sheet.addView(suggestion, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(ROW_DP), 10));
         }
-        View first = null;
+        FolderGrid grid = null;
         if (apps.isEmpty()) {
             TextView empty = s.text(activity.getString(R.string.desktop_folder_empty), 13, ShareCodeEntryView.INK_MUTED, s.regular);
             empty.setGravity(Gravity.CENTER);
             empty.setPadding(0, s.px(28), 0, s.px(28));
             s.sheet.addView(empty, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 10));
         } else {
-            LinearLayout rows = s.scrollingColumn(s.px(16), 330);
-            int columns = 4;
-            LinearLayout line = null;
-            for (int index = 0; index < apps.size(); index++) {
-                if (index % columns == 0) {
-                    line = new LinearLayout(activity);
-                    line.setClipChildren(false);
-                    LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, s.px(118));
-                    if (index > 0) params.topMargin = s.px(12);
-                    rows.addView(line, params);
-                }
-                int at = index;
-                View tile = s.tile(apps.get(index), () -> {
-                    s.dialog.dismiss();
-                    open.pick(at);
-                });
-                if (hold != null) s.holdable(tile, () -> {
-                    s.dialog.dismiss();
-                    hold.pick(at);
-                });
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-                if (index % columns > 0) params.setMarginStart(s.px(12));
-                line.addView(tile, params);
-                if (first == null) first = tile;
-            }
-            // Keep the last row's tiles the same width as the others.
-            for (int pad = apps.size() % columns == 0 ? 0 : columns - apps.size() % columns; pad > 0; pad--) {
-                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1);
-                params.setMarginStart(s.px(12));
-                line.addView(new View(activity), params);
-            }
+            grid = s.new FolderGrid(apps.size(), suggestion);
+            s.addGrid(grid, apps, open, hold, shape, cornerDp);
         }
         // Nothing to manage (no manage action): no footer then.
         View manageButton = null;
@@ -328,12 +320,104 @@ final class FolderSheet {
             footer.addView(button, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
             manageButton = button;
         }
-        View focus = first == null ? manageButton : first;
+        if (grid != null && manageButton != null) {
+            grid.footer = manageButton;
+            // Leanback restores its selected child when the grid receives focus again.
+            manageButton.setNextFocusUpId(grid.getId());
+        }
+        View focus = grid != null ? grid : manageButton != null ? manageButton : suggestion;
         s.show(focus);
         return s.dialog;
     }
 
     // ---------------------------------------------------------------- parts
+
+    private void addGrid(FolderGrid grid, List<AppTile> apps, Pick open, Pick hold, int shape, int cornerDp) {
+        int rowHeight = px(118), gap = px(12), inset = px(6);
+        int maxHeight = Math.max(px(120), Math.min(px(330), activity.getResources().getDisplayMetrics().heightPixels - px(250)));
+        grid.setVerticalSpacing(gap);
+        grid.setHorizontalSpacing(gap);
+        grid.setPadding(inset, inset, inset, inset);
+        grid.setClipChildren(false);
+        grid.setClipToPadding(false);
+        FolderTiles adapter = new FolderTiles(apps, open, hold, shape, cornerDp, rowHeight);
+        grid.setAdapter(adapter);
+        grid.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override public void onViewAttachedToWindow(View view) { }
+            @Override public void onViewDetachedFromWindow(View view) { adapter.close(); }
+        });
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                gridHeight(apps.size(), rowHeight, gap, inset, maxHeight));
+        params.topMargin = px(16) - inset;
+        params.leftMargin = params.rightMargin = -inset;
+        sheet.addView(grid, params);
+    }
+
+    static int gridHeight(int appCount, int rowHeight, int gap, int inset, int maxHeight) {
+        if (appCount == 0) return 0;
+        int rows = (appCount - 1) / GRID_COLUMNS + 1;
+        return Math.min(maxHeight, rows * rowHeight + (rows - 1) * gap + 2 * inset);
+    }
+
+    static int nextGridRow(int position, int appCount) {
+        int nextRowStart = (position / GRID_COLUMNS + 1) * GRID_COLUMNS;
+        return nextRowStart >= appCount ? RecyclerView.NO_POSITION : Math.min(position + GRID_COLUMNS, appCount - 1);
+    }
+
+    private final class FolderGrid extends VerticalGridView {
+        private final int appCount;
+        private final View suggestion;
+        private View footer;
+
+        FolderGrid(int appCount, View suggestion) {
+            super(activity);
+            this.appCount = appCount;
+            this.suggestion = suggestion;
+            setId(View.generateViewId());
+            if (suggestion != null) suggestion.setNextFocusDownId(getId());
+            setNumColumns(GRID_COLUMNS);
+            setFocusScrollStrategy(BaseGridView.FOCUS_SCROLL_ALIGNED);
+            setWindowAlignment(GRID_WINDOW_ALIGNMENT);
+            setWindowAlignmentOffsetPercent(GRID_ALIGNMENT_PERCENT);
+            setItemAlignmentOffsetPercent(GRID_ALIGNMENT_PERCENT);
+            setItemAnimator(null);
+            setVerticalScrollBarEnabled(false);
+        }
+
+        @Override public View focusSearch(View focused, int direction) {
+            if (focused == null || focused.getParent() != this) return super.focusSearch(focused, direction);
+            int position = getChildAdapterPosition(focused);
+            if (position == RecyclerView.NO_POSITION) return super.focusSearch(focused, direction);
+            if (direction == View.FOCUS_UP && position < GRID_COLUMNS) return exitOrStay(focused, suggestion);
+            if (direction == View.FOCUS_DOWN) {
+                int next = nextGridRow(position, appCount);
+                if (next == RecyclerView.NO_POSITION) return exitOrStay(focused, footer);
+                // The last row can end before this column. Leanback's pending moves stay in the same column.
+                if (next != position + GRID_COLUMNS) {
+                    View tile = getLayoutManager().findViewByPosition(next);
+                    if (tile != null) return tile;
+                    setSelectedPositionSmooth(next);
+                    return focused;
+                }
+            }
+            if (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT) {
+                boolean forward = (direction == View.FOCUS_RIGHT) != (getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
+                int next = position + (forward ? 1 : -1);
+                if (next < 0 || next >= appCount || next / GRID_COLUMNS != position / GRID_COLUMNS) {
+                    return exitOrStay(focused, null);
+                }
+                View tile = getLayoutManager().findViewByPosition(next);
+                return tile == null ? focused : tile;
+            }
+            return super.focusSearch(focused, direction);
+        }
+
+        private View exitOrStay(View focused, View target) {
+            if (target != null) return target;
+            FocusBoundaryMotion.atBoundary();
+            return focused;
+        }
+    }
 
     private void header(String title, String subtitle) {
         TextView heading = text(title, light ? 20 : 22, ShareCodeEntryView.INK_LIGHT, medium);
@@ -455,65 +539,172 @@ final class FolderSheet {
         row.setSelected(checked);
     }
 
-    /** The open folder's tile shape and corner radius (grid), so its apps look as they do on Home. */
-    private int tileShape = TileStyle.BANNER;
-    private int tileCornerDp = TileStyle.DEFAULT_CORNER_DP;
+    private final class FolderTiles extends RecyclerView.Adapter<TileHolder> {
+        private final List<AppTile> apps;
+        private final Pick open, hold;
+        private final int shape, rowHeight, width, height, iconSize;
+        private final float radius;
+        private final PageWorker worker = new PageWorker(Executors.newSingleThreadExecutor(
+                PageWorker.daemonThreads("folder-artwork")));
+        private final ListArtworkRequests<Integer, TileArt> artwork = ListArtworkRequests.local(
+                new LruCache<Integer, TileArt>(1024 * 1024) {
+                    @Override protected int sizeOf(Integer key, TileArt value) {
+                        return value.bitmap == null ? 1 : value.bitmap.getByteCount();
+                    }
+                }, worker, new Handler(Looper.getMainLooper())::post);
 
-    private View tile(Row model, Runnable action) {
-        LinearLayout tile = new LinearLayout(activity);
-        tile.setOrientation(LinearLayout.VERTICAL);
-        tile.setGravity(Gravity.CENTER);
-        tile.setPadding(px(8), px(12), px(8), px(10));
-        focusable(tile, false, action);
-        View face = face(model);
-        tile.addView(face, new LinearLayout.LayoutParams(face.getLayoutParams()));
-        TextView label = text(model.title, 13, ShareCodeEntryView.INK_LIGHT, medium);
-        label.setDuplicateParentStateEnabled(true);
-        label.setTextColor(new ColorStateList(new int[][]{FOCUSED, IDLE},
-                new int[]{ShareCodeEntryView.INK_DARK, ShareCodeEntryView.INK_LIGHT}));
-        label.setGravity(Gravity.CENTER);
-        label.setSingleLine(true);
-        label.setEllipsize(TextUtils.TruncateAt.END);
-        tile.addView(label, margins(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 10));
-        tile.setContentDescription(model.title);
-        return tile;
+        FolderTiles(List<AppTile> apps, Pick open, Pick hold, int shape, int cornerDp, int rowHeight) {
+            this.apps = apps;
+            this.open = open;
+            this.hold = hold;
+            this.shape = shape;
+            this.rowHeight = rowHeight;
+            height = px(64);
+            width = shape == TileStyle.BANNER ? Math.round(height * 16 / 9f) : height;
+            iconSize = Math.round(height * (shape == TileStyle.CIRCLE ? 0.58f : 0.66f));
+            radius = TileStyle.radiusPx(shape, cornerDp, width, activity.getResources().getDisplayMetrics().density);
+        }
+
+        @NonNull @Override public TileHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            TileHolder holder = new TileHolder(width, height, iconSize, radius);
+            RecyclerView.LayoutParams params = ((RecyclerView) parent).getLayoutManager().generateDefaultLayoutParams();
+            params.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            params.height = rowHeight;
+            holder.itemView.setLayoutParams(params);
+            focusable(holder.itemView, false, () -> pick(holder, open));
+            if (hold != null) holdable(holder.itemView, () -> pick(holder, hold));
+            return holder;
+        }
+
+        @Override public void onBindViewHolder(@NonNull TileHolder holder, int position) {
+            holder.resetArt();
+            String title = apps.get(position).title;
+            holder.label.setText(title);
+            holder.itemView.setContentDescription(title);
+            if (holder.itemView.getParent() != null) requestArt(holder);
+        }
+
+        @Override public void onViewAttachedToWindow(@NonNull TileHolder holder) { requestArt(holder); }
+
+        @Override public void onViewRecycled(@NonNull TileHolder holder) {
+            holder.resetArt();
+            FocusBoundaryMotion.clear(holder.itemView);
+            QuickSettingsGlass.lift(holder.itemView, false, false);
+        }
+
+        @Override public int getItemCount() { return apps.size(); }
+
+        private void pick(TileHolder holder, Pick action) {
+            int position = holder.getBindingAdapterPosition();
+            if (position == RecyclerView.NO_POSITION) return;
+            dialog.dismiss();
+            action.pick(position);
+        }
+
+        private void requestArt(TileHolder holder) {
+            int position = holder.getBindingAdapterPosition();
+            if (position == RecyclerView.NO_POSITION || holder.face.art != null) return;
+            AppArtwork source = apps.get(position).artwork;
+            artwork.load(position, holder.binding, valid -> loadArt(source, valid));
+        }
+
+        private TileArt loadArt(AppArtwork source, ListArtworkRequests.Validity valid) {
+            Drawable icon = shape == TileStyle.BANNER ? null : source.load(false);
+            Drawable banner = shape == TileStyle.BANNER ? source.load(true) : IconArt.fullBleed(icon);
+            if (!valid.current()) return null;
+            if (banner != null) return new TileArt(ListArtwork.render(banner, width, height, true), null);
+            if (shape == TileStyle.BANNER) icon = source.load(false);
+            if (!valid.current()) return null;
+            int[] backdrop = AppAdapter.iconBackdrop(icon);
+            return new TileArt(ListArtwork.render(icon, iconSize, iconSize, false), backdrop);
+        }
+
+        void close() {
+            artwork.close();
+            worker.close();
+        }
     }
 
-    /**
-     * An app as a small Home tile: a 16:9 card with its banner, or a rounded square or circle of its own icon, rounded
-     * like Home's tiles of that width (TileStyle.radiusPx). Without artwork the icon sits on a backdrop of its colour.
-     */
-    private View face(Row model) {
-        int height = px(64), width = tileShape == TileStyle.BANNER ? Math.round(height * 16 / 9f) : height;
-        float radius = TileStyle.radiusPx(tileShape, tileCornerDp, width, activity.getResources().getDisplayMetrics().density);
-        FrameLayout card = new FrameLayout(activity);
-        card.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        card.setLayoutParams(new ViewGroup.LayoutParams(width, height));
-        GradientDrawable fill = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                model.art != null ? new int[]{0xFF202A38, 0xFF161D28} : AppAdapter.iconBackdrop(model.icon));
-        fill.setCornerRadius(radius);
-        card.setBackground(fill);
-        if (android.os.Build.VERSION.SDK_INT >= 21) {
-            card.setOutlineProvider(new android.view.ViewOutlineProvider() {
-                @Override public void getOutline(View view, android.graphics.Outline outline) {
-                    outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), radius);
-                }
-            });
-            card.setClipToOutline(true);
+    private final class TileHolder extends RecyclerView.ViewHolder {
+        final TextView label;
+        final TileFace face;
+        final ListArtworkRequests.Binding<TileArt> binding;
+
+        TileHolder(int width, int height, int iconSize, float radius) {
+            super(new LinearLayout(activity));
+            LinearLayout tile = (LinearLayout) itemView;
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setGravity(Gravity.CENTER);
+            tile.setPadding(px(8), px(12), px(8), px(10));
+            face = new TileFace(width, height, iconSize, radius);
+            tile.addView(face, new LinearLayout.LayoutParams(width, height));
+            label = text("", 13, ShareCodeEntryView.INK_LIGHT, medium);
+            label.setDuplicateParentStateEnabled(true);
+            label.setTextColor(new ColorStateList(new int[][]{FOCUSED, IDLE},
+                    new int[]{ShareCodeEntryView.INK_DARK, ShareCodeEntryView.INK_LIGHT}));
+            label.setGravity(Gravity.CENTER);
+            label.setSingleLine(true);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            tile.addView(label, margins(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 10));
+            binding = new ListArtworkRequests.Binding<>(face::showArt);
         }
-        ImageView image = new ImageView(activity);
-        image.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        if (model.art != null) {
-            image.setImageDrawable(model.art);
-            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            card.addView(image, new FrameLayout.LayoutParams(width, height));
-        } else {
-            image.setImageDrawable(model.icon);
-            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            int side = Math.round(height * (tileShape == TileStyle.CIRCLE ? 0.58f : 0.66f));
-            card.addView(image, new FrameLayout.LayoutParams(side, side, Gravity.CENTER));
+
+        void resetArt() {
+            binding.reset();
+            face.showArt(null);
         }
-        return card;
+    }
+
+    private static final class TileArt {
+        final Bitmap bitmap;
+        /** Null puts a banner or a full-bleed icon edge to edge. */
+        final int[] backdrop;
+
+        TileArt(Bitmap bitmap, int[] backdrop) {
+            this.bitmap = bitmap;
+            this.backdrop = backdrop;
+        }
+    }
+
+    /** Fixed tile face so async results invalidate only its drawing. */
+    private final class TileFace extends View {
+        private final GradientDrawable fill = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, TILE_FILL);
+        private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        private final RectF destination = new RectF();
+        private final int width, height, iconSize;
+        private TileArt art;
+
+        TileFace(int width, int height, int iconSize, float radius) {
+            super(activity);
+            this.width = width;
+            this.height = height;
+            this.iconSize = iconSize;
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            fill.setCornerRadius(radius);
+            setBackground(fill);
+            CompatApi.roundClip(this, radius);
+        }
+
+        void showArt(TileArt value) {
+            if (art == value) return;
+            art = value;
+            fill.setColors(value == null || value.backdrop == null ? TILE_FILL : value.backdrop);
+            if (value != null && value.bitmap != null) {
+                Bitmap bitmap = value.bitmap;
+                float scale = value.backdrop == null
+                        ? Math.max((float) width / bitmap.getWidth(), (float) height / bitmap.getHeight())
+                        : (float) iconSize / Math.max(bitmap.getWidth(), bitmap.getHeight());
+                float left = (width - scale * bitmap.getWidth()) / 2f;
+                float top = (height - scale * bitmap.getHeight()) / 2f;
+                destination.set(left, top, width - left, height - top);
+            }
+            invalidate();
+        }
+
+        @Override protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            if (art != null && art.bitmap != null) canvas.drawBitmap(art.bitmap, null, destination, paint);
+        }
     }
 
     /** Cancel and a primary action, right-aligned. */

@@ -11,6 +11,7 @@ import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.util.DisplayMetrics;
 import android.util.LruCache;
@@ -142,6 +143,15 @@ final class AppBannerCache {
     void prefetch(Drawable drawable) {
         if (!(drawable instanceof LazyBanner) || ((LazyBanner) drawable).cache != this) return;
         ((LazyBanner) drawable).request();
+    }
+
+    /** Resolves a lazy Home banner on an image worker before rendering it into a list bitmap. */
+    static Drawable forWorkerRender(Drawable drawable) {
+        if (!(drawable instanceof LazyBanner)) return drawable;
+        LazyBanner banner = (LazyBanner) drawable;
+        AppBannerCache cache = banner.cache;
+        Bitmap bitmap = cache.bitmap(banner.source, cache.generation);
+        return bitmap == null ? null : new BitmapDrawable(cache.context.getResources(), bitmap);
     }
 
     void trim() {

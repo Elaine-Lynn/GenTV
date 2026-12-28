@@ -84,6 +84,26 @@ public class ListArtworkRequestsTest {
         assertEquals(Arrays.asList("icon"), shown);
     }
 
+    @Test public void localRebindUsesTheNewBitmapAndReusesCachedArtworkOnReturn() {
+        ListArtworkRequests<Integer, String> local = ListArtworkRequests.local(new LruCache<>(19), worker::add, ui::add);
+        List<String> shown = new ArrayList<>();
+        ListArtworkRequests.Binding<String> tile = new ListArtworkRequests.Binding<>(shown::add);
+
+        local.load(0, tile, valid -> "first tile");
+        worker.remove().run();
+        tile.reset();
+        local.load(18, tile, valid -> "last tile");
+        ui.remove().run();
+        assertTrue(shown.isEmpty());
+        drain();
+        assertEquals(Arrays.asList("last tile"), shown);
+
+        tile.reset();
+        assertTrue(local.load(0, tile, valid -> { throw new AssertionError("first tile was decoded again"); }));
+        assertEquals(Arrays.asList("last tile", "first tile"), shown);
+        assertTrue(worker.isEmpty());
+    }
+
     @Test public void localQueueRunsNewestFirstAndEvictsItsOldestWhenFull() {
         ListArtworkRequests<String, String> local = new ListArtworkRequests<>(new LruCache<>(4),
                 worker::add, ui::add, 2);
