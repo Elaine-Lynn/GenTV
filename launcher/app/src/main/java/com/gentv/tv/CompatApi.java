@@ -221,15 +221,21 @@ final class CompatApi {
     }
 
     static Intent leanbackLaunch(PackageManager manager, String packageName) {
-        if (Build.VERSION.SDK_INT >= 21) return manager.getLeanbackLaunchIntentForPackage(packageName);
-        Intent query = new Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.LEANBACK_LAUNCHER");
-        query.setPackage(packageName);
-        List<ResolveInfo> matches = manager.queryIntentActivities(query, 0);
-        if (matches.isEmpty()) return manager.getLaunchIntentForPackage(packageName);
-        ResolveInfo first = matches.get(0);
-        if (first.activityInfo == null) return null;
-        return new Intent(Intent.ACTION_MAIN)
-                .setComponent(new ComponentName(first.activityInfo.packageName, first.activityInfo.name));
+        if (manager == null || packageName == null || packageName.isEmpty()) return null;
+        try {
+            if (Build.VERSION.SDK_INT >= 21) return manager.getLeanbackLaunchIntentForPackage(packageName);
+            Intent query = new Intent(Intent.ACTION_MAIN).addCategory("android.intent.category.LEANBACK_LAUNCHER");
+            query.setPackage(packageName);
+            List<ResolveInfo> matches = manager.queryIntentActivities(query, 0);
+            if (matches == null || matches.isEmpty()) return manager.getLaunchIntentForPackage(packageName);
+            ResolveInfo first = matches.get(0);
+            if (first.activityInfo == null) return null;
+            return new Intent(Intent.ACTION_MAIN)
+                    .setComponent(new ComponentName(first.activityInfo.packageName, first.activityInfo.name));
+        } catch (RuntimeException unavailable) {
+            // PackageManager throws RuntimeException(DeadObjectException) while system_server is restarting.
+            return null;
+        }
     }
 
     static void imageTint(ImageView view, ColorStateList colors) {

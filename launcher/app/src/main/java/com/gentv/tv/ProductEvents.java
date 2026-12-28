@@ -62,12 +62,57 @@ final class ProductEvents {
     /** Coarse failure reason from an exception, without its message. */
     static String reason(Throwable error) {
         if (error == null) return "other";
+        if (error instanceof HttpStatusException) {
+            int status = ((HttpStatusException) error).status;
+            if (status == 404) return "not_found";
+            if (status == 429) return "rate_limit";
+            if (status >= 500) return "server_error";
+            return "http_error";
+        }
         if (error instanceof java.net.SocketTimeoutException) return "timeout";
         if (error instanceof java.net.UnknownHostException || error instanceof java.net.ConnectException
-                || error instanceof javax.net.ssl.SSLException) return "network";
+                || error instanceof javax.net.ssl.SSLException || error instanceof java.net.SocketException
+                || error instanceof java.io.EOFException || error instanceof java.net.ProtocolException) return "network";
         if (error instanceof SecurityException) return "permission";
         if (error instanceof InterruptedException || error instanceof java.io.InterruptedIOException) return "cancelled";
         if (error instanceof java.io.IOException) return "io";
         return "other";
+    }
+
+    /** Failure kind shared by manual and background update checks/downloads, never sending raw error text. */
+    static String updateReason(Throwable error) {
+        if (error == null) return "other";
+        if (error instanceof UpdateFailover.Failure) {
+            UpdateFailover.Failure failure = (UpdateFailover.Failure) error;
+            return preferUpdateReason(updateReason(failure.primary), updateReason(failure.getCause()));
+        }
+        if (error instanceof org.json.JSONException) return "invalid";
+        String message = error.getMessage() == null ? "" : error.getMessage();
+        if (message.equals("Checksum mismatch") || message.equals("Changed update")) return "hash_mismatch";
+        if (message.equals("Package verification failed") || message.equals("Invalid update package")
+                || message.equals("Wrong package")) return "package_mismatch";
+        if (message.equals("Unsupported Android")) return "min_sdk";
+        if (message.equals("Incompatible signing certificate")) return "certificate";
+        if (message.equals("Invalid update") || message.equals("Invalid release")
+                || message.equals("Invalid release size") || message.equals("Invalid release policy")
+                || message.equals("GitHub release name mismatch")
+                || message.equals("Download returned a page")) return "invalid";
+        return reason(error);
+    }
+
+    /** Picks the more diagnostic cause when both primary and backup update routes fail, favouring primary on ties. */
+    private static String preferUpdateReason(String primary, String backup) {
+        return updateReasonRank(backup) > updateReasonRank(primary) ? backup : primary;
+    }
+
+    private static int updateReasonRank(String reason) {
+        if ("min_sdk".equals(reason)) return 5;
+        if ("certificate".equals(reason)) return 4;
+        if ("package_mismatch".equals(reason) || "hash_mismatch".equals(reason) || "invalid".equals(reason)) return 3;
+        if ("server_error".equals(reason) || "not_found".equals(reason) || "rate_limit".equals(reason)
+                || "http_error".equals(reason) || "timeout".equals(reason) || "network".equals(reason)
+                || "permission".equals(reason) || "cancelled".equals(reason)) return 2;
+        if ("io".equals(reason)) return 1;
+        return 0;
     }
 }

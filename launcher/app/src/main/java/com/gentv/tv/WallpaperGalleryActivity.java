@@ -1641,53 +1641,7 @@ public final class WallpaperGalleryActivity extends Activity {
                 if ("default".equals(targetId) && path.isEmpty()) {
                     selection = "classic";
                 } else {
-                    HttpURLConnection connection = previewRequests.open(assetUrl(path));
-                    try (HttpResponse response = new HttpResponse(connection)) {
-                        connection.setRequestProperty("Accept-Encoding", "identity");
-                        int status = response.status();
-                        if (status != 200)
-                            throw new IOException("Wallpaper HTTP " + status);
-                        long size = CompatApi.contentLength(connection);
-                        java.io.InputStream counted = new java.io.FilterInputStream(response.takeBody()) {
-                            private long read;
-                            private int reported = -1;
-                            private long lastReport;
-
-                            @Override public int read() throws IOException {
-                                int b = super.read();
-                                if (b >= 0) advance(1);
-                                else verifyComplete();
-                                return b;
-                            }
-
-                            @Override public int read(byte[] buffer, int offset, int count) throws IOException {
-                                int n = super.read(buffer, offset, count);
-                                if (n > 0) advance(n);
-                                else if (n < 0) verifyComplete();
-                                return n;
-                            }
-
-                            private void verifyComplete() throws IOException {
-                                if (size >= 0 && read != size) throw new IOException("Incomplete wallpaper download");
-                            }
-
-                            private void advance(int n) {
-                                read += n;
-                                if (size <= 0) return;
-                                int permille = (int) Math.min(1000, read * 1000 / size);
-                                if (permille == reported) return;
-                                long now = android.os.SystemClock.uptimeMillis();
-                                if (permille < 1000 && now - lastReport < 50) return;
-                                lastReport = now;
-                                reported = permille;
-                                postPage(() -> progress.setProgress(permille / 1000f));
-                            }
-                        };
-                        selection = UserWallpaper.importDownload(getApplicationContext(), counted, targetIsVideo);
-                        WallpaperDownloads.remember(getApplicationContext(), targetId, path, selection);
-                    } finally {
-                        previewRequests.release(connection);
-                    }
+                    selection = downloadOnlineWallpaper(targetId, path, targetIsVideo, progress);
                 }
             } catch (Exception error) {
                 android.util.Log.w("GenTV.Wallpaper", "Wallpaper download/import failed", error);
@@ -1724,6 +1678,80 @@ public final class WallpaperGalleryActivity extends Activity {
                 });
             });
         });
+    }
+
+    /** Downloads an online wallpaper with a larger read budget and one retry on transient network drops. */
+    private String downloadOnlineWallpaper(String targetId, String path, boolean targetIsVideo,
+            WallpaperCardMarks.DownloadProgress progress) throws IOException {
+        IOException lastError = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            if (pageClosed || Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Page closed");
+            HttpURLConnection connection = previewRequests.open(assetUrl(path));
+            connection.setReadTimeout(30000);
+            connection.setRequestProperty("Accept-Encoding", "identity");
+            try (HttpResponse response = new HttpResponse(connection)) {
+                int status = response.status();
+                if (status != 200) throw new HttpStatusException(status, "Wallpaper HTTP " + status);
+                long size = CompatApi.contentLength(connection);
+                java.io.InputStream counted = new java.io.FilterInputStream(response.takeBody()) {
+                    private long read;
+                    private int reported = -1;
+                    private long lastReport;
+
+                    @Override public int read() throws IOException {
+                        int b = super.read();
+                        if (b >= 0) advance(1);
+                        else verifyComplete();
+                        return b;
+                    }
+
+                    @Override public int read(byte[] buffer, int offset, int count) throws IOException {
+                        int n = super.read(buffer, offset, count);
+                        if (n > 0) advance(n);
+                        else if (n < 0) verifyComplete();
+                        return n;
+                    }
+
+                    private void verifyComplete() throws IOException {
+                        if (size >= 0 && read != size) throw new java.io.EOFException("Incomplete wallpaper download");
+                    }
+
+                    private void advance(int n) {
+                        read += n;
+                        if (size <= 0) return;
+                        int permille = (int) Math.min(1000, read * 1000 / size);
+                        if (permille == reported) return;
+                        long now = android.os.SystemClock.uptimeMillis();
+                        if (permille < 1000 && now - lastReport < 50) return;
+                        lastReport = now;
+                        reported = permille;
+                        postPage(() -> progress.setProgress(permille / 1000f));
+                    }
+                };
+                String selection = UserWallpaper.importDownload(getApplicationContext(), counted, targetIsVideo);
+                WallpaperDownloads.remember(getApplicationContext(), targetId, path, selection);
+                return selection;
+            } catch (IOException error) {
+                lastError = error;
+                if (attempt == 0 && retryableDownloadFailure(error)
+                        && !pageClosed && !Thread.currentThread().isInterrupted()) {
+                    postPage(progress::reset);
+                    continue;
+                }
+                throw error;
+            } finally {
+                previewRequests.release(connection);
+            }
+        }
+        throw lastError;
+    }
+
+    /** Transient stream drops worth one automatic retry, including OkHttp's premature fixed-length EOF. */
+    static boolean retryableDownloadFailure(Throwable error) {
+        return error instanceof java.net.SocketTimeoutException
+                || error instanceof java.net.SocketException
+                || error instanceof java.io.EOFException
+                || error instanceof java.net.ProtocolException;
     }
 
     private SharedPreferences settingsPrefs() {

@@ -1212,12 +1212,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             wallpaperEndpoint=getIntent().getStringExtra("gentv.wallpaper.test_endpoint");
             wallpaperInterval=5000;wallpaperTest=true;
         }
-        remoteWallpaper=new RemoteWallpaper(this,root,cfg,wallpaperEndpoint,wallpaperInterval,wallpaperTest,wallpaperPlayer::hasImage);
+        remoteWallpaper=new RemoteWallpaper(this,root,cfg,wallpaperEndpoint,wallpaperInterval,wallpaperTest,wallpaperPlayer::ownsWallpaper);
+        wallpaperPlayer.setOnImageReady(() -> {
+            remoteWallpaper.localWallpaperReady();
+            refreshWallpaperBlurIfBlurred();
+            root.post(() -> WallpaperThumbnail.prepare(this));
+        });
         wallpaperPlayer.setOnImageChanged(() -> {
             remoteWallpaper.localWallpaperReady();
             wallpaperFrameChanged();
             // After the rotation has recorded the shown picture, so the thumbnail matches it.
             root.post(() -> WallpaperThumbnail.prepare(this));
+        });
+        wallpaperPlayer.setOnUnavailable(() -> {
+            if (!remoteWallpaper.localWallpaperUnavailable()) refreshWallpaperBlurIfBlurred();
         });
         remoteWallpaper.setOnImageChanged(this::wallpaperFrameChanged);
         WallpaperThumbnail.prepare(this);
@@ -1258,6 +1266,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         settingsKeyResumed = true;
         SettingsKey.desktopFocused(this, hasWindowFocus());
         DesktopGuard.homeVisible(this, true);
+        HomeSettingsActivity.confirmPendingHome(this);
         GuardKeep.ensureHomeKey(this);
         if (inWallpaperMode) finishWallpaperMode();
         boolean childLocked = childLock.showIfLocked();
@@ -1907,6 +1916,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void wallpaperFrameChanged() {
         WallpaperBackdrop.wallpaperChanged();
+        refreshWallpaperBlurIfBlurred();
+    }
+
+    /** Re-renders Home's in-page blur without invalidating backdrop requests for already-opening settings pages. */
+    private void refreshWallpaperBlurIfBlurred() {
         if (wallpaperBlurred && !Config.settingsChanged(wallpaperRevision, settingsRevision())) {
             renderWallpaperBlur(wallpaperFrameForBlur(), ++wallpaperBlurGeneration);
         }
@@ -1926,6 +1940,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void renderWallpaperBlur(Bitmap frame, int generation) {
         String backdropSource = WallpaperBackdrop.sourceKey(this);
         if (frame == null) {
+            // An in-flight local decode will notify wallpaperFrameChanged() on completion or fallback.
+            if (wallpaperPlayer != null && wallpaperPlayer.decoding()) return;
             applyWallpaperBlur(null, generation, backdropSource);
             return;
         }
@@ -4334,13 +4350,32 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         fade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         root.addView(fade, root.indexOfChild(root.findViewById(R.id.racePanel)),
                 new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        fade.animate().alpha(0f).setStartDelay(300).setDuration(1200)
-                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f))
-                .withEndAction(() -> {
+        long started = SystemClock.elapsedRealtime();
+        Runnable waitForWallpaper = new Runnable() {
+            @Override public void run() {
+                if (isDestroyed()) {
                     root.removeView(fade);
                     fade.setImageDrawable(null);
                     from.recycle();
-                }).start();
+                    return;
+                }
+                boolean wallpaperReady = (wallpaperPlayer == null || !wallpaperPlayer.decoding())
+                        && (videoWallpaper == null || !videoWallpaper.waitingForFirstFrame());
+                long elapsed = SystemClock.elapsedRealtime() - started;
+                if (!wallpaperReady && elapsed < REBUILD_COVER_MAX_MS) {
+                    handler.postDelayed(this, 32);
+                    return;
+                }
+                fade.animate().alpha(0f).setStartDelay(Math.max(0L, 300L - elapsed)).setDuration(1200)
+                        .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f))
+                        .withEndAction(() -> {
+                            root.removeView(fade);
+                            fade.setImageDrawable(null);
+                            from.recycle();
+                        }).start();
+            }
+        };
+        handler.post(waitForWallpaper);
     }
 
     /** compact_header_icons: the top-right icons are one control (see unifyHeaderFocus). */
@@ -4541,22 +4576,34 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         String festiveGreeting = festive ? festival.greetingText(getResources()) : "";
         // An explicitly configured name takes precedence over compact header branding.
-        headerLogoShown = getResources().getBoolean(R.bool.compact_header_icons) && greetingName.isEmpty();
-        if (headerLogoShown) {
+        boolean wantsHeaderLogo = getResources().getBoolean(R.bool.compact_header_icons) && greetingName.isEmpty();
+        if (wantsHeaderLogo) {
+            CharSequence logoText = headerLogoText();
+            headerLogoShown = logoText instanceof Spanned;
             greeting.setAllCaps(false);
-            // The logo image (mark and wordmark, white at about 64% opacity) sits quietly over any wallpaper.
-            greeting.setText(headerLogoText());
+            // The logo image (mark and wordmark, white at about 64% opacity) sits quietly over any wallpaper;
+            // if a stripped APK or firmware lacks the drawable, fall back to plain "GenTV" text without crashing.
+            greeting.setText(logoText);
+            if (!headerLogoShown) greeting.setTextColor(greetingColor);
             greeting.setContentDescription("GenTV");
         } else if (!festiveGreeting.isEmpty()) {
+            headerLogoShown = false;
             greeting.setText(festiveGreeting);
             greeting.setTextColor(liftTowardsWhite(festival.accentColor(), 0.25f));
         } else {
+            headerLogoShown = false;
             greeting.setText(greetingName.isEmpty() ? getString(res)
                     : getString(R.string.greeting_with_name, getString(res), greetingName));
             greeting.setTextColor(greetingColor);
         }
-        if (shamsi) shamsiDate.setText(Shamsi.today(getResources()));
-        if (lunar) lunarDate.setText(Lunar.today(getResources(), lunarOffset));
+        if (shamsi) {
+            try { shamsiDate.setText(Shamsi.today(getResources())); }
+            catch (android.content.res.Resources.NotFoundException missing) { shamsiDate.setVisibility(View.GONE); }
+        }
+        if (lunar) {
+            try { lunarDate.setText(Lunar.today(getResources(), lunarOffset)); }
+            catch (android.content.res.Resources.NotFoundException missing) { lunarDate.setVisibility(View.GONE); }
+        }
     }
 
     // ---- race-weekend panel (a theme's race_calendar) -----------------------------------------------
@@ -4778,10 +4825,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** The greeting currently shows the header logo rather than text. */
     private boolean headerLogoShown;
 
-    /** "GenTV" drawn as the logo image; the span sets the line's height, so the image fills the line. */
+    /** "GenTV" drawn as the logo image; falls back to plain text when firmware cannot load the drawable. */
     private CharSequence headerLogoText() {
         if (headerLogo != null) return headerLogo;
-        Drawable logo = CompatApi.drawable(this, R.drawable.gentv_header_logo);
+        Drawable logo;
+        try {
+            logo = CompatApi.drawable(this, R.drawable.gentv_header_logo);
+        } catch (android.content.res.Resources.NotFoundException missing) {
+            android.util.Log.w("GenTV", "Header logo drawable unavailable, using text fallback", missing);
+            return "GenTV";
+        }
+        if (logo == null || logo.getIntrinsicWidth() <= 0 || logo.getIntrinsicHeight() <= 0) return "GenTV";
         int h = Math.round(HEADER_LOGO_HEIGHT_DP * density);
         int w = Math.round((float) h * logo.getIntrinsicWidth() / logo.getIntrinsicHeight());
         logo.setBounds(0, 0, w, h);

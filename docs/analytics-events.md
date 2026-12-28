@@ -58,7 +58,7 @@
 | `default_home` | 设为默认桌面 | `result`: `already` / `ok` / `not_verified` / `unavailable` |
 | `app_crash` | 上次运行崩溃（下次启动时上报；只在 Android 4.x 上，5.0 及以上由友盟 U-APM 记录） | `type` 异常类型，`site` 第一个 GenTV 代码位置（类.方法.行号），`thread`: `main` / `background`，`version` 崩溃时的版本号 |
 
-失败原因 `reason` 的取值：`network`、`timeout`、`io`、`permission`、`cancelled`、`invalid`、`hash_mismatch`、`package_mismatch`、`certificate`、`rate_limit`、`not_found`、`confirm_unavailable`、`installer_unavailable`、`other`。
+失败原因 `reason` 的取值：`network`、`timeout`、`io`、`permission`、`cancelled`、`invalid`、`hash_mismatch`、`package_mismatch`、`certificate`、`min_sdk`、`rate_limit`、`not_found`、`server_error`、`http_error`、`confirm_unavailable`、`installer_unavailable`、`other`。
 
 ## 常用分析
 

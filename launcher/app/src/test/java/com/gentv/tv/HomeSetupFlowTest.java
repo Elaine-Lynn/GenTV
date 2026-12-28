@@ -66,4 +66,61 @@ public class HomeSetupFlowTest {
         assertEquals(HomeSetupFlow.Result.UNAVAILABLE, flow.advance());
         assertEquals(4, tv.attempts.size());
     }
+
+    @Test public void pendingHomeConfirmationWindowRespectsBounds() {
+        assertFalse(HomeSettingsActivity.withinPendingWindow(0, 1000));
+        assertTrue(HomeSettingsActivity.withinPendingWindow(1000, 1000));
+        assertTrue(HomeSettingsActivity.withinPendingWindow(1000, 121_000));
+        assertFalse(HomeSettingsActivity.withinPendingWindow(1000, 121_001));
+        assertFalse(HomeSettingsActivity.withinPendingWindow(5000, 4999));
+    }
+
+    @Test public void pendingHomeAttemptIsConsumedExactlyOnce() {
+        HomeSettingsActivity.Pending pending = new HomeSettingsActivity.Pending();
+        int[] resolverCalls = {0};
+
+        // Ordinary resumes without an active setup attempt must not touch PackageManager.
+        assertFalse(pending.confirmFromHome(1_000, () -> { resolverCalls[0]++; return true; }));
+        assertEquals(0, resolverCalls[0]);
+
+        long first = pending.start(1_000);
+        assertTrue(pending.consume(first));
+        assertFalse(pending.consume(first));
+        assertFalse(pending.confirmFromHome(2_000, () -> { resolverCalls[0]++; return true; }));
+        assertEquals(0, resolverCalls[0]);
+
+        long second = pending.start(10_000);
+        assertFalse(pending.confirmFromHome(11_000, () -> { resolverCalls[0]++; return false; }));
+        assertEquals(1, resolverCalls[0]);
+        assertTrue(pending.confirmFromHome(12_000, () -> { resolverCalls[0]++; return true; }));
+        assertEquals(2, resolverCalls[0]);
+        assertFalse(pending.consume(second));
+        assertFalse(pending.confirmFromHome(13_000, () -> { resolverCalls[0]++; return true; }));
+        assertEquals(2, resolverCalls[0]);
+
+        long third = pending.start(20_000);
+        assertFalse(pending.confirmFromHome(200_000, () -> { resolverCalls[0]++; return true; }));
+        assertEquals(2, resolverCalls[0]);
+        assertFalse(pending.consume(third));
+
+        long fourth = pending.start(300_000);
+        long fifth = pending.start(301_000);
+        assertFalse(pending.consume(fourth));
+        pending.clear(fourth);
+        assertTrue(pending.consume(fifth));
+    }
+
+    @Test public void pendingHomeRestoresOnlyAfterProcessRecreation() {
+        HomeSettingsActivity.Pending freshProcess = new HomeSettingsActivity.Pending();
+        freshProcess.restoreIfProcessRecreated(7, 50_000);
+        assertTrue(freshProcess.consume(7));
+        assertFalse(freshProcess.consume(7));
+
+        // Same process already consumed the attempt; a configuration-change restore must not resurrect it.
+        HomeSettingsActivity.Pending sameProcess = new HomeSettingsActivity.Pending();
+        long attempt = sameProcess.start(50_000);
+        assertTrue(sameProcess.confirmFromHome(51_000, () -> true));
+        sameProcess.restoreIfProcessRecreated(attempt, 50_000);
+        assertFalse(sameProcess.consume(attempt));
+    }
 }

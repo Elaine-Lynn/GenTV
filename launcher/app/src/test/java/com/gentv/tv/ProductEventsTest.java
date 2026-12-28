@@ -29,9 +29,45 @@ public class ProductEventsTest {
     @Test public void reasonsCarryNoMessage() {
         assertEquals("timeout", ProductEvents.reason(new java.net.SocketTimeoutException("x")));
         assertEquals("network", ProductEvents.reason(new java.net.UnknownHostException("host")));
+        assertEquals("network", ProductEvents.reason(new java.net.SocketException("reset")));
+        assertEquals("network", ProductEvents.reason(new java.io.EOFException("eof")));
+        assertEquals("not_found", ProductEvents.reason(new HttpStatusException(404, "HTTP 404")));
+        assertEquals("rate_limit", ProductEvents.reason(new HttpStatusException(429, "HTTP 429")));
+        assertEquals("server_error", ProductEvents.reason(new HttpStatusException(502, "HTTP 502")));
+        assertEquals("http_error", ProductEvents.reason(new HttpStatusException(403, "HTTP 403")));
         assertEquals("io", ProductEvents.reason(new java.io.IOException("disk")));
         assertEquals("permission", ProductEvents.reason(new SecurityException("no")));
         assertEquals("other", ProductEvents.reason(null));
+    }
+
+    @Test public void updateReasonsClassifyKnownFailures() {
+        assertEquals("min_sdk", ProductEvents.updateReason(new java.io.IOException("Unsupported Android")));
+        assertEquals("certificate", ProductEvents.updateReason(new java.io.IOException("Incompatible signing certificate")));
+        assertEquals("hash_mismatch", ProductEvents.updateReason(new java.io.IOException("Checksum mismatch")));
+        assertEquals("hash_mismatch", ProductEvents.updateReason(new java.io.IOException("Changed update")));
+        assertEquals("package_mismatch", ProductEvents.updateReason(new java.io.IOException("Invalid update package")));
+        assertEquals("package_mismatch", ProductEvents.updateReason(new java.io.IOException("Wrong package")));
+        assertEquals("invalid", ProductEvents.updateReason(new java.io.IOException("Download returned a page")));
+        assertEquals("invalid", ProductEvents.updateReason(new IllegalArgumentException("Invalid release policy")));
+        assertEquals("invalid", ProductEvents.updateReason(new org.json.JSONException("bad json")));
+        assertEquals("server_error", ProductEvents.updateReason(new HttpStatusException(503, "HTTP 503")));
+        assertEquals("network", ProductEvents.updateReason(new java.net.SocketException("broken pipe")));
+        assertEquals("io", ProductEvents.updateReason(new java.io.IOException("Cannot commit update")));
+    }
+
+    @Test public void updateReasonsUnwrapFailoverFailuresByPrecedence() {
+        assertEquals("server_error", ProductEvents.updateReason(new UpdateFailover.Failure(
+                new HttpStatusException(503, "HTTP 503"), new java.net.SocketTimeoutException("backup"))));
+        assertEquals("min_sdk", ProductEvents.updateReason(new UpdateFailover.Failure(
+                new java.io.IOException("Unsupported Android"), new java.net.UnknownHostException("backup"))));
+        assertEquals("min_sdk", ProductEvents.updateReason(new UpdateFailover.Failure(
+                new java.net.UnknownHostException("primary"), new java.io.IOException("Unsupported Android"))));
+        assertEquals("certificate", ProductEvents.updateReason(new UpdateFailover.Failure(
+                new java.io.IOException("Incompatible signing certificate"), new HttpStatusException(502, "HTTP 502"))));
+        assertEquals("server_error", ProductEvents.updateReason(new UpdateFailover.Failure(
+                new java.io.IOException("io"), new HttpStatusException(502, "HTTP 502"))));
+        assertEquals("rate_limit", ProductEvents.updateReason(new UpdateFailover.Failure(
+                new IllegalStateException("unexpected"), new HttpStatusException(429, "HTTP 429"))));
     }
 
     @Test public void modelIsAlwaysAnAcceptedValue() {
