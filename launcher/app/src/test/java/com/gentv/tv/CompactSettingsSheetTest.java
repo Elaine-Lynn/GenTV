@@ -2,8 +2,9 @@ package com.gentv.tv;
 
 import org.junit.Test;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
-import java.nio.file.Path;
+import java.nio.file.Paths;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -83,6 +84,6 @@ public class CompactSettingsSheetTest {
     }
 
     private static String source(String type) throws Exception {
-        return Files.readString(Path.of("src/main/java/com/gentv/tv", type + ".java"));
+        return new String(Files.readAllBytes(Paths.get("src/main/java/com/gentv/tv", type + ".java")), StandardCharsets.UTF_8);
     }
 }
