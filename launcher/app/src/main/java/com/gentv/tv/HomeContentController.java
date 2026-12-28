@@ -888,7 +888,8 @@ final class HomeContentController {
         private static final long FRAME_RETRY_MS = 120;
         private static final long IDLE_FRAME_RETRY_MS = 800;
         private static final float FOCUS_SCALE = 1.015f;
-        private static final int BEZEL_DP = 6;
+        // Keep the rectangular screen inside the frame's rounded corners, including a separate video surface.
+        private static final int BEZEL_DP = 7;
         private final HomeContentRegistry.Extension source;
         private final LinearLayout split, phoneColumn;
         private final ScrollView actionsScroll;
@@ -1217,10 +1218,12 @@ final class HomeContentController {
         }
         private void buildCastPhone() {
             float innerRadius = dp(16);
+            float outerRadius = dp(22);
+            int frameColor = 0xFF22252D;
             FrameLayout frame = new FrameLayout(activity);
             GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(22));
-            bg.setColor(0xFF22252D);
+            bg.setCornerRadius(outerRadius);
+            bg.setColor(frameColor);
             bg.setStroke(Math.max(1,Math.round(1.5f*density)),0x40FFFFFF);
             frame.setBackground(bg);
             frame.setPadding(dp(BEZEL_DP),dp(BEZEL_DP),dp(BEZEL_DP),dp(BEZEL_DP));
@@ -1255,7 +1258,8 @@ final class HomeContentController {
             idleOverlay.setBackgroundColor(0xFF0B0F18);
             idleOverlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             frame.addView(idleOverlay,new FrameLayout.LayoutParams(-1,-1));
-            frame.addView(new CastCornerMask(activity,innerRadius),new FrameLayout.LayoutParams(-1,-1));
+            frame.addView(new CastCornerMask(activity,innerRadius,outerRadius,frameColor),
+                    new FrameLayout.LayoutParams(-1,-1));
             View notch=new View(activity);GradientDrawable nb=new GradientDrawable();nb.setCornerRadius(dp(3));nb.setColor(0x38FFFFFF);notch.setBackground(nb);
             frame.addView(notch,notchParams(false));
             castPhone=frame;castLiveBadge=liveBadges;castNotch=notch;
@@ -1465,24 +1469,30 @@ final class HomeContentController {
 
     /** An opaque matte covers the four corners even if a device draws the video in a separate surface layer. */
     private static final class CastCornerMask extends View {
-        private final float radius;
+        private final float innerRadius;
+        private final float outerRadius;
         private final Path corners = new Path();
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        CastCornerMask(Context context,float radius) {
+        CastCornerMask(Context context,float innerRadius,float outerRadius,int color) {
             super(context);
-            this.radius = radius;
-            paint.setColor(Color.BLACK);
+            this.innerRadius = innerRadius;
+            this.outerRadius = outerRadius;
+            paint.setColor(color);
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
 
-        @Override protected void onSizeChanged(int width,int height,int oldWidth,int oldHeight) {
-            RectF bounds = new RectF(0,0,width,height);
-            float round = Math.min(radius,Math.min(width,height)/2f);
+        @Override protected void onLayout(boolean changed,int left,int top,int right,int bottom) {
+            View frame = (View)getParent();
+            RectF outerBounds = new RectF(-left,-top,frame.getWidth()-left,frame.getHeight()-top);
+            RectF innerBounds = new RectF(0,0,right-left,bottom-top);
+            float outerRound = Math.min(outerRadius,Math.min(outerBounds.width(),outerBounds.height())/2f);
+            float innerRound = Math.min(innerRadius,Math.min(innerBounds.width(),innerBounds.height())/2f);
             corners.reset();
             corners.setFillType(Path.FillType.EVEN_ODD);
-            corners.addRect(bounds,Path.Direction.CW);
-            corners.addRoundRect(bounds,round,round,Path.Direction.CW);
+            // The frame clips this ring to its padded screen bounds, leaving only the four corner pieces.
+            corners.addRoundRect(outerBounds,outerRound,outerRound,Path.Direction.CW);
+            corners.addRoundRect(innerBounds,innerRound,innerRound,Path.Direction.CW);
         }
 
         @Override protected void onDraw(Canvas canvas) { canvas.drawPath(corners,paint); }
