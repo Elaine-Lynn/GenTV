@@ -377,7 +377,7 @@ final class DesktopGuardDialog extends TvDialog {
         }
         lastRow = view;
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = QuickSettingsGlass.size(host, R.dimen.glass_row_gap);
+        params.topMargin = QuickSettingsGlass.size(host, R.dimen.glass_item_gap);
         parent.addView(view, params);
     }
 

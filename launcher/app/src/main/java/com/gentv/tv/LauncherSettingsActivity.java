@@ -73,6 +73,7 @@ public final class LauncherSettingsActivity extends ActivityTransitions.Page {
         boolean rtlMenu = getResources().getBoolean(R.bool.rtl_menu_bar);
         findViewById(R.id.settingsContent).setLayoutDirection(
                 rtlMenu ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
+        if (rtlMenu) findViewById(R.id.settingsOtherEntriesLine).setScaleX(-1f);
         rtlSteps = getResources().getBoolean(R.bool.rtl_app_grid);
 
         rows = findViewById(R.id.settingsRows);
@@ -113,9 +114,13 @@ public final class LauncherSettingsActivity extends ActivityTransitions.Page {
         systemFolderChoice.bindToggle(v -> toggleSystemFolder());
         LauncherSettingRow removedApps = row(R.id.moreAppsChoice, R.string.settings_removed_apps);
         removedApps.setVisibility(config.appLibrary ? View.VISIBLE : View.GONE);
-        removedApps.bindLink(v -> finishWith(EXTRA_MORE_APPS));
+        removedApps.bindLink(R.drawable.ic_apps, v -> finishWith(EXTRA_MORE_APPS));
         LauncherSettingRow tvSettings = row(R.id.tvSettingsChoice, R.string.tv_settings);
-        tvSettings.bindLink(v -> SystemSettings.open(this, Settings.ACTION_SETTINGS));
+        tvSettings.bindLink(R.drawable.ic_settings, v -> SystemSettings.open(this, Settings.ACTION_SETTINGS));
+        if (!config.appLibrary) {
+            systemFolderChoice.setNextFocusDownId(R.id.tvSettingsChoice);
+            tvSettings.setNextFocusUpId(R.id.systemFolderChoice);
+        }
 
         LauncherSettingRow reorder = row(R.id.reorderChoice, R.string.reorder);
         reorder.bindLink(v -> finishWith(EXTRA_REORDER));
@@ -234,8 +239,10 @@ public final class LauncherSettingsActivity extends ActivityTransitions.Page {
         systemFolderChoice.showChecked(systemFolderCollects);
 
         boolean animateFocus = Motion.animateHome(animations, reducedMotion);
-        for (int i = 0; i < rows.getChildCount(); i++)
-            ((LauncherSettingRow) rows.getChildAt(i)).setAnimateFocus(animateFocus);
+        for (int i = 0; i < rows.getChildCount(); i++) {
+            View child = rows.getChildAt(i);
+            if (child instanceof LauncherSettingRow) ((LauncherSettingRow) child).setAnimateFocus(animateFocus);
+        }
         ((LauncherSettingRow) findViewById(R.id.reorderChoice)).setAnimateFocus(animateFocus);
         String shapeText = getString(SHAPE_LABELS[tileShape]);
         String corners = hasCorners ? getString(R.string.settings_summary_corners, numbers.format(cornerDp)) : "";

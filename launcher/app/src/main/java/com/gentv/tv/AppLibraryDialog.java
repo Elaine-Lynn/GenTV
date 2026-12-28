@@ -216,7 +216,7 @@ final class AppLibraryDialog {
 
     private void reveal() {
         View decor = activity.getWindow().getDecorView();
-        popup.prepareGlass(panel, decor, R.dimen.glass_dialog_radius);
+        popup.prepareGlass(panel, decor, R.dimen.glass_panel_corner_radius);
         popup.showAtLocation(decor, Gravity.CENTER, 0, 0);
         View container = panel.getRootView();
         if (container.getLayoutParams() instanceof WindowManager.LayoutParams) {
@@ -586,10 +586,16 @@ final class AppLibraryDialog {
             }
         });
         int menuWidth = dp(220);
+        int menuPadding = menuPanel.getPaddingLeft() + menuPanel.getPaddingRight()
+                + rows.getPaddingLeft() + rows.getPaddingRight();
         for (int i = 0; i < rows.getChildCount(); i++) {
-            TextView title = rows.getChildAt(i).findViewById(R.id.title);
-            menuWidth = Math.max(menuWidth, (int) Math.ceil(title.getPaint().measureText(title.getText().toString())) + dp(58));
-            title.setEllipsize(TextUtils.TruncateAt.END);
+            View row = rows.getChildAt(i);
+            TextView title = row.findViewById(R.id.title);
+            ViewGroup.MarginLayoutParams titleParams = (ViewGroup.MarginLayoutParams) title.getLayoutParams();
+            int rowPadding = row.getPaddingLeft() + row.getPaddingRight()
+                    + titleParams.getMarginStart() + titleParams.getMarginEnd();
+            int textWidth = (int) Math.ceil(title.getPaint().measureText(title.getText().toString()));
+            menuWidth = Math.max(menuWidth, textWidth + rowPadding + menuPadding);
         }
         menuWidth = Math.min(menuWidth, panel.getWidth() - dp(24));
         menu.setWidth(menuWidth);
@@ -602,7 +608,7 @@ final class AppLibraryDialog {
                 panelLocation[0] + panel.getWidth(), panelLocation[1] + panel.getHeight());
         int x = Math.max(screen.left + dp(12), Math.min(location[0] + anchor.getWidth() - dp(12), screen.right - menuWidth - dp(12)));
         int y = Math.max(screen.top + dp(12), Math.min(location[1] + dp(8), screen.bottom - menuPanel.getMeasuredHeight() - dp(12)));
-        menuPanel.setBackground(QuickSettingsGlass.panelSurface(activity, R.dimen.glass_menu_radius));
+        menuPanel.setBackground(QuickSettingsGlass.panelSurface(activity, R.dimen.glass_panel_corner_radius));
         menu.showAtLocation(activity.getWindow().getDecorView(), Gravity.TOP | Gravity.START, x, y);
         rows.getChildAt(0).requestFocus();
     }

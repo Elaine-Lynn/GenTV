@@ -6,6 +6,7 @@
     <string name="settings_shape_circle">Daire</string>
     <string name="settings_animations">Animasyonlar</string>
     <string name="settings_system_folder">Sistem uygulamaları klasörü</string>
+    <string name="settings_other_entries">Diğer kısayollar</string>
     <string name="settings_removed_apps">Ana ekrandan kaldırılan uygulamalar</string>
     <string name="settings_summary_corners">" · Köşeler %1$s"</string>
     <string name="settings_summary">Geçerli ayarlar: %1$s%2$s · %3$s uygulama/satır · Aralık %4$s · Rıhtım opaklığı %5$s</string>

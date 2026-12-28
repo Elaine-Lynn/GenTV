@@ -6,6 +6,7 @@
     <string name="settings_shape_circle">Círculo</string>
     <string name="settings_animations">Animaciones</string>
     <string name="settings_system_folder">Carpeta de aplicaciones del sistema</string>
+    <string name="settings_other_entries">Otros accesos</string>
     <string name="settings_removed_apps">Aplicaciones retiradas de la pantalla de inicio</string>
     <string name="settings_summary_corners">" · Esquinas %1$s"</string>
     <string name="settings_summary">Configuración actual: %1$s%2$s · %3$s por fila · Espaciado %4$s · Opacidad del dock %5$s</string>

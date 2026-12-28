@@ -5,8 +5,11 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.Typeface;
+import android.os.Build;
 import android.util.AttributeSet;
 import android.util.DisplayMetrics;
 import android.view.View;
@@ -21,29 +24,66 @@ public final class SettingsPreview extends View {
     private static final float DOCK_BOTTOM = HEIGHT - 34f;
     private static final float TOP_OF_TILES = 120f;
     private static final float ROW_GAP = 12f;
+    private static final float SCREEN_INSET = 12f;
+    private static final float SCREEN_RADIUS = 22f;
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
-    private final Shader glass = new LinearGradient(0f, 0f, 0f, HEIGHT, 0xff222c39, 0xff171f2a,
-            Shader.TileMode.CLAMP);
-    private final Shader skeleton = new LinearGradient(INSET, 0f, INSET + 210f, 0f,
-            0xffc7d0de, 0xff8598ad, Shader.TileMode.CLAMP);
+    private final Path screen = screenOutline();
+    private final Path farHorizon = new Path();
+    private final Path nearHorizon = new Path();
+    private final Typeface clockFace = Typeface.create("sans-serif-light", Typeface.NORMAL);
+    private final Shader frameGlass = new LinearGradient(0f, 0f, 0f, HEIGHT,
+            0xff353943, 0xff14171e, Shader.TileMode.CLAMP);
+    private final Shader sky = new LinearGradient(WIDTH * .8f, 65f, WIDTH * .5f, HEIGHT,
+            new int[]{0xff2d3a50, 0xff202b3e, 0xff111722}, null, Shader.TileMode.CLAMP);
+    private final Shader farMist = new LinearGradient(0f, 210f, 0f, 402f,
+            0xff37445b, 0x00171f2e, Shader.TileMode.CLAMP);
+    private final Shader nearMist = new LinearGradient(0f, 266f, 0f, HEIGHT - SCREEN_INSET,
+            0xff3e4b62, 0xff111621, Shader.TileMode.CLAMP);
+    private Shader dockGlass;
     private Shader tileGlass;
     private Tiles tiles;
     private Rows rows;
     private int columns;
-    private int opacity;
 
-    public SettingsPreview(Context context, AttributeSet attrs) { super(context, attrs); }
+    public SettingsPreview(Context context, AttributeSet attrs) {
+        super(context, attrs);
+        // Hardware Canvas gains rounded path clipping in API 18.
+        if (Build.VERSION.SDK_INT < 18) setLayerType(LAYER_TYPE_SOFTWARE, null);
+        farHorizon.moveTo(0f, 339f);
+        farHorizon.cubicTo(158f, 269f, 289f, 317f, 463f, 252f);
+        farHorizon.cubicTo(621f, 192f, 765f, 223f, WIDTH, 182f);
+        closeHorizon(farHorizon);
+        nearHorizon.moveTo(0f, 383f);
+        nearHorizon.cubicTo(193f, 330f, 351f, 365f, 533f, 313f);
+        nearHorizon.cubicTo(700f, 265f, 806f, 291f, WIDTH, 265f);
+        closeHorizon(nearHorizon);
+    }
+
+    private static Path screenOutline() {
+        Path path = new Path();
+        path.addRoundRect(new RectF(SCREEN_INSET, SCREEN_INSET, WIDTH - SCREEN_INSET, HEIGHT - SCREEN_INSET),
+                SCREEN_RADIUS, SCREEN_RADIUS, Path.Direction.CW);
+        return path;
+    }
+
+    private static void closeHorizon(Path path) {
+        path.lineTo(WIDTH, HEIGHT);
+        path.lineTo(0f, HEIGHT);
+        path.close();
+    }
 
     void update(int columns, int rowsBelowDock, int opacity, int shape, int cornerDp, int spacing) {
         this.columns = columns;
-        this.opacity = opacity;
         DisplayMetrics display = getResources().getDisplayMetrics();
         tiles = new Tiles(display.widthPixels, display.density, columns, shape, cornerDp, spacing, evenDockPadding());
         rows = new Rows(rowsBelowDock, tiles.height, tiles.dockHeight);
+        int alpha = Math.round(opacity * 255f / 100f) << 24;
+        dockGlass = new LinearGradient(0f, rows.dockTop(), 0f, rows.dockBottom(),
+                alpha | 0x95a0b3, alpha | 0x59606e, Shader.TileMode.CLAMP);
         tileGlass = new LinearGradient(0f, 0f, 0f, tiles.height,
-                new int[]{0xc9788294, 0x9a4d576c, 0xa6475168},
+                new int[]{0xc4828996, 0xb6515a69, 0xb23e4757},
                 new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP);
         invalidate();
     }
@@ -67,21 +107,26 @@ public final class SettingsPreview extends View {
         canvas.translate((getWidth() - WIDTH * scale) / 2f, (getHeight() - HEIGHT * scale) / 2f);
         canvas.scale(scale, scale);
 
-        rect.set(0f, 0f, WIDTH, HEIGHT);
-        gradient(canvas, 33f, glass);
-        outline(canvas, 33f, 0x40d6e4f5, 1f / scale);
+        rect.set(1f, 8f, WIDTH - 1f, HEIGHT);
+        fill(canvas, 33f, 0x41000000);
+        rect.set(1f, 1f, WIDTH - 1f, HEIGHT - 4f);
+        gradient(canvas, 32f, frameGlass);
+        outline(canvas, 32f, 0x27d6e4f5, 1f / scale);
 
-        rect.set(INSET, 44f, INSET + 210f, 66f);
-        gradient(canvas, 11f, skeleton);
-        rect.set(INSET, 84f, INSET + 310f, 94f);
-        fill(canvas, 5f, 0x677e93ab);
+        canvas.save();
+        canvas.clipPath(screen);
+        rect.set(0f, 0f, WIDTH, HEIGHT);
+        gradient(canvas, 0f, sky);
+        drawMist(canvas, farHorizon, farMist);
+        drawMist(canvas, nearHorizon, nearMist);
+        drawStatus(canvas);
 
         if (tiles != null) {
             float dockInset = (WIDTH - tiles.dockWidth * rows.scale) / 2f;
             float dockRadius = tiles.dockRadius * rows.scale;
             rect.set(dockInset, rows.dockTop(), WIDTH - dockInset, rows.dockBottom());
-            fill(canvas, dockRadius, Color.argb(opacity * 255 / 100, 8, 13, 23));
-            outline(canvas, dockRadius, 0x40b8c5d8, 1f / scale);
+            gradient(canvas, dockRadius, dockGlass);
+            outline(canvas, dockRadius, 0x56ced6e3, 1f / scale);
             if (rows.step * scale >= 1f) {
                 canvas.translate((WIDTH - tiles.rowWidth * rows.scale) / 2f, rows.tileTop());
                 canvas.scale(rows.scale, rows.scale);
@@ -94,6 +139,31 @@ public final class SettingsPreview extends View {
             }
         }
         canvas.restore();
+        rect.set(SCREEN_INSET, SCREEN_INSET, WIDTH - SCREEN_INSET, HEIGHT - SCREEN_INSET);
+        outline(canvas, SCREEN_RADIUS, 0x2c9cacc6, 1f / scale);
+        canvas.restore();
+    }
+
+    private void drawMist(Canvas canvas, Path horizon, Shader mist) {
+        paint.setColor(Color.WHITE);
+        paint.setShader(mist);
+        canvas.drawPath(horizon, paint);
+        paint.setShader(null);
+    }
+
+    private void drawStatus(Canvas canvas) {
+        paint.setColor(0xffd8dfe9);
+        paint.setTypeface(clockFace);
+        paint.setTextSize(38f);
+        canvas.drawText("17:24", INSET, 74f, paint);
+        rect.set(INSET + 3f, 86f, INSET + 102f, 92f);
+        fill(canvas, 3f, 0x668e9bb0);
+
+        paint.setColor(0x779eabbf);
+        canvas.drawCircle(WIDTH - INSET - 78f, 54f, 5f, paint);
+        canvas.drawCircle(WIDTH - INSET - 57f, 54f, 5f, paint);
+        rect.set(WIDTH - INSET - 41f, 48f, WIDTH - INSET, 60f);
+        fill(canvas, 6f, 0x669eabbf);
     }
 
     private void drawTileRow(Canvas canvas, float scale) {
@@ -101,7 +171,11 @@ public final class SettingsPreview extends View {
             float start = i * tiles.cellWidth;
             rect.set(start, 0f, start + tiles.width, tiles.height);
             gradient(canvas, tiles.radius, tileGlass);
-            outline(canvas, tiles.radius, 0x32d9e3f7, 1f / scale);
+            outline(canvas, tiles.radius, 0x52d9e3f7, 1f / scale);
+            float barTop = tiles.height * .75f;
+            float barHeight = Math.min(6f, tiles.height * .08f);
+            rect.set(start + tiles.width * .18f, barTop, start + tiles.width * .82f, barTop + barHeight);
+            fill(canvas, barHeight / 2f, 0x48d4dbe7);
         }
     }
 

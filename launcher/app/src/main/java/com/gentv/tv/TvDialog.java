@@ -60,7 +60,7 @@ class TvDialog extends Dialog {
         DialogMotion.apply(this);
         FocusBoundaryMotion.install(getWindow(), getContext());
         if (glass != null) {
-            backdrop = QuickSettingsGlass.frost(glass, R.dimen.glass_dialog_radius,
+            backdrop = QuickSettingsGlass.frost(glass, R.dimen.glass_panel_corner_radius,
                     DialogBackdrop.hostWindow(host), getWindow());
         }
         DialogBackdrop.opened(this);

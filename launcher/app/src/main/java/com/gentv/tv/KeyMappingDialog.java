@@ -85,19 +85,14 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         addStep(root, R.string.key_mapping_step_one, R.string.key_mapping_choose_model);
         modelChoice = button("");
         modelChoice.setOnClickListener(v -> chooseModel());
-        LinearLayout.LayoutParams modelParams = new LinearLayout.LayoutParams(-1, QuickSettingsGlass.size(getContext(), R.dimen.glass_button_height));
-        modelParams.topMargin = dp(10);
-        root.addView(modelChoice, modelParams);
+        root.addView(modelChoice, gap(0, 10));
 
         addStep(root, R.string.key_mapping_step_two, R.string.key_mapping_service_step);
         serviceButton = button(R.string.key_mapping_enable_service);
         serviceButton.setOnClickListener(v -> enableKeys());
-        LinearLayout.LayoutParams serviceParams = new LinearLayout.LayoutParams(-1, QuickSettingsGlass.size(getContext(), R.dimen.glass_button_height));
-        serviceParams.topMargin = dp(10);
-        root.addView(serviceButton, serviceParams);
+        root.addView(serviceButton, gap(0, 10));
 
         globalSettingsKey = button("");
-        globalSettingsKey.setMinHeight(QuickSettingsGlass.size(getContext(), R.dimen.glass_button_height));
         globalSettingsKey.setOnClickListener(v -> {
             SettingsKey.setInterceptInOtherApps(host, !SettingsKey.interceptInOtherApps(host));
             refreshStatus();
@@ -109,9 +104,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         addStep(root, R.string.key_mapping_step_three, R.string.key_mapping_add);
         add = button(R.string.key_mapping_add);
         add.setOnClickListener(v -> beginCapture());
-        LinearLayout.LayoutParams addParams = new LinearLayout.LayoutParams(-1, QuickSettingsGlass.size(getContext(), R.dimen.glass_button_height));
-        addParams.topMargin = dp(10);
-        root.addView(add, addParams);
+        root.addView(add, gap(0, 10));
         mappings = new LinearLayout(host);
         mappings.setOrientation(LinearLayout.VERTICAL);
         mappings.setClipChildren(false);
@@ -191,8 +184,9 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         for (RemoteKeyMappings.Entry entry : entries) {
             String label = appLabel(entry.packageName);
             Button row = button(getString(R.string.key_mapping_button_to_app, entry.button(), label));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, QuickSettingsGlass.size(getContext(), R.dimen.glass_row_height));
-            params.bottomMargin = QuickSettingsGlass.size(getContext(), R.dimen.glass_row_gap);
+            row.setMinHeight(QuickSettingsGlass.size(getContext(), R.dimen.glass_row_height));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+            params.bottomMargin = QuickSettingsGlass.size(getContext(), R.dimen.glass_item_gap);
             mappings.addView(row, params);
             row.setOnClickListener(v -> edit(entry));
         }
@@ -379,7 +373,9 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         button.setText(text);
         button.setTextSize(17);
         button.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        button.setPadding(dp(24), 0, dp(24), 0);
+        button.setMinHeight(QuickSettingsGlass.size(getContext(), R.dimen.glass_button_height));
+        button.setMinimumHeight(0); // Use the glass minimum instead of the platform Button background's height.
+        button.setPadding(dp(24), dp(4), dp(24), dp(4));
         QuickSettingsGlass.action(button, false, false);
         return button;
     }

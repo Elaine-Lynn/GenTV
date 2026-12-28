@@ -9,7 +9,7 @@
     android:paddingEnd="12dp"
     android:paddingTop="4dp"
     android:paddingBottom="4dp"
-    android:layout_marginBottom="@dimen/glass_row_gap"
+    android:layout_marginBottom="@dimen/glass_item_gap"
     android:focusable="true"
     android:clickable="true">
 

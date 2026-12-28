@@ -6,6 +6,7 @@
     <string name="settings_shape_circle">বৃত্ত</string>
     <string name="settings_animations">অ্যানিমেশন</string>
     <string name="settings_system_folder">সিস্টেম অ্যাপের ফোল্ডার</string>
+    <string name="settings_other_entries">অন্যান্য শর্টকাট</string>
     <string name="settings_removed_apps">হোম স্ক্রিন থেকে সরানো অ্যাপ</string>
     <string name="settings_summary_corners">" · কোণ %1$s"</string>
     <string name="settings_summary">বর্তমান সেটিংস: %1$s%2$s · %3$s প্রতি সারিতে · ব্যবধান %4$s · ডকের অস্বচ্ছতা %5$s</string>

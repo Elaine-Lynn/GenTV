@@ -72,7 +72,7 @@ final class InputShelf {
         frame.setBackground(new RoundedSurface(px(28), Color.TRANSPARENT, shadow, shadow, 0x40000000));
 
         surface = column();
-        surface.setBackground(QuickSettingsGlass.panelSurface(context, R.dimen.glass_dialog_radius));
+        surface.setBackground(QuickSettingsGlass.panelSurface(context, R.dimen.glass_panel_corner_radius));
         showCards(surface);
         FrameLayout.LayoutParams panel = new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT);
         panel.setMargins(shadow, shadow, shadow, shadow);
@@ -83,7 +83,7 @@ final class InputShelf {
     }
 
     void show(View home) {
-        window.prepareGlass(surface, home, R.dimen.glass_dialog_radius);
+        window.prepareGlass(surface, home, R.dimen.glass_panel_corner_radius);
         window.showAtLocation(home, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, px(35) - shadow);
         grid.requestFocus();
     }

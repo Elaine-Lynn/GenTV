@@ -56,7 +56,7 @@ final class AboutSheet {
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setClipChildren(false);
         sheet.setClipToPadding(false);
-        int padding = dimen(R.dimen.glass_padding);
+        int padding = dimen(R.dimen.glass_panel_padding);
         sheet.setPadding(padding, padding, padding, padding);
 
         sheet.addView(header());

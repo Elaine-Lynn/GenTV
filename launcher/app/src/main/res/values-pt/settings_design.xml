@@ -6,6 +6,7 @@
     <string name="settings_shape_circle">Círculo</string>
     <string name="settings_animations">Animações</string>
     <string name="settings_system_folder">Pasta de apps do sistema</string>
+    <string name="settings_other_entries">Outros atalhos</string>
     <string name="settings_removed_apps">Apps removidos da tela inicial</string>
     <string name="settings_summary_corners">" · Cantos %1$s"</string>
     <string name="settings_summary">Configuração atual: %1$s%2$s · %3$s por linha · Espaçamento %4$s · Opacidade do dock %5$s</string>

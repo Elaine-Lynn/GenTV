@@ -174,7 +174,7 @@ final class OpenOnStartDialog {
         list.addItemDecoration(new RecyclerView.ItemDecoration() {
             @Override public void getItemOffsets(@NonNull android.graphics.Rect out, @NonNull View view,
                                                  @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
-                out.top = parent.getChildViewHolder(view).getItemViewType() == APP ? QuickSettingsGlass.size(activity, R.dimen.glass_row_gap) : 0;
+                out.top = parent.getChildViewHolder(view).getItemViewType() == APP ? QuickSettingsGlass.size(activity, R.dimen.glass_item_gap) : 0;
             }
         });
         list.setAdapter(new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -234,12 +234,12 @@ final class OpenOnStartDialog {
     private int listHeight(PickerItems items, int sheetWidth) {
         int max = Math.round(activity.getResources().getDisplayMetrics().heightPixels * .58f);
         TextView heading = section(items.apps.size());
-        heading.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, sheetWidth - 2 * QuickSettingsGlass.size(activity, R.dimen.glass_padding)),
+        heading.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, sheetWidth - 2 * QuickSettingsGlass.size(activity, R.dimen.glass_panel_padding)),
                 View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
         int label = lineHeight(14.5f, medium), note = lineHeight(11.5f, regular);
         int plain = Math.max(QuickSettingsGlass.size(activity, R.dimen.glass_row_height), Math.max(dp(32), label) + 2 * dp(6));
         int withNote = Math.max(QuickSettingsGlass.size(activity, R.dimen.glass_row_height), Math.max(dp(32), label + note) + 2 * dp(6));
-        int height = 2 * dp(6) + heading.getMeasuredHeight() + withNote + items.apps.size() * (plain + QuickSettingsGlass.size(activity, R.dimen.glass_row_gap));
+        int height = 2 * dp(6) + heading.getMeasuredHeight() + withNote + items.apps.size() * (plain + QuickSettingsGlass.size(activity, R.dimen.glass_item_gap));
         if (items.initialPosition != OFF) height += withNote - plain;
         return Math.min(max, height);
     }

@@ -4,10 +4,10 @@
     android:layout_height="wrap_content"
     android:gravity="start"
     android:orientation="vertical"
-    android:paddingStart="@dimen/glass_padding"
-    android:paddingTop="@dimen/glass_padding"
-    android:paddingEnd="@dimen/glass_padding"
-    android:paddingBottom="@dimen/glass_padding">
+    android:paddingStart="@dimen/glass_panel_padding"
+    android:paddingTop="@dimen/glass_panel_padding"
+    android:paddingEnd="@dimen/glass_panel_padding"
+    android:paddingBottom="@dimen/glass_panel_padding">
 
     <TextView
         android:id="@+id/share_download_name"

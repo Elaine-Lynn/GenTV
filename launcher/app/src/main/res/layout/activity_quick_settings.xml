@@ -30,7 +30,10 @@
             android:clipToPadding="false"
             android:focusable="false"
             android:overScrollMode="never"
-            android:padding="@dimen/glass_padding"
+            android:paddingStart="12dp"
+            android:paddingTop="14dp"
+            android:paddingEnd="12dp"
+            android:paddingBottom="12dp"
             android:scrollbars="none">
 
             <LinearLayout
@@ -39,7 +42,8 @@
                 android:layout_height="wrap_content"
                 android:clipChildren="false"
                 android:clipToPadding="false"
-                android:orientation="vertical" />
+                android:orientation="vertical"
+                android:padding="4dp" />
         </ScrollView>
     </FrameLayout>
 </FrameLayout>

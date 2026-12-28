@@ -6,6 +6,7 @@
     <string name="settings_shape_circle">دائرة</string>
     <string name="settings_animations">الحركات</string>
     <string name="settings_system_folder">مجلد تطبيقات النظام</string>
+    <string name="settings_other_entries">اختصارات أخرى</string>
     <string name="settings_removed_apps">التطبيقات المُزالة من الشاشة الرئيسية</string>
     <string name="settings_summary_corners">" · الزوايا %1$s"</string>
     <string name="settings_summary">الإعدادات الحالية: %1$s%2$s · %3$s لكل صف · التباعد %4$s · شفافية الشريط %5$s</string>

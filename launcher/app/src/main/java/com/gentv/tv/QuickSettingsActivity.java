@@ -23,6 +23,7 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.DimenRes;
 import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
@@ -97,10 +98,8 @@ public final class QuickSettingsActivity extends Activity {
         View glassPanel = findViewById(R.id.panel);
         glassPanel.setFocusable(false);
         CompatApi.disableDefaultFocusHighlight(glassPanel);
-        final float panelRadius = getResources().getDimension(R.dimen.glass_dialog_radius);
-        CompatApi.roundClip(glassPanel, panelRadius);
-
-        QuickSettingsGlass.frost(glassPanel, R.dimen.glass_dialog_radius, QuickSettingsGlass.homeWindow(), null);
+        CompatApi.roundClip(glassPanel, getResources().getDimension(R.dimen.quick_settings_panel_radius));
+        QuickSettingsGlass.frost(glassPanel, R.dimen.quick_settings_panel_radius, QuickSettingsGlass.homeWindow(), null);
 
         if (getResources().getBoolean(R.bool.rtl_menu_bar)) {
             applyLeftEdgePosition(glassPanel);
@@ -341,7 +340,7 @@ public final class QuickSettingsActivity extends Activity {
         card.setFocusable(true);
         card.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(card);
-        card.setBackground(pillSurface(0x18FFFFFF, 0x24FFFFFF));
+        card.setBackground(pillSurface(0x18FFFFFF, 0x24FFFFFF, R.dimen.quick_settings_wallpaper_radius));
 
         FrameLayout badge = new FrameLayout(this);
         GradientDrawable badgeIdle = circleShape(0x18FFFFFF, 0x16FFFFFF);
@@ -395,8 +394,8 @@ public final class QuickSettingsActivity extends Activity {
         card.addView(chevron, new LinearLayout.LayoutParams(dp(15), dp(15)));
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, QuickSettingsGlass.size(this, R.dimen.glass_row_height));
-        params.topMargin = QuickSettingsGlass.size(this, R.dimen.glass_row_gap);
+                ViewGroup.LayoutParams.MATCH_PARENT, QuickSettingsGlass.size(this, R.dimen.quick_settings_wallpaper_height));
+        params.topMargin = QuickSettingsGlass.size(this, R.dimen.quick_settings_wallpaper_margin_top);
         card.setLayoutParams(params);
 
         card.setOnFocusChangeListener((view, focused) -> {
@@ -428,7 +427,7 @@ public final class QuickSettingsActivity extends Activity {
         card.setFocusable(true);
         card.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(card);
-        card.setBackground(pillSurface(0x17FFFFFF, 0x1EFFFFFF));
+        card.setBackground(pillSurface(0x17FFFFFF, 0x1EFFFFFF, R.dimen.quick_settings_feature_radius));
 
         ImageView glyph = new ImageView(this);
         glyph.setImageResource(iconRes);
@@ -448,7 +447,7 @@ public final class QuickSettingsActivity extends Activity {
         card.addView(title, textParams);
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
-                QuickSettingsGlass.size(this, R.dimen.glass_row_height), 1f);
+                QuickSettingsGlass.size(this, R.dimen.quick_settings_feature_height), 1f);
         if (parent.getChildCount() > 0) params.setMarginStart(dp(9));
         parent.addView(card, params);
         registerNavigation(parent, card);
@@ -538,7 +537,7 @@ public final class QuickSettingsActivity extends Activity {
         item.setFocusable(true);
         item.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(item);
-        item.setBackground(pillSurface(0x00000000, 0x00000000));
+        item.setBackground(pillSurface(0x00000000, 0x00000000, R.dimen.quick_settings_tool_radius));
 
         ImageView glyph = new ImageView(this);
         glyph.setImageResource(iconRes);
@@ -558,7 +557,7 @@ public final class QuickSettingsActivity extends Activity {
         item.addView(title, textParams);
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
-                QuickSettingsGlass.size(this, R.dimen.glass_button_height), 1f);
+                QuickSettingsGlass.size(this, R.dimen.quick_settings_tool_height), 1f);
         if (row.getChildCount() > 0) params.setMarginStart(dp(4));
         row.addView(item, params);
         registerNavigation(row, item);
@@ -702,8 +701,8 @@ public final class QuickSettingsActivity extends Activity {
         return shape;
     }
 
-    private StateListDrawable pillSurface(int idleFill, int idleBorder) {
-        float radius = getResources().getDimension(R.dimen.glass_control_radius);
+    private StateListDrawable pillSurface(int idleFill, int idleBorder, @DimenRes int radiusRes) {
+        float radius = getResources().getDimension(radiusRes);
         StateListDrawable states = new StateListDrawable();
         states.addState(new int[]{android.R.attr.state_focused}, roundedPixels(FOCUS_WHITE, 0, radius));
         states.addState(new int[]{android.R.attr.state_pressed}, roundedPixels(PRESSED_WHITE, 0, radius));

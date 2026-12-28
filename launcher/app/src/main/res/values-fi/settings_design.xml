@@ -6,6 +6,7 @@
     <string name="settings_shape_circle">Ympyrä</string>
     <string name="settings_animations">Animaatiot</string>
     <string name="settings_system_folder">Järjestelmäsovellusten kansio</string>
+    <string name="settings_other_entries">Muut pikavalinnat</string>
     <string name="settings_removed_apps">Aloitusnäytöltä poistetut sovellukset</string>
     <string name="settings_summary_corners">" · Kulmat %1$s"</string>
     <string name="settings_summary">Nykyiset asetukset: %1$s%2$s · %3$s rivillä · Väli %4$s · Telakan peittävyys %5$s</string>

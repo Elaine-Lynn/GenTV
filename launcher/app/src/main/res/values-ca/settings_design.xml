@@ -6,6 +6,7 @@
     <string name="settings_shape_circle">Cercle</string>
     <string name="settings_animations">Animacions</string>
     <string name="settings_system_folder">Carpeta d’aplicacions del sistema</string>
+    <string name="settings_other_entries">Altres dreceres</string>
     <string name="settings_removed_apps">Aplicacions retirades de la pantalla d’inici</string>
     <string name="settings_summary_corners">" · Cantonades %1$s"</string>
     <string name="settings_summary">Configuració actual: %1$s%2$s · %3$s per fila · Separació %4$s · Opacitat del dic %5$s</string>

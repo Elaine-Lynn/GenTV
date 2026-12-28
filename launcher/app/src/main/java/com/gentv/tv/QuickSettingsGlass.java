@@ -120,7 +120,7 @@ final class QuickSettingsGlass {
     }
 
     static void pad(View panel) {
-        int padding = size(panel.getContext(), R.dimen.glass_padding);
+        int padding = size(panel.getContext(), R.dimen.glass_panel_padding);
         panel.setPadding(padding, padding, padding, padding);
     }
 

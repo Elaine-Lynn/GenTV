@@ -1,11 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 960 × 540 design dp expressed on TvScreen's 1280 × 720 AutoSize canvas. -->
-    <dimen name="glass_dialog_radius">26.6667dp</dimen> <!-- 20 -->
-    <dimen name="glass_menu_radius">21.3333dp</dimen> <!-- 16 -->
-    <dimen name="glass_control_radius">16dp</dimen> <!-- 12 -->
-    <dimen name="glass_padding">28dp</dimen> <!-- 21 -->
-    <dimen name="glass_row_height">61.3333dp</dimen> <!-- 46 -->
-    <dimen name="glass_row_gap">9.3333dp</dimen> <!-- 7 -->
-    <dimen name="glass_button_height">57.3333dp</dimen> <!-- 43 -->
+    <!-- TV design canvas: 1280 × 720 dp. At 1920 × 1080, 1 design dp is 1.5 px. -->
+    <dimen name="glass_panel_corner_radius">24dp</dimen>
+    <dimen name="glass_control_radius">14dp</dimen>
+    <dimen name="glass_panel_padding">20dp</dimen>
+    <dimen name="glass_row_height">46dp</dimen>
+    <dimen name="glass_item_gap">8dp</dimen>
+    <dimen name="glass_button_height">42dp</dimen>
 </resources>

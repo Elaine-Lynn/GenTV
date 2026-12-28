@@ -135,16 +135,25 @@ public class GlassDialogTest {
             dp.put(value.getAttribute("name"), Float.parseFloat(dimen.substring(0, dimen.length() - 2)));
         }
         float density = 1920f / TvScreen.DESIGN_WIDTH;
-        assertEquals(40, Math.round(dp.get("glass_dialog_radius") * density));
-        assertEquals(32, Math.round(dp.get("glass_menu_radius") * density));
-        assertEquals(24, Math.round(dp.get("glass_control_radius") * density));
-        assertEquals(42, Math.round(dp.get("glass_padding") * density));
-        assertEquals(92, Math.round(dp.get("glass_row_height") * density));
-        assertEquals(14, Math.round(dp.get("glass_row_gap") * density));
-        assertEquals(86, Math.round(dp.get("glass_button_height") * density));
+        assertEquals(1280, TvScreen.DESIGN_WIDTH);
+        assertEquals(720, TvScreen.DESIGN_HEIGHT);
+        assertEquals(36, Math.round(dp.get("glass_panel_corner_radius") * density));
+        assertEquals(21, Math.round(dp.get("glass_control_radius") * density));
+        assertEquals(30, Math.round(dp.get("glass_panel_padding") * density));
+        assertEquals(69, Math.round(dp.get("glass_row_height") * density));
+        assertEquals(12, Math.round(dp.get("glass_item_gap") * density));
+        assertEquals(63, Math.round(dp.get("glass_button_height") * density));
+        float sixRows = 6 * dp.get("glass_row_height") + 5 * dp.get("glass_item_gap");
+        assertEquals(356f, sixRows + 2 * dp.get("glass_panel_padding"), 0f);
         assertEquals(1.5f, QuickSettingsGlass.RIM_PX, 0f);
         assertEquals(1.02f, QuickSettingsGlass.FOCUS_SCALE, 0f);
         assertEquals(0xFFFFFFFF, QuickSettingsGlass.WHITE);
+    }
+
+    @Test public void appMenuStaysCenteredUnlessItWouldCoverTheClockOrDock() {
+        assertEquals(0, FolderSheet.menuCenterOffset(720, 388, 120, 575));
+        assertEquals(-29, FolderSheet.menuCenterOffset(720, 388, 120, 525));
+        assertEquals(14, FolderSheet.menuCenterOffset(720, 388, 180, 580));
     }
 
     @Test public void brightnessSliderMapsEachVendorRangeAndClampsWithoutWriting() {

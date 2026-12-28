@@ -5,7 +5,7 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:background="@drawable/glass_panel"
-    android:padding="@dimen/glass_padding"
+    android:padding="@dimen/glass_panel_padding"
     android:elevation="12dp">
 
     <ScrollView

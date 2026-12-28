@@ -67,7 +67,7 @@ final class MemoryCleanupView extends View {
         this.anchor = anchor;
         this.dismiss = dismiss;
         density = context.getResources().getDisplayMetrics().density;
-        noticeGlass = QuickSettingsGlass.localSurface(this, R.dimen.glass_dialog_radius);
+        noticeGlass = QuickSettingsGlass.localSurface(this, R.dimen.glass_panel_corner_radius);
         noticeGlass.setCallback(this);
         Activity host = DialogBackdrop.activity(context);
         new DialogBackdrop(this, noticeGlass, host == null ? null : host.getWindow(), null, null);

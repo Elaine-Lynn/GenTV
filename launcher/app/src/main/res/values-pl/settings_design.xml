@@ -6,6 +6,7 @@
     <string name="settings_shape_circle">Koło</string>
     <string name="settings_animations">Animacje</string>
     <string name="settings_system_folder">Folder aplikacji systemowych</string>
+    <string name="settings_other_entries">Inne skróty</string>
     <string name="settings_removed_apps">Aplikacje usunięte z ekranu głównego</string>
     <string name="settings_summary_corners">" · Narożniki %1$s"</string>
     <string name="settings_summary">Bieżące ustawienia: %1$s%2$s · %3$s w wierszu · Odstęp %4$s · Krycie doku %5$s</string>

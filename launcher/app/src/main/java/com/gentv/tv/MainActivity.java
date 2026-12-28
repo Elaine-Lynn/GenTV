@@ -5463,7 +5463,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     View.MeasureSpec.UNSPECIFIED);
             popup.setHeight(Math.min(panel.getMeasuredHeight(), Math.max(1, popup.getMaxAvailableHeight(anchor, offset))));
         }
-        popup.prepareGlass(panel, anchor, R.dimen.glass_menu_radius);
+        popup.prepareGlass(panel, anchor, R.dimen.glass_panel_corner_radius);
         if (Build.VERSION.SDK_INT >= 19) popup.showAsDropDown(anchor, 0, offset, gravity);
         else popup.showAsDropDown(anchor, 0, offset);
     }
@@ -5650,7 +5650,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         Intent uninstall = SystemSettings.uninstall(this, pkg);
         if (uninstall != null) sheetRow(rows, actions, R.drawable.ic_menu_uninstall, R.string.tile_uninstall, null, true,
                 () -> open(uninstall));
-        FolderSheet.list(this, appLabel, null, rows, which -> actions.get(which).run());
+        int safeTop = Math.max(bottomInRoot(clockBlock), bottomInRoot(findViewById(R.id.topButtons)))
+                + Math.round(8 * density);
+        int safeBottom = root.getHeight();
+        RectF band = new RectF();
+        if (dockDecoration != null && dockDecoration.naturalBand(grid, band)) {
+            Rect bandTop = new Rect(0, (int) Math.floor(band.top), 0, (int) Math.floor(band.top));
+            root.offsetDescendantRectToMyCoords(grid, bandTop);
+            if (bandTop.top > safeTop) safeBottom = bandTop.top - Math.round(8 * density);
+        }
+        FolderSheet.list(this, appLabel, null, rows, safeTop, safeBottom, which -> actions.get(which).run());
     }
 
     // ---- apps in folders and the system apps folder ----------------------------------------------------------

@@ -186,7 +186,7 @@ public final class ShareCodeActivity extends Activity {
         panel.addView(entry, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         layoutEntryPanel();
-        QuickSettingsGlass.frost(panel, R.dimen.glass_dialog_radius, QuickSettingsGlass.takeUnderlay(this), null);
+        QuickSettingsGlass.frost(panel, R.dimen.glass_panel_corner_radius, QuickSettingsGlass.takeUnderlay(this), null);
         entry.showSavedLinks(links.list(), false);
         entry.focusCodeAction();
         Config appearance = Config.load(this);
@@ -608,7 +608,7 @@ public final class ShareCodeActivity extends Activity {
         panel.setLayoutParams(size);
         panel.setPadding(entry.size(28), entry.size(26), entry.size(28), entry.size(26));
         // The Control Center's denser smoked glass for centred sheets; the pages carry their own headings.
-        float radius = getResources().getDimension(R.dimen.glass_dialog_radius);
+        float radius = getResources().getDimension(R.dimen.glass_panel_corner_radius);
         CompatApi.roundClip(panel, radius);
         // The padding is the room a focused card or key grows into; the rounded outline still clips the sheet.
         panel.setClipChildren(false);
@@ -661,7 +661,7 @@ public final class ShareCodeActivity extends Activity {
         resolutionOverlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         CompatApi.elevation(resolutionOverlay, dp(PANEL_ELEVATION_DP + 1));
         results = new FrameLayout(this);
-        results.setBackground(QuickSettingsGlass.panelSurface(this, R.dimen.glass_dialog_radius));
+        results.setBackground(QuickSettingsGlass.panelSurface(this, R.dimen.glass_panel_corner_radius));
         results.setPadding(entry.size(24), entry.size(22), entry.size(24), entry.size(22));
         int available = getResources().getDisplayMetrics().widthPixels - dp(48);
         resolutionOverlay.addView(results, new FrameLayout.LayoutParams(Math.min(entry.size(320), available),

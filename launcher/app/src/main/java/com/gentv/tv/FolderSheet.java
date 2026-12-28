@@ -23,6 +23,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.widget.Button;
 import android.widget.EditText;
@@ -104,6 +105,7 @@ final class FolderSheet {
 
     private final Activity activity;
     private final float unit, scale;
+    private final int width;
     private final boolean motion;
     private final Typeface medium;
     private final Typeface regular;
@@ -134,11 +136,11 @@ final class FolderSheet {
         // Clip to the sheet: a long list scrolls inside it instead of drawing over the actions below.
         sheet.setClipChildren(true);
         sheet.setClipToPadding(false);
-        int padding = dimen(R.dimen.glass_padding);
+        int padding = dimen(R.dimen.glass_panel_padding);
         sheet.setPadding(padding, padding, padding, padding);
         dialog.setGlassContent(sheet);
-        int available = metrics.widthPixels - px(48);
-        style = () -> DialogMotion.configure(dialog, Math.min(available, px(widthDp)),
+        width = Math.min(metrics.widthPixels - px(48), px(widthDp));
+        style = () -> DialogMotion.configure(dialog, width,
                 ViewGroup.LayoutParams.WRAP_CONTENT, light ? .2f : .35f);
     }
 
@@ -155,9 +157,24 @@ final class FolderSheet {
 
     /** A list of rows; picking one closes the sheet. */
     static Dialog list(Activity activity, String title, String subtitle, List<Row> rows, Pick pick) {
+        return list(activity, title, subtitle, rows, 0, activity.getResources().getDisplayMetrics().heightPixels, pick);
+    }
+
+    static Dialog list(Activity activity, String title, String subtitle, List<Row> rows,
+                       int safeTop, int safeBottom, Pick pick) {
         FolderSheet s = new FolderSheet(activity, LIGHT_WIDTH_DP, true);
         s.header(title, subtitle);
-        LinearLayout list = s.scrollingColumn(s.px(8), 420);
+        DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
+        int widthSpec = View.MeasureSpec.makeMeasureSpec(s.width, View.MeasureSpec.EXACTLY);
+        s.sheet.measure(widthSpec, View.MeasureSpec.UNSPECIFIED);
+        int listTop = s.px(4) - s.px(6);
+        int maxHeight = Math.max(s.px(120), Math.min(s.px(420), metrics.heightPixels - s.px(250)));
+        int room = safeBottom - safeTop - s.sheet.getMeasuredHeight() - listTop;
+        // Leave enough room to read and focus at least one action before constraining the viewport.
+        boolean keepClear = room >= s.dimen(R.dimen.glass_row_height) + 2 * s.px(6)
+                && (safeTop > 0 || safeBottom < metrics.heightPixels);
+        if (keepClear) maxHeight = Math.min(maxHeight, room);
+        LinearLayout list = s.scrollingColumn(listTop, maxHeight);
         View first = null;
         for (int index = 0; index < rows.size(); index++) {
             int at = index;
@@ -165,13 +182,27 @@ final class FolderSheet {
                 s.dialog.dismiss();
                 pick.pick(at);
             });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, s.dimen(R.dimen.glass_row_height));
-            if (index > 0) params.topMargin = s.dimen(R.dimen.glass_row_gap);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            if (index > 0) params.topMargin = s.dimen(R.dimen.glass_item_gap);
             list.addView(row, params);
             if (first == null) first = row;
         }
+        Window window = s.dialog.getWindow();
+        if (window != null && keepClear) {
+            s.sheet.measure(widthSpec, View.MeasureSpec.UNSPECIFIED);
+            WindowManager.LayoutParams layout = window.getAttributes();
+            layout.gravity = Gravity.CENTER;
+            layout.y = menuCenterOffset(metrics.heightPixels, s.sheet.getMeasuredHeight(), safeTop, safeBottom);
+            window.setAttributes(layout);
+        }
         s.show(first);
         return s.dialog;
+    }
+
+    static int menuCenterOffset(int screenHeight, int menuHeight, int safeTop, int safeBottom) {
+        int center = (screenHeight - menuHeight) / 2;
+        return Math.max(safeTop, Math.min(center, safeBottom - menuHeight)) - center;
     }
 
     /** Rows with check marks; Done hands back the rows that are checked. */
@@ -182,7 +213,7 @@ final class FolderSheet {
         if (!choices.isEmpty()) {
             grid = s.new FolderGrid(CHOOSE_COLUMNS, choices.size(), null);
             int rowHeight = s.dimen(R.dimen.glass_row_height);
-            int gap = s.dimen(R.dimen.glass_row_gap);
+            int gap = s.dimen(R.dimen.glass_item_gap);
             int inset = s.px(6);
             int maxHeight = Math.max(rowHeight + 2 * inset, Math.min(s.px(360),
                     activity.getResources().getDisplayMetrics().heightPixels - s.px(230)));
@@ -302,7 +333,7 @@ final class FolderSheet {
                 s.dialog.dismiss();
                 if (tipAction != null) tipAction.run();
             });
-            s.sheet.addView(suggestion, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.dimen(R.dimen.glass_row_height), 10));
+            s.sheet.addView(suggestion, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 10));
         }
         FolderGrid grid = null;
         if (apps.isEmpty()) {
@@ -447,13 +478,8 @@ final class FolderSheet {
         }
     }
 
-    /**
-     * A column that scrolls once it passes maxHeightDp, or what the screen leaves beside the header and actions.
-     * The padding gives focused rows room to lift inside the clip.
-     */
-    private LinearLayout scrollingColumn(int top, int maxHeightDp) {
-        DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
-        int maxHeight = Math.max(px(120), Math.min(px(maxHeightDp), metrics.heightPixels - px(250)));
+    /** A scrollable column with room for focused rows to lift inside the clip. */
+    private LinearLayout scrollingColumn(int topMargin, int maxHeight) {
         LinearLayout column = new LinearLayout(activity);
         column.setOrientation(LinearLayout.VERTICAL);
         column.setClipChildren(false);
@@ -469,10 +495,11 @@ final class FolderSheet {
         scroll.setVerticalFadingEdgeEnabled(true);
         scroll.setFadingEdgeLength(px(20));
         scroll.setClipToPadding(false);
+        scroll.setFocusable(false);
         scroll.addView(column);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.topMargin = top - inset;
+        params.topMargin = topMargin;
         params.leftMargin = params.rightMargin = -inset;
         sheet.addView(scroll, params);
         return column;
@@ -481,7 +508,8 @@ final class FolderSheet {
     private View row(Row model, Runnable action) {
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(px(12), 0, px(14), 0);
+        row.setMinimumHeight(dimen(R.dimen.glass_row_height));
+        row.setPadding(px(12), px(3), px(14), px(3));
         focusable(row, model.destructive, action);
         ColorStateList titleInk = QuickSettingsGlass.ink(model.destructive);
         if (model.icon != null) {
@@ -504,7 +532,7 @@ final class FolderSheet {
         TextView title = text(model.title, light ? 15 : 14.5f, QuickSettingsGlass.LIGHT, regular);
         title.setDuplicateParentStateEnabled(true);
         title.setTextColor(titleInk);
-        title.setSingleLine(true);
+        title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         if (model.icon != null) titleParams.setMarginStart(px(12));

@@ -46,7 +46,8 @@ final class GlassOptionsDialog {
         card.setClipToPadding(false);
         TextView heading = new TextView(host);
         heading.setText(title);
-        heading.setTextSize(22);
+        heading.setTextSize(20);
+        heading.setIncludeFontPadding(false);
         heading.setTextColor(QuickSettingsGlass.WHITE);
         heading.setTypeface(UiFont.get(host, R.string.font_medium));
         card.addView(heading, new LinearLayout.LayoutParams(-1, -2));
@@ -54,8 +55,8 @@ final class GlassOptionsDialog {
         list.setNumColumns(1);
         list.setClipChildren(false);
         list.setClipToPadding(false);
-        list.setPadding(dp(host, 5), dp(host, 5), dp(host, 5), dp(host, 5));
-        int gap = QuickSettingsGlass.size(host, R.dimen.glass_row_gap);
+        list.setPadding(dp(host, 5), dp(host, 4), dp(host, 5), dp(host, 4));
+        int gap = QuickSettingsGlass.size(host, R.dimen.glass_item_gap);
         list.setVerticalSpacing(gap);
         list.setItemAnimator(null);
         boolean motion = QuickSettingsGlass.motion(host);
@@ -64,7 +65,7 @@ final class GlassOptionsDialog {
         int fullHeight = rowHeight * choices.length + gap * Math.max(0, choices.length - 1)
                 + list.getPaddingTop() + list.getPaddingBottom();
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, Math.min(available, fullHeight));
-        params.topMargin = dp(host, 16);
+        params.topMargin = dp(host, 2);
         card.addView(list, params);
         list.setAdapter(new RecyclerView.Adapter<Holder>() {
             @NonNull @Override public Holder onCreateViewHolder(@NonNull ViewGroup parent, int type) {

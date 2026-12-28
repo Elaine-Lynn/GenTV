@@ -125,18 +125,17 @@ final class GlassInfoDialog {
         actions.setClipToPadding(false);
         add(container, actions, density, 20);
 
-        int buttonHeight = QuickSettingsGlass.size(activity, R.dimen.glass_button_height);
         TextView secondary = null;
         if (secondaryRes != 0) {
             secondary = button(activity, secondaryRes, false, false);
             secondary.setOnClickListener(v -> dismissThen(secondaryAction).run(dialog));
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, buttonHeight, 1f);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
             params.rightMargin = dp(density, 10);
             actions.addView(secondary, params);
         }
         TextView primary = button(activity, primaryRes, destructive, true);
         primary.setOnClickListener(v -> primaryAction.run(dialog));
-        actions.addView(primary, new LinearLayout.LayoutParams(0, buttonHeight, 1f));
+        actions.addView(primary, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (secondary != null) {
             primary.setNextFocusLeftId(secondary.getId());
             secondary.setNextFocusRightId(primary.getId());
@@ -201,7 +200,10 @@ final class GlassInfoDialog {
         view.setTypeface(UiFont.get(activity, R.string.font_medium));
         view.setGravity(Gravity.CENTER);
         view.setMaxLines(2);
-        view.setPadding(QuickSettingsGlass.dp(activity, 8), 0, QuickSettingsGlass.dp(activity, 8), 0);
+        view.setMinHeight(QuickSettingsGlass.size(activity, R.dimen.glass_button_height));
+        int side = QuickSettingsGlass.dp(activity, 8);
+        int vertical = QuickSettingsGlass.dp(activity, 3);
+        view.setPadding(side, vertical, side, vertical);
         view.setFocusable(true);
         view.setClickable(true);
         QuickSettingsGlass.action(view, destructive, emphasized);

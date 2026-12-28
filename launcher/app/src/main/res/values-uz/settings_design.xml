@@ -6,6 +6,7 @@
     <string name="settings_shape_circle">Doira</string>
     <string name="settings_animations">Animatsiyalar</string>
     <string name="settings_system_folder">Tizim ilovalari jildi</string>
+    <string name="settings_other_entries">Boshqa yorliqlar</string>
     <string name="settings_removed_apps">Bosh ekrandan olib tashlangan ilovalar</string>
     <string name="settings_summary_corners">" · Burchaklar %1$s"</string>
     <string name="settings_summary">Joriy sozlamalar: %1$s%2$s · %3$s har qatorda · Oraliq %4$s · Dok noshaffofligi %5$s</string>

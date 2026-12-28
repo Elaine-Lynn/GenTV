@@ -122,7 +122,7 @@ public final class CloudSettingsActivity extends Activity {
                 dp(compactHeight ? 22 : 30), verticalPadding);
         sheet.setClipChildren(false);
         sheet.setClipToPadding(false);
-        QuickSettingsGlass.frost(sheet, R.dimen.glass_dialog_radius, QuickSettingsGlass.takeUnderlay(this), null);
+        QuickSettingsGlass.frost(sheet, R.dimen.glass_panel_corner_radius, QuickSettingsGlass.takeUnderlay(this), null);
         CompatApi.elevation(sheet, dp(18));
         sheet.setOnClickListener(v -> { });
         sheet.setFocusable(false);
