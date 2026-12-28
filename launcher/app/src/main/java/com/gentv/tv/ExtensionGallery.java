@@ -500,6 +500,14 @@ final class ExtensionGallery extends ExtensionScreen {
     /** How many cards one press of UP or DOWN passes. */
     private int span() { return rows() ? 1 : COLUMNS; }
 
+    static boolean singleColumnHasNeighbor(int key, int selected, int count) {
+        int next;
+        if (key == KeyEvent.KEYCODE_DPAD_UP) next = selected - 1;
+        else if (key == KeyEvent.KEYCODE_DPAD_DOWN) next = selected + 1;
+        else return false;
+        return next >= 0 && next < count;
+    }
+
     /** LEFT and RIGHT stay in their row. DOWN from above a short last row lands on its last cover. */
     private void move(int key) {
         int last = entries.size() - 1, column = selected % COLUMNS, next = selected;
@@ -532,7 +540,6 @@ final class ExtensionGallery extends ExtensionScreen {
         if (event.getAction() != KeyEvent.ACTION_DOWN || key < KeyEvent.KEYCODE_DPAD_UP
                 || key > KeyEvent.KEYCODE_DPAD_RIGHT) return super.dispatchKeyEvent(event);
         boolean up = key == KeyEvent.KEYCODE_DPAD_UP, down = key == KeyEvent.KEYCODE_DPAD_DOWN;
-        int step = key == KeyEvent.KEYCODE_DPAD_LEFT || up ? -1 : 1;
         if (tabs.hasFocus()) {
             if (key == KeyEvent.KEYCODE_DPAD_RIGHT && mine()) settings.requestFocus();
             else return super.dispatchKeyEvent(event);
@@ -545,9 +552,9 @@ final class ExtensionGallery extends ExtensionScreen {
             else tabs.focusSelected();
         } else if (grid != null && !rows()) {
             move(key);
-        } else if (grid != null && (up || down)) {
-            if (selected + step >= 0 && selected + step < entries.size()) return super.dispatchKeyEvent(event);
-            FocusBoundaryMotion.atBoundary();
+        } else if (grid != null) {
+            if (singleColumnHasNeighbor(key, selected, entries.size())) return super.dispatchKeyEvent(event);
+            if (up || down || grid.hasFocus()) FocusBoundaryMotion.atBoundary();
         }
         return true;
     }

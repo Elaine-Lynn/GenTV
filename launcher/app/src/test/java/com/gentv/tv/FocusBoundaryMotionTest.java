@@ -19,6 +19,47 @@ public class FocusBoundaryMotionTest {
         assertEquals(135, FocusBoundaryMotion.RETURN_MS);
     }
 
+    @Test public void onlyUnmodifiedDirectionalDownEventsAreObserved() {
+        for (int key : new int[]{KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_RIGHT,
+                KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN}) {
+            assertTrue(FocusBoundaryMotion.observesDirection(KeyEvent.ACTION_DOWN, false, true, key));
+            assertFalse(FocusBoundaryMotion.observesDirection(KeyEvent.ACTION_DOWN, false, false, key));
+            assertFalse(FocusBoundaryMotion.observesDirection(KeyEvent.ACTION_DOWN, true, true, key));
+            assertFalse(FocusBoundaryMotion.observesDirection(KeyEvent.ACTION_UP, false, true, key));
+        }
+        assertFalse(FocusBoundaryMotion.observesDirection(KeyEvent.ACTION_DOWN, false, true, KeyEvent.KEYCODE_DPAD_CENTER));
+    }
+
+    @Test public void singleColumnExtensionsHaveVerticalNeighborsOnly() {
+        assertFalse(ExtensionGallery.singleColumnHasNeighbor(KeyEvent.KEYCODE_DPAD_LEFT, 1, 3));
+        assertFalse(ExtensionGallery.singleColumnHasNeighbor(KeyEvent.KEYCODE_DPAD_RIGHT, 1, 3));
+        assertTrue(ExtensionGallery.singleColumnHasNeighbor(KeyEvent.KEYCODE_DPAD_UP, 1, 3));
+        assertTrue(ExtensionGallery.singleColumnHasNeighbor(KeyEvent.KEYCODE_DPAD_DOWN, 1, 3));
+        assertFalse(ExtensionGallery.singleColumnHasNeighbor(KeyEvent.KEYCODE_DPAD_UP, 0, 3));
+        assertFalse(ExtensionGallery.singleColumnHasNeighbor(KeyEvent.KEYCODE_DPAD_DOWN, 2, 3));
+    }
+
+    @Test public void scrollRoomOnlyBlocksImplicitBoundaries() {
+        assertFalse(FocusBoundaryMotion.confirmsBoundary(true, false, () -> true, () -> {
+            throw new AssertionError("Scrollable direction should skip the IME probe");
+        }));
+        assertTrue(FocusBoundaryMotion.confirmsBoundary(true, true, () -> {
+            throw new AssertionError("Explicit edges should not check remaining scroll room");
+        }, () -> false));
+        assertTrue(FocusBoundaryMotion.confirmsBoundary(true, false, () -> false, () -> false));
+    }
+
+    @Test public void imeIsOnlyProbedForStableEdgeCandidates() {
+        for (boolean explicit : new boolean[]{false, true}) {
+            assertFalse(FocusBoundaryMotion.confirmsBoundary(false, explicit, () -> {
+                throw new AssertionError("Focus or scroll has changed");
+            }, () -> {
+                throw new AssertionError("Unstable candidates should skip the IME probe");
+            }));
+            assertFalse(FocusBoundaryMotion.confirmsBoundary(true, explicit, () -> false, () -> true));
+        }
+    }
+
     @Test public void heldPressCanFirstFireAfterReachingEdgeAndNeverFiresAgain() {
         FocusBoundaryMotion.Presses presses = new FocusBoundaryMotion.Presses();
         int left = KeyEvent.KEYCODE_DPAD_LEFT;

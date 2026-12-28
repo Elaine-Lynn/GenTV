@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 
 /** Observes window dispatch and adds a short directional offset when D-pad navigation reaches an edge. */
 final class FocusBoundaryMotion {
@@ -65,6 +66,15 @@ final class FocusBoundaryMotion {
         if (key == KeyEvent.KEYCODE_DPAD_UP) return -VERTICAL_DP;
         if (key == KeyEvent.KEYCODE_DPAD_DOWN) return VERTICAL_DP;
         return 0f;
+    }
+
+    static boolean observesDirection(int action, boolean canceled, boolean unmodified, int key) {
+        return action == KeyEvent.ACTION_DOWN && !canceled && unmodified && (xDp(key) != 0f || yDp(key) != 0f);
+    }
+
+    static boolean confirmsBoundary(boolean stable, boolean explicit, BooleanSupplier hasScrollRoom,
+                                    BooleanSupplier imeVisible) {
+        return stable && (explicit || !hasScrollRoom.getAsBoolean()) && !imeVisible.getAsBoolean();
     }
 
     static boolean atBoundary() {
@@ -259,13 +269,12 @@ final class FocusBoundaryMotion {
         }
 
         private Attempt begin(KeyEvent event) {
-            if (event.getAction() != KeyEvent.ACTION_DOWN || event.isCanceled()) return null;
-            int key = event.getKeyCode();
-            if (xDp(key) == 0f && yDp(key) == 0f) return null;
+            if (!observesDirection(event.getAction(), event.isCanceled(), event.hasNoModifiers(), event.getKeyCode()))
+                return null;
             if (current != null && current.animator != null) return null;
             clear();
             View focus = root.findFocus();
-            if (focus == null || !windowReady() || !motionEnabled() || imeVisible(focus)) return null;
+            if (focus == null || !windowReady() || !motionEnabled() || imeVisible(focus, false)) return null;
             Attempt attempt = new Attempt(this, focus, event);
             if (!attempt.stable()) return null;
             current = attempt;
@@ -305,9 +314,11 @@ final class FocusBoundaryMotion {
         return null;
     }
 
-    private static boolean imeVisible(View view) {
+    private static boolean imeVisible(View view, boolean allowDisplayFrame) {
         WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(view);
         if (insets != null) return insets.isVisible(WindowInsetsCompat.Type.ime());
+        // On older Android this asks the window manager synchronously. Only verify a surviving edge candidate.
+        if (!allowDisplayFrame) return false;
         Rect visible = new Rect();
         view.getWindowVisibleDisplayFrame(visible);
         return visible.bottom > 0 && view.getResources().getDisplayMetrics().heightPixels - visible.bottom
@@ -370,8 +381,13 @@ final class FocusBoundaryMotion {
                 if (transition != null && !transition.hasEnded()) return false;
                 if (view == observer.root) break;
             }
-            for (Viewport viewport : viewports) if (!viewport.stable(focus, key)) return false;
+            for (Viewport viewport : viewports) if (!viewport.stable(focus)) return false;
             return true;
+        }
+
+        private boolean hasScrollRoom() {
+            for (Viewport viewport : viewports) if (viewport.hasScrollRoom(key)) return true;
+            return false;
         }
 
         void observe() {
@@ -390,7 +406,8 @@ final class FocusBoundaryMotion {
 
         void verify() {
             if (observer.current != this) return;
-            if (!stable() || !observer.motionEnabled() || imeVisible(focus)
+            if (!confirmsBoundary(stable() && observer.motionEnabled(), explicit, this::hasScrollRoom,
+                    () -> imeVisible(focus, true))
                     || !observer.presses.start(device, key, downTime, SystemClock.uptimeMillis())) {
                 stop();
                 return;
@@ -468,7 +485,7 @@ final class FocusBoundaryMotion {
             childStart = childStart();
         }
 
-        boolean stable(View focus, int key) {
+        boolean stable(View focus) {
             if (view.getScrollX() != x || view.getScrollY() != y
                     || selected() != selected || position(focus) != position || childStart() != childStart) return false;
             if (view instanceof RecyclerView) {
@@ -477,11 +494,15 @@ final class FocusBoundaryMotion {
                         && !list.isLayoutRequested() && !list.hasPendingAdapterUpdates()
                         && (!(list instanceof BaseGridView) || position < 0 || selected == position);
             }
-            if (view instanceof ScrollView && yDp(key) != 0f)
-                return !view.canScrollVertically(key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1);
-            if (view instanceof HorizontalScrollView && xDp(key) != 0f)
-                return !view.canScrollHorizontally(key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
             return true;
+        }
+
+        boolean hasScrollRoom(int key) {
+            if (view instanceof ScrollView && yDp(key) != 0f)
+                return view.canScrollVertically(key == KeyEvent.KEYCODE_DPAD_UP ? -1 : 1);
+            if (view instanceof HorizontalScrollView && xDp(key) != 0f)
+                return view.canScrollHorizontally(key == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1);
+            return false;
         }
 
         private int selected() {
