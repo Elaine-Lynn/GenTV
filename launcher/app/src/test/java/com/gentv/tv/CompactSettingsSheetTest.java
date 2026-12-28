@@ -61,18 +61,24 @@ public class CompactSettingsSheetTest {
         assertEquals(CompactSettingsSheet.Tone.AMBER, DesktopGuardDialog.bannerTone(DesktopGuardState.Status.OFF));
     }
 
-    @Test public void switchUsesGreenWhenOnAndFocusSpecificGraysWhenOff() {
-        assertEquals(0xFF2FC66B, GuardToggleButton.trackColor(true, false));
-        assertEquals(0xFFFFFFFF, GuardToggleButton.thumbColor(true, false));
-        assertEquals(0xFF2FC66B, GuardToggleButton.trackColor(true, true));
-        assertEquals(0xFFFFFFFF, GuardToggleButton.thumbColor(true, true));
+    @Test public void switchesUseGreenWhenOnAndBackgroundSpecificGraysWhenOff() {
+        assertEquals(0xFF2FC66B, ToggleAppearance.trackColor(true, false));
+        assertEquals(0xFFFFFFFF, ToggleAppearance.thumbColor(true, false));
+        assertEquals(0xFF2FC66B, ToggleAppearance.trackColor(true, true));
+        assertEquals(0xFFFFFFFF, ToggleAppearance.thumbColor(true, true));
 
-        assertEquals(0x38FFFFFF, GuardToggleButton.trackColor(false, false));
-        assertEquals(0x26FFFFFF, GuardToggleButton.trackStrokeColor(false));
-        assertEquals(0xD8FFFFFF, GuardToggleButton.thumbColor(false, false));
-        assertEquals(0xFFD1D7E2, GuardToggleButton.trackColor(false, true));
-        assertEquals(0x1A000000, GuardToggleButton.trackStrokeColor(true));
-        assertEquals(0xFFFFFFFF, GuardToggleButton.thumbColor(false, true));
+        assertEquals(0x38FFFFFF, ToggleAppearance.trackColor(false, false));
+        assertEquals(0x26FFFFFF, ToggleAppearance.trackStrokeColor(false));
+        assertEquals(0xD8FFFFFF, ToggleAppearance.thumbColor(false, false));
+        assertEquals(0xFFD1D7E2, ToggleAppearance.trackColor(false, true));
+        assertEquals(0x1A000000, ToggleAppearance.trackStrokeColor(true));
+        assertEquals(0xFFFFFFFF, ToggleAppearance.thumbColor(false, true));
+    }
+
+    @Test public void bothSwitchWidgetsUseTheSharedRendererAndTheirRowFocus() throws Exception {
+        inOrder(source("GuardToggleButton"), "ToggleAppearance.draw(", "progress, isChecked(), rowFocused)");
+        inOrder(source("LauncherSettingRow"), "private void drawSwitch(", "ToggleAppearance.draw(",
+                "atEnd ? 1f : 0f, checked, isFocused())");
     }
 
     @Test public void switchKeepsItsSizeAndMirrorsItsThumbForRtl() {

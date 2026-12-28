@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
+import android.view.View;
 import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -93,7 +94,11 @@ final class DesktopFolders {
         profile.put("hidden",visible);
     }
 
-    static void edit(Activity ctx,String key) {
+    static void edit(Activity ctx, String key) {
+        edit(ctx, key, null);
+    }
+
+    static void edit(Activity ctx, String key, View anchor) {
         try {
             JSONObject snap=DesktopStore.snapshot(ctx),p=snap.getJSONObject("config"),folder=p.getJSONObject("folders").getJSONObject(key);
             String name=folder.optString("name");int count=folder.getJSONArray("apps").length();
@@ -103,7 +108,7 @@ final class DesktopFolders {
                     ctx.getResources().getQuantityString(R.plurals.folder_app_count,count,count),false));
             rows.add(new FolderSheet.Row(CompatApi.drawable(ctx,R.drawable.ic_folder_move),true,ctx.getString(R.string.tile_move),null,false));
             rows.add(new FolderSheet.Row(CompatApi.drawable(ctx,R.drawable.ic_folder_dissolve),true,ctx.getString(R.string.desktop_folder_dissolve),null,true));
-            FolderSheet.list(ctx,name,ctx.getString(R.string.folder_manage),rows,which->{
+            FolderSheet.list(ctx, name, ctx.getString(R.string.folder_manage), rows, anchor, which -> {
                 if(which==0) FolderSheet.name(ctx,ctx.getString(R.string.desktop_folder_rename),name,value->save(ctx,snap,next->{
                     DesktopExtras.name(value);next.getJSONObject("folders").getJSONObject(key).put("name",value);next.getJSONObject("names").remove(key);
                 }));

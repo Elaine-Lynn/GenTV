@@ -54,26 +54,10 @@ final class GuardToggleButton extends CompoundButton {
         float height = Math.min(getHeight(), dp(HEIGHT_DP));
         float width = Math.min(getWidth(), dp(WIDTH_DP));
         float left = (getWidth() - width) / 2f, top = (getHeight() - height) / 2f;
-        float radius = height / 2f;
-        boolean checked = isChecked();
         track.set(left, top, left + width, top + height);
-        paint.setColor(trackColor(checked, rowFocused));
-        canvas.drawRoundRect(track, radius, radius, paint);
-        if (!checked) {
-            float strokeWidth = dp(1);
-            float inset = strokeWidth / 2f;
-            track.inset(inset, inset);
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(strokeWidth);
-            paint.setColor(trackStrokeColor(rowFocused));
-            float strokeRadius = Math.max(0f, radius - inset);
-            canvas.drawRoundRect(track, strokeRadius, strokeRadius, paint);
-            paint.setStyle(Paint.Style.FILL);
-        }
         float progress = thumbPosition(position, getLayoutDirection() == LAYOUT_DIRECTION_RTL);
-        float x = left + radius + (width - height) * progress;
-        paint.setColor(thumbColor(checked, rowFocused));
-        canvas.drawCircle(x, top + radius, Math.max(0f, radius - dp(2)), paint);
+        ToggleAppearance.draw(canvas, paint, track, dp(1), Math.max(0f, height / 2f - dp(2)),
+                progress, isChecked(), rowFocused);
     }
 
     void followRowFocus(View row) {
@@ -85,19 +69,6 @@ final class GuardToggleButton extends CompoundButton {
         });
         rowFocused = row.isFocused();
         invalidate();
-    }
-
-    static int trackColor(boolean checked, boolean focused) {
-        if (checked) return 0xFF2FC66B;
-        return focused ? 0xFFD1D7E2 : 0x38FFFFFF;
-    }
-
-    static int trackStrokeColor(boolean focused) {
-        return focused ? 0x1A000000 : 0x26FFFFFF;
-    }
-
-    static int thumbColor(boolean checked, boolean focused) {
-        return checked || focused ? Color.WHITE : 0xD8FFFFFF;
     }
 
     static float thumbPosition(float position, boolean rtl) { return rtl ? 1f - position : position; }

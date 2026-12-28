@@ -259,7 +259,7 @@ public final class LauncherSettingRow extends LinearLayout {
         value.setAlpha(controlAlpha);
         value.setTranslationY(isFocused() && stepper != null ? -dp(4) : 0);
         if (linkIcon != null) linkIcon.setColorFilter(isFocused() ? DARK : MUTED);
-        if (indicator != null) indicator.setAlpha(controlAlpha);
+        if (indicator != null && !toggle) indicator.setAlpha(controlAlpha);
         for (int i = 0; i < getChildCount(); i++) getChildAt(i).invalidate();
         invalidate();
     }
@@ -305,12 +305,10 @@ public final class LauncherSettingRow extends LinearLayout {
     private void drawSwitch(Canvas canvas, float x, float y) {
         float halfWidth = 19f * density;
         float radius = 10.5f * density;
-        int track = isFocused() ? (checked ? DARK : 0xffc5cbd2) : (checked ? LIGHT : 0xff3d4350);
-        int thumb = isFocused() == checked ? LIGHT : DARK;
-        round(canvas, x - halfWidth, y - radius, x + halfWidth, y + radius, radius, track);
+        rect.set(x - halfWidth, y - radius, x + halfWidth, y + radius);
         boolean atEnd = checked != (getLayoutDirection() == LAYOUT_DIRECTION_RTL);
-        paint.setColor(thumb);
-        canvas.drawCircle(x + (atEnd ? 8.5f : -8.5f) * density, y, 8.5f * density, paint);
+        ToggleAppearance.draw(canvas, paint, rect, dp(1), 8.5f * density,
+                atEnd ? 1f : 0f, checked, isFocused());
     }
 
     private void round(Canvas canvas, float left, float top, float right, float bottom,

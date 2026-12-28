@@ -24,7 +24,7 @@ public class AppMenuDialogTest {
 
     @Test public void dividerIsDecorativeAndDpadLinksOnlyAdjacentActions() throws Exception {
         // These View contracts are checked at their bindings, since the launcher unit tests run on the JVM.
-        String menu = source();
+        String menu = source("AppMenuDialog");
         String divider = menu.substring(menu.indexOf("private View divider()"), menu.indexOf("private View actionRow("));
         assertTrue(divider.contains("divider.setFocusable(false)"));
         assertTrue(divider.contains("divider.setClickable(false)"));
@@ -44,7 +44,7 @@ public class AppMenuDialogTest {
     @Test public void compactListLeavesSpaceAroundTheFocusedCapsule() throws Exception {
         assertEquals(272, AppMenuDialog.WIDTH_DP);
         assertEquals(37, AppMenuDialog.ROW_DP);
-        String menu = source();
+        String menu = source("AppMenuDialog");
         assertTrue(menu.contains("new FocusScrollView(getContext())"));
         assertTrue(menu.contains("column.setClipChildren(false)"));
         assertTrue(menu.contains("column.setClipToPadding(false)"));
@@ -52,12 +52,31 @@ public class AppMenuDialogTest {
         assertTrue(menu.contains("allowFocusOverflow(sheet)"));
     }
 
+    @Test public void folderLongPressesForwardTheTileToTheSameSpotlightAsApps() throws Exception {
+        String activity = source("MainActivity");
+        assertTrue(activity.contains("DesktopFolders.edit(this, key, card); return;"));
+        assertTrue(activity.contains("manageSystemFolder(card); return;"));
+        assertTrue(activity.contains("FolderSheet.list(this, name, getString(R.string.folder_manage), rows, anchor,"));
+        assertTrue(source("DesktopFolders").contains(
+                "FolderSheet.list(ctx, name, ctx.getString(R.string.folder_manage), rows, anchor,"));
+        assertTrue(source("FolderSheet").contains("new AppMenuDialog(activity, title, subtitle, rows, anchor, pick)"));
+        assertTrue(source("AppMenuDialog").contains("TileSpotlight.capture(anchor, density)"));
+    }
+
+    @Test public void theFolderGridManageButtonsStillOpenWithoutAnchors() throws Exception {
+        String adapter = source("AppAdapter");
+        assertTrue(adapter.contains("()->DesktopFolders.edit((Activity)ctx,key)"));
+        assertTrue(adapter.contains("home::manageSystemFolder"));
+        assertTrue(source("DesktopFolders").contains("edit(ctx, key, null);"));
+        assertTrue(source("MainActivity").contains("manageSystemFolder(null);"));
+    }
+
     private static FolderSheet.Row row(boolean destructive) {
         return new FolderSheet.Row(null, true, "App action", null, destructive);
     }
 
-    private static String source() throws Exception {
-        return new String(Files.readAllBytes(Paths.get("src/main/java/com/gentv/tv/AppMenuDialog.java")),
+    private static String source(String type) throws Exception {
+        return new String(Files.readAllBytes(Paths.get("src/main/java/com/gentv/tv", type + ".java")),
                 StandardCharsets.UTF_8);
     }
 }

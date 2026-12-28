@@ -5554,8 +5554,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         String key = adapter.keyAt(position);
         String pkg = adapter.packageAt(position);
         // Empty dock slots and the Default-home tile carry the launcher's own package: no menu for them.
-        if (DesktopExtras.folder(key)) { DesktopFolders.edit(this,key); return; }
-        if (SystemFolder.is(this, key)) { manageSystemFolder(); return; }
+        if (DesktopExtras.folder(key)) { DesktopFolders.edit(this, key, card); return; }
+        if (SystemFolder.is(this, key)) { manageSystemFolder(card); return; }
         if (key == null || pkg == null || pkg.equals(getPackageName())) return;
         // The same glass sheet as a folder's menus (FolderSheet): a title, then a glyph and a title per row.
         List<FolderSheet.Row> rows = new ArrayList<>();
@@ -5697,8 +5697,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         return false;
     }
 
-    /** The system apps folder's managing sheet: choose its apps, rename it, move it, or stop collecting system apps. */
     void manageSystemFolder() {
+        manageSystemFolder(null);
+    }
+
+    /** The system apps folder's managing sheet: choose its apps, rename it, move it, or stop collecting system apps. */
+    private void manageSystemFolder(View anchor) {
         if (reordering) return;
         ProductEvents.send(this, "menu_open", "menu", "system_folder");
         String key = SystemFolder.key(this);
@@ -5723,7 +5727,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                         getString(R.string.system_folder_off_detail), R.string.system_folder_off_confirm, () -> {
                             changeSystemFolder((choices, state) -> choices.off = true);
                         }, R.string.folder_cancel).show());
-        FolderSheet.list(this, name, getString(R.string.folder_manage), rows, which -> actions.get(which).run());
+        FolderSheet.list(this, name, getString(R.string.folder_manage), rows, anchor, which -> actions.get(which).run());
     }
 
     /**
