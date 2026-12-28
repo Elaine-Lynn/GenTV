@@ -137,7 +137,9 @@ final class GlassOptionsDialog {
         Holder(Activity host, boolean radio, boolean destructive, boolean motion) {
             super(new LinearLayout(host));
             row = (LinearLayout) itemView;
-            row.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
+            // Let RecyclerView ask Leanback to create its grid-specific LayoutParams.
+            row.setLayoutParams(new ViewGroup.MarginLayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             row.setMinimumHeight(dp(host, ROW_DP));
             row.setGravity(Gravity.CENTER_VERTICAL);
             int horizontal = dp(host, 16), vertical = dp(host, 10);
