@@ -759,7 +759,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         return loaded == null ? null : ownCopy(loaded.icon);
     }
 
-    private FolderSheet.AppTile folderTile(Entry member) {
+    FolderSheet.AppTile folderTile(Entry member) {
         // Capture the app snapshot on the UI thread. Home can replace its index while the folder is open.
         LoadedApp loaded = loadedByComponent.get(member.component.flattenToShortString());
         return new FolderSheet.AppTile(member.label, banner -> {

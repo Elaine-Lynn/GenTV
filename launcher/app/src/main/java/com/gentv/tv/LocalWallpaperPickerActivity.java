@@ -1,7 +1,6 @@
 package com.gentv.tv;
 
 import android.Manifest;
-import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
 import android.content.Context;
@@ -41,7 +40,7 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Future;
 
 /** Remote-friendly browser for shared storage, removable volumes and the system document picker. */
-public final class LocalWallpaperPickerActivity extends Activity {
+public final class LocalWallpaperPickerActivity extends ActivityTransitions.Page {
     static final String EXTRA_FILE_PATH = "com.gentv.tv.wallpaper.FILE_PATH";
     static final String EXTRA_FILE_ROOT = "com.gentv.tv.wallpaper.FILE_ROOT";
     private static final int STORAGE_PERMISSION = 12;

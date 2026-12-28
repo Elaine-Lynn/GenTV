@@ -1,6 +1,5 @@
 package com.gentv.tv;
 
-import android.app.Activity;
 import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
@@ -60,7 +59,7 @@ import java.util.concurrent.Future;
  * screenshots come from the server catalogue ({@link ExtensionCatalog}); installed GHCP 1 apps the
  * catalogue does not list are shown with their own banner. Consent stays explicit and reversible.
  */
-public final class HomeContentSettingsActivity extends Activity {
+public final class HomeContentSettingsActivity extends ActivityTransitions.Page {
     private static final int INK_DARK = 0xFF121418;
     private static final int INK_LIGHT = 0xFFF5F7FA;
     private static final int FOCUS_WHITE = 0xF7FFFFFF;
@@ -855,7 +854,7 @@ public final class HomeContentSettingsActivity extends Activity {
             stop.setPadding(dp(22), 0, dp(22), 0);
             stop.setOnClickListener(v -> { sheet.dismiss(); stopShowing.run(); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(QuickSettingsGlass.BUTTON_HEIGHT));
+                    ViewGroup.LayoutParams.WRAP_CONTENT, QuickSettingsGlass.size(this, R.dimen.glass_button_height));
             lp.topMargin = dp(16);
             box.addView(stop, lp);
         }
@@ -893,7 +892,8 @@ public final class HomeContentSettingsActivity extends Activity {
         if (!ExtensionSetup.onFirstRow(this, ext.key())) ProductEvents.send(this, "extension", "step", "place");
         try {
             MainActivity.requestExtensionPlacement(ext.key());
-            startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_ADD_EXTENSION, ext.key()));
+            ActivityTransitions.start(this,
+                    new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_ADD_EXTENSION, ext.key()), -1);
             finish();
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();

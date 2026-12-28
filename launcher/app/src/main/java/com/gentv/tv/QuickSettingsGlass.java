@@ -1,15 +1,9 @@
 package com.gentv.tv;
 
 import android.app.Activity;
-import android.content.Intent;
 import android.content.Context;
+import android.content.Intent;
 import android.content.res.ColorStateList;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.LayerDrawable;
-import android.graphics.drawable.StateListDrawable;
-import android.view.View;
-import android.view.Window;
-import android.widget.TextView;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.LinearGradient;
@@ -20,6 +14,14 @@ import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.LayerDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.view.View;
+import android.view.Window;
+import android.widget.TextView;
+
+import androidx.annotation.DimenRes;
 
 /**
  * Opens the Control Center from Home and draws its multi-layer Apple translucent smoked glass
@@ -29,8 +31,6 @@ import android.graphics.drawable.Drawable;
 final class QuickSettingsGlass {
     private static java.lang.ref.WeakReference<MainActivity> home = new java.lang.ref.WeakReference<>(null);
 
-    static final int DIALOG_RADIUS = 30, MENU_RADIUS = 26, CONTROL_RADIUS = 18;
-    static final int ROW_HEIGHT = 70, BUTTON_HEIGHT = 64;
     static final float RIM_PX = 1.5f, FOCUS_SCALE = 1.02f;
     static final int TOP = 0xCA141927, BOTTOM = 0xDE090E19;
     static final int WHITE = 0xFFFFFFFF, DARK = 0xFF121418, LIGHT = 0xFFF5F7FA;
@@ -92,27 +92,36 @@ final class QuickSettingsGlass {
         return source == null || source.isDestroyed() ? null : DialogBackdrop.hostWindow(source);
     }
 
-    static Drawable panelSurface(Context context, int radiusDp) {
-        return new GlassSurfaceDrawable(radiusDp * density(context), RIM_PX, TOP, BOTTOM);
+    static Drawable panelSurface(Context context, @DimenRes int radius) {
+        return new GlassSurfaceDrawable(context.getResources().getDimension(radius), RIM_PX, TOP, BOTTOM);
     }
 
-    static DialogBackdrop frost(View panel, int radiusDp, Window source, Window target) {
-        GlassSurfaceDrawable surface = localSurface(panel, radiusDp);
+    static DialogBackdrop frost(View panel, @DimenRes int radius, Window source, Window target) {
+        GlassSurfaceDrawable surface = localSurface(panel, radius);
         panel.setBackground(surface);
         return new DialogBackdrop(panel, surface, source, null, target);
     }
 
-    static void frostBehind(View panel, int radiusDp, View source) {
-        GlassSurfaceDrawable surface = localSurface(panel, radiusDp);
+    static void frostBehind(View panel, @DimenRes int radius, View source) {
+        GlassSurfaceDrawable surface = localSurface(panel, radius);
         panel.setBackground(surface);
         new DialogBackdrop(panel, surface, null, source, null);
     }
 
-    static GlassSurfaceDrawable localSurface(View panel, int radiusDp) {
-        GlassSurfaceDrawable surface = new GlassSurfaceDrawable(radiusDp * density(panel.getContext()),
+    static GlassSurfaceDrawable localSurface(View panel, @DimenRes int radius) {
+        GlassSurfaceDrawable surface = new GlassSurfaceDrawable(panel.getResources().getDimension(radius),
                 RIM_PX, TOP, BOTTOM);
         surface.panel = panel;
         return surface;
+    }
+
+    static int size(Context context, @DimenRes int dimen) {
+        return context.getResources().getDimensionPixelSize(dimen);
+    }
+
+    static void pad(View panel) {
+        int padding = size(panel.getContext(), R.dimen.glass_padding);
+        panel.setPadding(padding, padding, padding, padding);
     }
 
     static int dp(Context context, float size) { return Math.round(density(context) * size); }
@@ -132,12 +141,18 @@ final class QuickSettingsGlass {
                         destructive ? DANGER : LIGHT});
     }
 
-    static StateListDrawable control(float unit, boolean destructive, boolean emphasized) {
+    static StateListDrawable control(Context context, boolean destructive, boolean emphasized) {
+        return control(context, 1f, destructive, emphasized);
+    }
+
+    static StateListDrawable control(Context context, float scale, boolean destructive, boolean emphasized) {
+        float radius = context.getResources().getDimension(R.dimen.glass_control_radius) * scale;
+        int stroke = Math.max(1, Math.round(density(context) * scale));
         StateListDrawable result = new StateListDrawable();
-        result.addState(DISABLED, shape(unit, 0x0AFFFFFF, 0));
-        result.addState(FOCUSED, shape(unit, destructive ? DANGER_FOCUS : WHITE, 0));
-        result.addState(PRESSED, shape(unit, destructive ? 0xFFAA1924 : 0xFFE6EFFB, 0));
-        result.addState(IDLE, shape(unit, destructive ? 0x34F34953 : emphasized ? 0x26FFFFFF : 0x15FFFFFF,
+        result.addState(DISABLED, shape(radius, stroke, 0x0AFFFFFF, 0));
+        result.addState(FOCUSED, shape(radius, stroke, destructive ? DANGER_FOCUS : WHITE, 0));
+        result.addState(PRESSED, shape(radius, stroke, destructive ? 0xFFAA1924 : 0xFFE6EFFB, 0));
+        result.addState(IDLE, shape(radius, stroke, destructive ? 0x34F34953 : emphasized ? 0x26FFFFFF : 0x15FFFFFF,
                 destructive ? 0x54FA727B : 0x22FFFFFF));
         return result;
     }
@@ -147,7 +162,7 @@ final class QuickSettingsGlass {
     }
 
     static void row(View view, boolean destructive, boolean emphasized, boolean motion) {
-        view.setBackground(control(density(view.getContext()), destructive, emphasized));
+        view.setBackground(control(view.getContext(), destructive, emphasized));
         CompatApi.disableDefaultFocusHighlight(view);
         View.OnFocusChangeListener previous = view.getOnFocusChangeListener();
         view.setOnFocusChangeListener((v, focused) -> {
@@ -174,15 +189,16 @@ final class QuickSettingsGlass {
     }
 
     static void input(View view) {
-        float unit = density(view.getContext());
-        GradientDrawable glow = shape(unit, 0x244A9EFF, 0x606CB4FF);
-        GradientDrawable field = shape(unit, 0x24223751, WHITE);
+        float radius = view.getResources().getDimension(R.dimen.glass_control_radius);
+        int stroke = Math.max(1, dp(view.getContext(), 1));
+        GradientDrawable glow = shape(radius, stroke, 0x244A9EFF, 0x606CB4FF);
+        GradientDrawable field = shape(radius, stroke, 0x24223751, WHITE);
         LayerDrawable focused = new LayerDrawable(new Drawable[]{glow, field});
-        int inset = Math.max(1, Math.round(2 * unit));
+        int inset = Math.max(1, dp(view.getContext(), 2));
         focused.setLayerInset(1, inset, inset, inset, inset);
         StateListDrawable states = new StateListDrawable();
         states.addState(FOCUSED, focused);
-        states.addState(IDLE, shape(unit, 0x18FFFFFF, 0x40FFFFFF));
+        states.addState(IDLE, shape(radius, stroke, 0x18FFFFFF, 0x40FFFFFF));
         int left = view.getPaddingLeft(), top = view.getPaddingTop();
         int right = view.getPaddingRight(), bottom = view.getPaddingBottom();
         view.setBackground(states);
@@ -190,11 +206,11 @@ final class QuickSettingsGlass {
         CompatApi.disableDefaultFocusHighlight(view);
     }
 
-    private static GradientDrawable shape(float unit, int fill, int stroke) {
+    private static GradientDrawable shape(float radius, int strokeWidth, int fill, int stroke) {
         GradientDrawable result = new GradientDrawable();
-        result.setCornerRadius(unit * CONTROL_RADIUS);
+        result.setCornerRadius(radius);
         result.setColor(fill);
-        if (stroke != 0) result.setStroke(Math.max(1, Math.round(unit)), stroke);
+        if (stroke != 0) result.setStroke(strokeWidth, stroke);
         return result;
     }
 

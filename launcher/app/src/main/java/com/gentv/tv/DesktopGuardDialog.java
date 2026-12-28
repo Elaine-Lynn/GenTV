@@ -61,7 +61,7 @@ final class DesktopGuardDialog extends TvDialog {
         scroll.setFillViewport(false);
         LinearLayout panel = new LinearLayout(host);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(25), dp(22), dp(25), dp(22));
+        QuickSettingsGlass.pad(panel);
         panel.setClipChildren(false);
         panel.setClipToPadding(false);
         scroll.addView(panel);
@@ -331,8 +331,8 @@ final class DesktopGuardDialog extends TvDialog {
     private TextView row(LinearLayout parent, Runnable click) {
         TextView view = label(R.string.watchdog_setup, 17);
         view.setGravity(Gravity.CENTER_VERTICAL);
-        view.setPadding(dp(18), dp(12), dp(18), dp(12));
-        view.setMinHeight(dp(QuickSettingsGlass.ROW_HEIGHT));
+        view.setPadding(dp(14), dp(6), dp(14), dp(6));
+        view.setMinHeight(QuickSettingsGlass.size(host, R.dimen.glass_row_height));
         view.setTextColor(QuickSettingsGlass.ink(false));
         view.setOnClickListener(v -> click.run());
         addRow(parent, view);
@@ -343,8 +343,8 @@ final class DesktopGuardDialog extends TvDialog {
         LinearLayout row = new LinearLayout(host);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(18), dp(10), dp(18), dp(10));
-        row.setMinimumHeight(dp(QuickSettingsGlass.ROW_HEIGHT));
+        row.setPadding(dp(14), dp(6), dp(14), dp(6));
+        row.setMinimumHeight(QuickSettingsGlass.size(host, R.dimen.glass_row_height));
         TextView title = label(R.string.watchdog_toggle, 17);
         row.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
         toggleButton = new GuardToggleButton(host);
@@ -377,7 +377,7 @@ final class DesktopGuardDialog extends TvDialog {
         }
         lastRow = view;
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(8);
+        params.topMargin = QuickSettingsGlass.size(host, R.dimen.glass_row_gap);
         parent.addView(view, params);
     }
 

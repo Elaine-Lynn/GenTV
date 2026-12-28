@@ -2,6 +2,8 @@ package com.gentv.tv;
 
 import android.view.KeyEvent;
 import android.view.Window;
+
+import androidx.annotation.DimenRes;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.PopupWindow;
@@ -14,9 +16,9 @@ final class TvPopupWindow extends PopupWindow {
     }
 
     // PopupWindow has no public Window, including on Android 12 and newer.
-    void prepareGlass(View panel, View anchor, int radiusDp) {
+    void prepareGlass(View panel, View anchor, @DimenRes int radius) {
         Window source = DialogBackdrop.hostWindow(DialogBackdrop.activity(anchor.getContext()));
-        QuickSettingsGlass.frost(panel, radiusDp, source, null);
+        QuickSettingsGlass.frost(panel, radius, source, null);
     }
 
     private static final class KeyFrame extends FrameLayout {

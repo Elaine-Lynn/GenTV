@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="70dp"
-    android:layout_marginBottom="4dp"
+    android:layout_height="@dimen/glass_row_height"
+    android:layout_marginBottom="@dimen/glass_row_gap"
     android:orientation="horizontal"
     android:gravity="center_vertical"
     android:paddingStart="12dp"

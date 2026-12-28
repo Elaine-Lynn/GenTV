@@ -5,7 +5,6 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.RadialGradient;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.util.AttributeSet;
@@ -25,11 +24,7 @@ public final class SettingsPreview extends View {
 
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF rect = new RectF();
-    private final Shader glass = new LinearGradient(100f, 20f, 730f, HEIGHT, 0xff101a2b, 0xff2a2035,
-            Shader.TileMode.CLAMP);
-    private final Shader blueGlow = new RadialGradient(195f, 125f, 215f, 0x7d20516d, 0x0020516d,
-            Shader.TileMode.CLAMP);
-    private final Shader amberGlow = new RadialGradient(660f, 155f, 275f, 0xa9996721, 0x00996721,
+    private final Shader glass = new LinearGradient(0f, 0f, 0f, HEIGHT, 0xff222c39, 0xff171f2a,
             Shader.TileMode.CLAMP);
     private final Shader skeleton = new LinearGradient(INSET, 0f, INSET + 210f, 0f,
             0xffc7d0de, 0xff8598ad, Shader.TileMode.CLAMP);
@@ -74,9 +69,7 @@ public final class SettingsPreview extends View {
 
         rect.set(0f, 0f, WIDTH, HEIGHT);
         gradient(canvas, 33f, glass);
-        gradient(canvas, 33f, blueGlow);
-        gradient(canvas, 33f, amberGlow);
-        outline(canvas, 33f, 0x66d6e4ff, 1f / scale);
+        outline(canvas, 33f, 0x40d6e4f5, 1f / scale);
 
         rect.set(INSET, 44f, INSET + 210f, 66f);
         gradient(canvas, 11f, skeleton);

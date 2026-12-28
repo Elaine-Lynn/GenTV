@@ -147,7 +147,7 @@ final class DisplayBacklight {
         thumb.setSize(thumbSize, thumbSize);
         slider.setThumb(thumb);
         slider.setThumbOffset(thumbSize / 2);
-        slider.setMinimumHeight(QuickSettingsGlass.dp(activity, 50));
+        slider.setMinimumHeight(QuickSettingsGlass.size(activity, R.dimen.glass_button_height));
         QuickSettingsGlass.input(slider);
         slider.setKeyProgressIncrement(1);
         slider.setContentDescription(activity.getString(R.string.quick_display));

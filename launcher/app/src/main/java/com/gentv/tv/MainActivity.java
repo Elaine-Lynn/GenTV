@@ -881,7 +881,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             ((TextView) btnSettings).setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_home_settings_pill, 0, 0, 0);
         }
         btnSettings.setOnClickListener(v -> {
-            if (launcherSettingsButton) startActivityForResult(
+            if (launcherSettingsButton) ActivityTransitions.start(this,
                     new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST);
             else startActivity(new Intent(this, QuickSettingsActivity.class));
         });
@@ -1149,7 +1149,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private boolean openLauncherSettingsIfAsked(Intent intent) {
         if (intent == null || !ACTION_LAUNCHER_SETTINGS.equals(intent.getAction())) return false;
         setIntent(new Intent(Intent.ACTION_MAIN));
-        startActivityForResult(new Intent(this, LauncherSettingsActivity.class)
+        ActivityTransitions.start(this, new Intent(this, LauncherSettingsActivity.class)
                 .putExtra("quick_settings_focus", intent.getStringExtra("quick_settings_focus")), LAUNCHER_SETTINGS_REQUEST);
         return true;
     }
@@ -5463,7 +5463,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     View.MeasureSpec.UNSPECIFIED);
             popup.setHeight(Math.min(panel.getMeasuredHeight(), Math.max(1, popup.getMaxAvailableHeight(anchor, offset))));
         }
-        popup.prepareGlass(panel, anchor, QuickSettingsGlass.MENU_RADIUS);
+        popup.prepareGlass(panel, anchor, R.dimen.glass_menu_radius);
         if (Build.VERSION.SDK_INT >= 19) popup.showAsDropDown(anchor, 0, offset, gravity);
         else popup.showAsDropDown(anchor, 0, offset);
     }
@@ -5520,7 +5520,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         addInputRow(rows, popup, R.drawable.ic_swap_vert, getString(R.string.reorder), -1, this::toggleReorder);
         if (launcherSettingsButton) {
             addInputRow(rows, popup, R.drawable.ic_home_settings_pill, getString(R.string.launcher_settings), -1,
-                    () -> startActivityForResult(new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST));
+                    () -> ActivityTransitions.start(this, new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST));
         } else {
             addInputRow(rows, popup, R.drawable.ic_settings, getString(R.string.settings), -1,
                     () -> openSystemSettings(Settings.ACTION_SETTINGS));
@@ -5538,7 +5538,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         View panel = getLayoutInflater().inflate(R.layout.popup_inputs, root, false);
         LinearLayout rows = panel.findViewById(R.id.rows);
         TvPopupWindow popup = glassPopup(panel, (int) (200 * density));
-        if (!launcherSettingsButton) addSettingsMenuRow(rows, popup, R.string.launcher_settings, () -> startActivityForResult(
+        if (!launcherSettingsButton) addSettingsMenuRow(rows, popup, R.string.launcher_settings, () -> ActivityTransitions.start(this,
                 new Intent(this, LauncherSettingsActivity.class), LAUNCHER_SETTINGS_REQUEST));
         // Firmware that ships its own settings app next to the AOSP one (Xiaomi China is one): the
         // vendor app holds pages the AOSP settings has no row for, such as Account & Security with
@@ -5554,7 +5554,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         addSettingsMenuRow(rows, popup, R.string.desktop_control_center, () -> QuickSettingsGlass.open(this));
         addSettingsMenuRow(rows, popup, R.string.home_content_title, () -> {
-            if (HomeContentRegistry.requireSupport(this)) startActivity(new Intent(this, HomeContentSettingsActivity.class));
+            if (HomeContentRegistry.requireSupport(this)) {
+                ActivityTransitions.start(this, new Intent(this, HomeContentSettingsActivity.class), -1);
+            }
         });
         if (moduleCards) addSettingsMenuRow(rows, popup, R.string.module_cards, this::showModuleCards);
         if (dockRow) addSettingsMenuRow(rows, popup, R.string.dock_edit, this::startDockEdit);
@@ -5762,17 +5764,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     private void chooseSystemApps() {
         List<AppAdapter.Entry> apps = adapter.systemFolderCandidates();
-        List<FolderSheet.Row> rows = new ArrayList<>();
+        List<FolderSheet.AppChoice> rows = new ArrayList<>();
         List<String> keys = new ArrayList<>();
-        PackageManager pm = getPackageManager();
         for (AppAdapter.Entry e : apps) {
             String key = e.component.flattenToShortString();
-            Drawable icon;
-            try { icon = AppIcons.fit(pm.getActivityIcon(e.component)); }
-            catch (PackageManager.NameNotFoundException | RuntimeException | OutOfMemoryError missing) { icon = e.icon; }
-            FolderSheet.Row row = new FolderSheet.Row(icon, false, e.label, null, false);
-            row.checked = adapter.inSystemFolder(key);
-            rows.add(row);
+            FolderSheet.AppTile tile = adapter.folderTile(e);
+            rows.add(new FolderSheet.AppChoice(tile.title, () -> tile.artwork.load(false), adapter.inSystemFolder(key)));
             keys.add(key);
         }
         FolderSheet.choose(this, getString(R.string.desktop_folder_edit), getString(R.string.system_folder_choose_subtitle), rows, () -> {
@@ -6068,7 +6065,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         for (Cards.Card card : listed) {
             View row = getLayoutInflater().inflate(R.layout.item_card_row, rows, false);
             QuickSettingsGlass.row(row, false, false);
-            row.setMinimumHeight(QuickSettingsGlass.dp(this, QuickSettingsGlass.ROW_HEIGHT));
             row.setTag(card.pkg);
             ((TextView) row.findViewById(R.id.title)).setText(card.label);
             if (getResources().getBoolean(R.bool.rtl_menu_bar)) {

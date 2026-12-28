@@ -1,6 +1,5 @@
 package com.gentv.tv;
 
-import android.app.Activity;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
@@ -16,7 +15,7 @@ import java.text.NumberFormat;
 import java.util.function.IntFunction;
 
 /** Remote-friendly settings owned by the launcher; system settings stay one row away. */
-public final class LauncherSettingsActivity extends Activity {
+public final class LauncherSettingsActivity extends ActivityTransitions.Page {
     static final String EXTRA_REORDER = "com.gentv.tv.extra.REORDER_FROM_SETTINGS";
     /** Home opens the app library, where apps removed from Home can be added back. */
     static final String EXTRA_MORE_APPS = "com.gentv.tv.extra.MORE_APPS_FROM_SETTINGS";

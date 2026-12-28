@@ -116,14 +116,14 @@ final class LanTransferDialog {
         LinearLayout body = new LinearLayout(activity);
         body.setOrientation(LinearLayout.HORIZONTAL);
         body.setGravity(Gravity.CENTER_VERTICAL);
-        body.setPadding(dp(34), dp(34), dp(40), dp(34));
+        QuickSettingsGlass.pad(body);
 
         // White quiet zone around the code so phone cameras read it on any TV panel.
         FrameLayout qrFrame = new FrameLayout(activity);
         qrFrame.setPadding(dp(12), dp(12), dp(12), dp(12));
         GradientDrawable qrSurface = new GradientDrawable();
         qrSurface.setColor(Color.WHITE);
-        qrSurface.setCornerRadius(dp(20));
+        qrSurface.setCornerRadius(activity.getResources().getDimension(R.dimen.glass_control_radius));
         qrFrame.setBackground(qrSurface);
         ImageView qr = new ImageView(activity);
         qr.setImageBitmap(qrCode(receiver.url()));
@@ -134,10 +134,10 @@ final class LanTransferDialog {
         LinearLayout details = new LinearLayout(activity);
         details.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams detailsParams = new LinearLayout.LayoutParams(0, -2, 1f);
-        detailsParams.setMarginStart(dp(36));
+        detailsParams.setMarginStart(dp(24));
         body.addView(details, detailsParams);
 
-        TextView title = text(activity.getString(R.string.wallpaper_lan_title), 26, INK_LIGHT, medium);
+        TextView title = text(activity.getString(R.string.wallpaper_lan_title), 22, INK_LIGHT, medium);
         details.addView(title);
         details.addView(text(activity.getString(R.string.wallpaper_lan_browser), 13.5f, INK_MUTED, regular),
                 margins(14));

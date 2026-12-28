@@ -41,7 +41,7 @@ final class GlassOptionsDialog {
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = new LinearLayout(host);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(host, 22), dp(host, 22), dp(host, 22), dp(host, 18));
+        QuickSettingsGlass.pad(card);
         card.setClipChildren(false);
         card.setClipToPadding(false);
         TextView heading = new TextView(host);
@@ -55,11 +55,14 @@ final class GlassOptionsDialog {
         list.setClipChildren(false);
         list.setClipToPadding(false);
         list.setPadding(dp(host, 5), dp(host, 5), dp(host, 5), dp(host, 5));
-        list.setVerticalSpacing(dp(host, 6));
+        int gap = QuickSettingsGlass.size(host, R.dimen.glass_row_gap);
+        list.setVerticalSpacing(gap);
         list.setItemAnimator(null);
         boolean motion = QuickSettingsGlass.motion(host);
         int available = Math.max(dp(host, 80), host.getResources().getDisplayMetrics().heightPixels - dp(host, 170));
-        int fullHeight = dp(host, (QuickSettingsGlass.ROW_HEIGHT + 6) * choices.length + 4);
+        int rowHeight = QuickSettingsGlass.size(host, R.dimen.glass_row_height);
+        int fullHeight = rowHeight * choices.length + gap * Math.max(0, choices.length - 1)
+                + list.getPaddingTop() + list.getPaddingBottom();
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, Math.min(available, fullHeight));
         params.topMargin = dp(host, 16);
         card.addView(list, params);
@@ -105,9 +108,9 @@ final class GlassOptionsDialog {
             super(new LinearLayout(host));
             row = (LinearLayout) itemView;
             row.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            row.setMinimumHeight(dp(host, QuickSettingsGlass.ROW_HEIGHT));
+            row.setMinimumHeight(QuickSettingsGlass.size(host, R.dimen.glass_row_height));
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(host, 16), dp(host, 10), dp(host, 16), dp(host, 10));
+            row.setPadding(dp(host, 14), dp(host, 6), dp(host, 14), dp(host, 6));
             row.setFocusable(true);
             row.setClickable(true);
             label = new TextView(host);

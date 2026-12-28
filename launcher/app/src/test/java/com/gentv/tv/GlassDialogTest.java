@@ -1,8 +1,15 @@
 package com.gentv.tv;
 
 import org.junit.Test;
+import org.w3c.dom.Element;
+import org.w3c.dom.NodeList;
 
+import java.io.File;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
+
+import javax.xml.parsers.DocumentBuilderFactory;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
@@ -117,15 +124,27 @@ public class GlassDialogTest {
         assertEquals(-1, GlassOptionsDialog.initialPosition(-1, 0));
     }
 
-    @Test public void tokensAgreeAcrossControlTypes() {
-        assertEquals(30, QuickSettingsGlass.DIALOG_RADIUS);
-        assertEquals(26, QuickSettingsGlass.MENU_RADIUS);
-        assertEquals(18, QuickSettingsGlass.CONTROL_RADIUS);
+    @Test public void glassTokensScaleFromTheTvDesignTo1080p() throws Exception {
+        NodeList values = DocumentBuilderFactory.newInstance().newDocumentBuilder()
+                .parse(new File("src/main/res/values/glass_dimensions.xml")).getElementsByTagName("dimen");
+        Map<String, Float> dp = new HashMap<>();
+        for (int i = 0; i < values.getLength(); i++) {
+            Element value = (Element) values.item(i);
+            String dimen = value.getTextContent().trim();
+            assertTrue(dimen.endsWith("dp"));
+            dp.put(value.getAttribute("name"), Float.parseFloat(dimen.substring(0, dimen.length() - 2)));
+        }
+        float density = 1920f / TvScreen.DESIGN_WIDTH;
+        assertEquals(40, Math.round(dp.get("glass_dialog_radius") * density));
+        assertEquals(32, Math.round(dp.get("glass_menu_radius") * density));
+        assertEquals(24, Math.round(dp.get("glass_control_radius") * density));
+        assertEquals(42, Math.round(dp.get("glass_padding") * density));
+        assertEquals(92, Math.round(dp.get("glass_row_height") * density));
+        assertEquals(14, Math.round(dp.get("glass_row_gap") * density));
+        assertEquals(86, Math.round(dp.get("glass_button_height") * density));
         assertEquals(1.5f, QuickSettingsGlass.RIM_PX, 0f);
         assertEquals(1.02f, QuickSettingsGlass.FOCUS_SCALE, 0f);
         assertEquals(0xFFFFFFFF, QuickSettingsGlass.WHITE);
-        assertTrue(QuickSettingsGlass.ROW_HEIGHT >= 68 && QuickSettingsGlass.ROW_HEIGHT <= 74);
-        assertEquals(64, QuickSettingsGlass.BUTTON_HEIGHT);
     }
 
     @Test public void brightnessSliderMapsEachVendorRangeAndClampsWithoutWriting() {

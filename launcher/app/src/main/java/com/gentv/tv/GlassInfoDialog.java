@@ -88,12 +88,12 @@ final class GlassInfoDialog {
         container.setOrientation(LinearLayout.VERTICAL);
         container.setClipChildren(false);
         container.setClipToPadding(false);
-        container.setPadding(dp(density, 24), dp(density, 24), dp(density, 24), dp(density, 20));
+        QuickSettingsGlass.pad(container);
 
         TextView title = new TextView(activity);
         title.setText(heading);
         title.setTextColor(QuickSettingsGlass.WHITE);
-        title.setTextSize(22f);
+        title.setTextSize(21f);
         title.setTypeface(UiFont.get(activity, R.string.font_medium));
         title.setGravity(Gravity.START);
         add(container, title, density, 0);
@@ -125,7 +125,7 @@ final class GlassInfoDialog {
         actions.setClipToPadding(false);
         add(container, actions, density, 20);
 
-        int buttonHeight = dp(density, QuickSettingsGlass.BUTTON_HEIGHT);
+        int buttonHeight = QuickSettingsGlass.size(activity, R.dimen.glass_button_height);
         TextView secondary = null;
         if (secondaryRes != 0) {
             secondary = button(activity, secondaryRes, false, false);

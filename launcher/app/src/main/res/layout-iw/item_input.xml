@@ -2,8 +2,8 @@
 <!-- Hebrew input rows: status on the left, right-aligned name and icon on the right. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="70dp"
-    android:layout_marginBottom="4dp"
+    android:layout_height="@dimen/glass_row_height"
+    android:layout_marginBottom="@dimen/glass_row_gap"
     android:orientation="horizontal"
     android:layoutDirection="ltr"
     android:gravity="center_vertical"

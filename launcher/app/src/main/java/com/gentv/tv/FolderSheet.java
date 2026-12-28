@@ -10,6 +10,7 @@ import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
@@ -31,6 +32,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import androidx.annotation.DimenRes;
 import androidx.annotation.NonNull;
 import androidx.collection.LruCache;
 import androidx.leanback.widget.BaseGridView;
@@ -40,6 +42,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import java.util.List;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Folder sheets in the Control Center's glass: pick a folder, name one, open one, manage one. Rows and tiles
@@ -53,7 +56,6 @@ final class FolderSheet {
         final String title;
         final String detail;
         final boolean destructive;
-        boolean checked;
         Row(Drawable icon, boolean glyph, String title, String detail, boolean destructive) {
             this.icon = icon;
             this.glyph = glyph;
@@ -77,27 +79,38 @@ final class FolderSheet {
         }
     }
 
+    static final class AppChoice {
+        final String title;
+        final Supplier<Drawable> icon;
+        boolean checked;
+
+        AppChoice(String title, Supplier<Drawable> icon, boolean checked) {
+            this.title = title;
+            this.icon = icon;
+            this.checked = checked;
+        }
+    }
+
     static final int GRID_COLUMNS = 4;
+    static final int CHOOSE_COLUMNS = 1;
     static final int GRID_WINDOW_ALIGNMENT = BaseGridView.WINDOW_ALIGN_BOTH_EDGE;
     static final float GRID_ALIGNMENT_PERCENT = 50f;
     private static final int[] FOCUSED = {android.R.attr.state_focused};
     private static final int[] IDLE = {};
-    private static final int ROW_DP = QuickSettingsGlass.ROW_HEIGHT;
     private static final int LIGHT_WIDTH_DP = 380;
-    private static final int ROW_GAP_DP = 6;
     private static final int[] TILE_FILL = {0xFF202A38, 0xFF161D28};
     /** A glyph at rest is quieter than its title; under focus both turn dark. */
     private static final int GLYPH_IDLE = 0xB3FFFFFF;
 
     private final Activity activity;
-    private final float unit;
+    private final float unit, scale;
     private final boolean motion;
     private final Typeface medium;
     private final Typeface regular;
     private final TvDialog dialog;
     private final LinearLayout sheet;
     private final Runnable style;
-    /** The light look of list(): more see-through glass, less dimming, smaller type and padding. */
+    /** The light look of list(): more see-through glass, less dimming and smaller type. */
     private final boolean light;
 
     private FolderSheet(Activity activity, int widthDp) {
@@ -108,7 +121,7 @@ final class FolderSheet {
         this.activity = activity;
         this.light = light;
         DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
-        float scale = Math.max(0.5f, Math.min(1f, (metrics.widthPixels / metrics.density - 48) / widthDp));
+        scale = Math.max(0.5f, Math.min(1f, (metrics.widthPixels / metrics.density - 48) / widthDp));
         unit = metrics.density * scale;
         Config config = Config.load(activity);
         motion = config.animations && !config.reducedMotion;
@@ -121,11 +134,8 @@ final class FolderSheet {
         // Clip to the sheet: a long list scrolls inside it instead of drawing over the actions below.
         sheet.setClipChildren(true);
         sheet.setClipToPadding(false);
-        if (light) {
-            sheet.setPadding(px(16), px(16), px(16), px(12));
-        } else {
-            sheet.setPadding(px(22), px(20), px(22), px(18));
-        }
+        int padding = dimen(R.dimen.glass_padding);
+        sheet.setPadding(padding, padding, padding, padding);
         dialog.setGlassContent(sheet);
         int available = metrics.widthPixels - px(48);
         style = () -> DialogMotion.configure(dialog, Math.min(available, px(widthDp)),
@@ -155,8 +165,8 @@ final class FolderSheet {
                 s.dialog.dismiss();
                 pick.pick(at);
             });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, s.px(ROW_DP));
-            if (index > 0) params.topMargin = s.px(ROW_GAP_DP);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, s.dimen(R.dimen.glass_row_height));
+            if (index > 0) params.topMargin = s.dimen(R.dimen.glass_row_gap);
             list.addView(row, params);
             if (first == null) first = row;
         }
@@ -165,30 +175,29 @@ final class FolderSheet {
     }
 
     /** Rows with check marks; Done hands back the rows that are checked. */
-    static Dialog choose(Activity activity, String title, String subtitle, List<Row> rows, Runnable done) {
+    static Dialog choose(Activity activity, String title, String subtitle, List<AppChoice> choices, Runnable done) {
         FolderSheet s = new FolderSheet(activity, 480);
         s.header(title, subtitle);
-        LinearLayout list = s.scrollingColumn(s.px(10), 360);
-        View first = null;
-        for (int index = 0; index < rows.size(); index++) {
-            Row row = rows.get(index);
-            View[] view = new View[1];
-            view[0] = s.row(row, () -> {
-                row.checked = !row.checked;
-                s.mark(view[0], row.checked);
-            });
-            s.mark(view[0], row.checked);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, s.px(ROW_DP));
-            if (index > 0) params.topMargin = s.px(ROW_GAP_DP);
-            list.addView(view[0], params);
-            if (first == null) first = view[0];
+        FolderGrid grid = null;
+        if (!choices.isEmpty()) {
+            grid = s.new FolderGrid(CHOOSE_COLUMNS, choices.size(), null);
+            int rowHeight = s.dimen(R.dimen.glass_row_height);
+            int gap = s.dimen(R.dimen.glass_row_gap);
+            int inset = s.px(6);
+            int maxHeight = Math.max(rowHeight + 2 * inset, Math.min(s.px(360),
+                    activity.getResources().getDisplayMetrics().heightPixels - s.px(230)));
+            ChooseRows adapter = s.new ChooseRows(choices, rowHeight);
+            s.addRecycledGrid(grid, choices.size(), rowHeight, gap, inset, maxHeight, 10, adapter, adapter::close);
         }
         Button[] buttons = s.actions(R.string.folder_cancel, R.string.folder_done, s.dialog::dismiss, () -> {
             s.dialog.dismiss();
             done.run();
         });
-        View focus = first == null ? buttons[1] : first;
-        s.show(focus);
+        if (grid != null) {
+            grid.footer = buttons[0];
+            for (Button button : buttons) button.setNextFocusUpId(grid.getId());
+        }
+        s.show(grid == null ? buttons[1] : grid);
         return s.dialog;
     }
 
@@ -222,12 +231,12 @@ final class FolderSheet {
         field.setPadding(s.px(18), 0, s.px(18), 0);
         field.setGravity(Gravity.CENTER_VERTICAL);
         QuickSettingsGlass.input(field);
-        s.sheet.addView(field, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(56), 14));
+        s.sheet.addView(field, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.dimen(R.dimen.glass_button_height), 14));
 
         // Suggestions: a remote can name a folder without the on-screen keyboard.
         LinearLayout chips = new LinearLayout(activity);
         chips.setClipChildren(false);
-        if (names.length > 0) s.sheet.addView(chips, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(38), 14));
+        if (names.length > 0) s.sheet.addView(chips, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.dimen(R.dimen.glass_button_height), 14));
         View firstChip = null;
         for (int index = 0; index < names.length; index++) {
             String name = names[index];
@@ -293,7 +302,7 @@ final class FolderSheet {
                 s.dialog.dismiss();
                 if (tipAction != null) tipAction.run();
             });
-            s.sheet.addView(suggestion, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(ROW_DP), 10));
+            s.sheet.addView(suggestion, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.dimen(R.dimen.glass_row_height), 10));
         }
         FolderGrid grid = null;
         if (apps.isEmpty()) {
@@ -302,7 +311,7 @@ final class FolderSheet {
             empty.setPadding(0, s.px(28), 0, s.px(28));
             s.sheet.addView(empty, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 10));
         } else {
-            grid = s.new FolderGrid(apps.size(), suggestion);
+            grid = s.new FolderGrid(GRID_COLUMNS, apps.size(), suggestion);
             s.addGrid(grid, apps, open, hold, shape, cornerDp);
         }
         // Nothing to manage (no manage action): no footer then.
@@ -311,7 +320,7 @@ final class FolderSheet {
             LinearLayout footer = new LinearLayout(activity);
             footer.setGravity(Gravity.CENTER);
             footer.setClipChildren(false);
-            s.sheet.addView(footer, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(QuickSettingsGlass.BUTTON_HEIGHT), 14));
+            s.sheet.addView(footer, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.dimen(R.dimen.glass_button_height), 14));
             Button button = s.pill(activity.getString(R.string.folder_manage), false, () -> {
                 s.dialog.dismiss();
                 manage.run();
@@ -335,47 +344,53 @@ final class FolderSheet {
     private void addGrid(FolderGrid grid, List<AppTile> apps, Pick open, Pick hold, int shape, int cornerDp) {
         int rowHeight = px(118), gap = px(12), inset = px(6);
         int maxHeight = Math.max(px(120), Math.min(px(330), activity.getResources().getDisplayMetrics().heightPixels - px(250)));
-        grid.setVerticalSpacing(gap);
         grid.setHorizontalSpacing(gap);
+        FolderTiles adapter = new FolderTiles(apps, open, hold, shape, cornerDp, rowHeight);
+        addRecycledGrid(grid, apps.size(), rowHeight, gap, inset, maxHeight, 16, adapter, adapter::close);
+    }
+
+    private void addRecycledGrid(FolderGrid grid, int itemCount, int rowHeight, int gap, int inset, int maxHeight,
+                                 int topDp, RecyclerView.Adapter<?> adapter, Runnable close) {
+        grid.setVerticalSpacing(gap);
         grid.setPadding(inset, inset, inset, inset);
         grid.setClipChildren(false);
         grid.setClipToPadding(false);
-        FolderTiles adapter = new FolderTiles(apps, open, hold, shape, cornerDp, rowHeight);
         grid.setAdapter(adapter);
         grid.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override public void onViewAttachedToWindow(View view) { }
-            @Override public void onViewDetachedFromWindow(View view) { adapter.close(); }
+            @Override public void onViewDetachedFromWindow(View view) { close.run(); }
         });
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
-                gridHeight(apps.size(), rowHeight, gap, inset, maxHeight));
-        params.topMargin = px(16) - inset;
+                gridHeight(grid.columns, itemCount, rowHeight, gap, inset, maxHeight));
+        params.topMargin = px(topDp) - inset;
         params.leftMargin = params.rightMargin = -inset;
         sheet.addView(grid, params);
     }
 
-    static int gridHeight(int appCount, int rowHeight, int gap, int inset, int maxHeight) {
+    static int gridHeight(int columns, int appCount, int rowHeight, int gap, int inset, int maxHeight) {
         if (appCount == 0) return 0;
-        int rows = (appCount - 1) / GRID_COLUMNS + 1;
+        int rows = (appCount - 1) / columns + 1;
         return Math.min(maxHeight, rows * rowHeight + (rows - 1) * gap + 2 * inset);
     }
 
-    static int nextGridRow(int position, int appCount) {
-        int nextRowStart = (position / GRID_COLUMNS + 1) * GRID_COLUMNS;
-        return nextRowStart >= appCount ? RecyclerView.NO_POSITION : Math.min(position + GRID_COLUMNS, appCount - 1);
+    static int nextGridRow(int columns, int position, int appCount) {
+        int nextRowStart = (position / columns + 1) * columns;
+        return nextRowStart >= appCount ? RecyclerView.NO_POSITION : Math.min(position + columns, appCount - 1);
     }
 
     private final class FolderGrid extends VerticalGridView {
-        private final int appCount;
+        private final int columns, appCount;
         private final View suggestion;
         private View footer;
 
-        FolderGrid(int appCount, View suggestion) {
+        FolderGrid(int columns, int appCount, View suggestion) {
             super(activity);
+            this.columns = columns;
             this.appCount = appCount;
             this.suggestion = suggestion;
             setId(View.generateViewId());
             if (suggestion != null) suggestion.setNextFocusDownId(getId());
-            setNumColumns(GRID_COLUMNS);
+            setNumColumns(columns);
             setFocusScrollStrategy(BaseGridView.FOCUS_SCROLL_ALIGNED);
             setWindowAlignment(GRID_WINDOW_ALIGNMENT);
             setWindowAlignmentOffsetPercent(GRID_ALIGNMENT_PERCENT);
@@ -388,12 +403,12 @@ final class FolderSheet {
             if (focused == null || focused.getParent() != this) return super.focusSearch(focused, direction);
             int position = getChildAdapterPosition(focused);
             if (position == RecyclerView.NO_POSITION) return super.focusSearch(focused, direction);
-            if (direction == View.FOCUS_UP && position < GRID_COLUMNS) return exitOrStay(focused, suggestion);
+            if (direction == View.FOCUS_UP && position < columns) return exitOrStay(focused, suggestion);
             if (direction == View.FOCUS_DOWN) {
-                int next = nextGridRow(position, appCount);
+                int next = nextGridRow(columns, position, appCount);
                 if (next == RecyclerView.NO_POSITION) return exitOrStay(focused, footer);
                 // The last row can end before this column. Leanback's pending moves stay in the same column.
-                if (next != position + GRID_COLUMNS) {
+                if (next != position + columns) {
                     View tile = getLayoutManager().findViewByPosition(next);
                     if (tile != null) return tile;
                     setSelectedPositionSmooth(next);
@@ -403,7 +418,7 @@ final class FolderSheet {
             if (direction == View.FOCUS_LEFT || direction == View.FOCUS_RIGHT) {
                 boolean forward = (direction == View.FOCUS_RIGHT) != (getLayoutDirection() == View.LAYOUT_DIRECTION_RTL);
                 int next = position + (forward ? 1 : -1);
-                if (next < 0 || next >= appCount || next / GRID_COLUMNS != position / GRID_COLUMNS) {
+                if (next < 0 || next >= appCount || next / columns != position / columns) {
                     return exitOrStay(focused, null);
                 }
                 View tile = getLayoutManager().findViewByPosition(next);
@@ -509,34 +524,127 @@ final class FolderSheet {
         return row;
     }
 
-    /** A check disc at the end of a choose row. */
-    private void mark(View row, boolean checked) {
-        LinearLayout line = (LinearLayout) row;
-        View last = line.getChildAt(line.getChildCount() - 1);
-        TextView check;
-        if (last instanceof TextView && "check".equals(last.getTag())) {
-            check = (TextView) last;
-        } else {
-            check = text("✓", 13, 0xFFFFFFFF, medium);
-            check.setTag("check");
+    private final class ChooseRows extends RecyclerView.Adapter<ChoiceHolder> {
+        private final List<AppChoice> choices;
+        private final int rowHeight;
+        private final int iconSize = px(26);
+        private final PageWorker worker = new PageWorker(Executors.newSingleThreadExecutor(
+                PageWorker.daemonThreads("folder-choice-icons")));
+        private final ListArtworkRequests<Integer, Bitmap> icons = ListArtworkRequests.local(
+                new LruCache<Integer, Bitmap>(512 * 1024) {
+                    @Override protected int sizeOf(Integer key, Bitmap bitmap) { return bitmap.getByteCount(); }
+                }, worker, new Handler(Looper.getMainLooper())::post);
+
+        ChooseRows(List<AppChoice> choices, int rowHeight) {
+            this.choices = choices;
+            this.rowHeight = rowHeight;
+        }
+
+        @NonNull @Override public ChoiceHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            ChoiceHolder holder = new ChoiceHolder(iconSize);
+            RecyclerView.LayoutParams params = ((RecyclerView) parent).getLayoutManager().generateDefaultLayoutParams();
+            params.width = ViewGroup.LayoutParams.MATCH_PARENT;
+            params.height = rowHeight;
+            holder.itemView.setLayoutParams(params);
+            focusable(holder.itemView, false, () -> {
+                int position = holder.getBindingAdapterPosition();
+                if (position == RecyclerView.NO_POSITION) return;
+                AppChoice choice = choices.get(position);
+                choice.checked = !choice.checked;
+                holder.setChecked(choice.checked);
+            });
+            return holder;
+        }
+
+        @Override public void onBindViewHolder(@NonNull ChoiceHolder holder, int position) {
+            AppChoice choice = choices.get(position);
+            holder.resetIcon();
+            holder.label.setText(choice.title);
+            holder.itemView.setContentDescription(choice.title);
+            holder.setChecked(choice.checked);
+            if (holder.itemView.getWindowToken() != null) requestIcon(holder);
+        }
+
+        @Override public void onViewAttachedToWindow(@NonNull ChoiceHolder holder) { requestIcon(holder); }
+
+        @Override public void onViewDetachedFromWindow(@NonNull ChoiceHolder holder) { holder.binding.reset(); }
+
+        @Override public void onViewRecycled(@NonNull ChoiceHolder holder) {
+            holder.resetIcon();
+            FocusBoundaryMotion.clear(holder.itemView);
+            QuickSettingsGlass.lift(holder.itemView, false, false);
+        }
+
+        @Override public int getItemCount() { return choices.size(); }
+
+        private void requestIcon(ChoiceHolder holder) {
+            int position = holder.getBindingAdapterPosition();
+            if (position == RecyclerView.NO_POSITION || holder.icon.getDrawable() != null) return;
+            Supplier<Drawable> source = choices.get(position).icon;
+            icons.load(position, holder.binding, valid -> {
+                Drawable drawable = source.get();
+                return valid.current() ? ListArtwork.render(drawable, iconSize, iconSize, false) : null;
+            });
+        }
+
+        void close() {
+            icons.close();
+            worker.close();
+        }
+    }
+
+    private final class ChoiceHolder extends RecyclerView.ViewHolder {
+        final TextView label, check;
+        final ImageView icon;
+        final ListArtworkRequests.Binding<Bitmap> binding;
+
+        ChoiceHolder(int iconSize) {
+            super(new LinearLayout(activity));
+            LinearLayout row = (LinearLayout) itemView;
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(px(12), 0, px(14), 0);
+            icon = new ImageView(activity);
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            row.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
+            binding = new ListArtworkRequests.Binding<>(icon::setImageBitmap);
+
+            label = text("", 15, QuickSettingsGlass.LIGHT, regular);
+            label.setDuplicateParentStateEnabled(true);
+            label.setTextColor(QuickSettingsGlass.ink(false));
+            label.setSingleLine(true);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, -2, 1f);
+            titleParams.setMarginStart(px(12));
+            row.addView(label, titleParams);
+
+            check = text("", 13, QuickSettingsGlass.WHITE, medium);
             check.setGravity(Gravity.CENTER);
-            check.setDuplicateParentStateEnabled(true);
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(px(24), px(24));
-            params.setMarginStart(px(12));
-            line.addView(check, params);
+            check.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            GradientDrawable selected = new GradientDrawable();
+            selected.setShape(GradientDrawable.OVAL);
+            selected.setColor(0xFF69B9F0);
+            GradientDrawable empty = new GradientDrawable();
+            empty.setShape(GradientDrawable.OVAL);
+            empty.setStroke(Math.max(1, px(1.5f)), 0xFF8A919E);
+            StateListDrawable discs = new StateListDrawable();
+            discs.addState(new int[]{android.R.attr.state_selected}, selected);
+            discs.addState(IDLE, empty);
+            check.setBackground(discs);
+            LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(px(22), px(22));
+            checkParams.setMarginStart(px(12));
+            row.addView(check, checkParams);
         }
-        GradientDrawable disc = new GradientDrawable();
-        disc.setShape(GradientDrawable.OVAL);
-        if (checked) {
-            disc.setColor(0xFF69B9F0);
-        } else {
-            disc.setColor(0x00000000);
-            // Neutral grey reads on both the quiet row and the white focused one.
-            disc.setStroke(Math.max(1, px(1.5f)), 0xFF8A919E);
+
+        void setChecked(boolean checked) {
+            itemView.setSelected(checked);
+            check.setText(checked ? "✓" : "");
         }
-        check.setBackground(disc);
-        check.setText(checked ? "✓" : "");
-        row.setSelected(checked);
+
+        void resetIcon() {
+            binding.reset();
+            icon.setImageDrawable(null);
+        }
     }
 
     private final class FolderTiles extends RecyclerView.Adapter<TileHolder> {
@@ -713,7 +821,7 @@ final class FolderSheet {
         actions.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         actions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         actions.setClipChildren(false);
-        sheet.addView(actions, margins(ViewGroup.LayoutParams.MATCH_PARENT, px(QuickSettingsGlass.BUTTON_HEIGHT), 16));
+        sheet.addView(actions, margins(ViewGroup.LayoutParams.MATCH_PARENT, dimen(R.dimen.glass_button_height), 16));
         Button cancel = pill(activity.getString(secondaryRes), false, secondary);
         actions.addView(cancel, new LinearLayout.LayoutParams(px(120), ViewGroup.LayoutParams.MATCH_PARENT));
         Button confirm = pill(activity.getString(primaryRes), true, primary == null ? () -> { } : primary);
@@ -727,8 +835,8 @@ final class FolderSheet {
 
     private Button pill(String label, boolean emphasized, Runnable action) {
         Button button = ShareCodeEntryView.button(activity, medium, label, sp(14),
-                px(QuickSettingsGlass.CONTROL_RADIUS), action);
-        button.setBackground(QuickSettingsGlass.control(unit, false, emphasized));
+                dimen(R.dimen.glass_control_radius), action);
+        button.setBackground(QuickSettingsGlass.control(activity, scale, false, emphasized));
         button.setTextColor(QuickSettingsGlass.ink(false));
         button.setOnFocusChangeListener((view, focused) -> QuickSettingsGlass.lift(view, focused, motion));
         return button;
@@ -738,7 +846,7 @@ final class FolderSheet {
         view.setFocusable(true);
         view.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(view);
-        view.setBackground(QuickSettingsGlass.control(unit, destructive, false));
+        view.setBackground(QuickSettingsGlass.control(activity, scale, destructive, false));
         view.setOnClickListener(v -> action.run());
         view.setOnFocusChangeListener((v, focused) -> QuickSettingsGlass.lift(v, focused, motion));
     }
@@ -774,7 +882,11 @@ final class FolderSheet {
     }
 
     private float sp(float value) {
-        return value * unit / activity.getResources().getDisplayMetrics().density;
+        return value * scale;
+    }
+
+    private int dimen(@DimenRes int resource) {
+        return Math.round(activity.getResources().getDimension(resource) * scale);
     }
 
     private int px(float dp) {

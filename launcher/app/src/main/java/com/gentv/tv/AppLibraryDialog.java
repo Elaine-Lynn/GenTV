@@ -137,10 +137,10 @@ final class AppLibraryDialog {
         highlight.setAlpha(1f);
     }
 
-    private GradientDrawable surface(int color, int radius) {
+    private GradientDrawable surface(int color, float radius) {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(color);
-        bg.setCornerRadius(dp(radius));
+        bg.setCornerRadius(radius);
         bg.setStroke(dp(1), 0x18FFFFFF);
         return bg;
     }
@@ -181,13 +181,13 @@ final class AppLibraryDialog {
         panel = new LinearLayout(activity);
         panel.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setPadding(dp(12), dp(8), dp(12), dp(12));
+        QuickSettingsGlass.pad(panel);
         panel.setClipChildren(false);
         panel.setClipToPadding(false);
         View decor = activity.getWindow().getDecorView();
         catalogWidth = Math.min(dp(800), Math.max(dp(200), decor.getWidth() - dp(64)));
         int width = catalogWidth;
-        int height = dp(280);
+        int height = catalogHeight();
         popup = new TvPopupWindow(panel, width, height, true);
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
@@ -216,7 +216,7 @@ final class AppLibraryDialog {
 
     private void reveal() {
         View decor = activity.getWindow().getDecorView();
-        popup.prepareGlass(panel, decor, QuickSettingsGlass.DIALOG_RADIUS);
+        popup.prepareGlass(panel, decor, R.dimen.glass_dialog_radius);
         popup.showAtLocation(decor, Gravity.CENTER, 0, 0);
         View container = panel.getRootView();
         if (container.getLayoutParams() instanceof WindowManager.LayoutParams) {
@@ -385,9 +385,13 @@ final class AppLibraryDialog {
         return activity.getString(home || okOpens ? R.string.library_hint_open : R.string.library_hint_add);
     }
 
+    private int catalogHeight() {
+        return panel.getPaddingTop() + panel.getPaddingBottom() + dp(260);
+    }
+
     private void showCatalog() {
         stopHighlight();
-        resize(catalogWidth, dp(280));
+        resize(catalogWidth, catalogHeight());
         panel.removeAllViews();
         LinearLayout header = new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -434,7 +438,8 @@ final class AppLibraryDialog {
         list.setAdapter(new Catalog());
         shelf.addView(list, new FrameLayout.LayoutParams(-1, -1));
         highlight = new View(activity);
-        highlight.setBackground(surface(0x35FFFFFF, QuickSettingsGlass.CONTROL_RADIUS));
+        highlight.setBackground(surface(0x35FFFFFF,
+                activity.getResources().getDimension(R.dimen.glass_control_radius)));
         highlight.setAlpha(0f);
         highlight.setFocusable(false);
         highlight.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -597,7 +602,7 @@ final class AppLibraryDialog {
                 panelLocation[0] + panel.getWidth(), panelLocation[1] + panel.getHeight());
         int x = Math.max(screen.left + dp(12), Math.min(location[0] + anchor.getWidth() - dp(12), screen.right - menuWidth - dp(12)));
         int y = Math.max(screen.top + dp(12), Math.min(location[1] + dp(8), screen.bottom - menuPanel.getMeasuredHeight() - dp(12)));
-        menuPanel.setBackground(QuickSettingsGlass.panelSurface(activity, QuickSettingsGlass.MENU_RADIUS));
+        menuPanel.setBackground(QuickSettingsGlass.panelSurface(activity, R.dimen.glass_menu_radius));
         menu.showAtLocation(activity.getWindow().getDecorView(), Gravity.TOP | Gravity.START, x, y);
         rows.getChildAt(0).requestFocus();
     }
@@ -737,14 +742,14 @@ final class AppLibraryDialog {
         boolean recent = !selectionMode && pick == null && LibraryApps.recent(installTimes.getOrDefault(pkg, 0L), catalogTime);
         status.setText(home ? R.string.library_on_home : recent ? R.string.library_recent : R.string.library_add_home);
         status.setVisibility(home || !(okOpens || pick != null) ? View.VISIBLE : View.INVISIBLE);
-        card.setBackground(QuickSettingsGlass.control(density, false, home));
+        card.setBackground(QuickSettingsGlass.control(activity, false, home));
         ((TextView) card.findViewById(R.id.title)).setTextColor(QuickSettingsGlass.ink(false));
         status.setTextColor(QuickSettingsGlass.ink(false));
         View check = card.findViewById(R.id.dot);
         check.getLayoutParams().width = dp(home ? 18 : 8);
         check.getLayoutParams().height = dp(home ? 18 : 8);
         if (home) check.setBackgroundResource(R.drawable.library_check);
-        else check.setBackground(surface(0xFF70D9A0, 8));
+        else check.setBackground(surface(0xFF70D9A0, dp(8)));
         check.setVisibility(home || recent ? View.VISIBLE : View.GONE);
         check.requestLayout();
     }

@@ -1,6 +1,5 @@
 package com.gentv.tv;
 
-import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -64,7 +63,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * The wallpaper tab shows shelves of 3 full 16:9 poster cards + a natural 4th-card right-edge peek with soft dark
  * fade vignette, live shelf position indicators and scoped shuffle choices; the other tab is {@link ScreensaverPage}.
  */
-public final class WallpaperGalleryActivity extends Activity {
+public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
     private static final String KEY_ACTIVE_CATALOG_ID = "wallpaper_active_catalog_id";
     private static final int TAB_WALLPAPER = 0, TAB_SCREENSAVER = 1;
     /** The room the tabs take above the first shelf, in layout units. */
@@ -1321,11 +1320,11 @@ public final class WallpaperGalleryActivity extends Activity {
 
         boolean current = id.equals(BundledWallpapers.selected(this));
         TextView use = menuOption(current ? copy("正在使用", "In use") : copy("设置为壁纸", "Set as wallpaper"), false);
-        LinearLayout.LayoutParams useLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(QuickSettingsGlass.ROW_HEIGHT));
+        LinearLayout.LayoutParams useLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, QuickSettingsGlass.size(this, R.dimen.glass_row_height));
         useLp.topMargin = dp(18);
         body.addView(use, useLp);
         TextView remove = menuOption(copy("删除文件", "Delete file"), true);
-        LinearLayout.LayoutParams removeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(QuickSettingsGlass.ROW_HEIGHT));
+        LinearLayout.LayoutParams removeLp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, QuickSettingsGlass.size(this, R.dimen.glass_row_height));
         removeLp.topMargin = dp(10);
         body.addView(remove, removeLp);
 
@@ -1395,7 +1394,7 @@ public final class WallpaperGalleryActivity extends Activity {
 
     private void pickUserWallpaper() {
         if (applying) return;
-        startActivityForResult(new Intent(this, LocalWallpaperPickerActivity.class), PICK_WALLPAPER);
+        ActivityTransitions.start(this, new Intent(this, LocalWallpaperPickerActivity.class), PICK_WALLPAPER);
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {

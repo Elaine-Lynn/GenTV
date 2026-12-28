@@ -128,16 +128,15 @@ final class DesktopFolders {
     private static void choose(Activity ctx,JSONObject snap,String key) {
         try {
             JSONObject p=snap.getJSONObject("config"),folder=p.getJSONObject("folders").getJSONObject(key);
-            JSONArray apps=snap.getJSONArray("apps");List<String> ids=new ArrayList<>();List<FolderSheet.Row> rows=new ArrayList<>();
+            JSONArray apps=snap.getJSONArray("apps");List<String> ids=new ArrayList<>();List<FolderSheet.AppChoice> rows=new ArrayList<>();
             java.util.Set<String> selected=new java.util.LinkedHashSet<>();JSONArray old=folder.getJSONArray("apps");
             for(int i=0;i<old.length();i++)selected.add(old.getString(i));
             PackageManager pm=ctx.getPackageManager();
             for(int i=0;i<apps.length();i++) {
                 JSONObject app=apps.getJSONObject(i);String id=app.getString("id");
                 if(app.getString("package").equals(ctx.getPackageName()))continue;
-                FolderSheet.Row row=new FolderSheet.Row(icon(pm,id),false,app.getString("label"),null,false);
-                row.checked=selected.contains(id);
-                ids.add(id);rows.add(row);
+                ids.add(id);
+                rows.add(new FolderSheet.AppChoice(app.getString("label"), () -> icon(pm,id), selected.contains(id)));
             }
             FolderSheet.choose(ctx,ctx.getString(R.string.desktop_folder_edit),ctx.getString(R.string.folder_choose_subtitle),rows,()->{
                 List<String> left=new ArrayList<>();

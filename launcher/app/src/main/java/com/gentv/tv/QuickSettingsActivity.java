@@ -97,10 +97,10 @@ public final class QuickSettingsActivity extends Activity {
         View glassPanel = findViewById(R.id.panel);
         glassPanel.setFocusable(false);
         CompatApi.disableDefaultFocusHighlight(glassPanel);
-        final float panelRadius = dpF(QuickSettingsGlass.DIALOG_RADIUS);
+        final float panelRadius = getResources().getDimension(R.dimen.glass_dialog_radius);
         CompatApi.roundClip(glassPanel, panelRadius);
 
-        QuickSettingsGlass.frost(glassPanel, QuickSettingsGlass.DIALOG_RADIUS, QuickSettingsGlass.homeWindow(), null);
+        QuickSettingsGlass.frost(glassPanel, R.dimen.glass_dialog_radius, QuickSettingsGlass.homeWindow(), null);
 
         if (getResources().getBoolean(R.bool.rtl_menu_bar)) {
             applyLeftEdgePosition(glassPanel);
@@ -341,7 +341,7 @@ public final class QuickSettingsActivity extends Activity {
         card.setFocusable(true);
         card.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(card);
-        card.setBackground(pillSurface(0x18FFFFFF, 0x24FFFFFF, 16));
+        card.setBackground(pillSurface(0x18FFFFFF, 0x24FFFFFF));
 
         FrameLayout badge = new FrameLayout(this);
         GradientDrawable badgeIdle = circleShape(0x18FFFFFF, 0x16FFFFFF);
@@ -395,8 +395,8 @@ public final class QuickSettingsActivity extends Activity {
         card.addView(chevron, new LinearLayout.LayoutParams(dp(15), dp(15)));
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
-        params.topMargin = dp(14);
+                ViewGroup.LayoutParams.MATCH_PARENT, QuickSettingsGlass.size(this, R.dimen.glass_row_height));
+        params.topMargin = QuickSettingsGlass.size(this, R.dimen.glass_row_gap);
         card.setLayoutParams(params);
 
         card.setOnFocusChangeListener((view, focused) -> {
@@ -413,7 +413,6 @@ public final class QuickSettingsActivity extends Activity {
             v.requestFocusFromTouch();
             ProductEvents.send(this, "quick_panel", "item", "wallpaper");
             launch(new Intent(this, WallpaperGalleryActivity.class));
-            if (animateFocus) overridePendingTransition(R.anim.gallery_enter, R.anim.gallery_panel_exit);
         });
         registerNavigation(card, card);
         return card;
@@ -429,7 +428,7 @@ public final class QuickSettingsActivity extends Activity {
         card.setFocusable(true);
         card.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(card);
-        card.setBackground(pillSurface(0x17FFFFFF, 0x1EFFFFFF, 15));
+        card.setBackground(pillSurface(0x17FFFFFF, 0x1EFFFFFF));
 
         ImageView glyph = new ImageView(this);
         glyph.setImageResource(iconRes);
@@ -448,7 +447,8 @@ public final class QuickSettingsActivity extends Activity {
         textParams.setMarginStart(dp(10));
         card.addView(title, textParams);
 
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(45), 1f);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
+                QuickSettingsGlass.size(this, R.dimen.glass_row_height), 1f);
         if (parent.getChildCount() > 0) params.setMarginStart(dp(9));
         parent.addView(card, params);
         registerNavigation(parent, card);
@@ -538,7 +538,7 @@ public final class QuickSettingsActivity extends Activity {
         item.setFocusable(true);
         item.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(item);
-        item.setBackground(pillSurface(0x00000000, 0x00000000, 12));
+        item.setBackground(pillSurface(0x00000000, 0x00000000));
 
         ImageView glyph = new ImageView(this);
         glyph.setImageResource(iconRes);
@@ -557,7 +557,8 @@ public final class QuickSettingsActivity extends Activity {
         textParams.setMarginStart(dp(9));
         item.addView(title, textParams);
 
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
+                QuickSettingsGlass.size(this, R.dimen.glass_button_height), 1f);
         if (row.getChildCount() > 0) params.setMarginStart(dp(4));
         row.addView(item, params);
         registerNavigation(row, item);
@@ -670,9 +671,13 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     private GradientDrawable roundRect(int fillColor, int borderColor, int radiusDp) {
+        return roundedPixels(fillColor, borderColor, dpF(radiusDp));
+    }
+
+    private GradientDrawable roundedPixels(int fillColor, int borderColor, float radius) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(fillColor);
-        shape.setCornerRadius(dpF(radiusDp));
+        shape.setCornerRadius(radius);
         if (borderColor != 0) {
             shape.setStroke(Math.max(1, Math.round(dpF(0.75f))), borderColor);
         }
@@ -697,11 +702,12 @@ public final class QuickSettingsActivity extends Activity {
         return shape;
     }
 
-    private StateListDrawable pillSurface(int idleFill, int idleBorder, int radiusDp) {
+    private StateListDrawable pillSurface(int idleFill, int idleBorder) {
+        float radius = getResources().getDimension(R.dimen.glass_control_radius);
         StateListDrawable states = new StateListDrawable();
-        states.addState(new int[]{android.R.attr.state_focused}, roundRect(FOCUS_WHITE, 0, radiusDp));
-        states.addState(new int[]{android.R.attr.state_pressed}, roundRect(PRESSED_WHITE, 0, radiusDp));
-        states.addState(new int[]{}, roundRect(idleFill, idleBorder, radiusDp));
+        states.addState(new int[]{android.R.attr.state_focused}, roundedPixels(FOCUS_WHITE, 0, radius));
+        states.addState(new int[]{android.R.attr.state_pressed}, roundedPixels(PRESSED_WHITE, 0, radius));
+        states.addState(new int[]{}, roundedPixels(idleFill, idleBorder, radius));
         return states;
     }
 
@@ -759,7 +765,7 @@ public final class QuickSettingsActivity extends Activity {
         ViewGroup rows = findViewById(R.id.rows);
         pageReturnFocusIndex = rows.getFocusables(View.FOCUS_FORWARD).indexOf(pageReturnFocus);
         try {
-            startActivityForResult(target, request);
+            ActivityTransitions.start(this, target, request);
         } catch (RuntimeException error) {
             awaitingPage = false;
             pageReturnFocus = null;

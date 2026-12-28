@@ -56,7 +56,8 @@ final class AboutSheet {
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setClipChildren(false);
         sheet.setClipToPadding(false);
-        sheet.setPadding(px(32), px(28), px(32), px(24));
+        int padding = dimen(R.dimen.glass_padding);
+        sheet.setPadding(padding, padding, padding, padding);
 
         sheet.addView(header());
         TextView intro = text(R.string.about_intro, 13, ShareCodeEntryView.INK_MUTED, regular);
@@ -69,7 +70,7 @@ final class AboutSheet {
         LinearLayout actions = new LinearLayout(activity);
         actions.setGravity(Gravity.CENTER);
         actions.setClipChildren(false);
-        sheet.addView(actions, margins(-1, px(QuickSettingsGlass.BUTTON_HEIGHT), 20));
+        sheet.addView(actions, margins(-1, dimen(R.dimen.glass_button_height), 20));
         Button update = action(R.string.about_check_updates, () -> {
             dialog.dismiss();
             checkUpdates.run();
@@ -146,7 +147,7 @@ final class AboutSheet {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(px(16), px(15), px(16), px(16));
-        card.setBackground(ShareCodeEntryView.surface(px(18), 0x10FFFFFF, 1, 0x17FFFFFF));
+        card.setBackground(ShareCodeEntryView.surface(dimen(R.dimen.glass_control_radius), 0x10FFFFFF, 1, 0x17FFFFFF));
 
         LinearLayout heading = new LinearLayout(activity);
         heading.setGravity(Gravity.CENTER_VERTICAL);
@@ -235,7 +236,7 @@ final class AboutSheet {
 
     private Button action(int label, Runnable run, boolean emphasized) {
         Button button = ShareCodeEntryView.button(activity, medium, activity.getString(label), size(14),
-                px(QuickSettingsGlass.CONTROL_RADIUS), run);
+                dimen(R.dimen.glass_control_radius), run);
         QuickSettingsGlass.action(button, false, emphasized);
         return button;
     }
@@ -260,6 +261,10 @@ final class AboutSheet {
 
     private float size(float sp) {
         return sp * unit / activity.getResources().getDisplayMetrics().density;
+    }
+
+    private int dimen(@androidx.annotation.DimenRes int resource) {
+        return Math.round(size(activity.getResources().getDimension(resource)));
     }
 
     private int px(float dp) {

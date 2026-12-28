@@ -83,7 +83,7 @@ final class OpenOnStartDialog {
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setClipChildren(false);
         sheet.setClipToPadding(false);
-        sheet.setPadding(dp(22), dp(22), dp(22), dp(16));
+        QuickSettingsGlass.pad(sheet);
 
         sheet.addView(header());
 
@@ -174,7 +174,7 @@ final class OpenOnStartDialog {
         list.addItemDecoration(new RecyclerView.ItemDecoration() {
             @Override public void getItemOffsets(@NonNull android.graphics.Rect out, @NonNull View view,
                                                  @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
-                out.top = parent.getChildViewHolder(view).getItemViewType() == APP ? dp(8) : 0;
+                out.top = parent.getChildViewHolder(view).getItemViewType() == APP ? QuickSettingsGlass.size(activity, R.dimen.glass_row_gap) : 0;
             }
         });
         list.setAdapter(new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -234,12 +234,12 @@ final class OpenOnStartDialog {
     private int listHeight(PickerItems items, int sheetWidth) {
         int max = Math.round(activity.getResources().getDisplayMetrics().heightPixels * .58f);
         TextView heading = section(items.apps.size());
-        heading.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, sheetWidth - 2 * dp(22)),
+        heading.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, sheetWidth - 2 * QuickSettingsGlass.size(activity, R.dimen.glass_padding)),
                 View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
         int label = lineHeight(14.5f, medium), note = lineHeight(11.5f, regular);
-        int plain = Math.max(dp(QuickSettingsGlass.ROW_HEIGHT), Math.max(dp(32), label) + 2 * dp(8));
-        int withNote = Math.max(dp(QuickSettingsGlass.ROW_HEIGHT), Math.max(dp(32), label + note) + 2 * dp(8));
-        int height = 2 * dp(6) + heading.getMeasuredHeight() + withNote + items.apps.size() * (plain + dp(8));
+        int plain = Math.max(QuickSettingsGlass.size(activity, R.dimen.glass_row_height), Math.max(dp(32), label) + 2 * dp(6));
+        int withNote = Math.max(QuickSettingsGlass.size(activity, R.dimen.glass_row_height), Math.max(dp(32), label + note) + 2 * dp(6));
+        int height = 2 * dp(6) + heading.getMeasuredHeight() + withNote + items.apps.size() * (plain + QuickSettingsGlass.size(activity, R.dimen.glass_row_gap));
         if (items.initialPosition != OFF) height += withNote - plain;
         return Math.min(max, height);
     }
@@ -272,8 +272,8 @@ final class OpenOnStartDialog {
         private final ImageView icon;
         private final TextView name, subtitle;
         private final QuickSettingsGlass.SelectionMark mark;
-        private final StateListDrawable checkedFill = QuickSettingsGlass.control(density, false, true);
-        private final StateListDrawable plainFill = QuickSettingsGlass.control(density, false, false);
+        private final StateListDrawable checkedFill = QuickSettingsGlass.control(activity, false, true);
+        private final StateListDrawable plainFill = QuickSettingsGlass.control(activity, false, false);
         private final ListArtworkRequests.Binding<Bitmap> binding;
         private Choice choice;
         private boolean iconReady;
@@ -284,8 +284,8 @@ final class OpenOnStartDialog {
             this.off = off;
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(dp(QuickSettingsGlass.ROW_HEIGHT));
-            row.setPadding(dp(10), dp(8), dp(14), dp(8));
+            row.setMinimumHeight(QuickSettingsGlass.size(activity, R.dimen.glass_row_height));
+            row.setPadding(dp(10), dp(6), dp(14), dp(6));
             row.setFocusable(true);
             row.setClickable(true);
             CompatApi.disableDefaultFocusHighlight(row);
