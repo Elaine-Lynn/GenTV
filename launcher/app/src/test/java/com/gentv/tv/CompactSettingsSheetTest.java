@@ -61,17 +61,23 @@ public class CompactSettingsSheetTest {
         assertEquals(CompactSettingsSheet.Tone.AMBER, DesktopGuardDialog.bannerTone(DesktopGuardState.Status.OFF));
     }
 
-    @Test public void switchUsesMonochromeStatesAndMirrorsItsThumbForRtl() {
+    @Test public void switchUsesGreenWhenOnAndFocusSpecificGraysWhenOff() {
+        assertEquals(0xFF2FC66B, GuardToggleButton.trackColor(true, false));
+        assertEquals(0xFFFFFFFF, GuardToggleButton.thumbColor(true, false));
+        assertEquals(0xFF2FC66B, GuardToggleButton.trackColor(true, true));
+        assertEquals(0xFFFFFFFF, GuardToggleButton.thumbColor(true, true));
+
+        assertEquals(0x38FFFFFF, GuardToggleButton.trackColor(false, false));
+        assertEquals(0x26FFFFFF, GuardToggleButton.trackStrokeColor(false));
+        assertEquals(0xD8FFFFFF, GuardToggleButton.thumbColor(false, false));
+        assertEquals(0xFFD1D7E2, GuardToggleButton.trackColor(false, true));
+        assertEquals(0x1A000000, GuardToggleButton.trackStrokeColor(true));
+        assertEquals(0xFFFFFFFF, GuardToggleButton.thumbColor(false, true));
+    }
+
+    @Test public void switchKeepsItsSizeAndMirrorsItsThumbForRtl() {
         assertEquals(36, GuardToggleButton.WIDTH_DP);
         assertEquals(20, GuardToggleButton.HEIGHT_DP);
-        assertEquals(QuickSettingsGlass.LIGHT, GuardToggleButton.trackColor(true, false));
-        assertEquals(QuickSettingsGlass.DARK, GuardToggleButton.thumbColor(true, false));
-        assertEquals(0x36FFFFFF, GuardToggleButton.trackColor(false, false));
-        assertEquals(0xFFC5CAD3, GuardToggleButton.thumbColor(false, false));
-        assertEquals(QuickSettingsGlass.DARK, GuardToggleButton.trackColor(true, true));
-        assertEquals(QuickSettingsGlass.LIGHT, GuardToggleButton.thumbColor(true, true));
-        assertEquals(0xFFC5CBD2, GuardToggleButton.trackColor(false, true));
-        assertEquals(QuickSettingsGlass.DARK, GuardToggleButton.thumbColor(false, true));
         assertEquals(0f, GuardToggleButton.thumbPosition(0f, false), 0f);
         assertEquals(1f, GuardToggleButton.thumbPosition(1f, false), 0f);
         assertEquals(1f, GuardToggleButton.thumbPosition(0f, true), 0f);
