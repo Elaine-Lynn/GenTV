@@ -42,6 +42,10 @@ import java.util.concurrent.Executors;
  * Focus turns a row white like the control center's tiles; OK saves at once, Back leaves the choice as it was.
  */
 final class OpenOnStartDialog {
+    static final float TITLE_SP = 17.5f;
+    static final int ROW_DP = 52;
+    private static final int ROW_GAP_DP = 8;
+    private static final int ROW_VERTICAL_PADDING_DP = 8;
     private static final int INK = 0xFFF5F7FA;
     private static final int INK_DARK = 0xFF121418;
     private static final int INK_SOFT = 0x99FFFFFF;
@@ -83,14 +87,15 @@ final class OpenOnStartDialog {
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setClipChildren(false);
         sheet.setClipToPadding(false);
-        QuickSettingsGlass.pad(sheet);
+        sheet.setPadding(dp(22), dp(22), dp(22), dp(16));
 
         sheet.addView(header());
 
         int available = activity.getResources().getDisplayMetrics().widthPixels - dp(48);
         int width = Math.min(available, dp(440));
         VerticalGridView list = pickerList(items);
-        LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(-1, listHeight(items, width));
+        int contentWidth = width - sheet.getPaddingLeft() - sheet.getPaddingRight();
+        LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(-1, listHeight(items, contentWidth));
         listParams.topMargin = dp(14);
         listParams.leftMargin = listParams.rightMargin = -dp(4);
         sheet.addView(list, listParams);
@@ -174,7 +179,7 @@ final class OpenOnStartDialog {
         list.addItemDecoration(new RecyclerView.ItemDecoration() {
             @Override public void getItemOffsets(@NonNull android.graphics.Rect out, @NonNull View view,
                                                  @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
-                out.top = parent.getChildViewHolder(view).getItemViewType() == APP ? QuickSettingsGlass.size(activity, R.dimen.glass_item_gap) : 0;
+                out.top = parent.getChildViewHolder(view).getItemViewType() == APP ? dp(ROW_GAP_DP) : 0;
             }
         });
         list.setAdapter(new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
@@ -231,15 +236,16 @@ final class OpenOnStartDialog {
         return section;
     }
 
-    private int listHeight(PickerItems items, int sheetWidth) {
+    private int listHeight(PickerItems items, int contentWidth) {
         int max = Math.round(activity.getResources().getDisplayMetrics().heightPixels * .58f);
         TextView heading = section(items.apps.size());
-        heading.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, sheetWidth - 2 * QuickSettingsGlass.size(activity, R.dimen.glass_panel_padding)),
+        heading.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, contentWidth),
                 View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
         int label = lineHeight(14.5f, medium), note = lineHeight(11.5f, regular);
-        int plain = Math.max(QuickSettingsGlass.size(activity, R.dimen.glass_row_height), Math.max(dp(32), label) + 2 * dp(6));
-        int withNote = Math.max(QuickSettingsGlass.size(activity, R.dimen.glass_row_height), Math.max(dp(32), label + note) + 2 * dp(6));
-        int height = 2 * dp(6) + heading.getMeasuredHeight() + withNote + items.apps.size() * (plain + QuickSettingsGlass.size(activity, R.dimen.glass_item_gap));
+        int verticalPadding = 2 * dp(ROW_VERTICAL_PADDING_DP);
+        int plain = Math.max(dp(ROW_DP), Math.max(dp(32), label) + verticalPadding);
+        int withNote = Math.max(dp(ROW_DP), Math.max(dp(32), label + note) + verticalPadding);
+        int height = 2 * dp(6) + heading.getMeasuredHeight() + withNote + items.apps.size() * (plain + dp(ROW_GAP_DP));
         if (items.initialPosition != OFF) height += withNote - plain;
         return Math.min(max, height);
     }
@@ -256,10 +262,10 @@ final class OpenOnStartDialog {
     private View header() {
         LinearLayout words = new LinearLayout(activity);
         words.setOrientation(LinearLayout.VERTICAL);
-        words.addView(text(activity.getString(R.string.open_on_start_title), 22f, QuickSettingsGlass.WHITE, medium));
+        words.addView(text(activity.getString(R.string.open_on_start_title), TITLE_SP, QuickSettingsGlass.WHITE, medium));
         TextView hint = text(activity.getString(R.string.open_on_start_hint), 12.5f, INK_SOFT, regular);
         LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
-        hintParams.topMargin = dp(4);
+        hintParams.topMargin = dp(2);
         words.addView(hint, hintParams);
         return words;
     }
@@ -284,8 +290,8 @@ final class OpenOnStartDialog {
             this.off = off;
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(QuickSettingsGlass.size(activity, R.dimen.glass_row_height));
-            row.setPadding(dp(10), dp(6), dp(14), dp(6));
+            row.setMinimumHeight(dp(ROW_DP));
+            row.setPadding(dp(10), dp(ROW_VERTICAL_PADDING_DP), dp(14), dp(ROW_VERTICAL_PADDING_DP));
             row.setFocusable(true);
             row.setClickable(true);
             CompatApi.disableDefaultFocusHighlight(row);

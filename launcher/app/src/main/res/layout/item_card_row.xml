@@ -4,12 +4,11 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:minHeight="@dimen/glass_row_height"
+    android:minHeight="42dp"
     android:paddingStart="12dp"
     android:paddingEnd="12dp"
     android:paddingTop="4dp"
     android:paddingBottom="4dp"
-    android:layout_marginBottom="@dimen/glass_item_gap"
     android:focusable="true"
     android:clickable="true">
 

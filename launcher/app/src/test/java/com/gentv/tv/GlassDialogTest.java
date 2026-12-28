@@ -1,6 +1,7 @@
 package com.gentv.tv;
 
 import org.junit.Test;
+import org.w3c.dom.Document;
 import org.w3c.dom.Element;
 import org.w3c.dom.NodeList;
 
@@ -17,6 +18,8 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class GlassDialogTest {
+    private static final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
+
     @Test public void blurChoosesNativeOnlyForAnEnabledWindowSurface() {
         for (int sdk = 17; sdk <= 20; sdk++) {
             assertEquals(DialogBlur.GLASS, DialogBlur.mode(sdk, false, true, true, false));
@@ -124,6 +127,66 @@ public class GlassDialogTest {
         assertEquals(-1, GlassOptionsDialog.initialPosition(-1, 0));
     }
 
+    @Test public void defaultAndShareCodePromptsUseCompactDimensions() {
+        assertEquals(380, GlassInfoDialog.Size.STANDARD.widthDp);
+        assertEquals(42, GlassInfoDialog.Size.STANDARD.actionHeightDp);
+        assertEquals(320, GlassInfoDialog.Size.COMPACT.widthDp);
+        assertEquals(36, GlassInfoDialog.Size.COMPACT.actionHeightDp);
+        assertEquals(17.5f, GlassInfoDialog.TITLE_SP, 0f);
+        assertEquals(13.5f, GlassInfoDialog.BODY_SP, 0f);
+        assertEquals(14f, GlassInfoDialog.ACTION_SP, 0f);
+        assertEquals(17.5f, OpenOnStartDialog.TITLE_SP, 0f);
+        assertEquals(52, OpenOnStartDialog.ROW_DP);
+        assertEquals(280, AppLibraryDialog.CATALOG_HEIGHT_DP);
+        assertEquals(340, WallpaperGalleryActivity.USER_MENU_WIDTH_DP);
+    }
+
+    @Test public void optionsViewportFitsShortAndWrappedListsAndCapsLongLists() {
+        assertEquals(520, GlassOptionsDialog.WIDTH_DP);
+        assertEquals(21, GlassOptionsDialog.TITLE_SP);
+        assertEquals(16, GlassOptionsDialog.LABEL_SP);
+        assertEquals(16, GlassOptionsDialog.LIST_TOP_DP);
+        int inset = GlassOptionsDialog.LIST_INSET_DP;
+        int gap = GlassOptionsDialog.ROW_GAP_DP;
+        int cap = GlassOptionsDialog.MAX_LIST_HEIGHT_DP;
+        int row = GlassOptionsDialog.ROW_DP;
+        assertEquals(6, gap);
+        assertEquals(0, GlassOptionsDialog.listHeight(0, inset, gap, cap, i -> row));
+        assertEquals(58, GlassOptionsDialog.listHeight(1, inset, gap, cap, i -> row));
+        assertEquals(126, GlassOptionsDialog.listHeight(2, inset, gap, cap, i -> i == 0 ? row : 62));
+        assertEquals(340, GlassOptionsDialog.listHeight(10, inset, gap, cap, i -> row));
+    }
+
+    @Test public void popupLayoutsKeepCompactInsetsAndRowsInBothDirections() throws Exception {
+        Document inputs = layout("layout/popup_inputs.xml");
+        Document cards = layout("layout/popup_cards.xml");
+        for (Document popup : new Document[]{inputs, cards}) {
+            assertEquals("6dp", attr(popup.getDocumentElement(), "padding"));
+            assertEquals("", attr(byId(popup, "rows"), "padding"));
+        }
+        assertEquals("11sp", attr((Element) cards.getElementsByTagName("TextView").item(0), "textSize"));
+        for (String directory : new String[]{"layout", "layout-iw"}) {
+            Document input = layout(directory + "/item_input.xml");
+            assertEquals("42dp", attr(input.getDocumentElement(), "layout_height"));
+            assertEquals("", attr(input.getDocumentElement(), "layout_marginBottom"));
+            assertEquals("true", attr(byId(input, "title"), "singleLine"));
+        }
+        Element card = layout("layout/item_card_row.xml").getDocumentElement();
+        assertEquals("42dp", attr(card, "minHeight"));
+        assertEquals("", attr(card, "layout_marginBottom"));
+    }
+
+    @Test public void sharedDownloadLayoutRestoresInsetsTitleAndCancelHeight() throws Exception {
+        Document download = layout("layout/share_code_download_dialog.xml");
+        Element panel = download.getDocumentElement();
+        assertEquals("26dp", attr(panel, "paddingStart"));
+        assertEquals("28dp", attr(panel, "paddingTop"));
+        assertEquals("26dp", attr(panel, "paddingEnd"));
+        assertEquals("24dp", attr(panel, "paddingBottom"));
+        assertEquals("17sp", attr(byId(download, "share_download_name"), "textSize"));
+        assertEquals("38dp", attr(byId(download, "share_download_cancel"), "layout_height"));
+    }
+
     @Test public void glassTokensScaleFromTheTvDesignTo1080p() throws Exception {
         NodeList values = DocumentBuilderFactory.newInstance().newDocumentBuilder()
                 .parse(new File("src/main/res/values/glass_dimensions.xml")).getElementsByTagName("dimen");
@@ -143,8 +206,6 @@ public class GlassDialogTest {
         assertEquals(69, Math.round(dp.get("glass_row_height") * density));
         assertEquals(12, Math.round(dp.get("glass_item_gap") * density));
         assertEquals(63, Math.round(dp.get("glass_button_height") * density));
-        float sixRows = 6 * dp.get("glass_row_height") + 5 * dp.get("glass_item_gap");
-        assertEquals(356f, sixRows + 2 * dp.get("glass_panel_padding"), 0f);
         assertEquals(1.5f, QuickSettingsGlass.RIM_PX, 0f);
         assertEquals(1.02f, QuickSettingsGlass.FOCUS_SCALE, 0f);
         assertEquals(0xFFFFFFFF, QuickSettingsGlass.WHITE);
@@ -168,5 +229,24 @@ public class GlassDialogTest {
         DisplayBacklight.Panel projector = new DisplayBacklight.Panel(0, 9, 10, level -> true);
         assertEquals(9, projector.sliderProgress());
         assertEquals(0, projector.levelAt(0));
+    }
+
+    private static Document layout(String path) throws Exception {
+        DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+        factory.setNamespaceAware(true);
+        return factory.newDocumentBuilder().parse(new File("src/main/res", path));
+    }
+
+    private static String attr(Element element, String name) {
+        return element.getAttributeNS(ANDROID_NS, name);
+    }
+
+    private static Element byId(Document document, String id) {
+        NodeList elements = document.getElementsByTagName("*");
+        for (int i = 0; i < elements.getLength(); i++) {
+            Element element = (Element) elements.item(i);
+            if (attr(element, "id").equals("@+id/" + id)) return element;
+        }
+        throw new AssertionError("Missing view: " + id);
     }
 }

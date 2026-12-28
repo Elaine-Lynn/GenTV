@@ -2,6 +2,7 @@ package com.gentv.tv;
 
 import android.app.Activity;
 import android.app.Dialog;
+import android.view.View;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.view.Window;
@@ -12,9 +13,19 @@ import androidx.annotation.NonNull;
 import androidx.leanback.widget.VerticalGridView;
 import androidx.recyclerview.widget.RecyclerView;
 
+import java.util.function.IntUnaryOperator;
+
 /** TV single-choice and action lists share the same bounded, D-pad scrollable sheet. */
 final class GlassOptionsDialog {
     interface Pick { void select(int position); }
+    static final int WIDTH_DP = 520;
+    static final int TITLE_SP = 21;
+    static final int LABEL_SP = 16;
+    static final int ROW_DP = 50;
+    static final int ROW_GAP_DP = 6;
+    static final int LIST_INSET_DP = 4;
+    static final int LIST_TOP_DP = 16;
+    static final int MAX_LIST_HEIGHT_DP = 340;
     private static final int NONE = -1;
 
     private GlassOptionsDialog() { }
@@ -35,19 +46,28 @@ final class GlassOptionsDialog {
         return size == 0 ? NONE : checked >= 0 && checked < size ? checked : 0;
     }
 
+    static int listHeight(int count, int inset, int gap, int cap, IntUnaryOperator measureRow) {
+        if (count == 0) return 0;
+        int height = 2 * inset;
+        for (int i = 0; i < count && height < cap; i++) {
+            height += (i == 0 ? 0 : gap) + measureRow.applyAsInt(i);
+        }
+        return Math.min(cap, height);
+    }
+
     private static Dialog build(Activity host, CharSequence title, String[] choices, int checked,
                                 boolean radio, int destructive, Pick selected) {
         TvDialog dialog = new TvDialog(host);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout card = new LinearLayout(host);
         card.setOrientation(LinearLayout.VERTICAL);
-        QuickSettingsGlass.pad(card);
+        int panelInset = dp(host, 22);
+        card.setPadding(panelInset, panelInset, panelInset, dp(host, 18));
         card.setClipChildren(false);
         card.setClipToPadding(false);
         TextView heading = new TextView(host);
         heading.setText(title);
-        heading.setTextSize(20);
-        heading.setIncludeFontPadding(false);
+        heading.setTextSize(TITLE_SP);
         heading.setTextColor(QuickSettingsGlass.WHITE);
         heading.setTypeface(UiFont.get(host, R.string.font_medium));
         card.addView(heading, new LinearLayout.LayoutParams(-1, -2));
@@ -55,17 +75,29 @@ final class GlassOptionsDialog {
         list.setNumColumns(1);
         list.setClipChildren(false);
         list.setClipToPadding(false);
-        list.setPadding(dp(host, 5), dp(host, 4), dp(host, 5), dp(host, 4));
-        int gap = QuickSettingsGlass.size(host, R.dimen.glass_item_gap);
+        int inset = dp(host, LIST_INSET_DP);
+        list.setPadding(inset, inset, inset, inset);
+        int gap = dp(host, ROW_GAP_DP);
         list.setVerticalSpacing(gap);
         list.setItemAnimator(null);
         boolean motion = QuickSettingsGlass.motion(host);
-        int available = Math.max(dp(host, 80), host.getResources().getDisplayMetrics().heightPixels - dp(host, 170));
-        int rowHeight = QuickSettingsGlass.size(host, R.dimen.glass_row_height);
-        int fullHeight = rowHeight * choices.length + gap * Math.max(0, choices.length - 1)
-                + list.getPaddingTop() + list.getPaddingBottom();
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, Math.min(available, fullHeight));
-        params.topMargin = dp(host, 2);
+        int width = Math.min(dp(host, WIDTH_DP), host.getResources().getDisplayMetrics().widthPixels - dp(host, 48));
+        int available = Math.max(dp(host, 60), host.getResources().getDisplayMetrics().heightPixels - dp(host, 170));
+        int cap = Math.min(available, dp(host, MAX_LIST_HEIGHT_DP));
+        int height = 0;
+        if (choices.length > 0) {
+            // A translated label can wrap. Measure with the same padding and mark as the visible rows.
+            Holder sample = new Holder(host, radio, false, false);
+            int rowWidth = View.MeasureSpec.makeMeasureSpec(Math.max(1, width - 2 * (panelInset + inset)),
+                    View.MeasureSpec.EXACTLY);
+            height = listHeight(choices.length, inset, gap, cap, index -> {
+                sample.label.setText(choices[index]);
+                sample.row.measure(rowWidth, View.MeasureSpec.UNSPECIFIED);
+                return sample.row.getMeasuredHeight();
+            });
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, height);
+        if (choices.length > 0) params.topMargin = dp(host, LIST_TOP_DP);
         card.addView(list, params);
         list.setAdapter(new RecyclerView.Adapter<Holder>() {
             @NonNull @Override public Holder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
@@ -88,8 +120,7 @@ final class GlassOptionsDialog {
             @Override public int getItemCount() { return choices.length; }
         });
         dialog.setGlassContent(card);
-        DialogMotion.configure(dialog,
-                Math.min(dp(host, 460), host.getResources().getDisplayMetrics().widthPixels - dp(host, 48)), -2, .58f);
+        DialogMotion.configure(dialog, width, -2, .58f);
         dialog.setOnShowListener(ignored -> {
             int initial = initialPosition(checked, choices.length);
             if (initial != NONE) {
@@ -109,13 +140,14 @@ final class GlassOptionsDialog {
             super(new LinearLayout(host));
             row = (LinearLayout) itemView;
             row.setLayoutParams(new RecyclerView.LayoutParams(-1, -2));
-            row.setMinimumHeight(QuickSettingsGlass.size(host, R.dimen.glass_row_height));
+            row.setMinimumHeight(dp(host, ROW_DP));
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(host, 14), dp(host, 6), dp(host, 14), dp(host, 6));
+            int horizontal = dp(host, 16), vertical = dp(host, 10);
+            row.setPadding(horizontal, vertical, horizontal, vertical);
             row.setFocusable(true);
             row.setClickable(true);
             label = new TextView(host);
-            label.setTextSize(16);
+            label.setTextSize(LABEL_SP);
             label.setTypeface(UiFont.get(host, R.string.font_regular));
             label.setTextColor(QuickSettingsGlass.ink(destructive));
             label.setDuplicateParentStateEnabled(true);

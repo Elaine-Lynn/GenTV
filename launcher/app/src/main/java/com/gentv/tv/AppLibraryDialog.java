@@ -55,6 +55,7 @@ import java.util.function.Predicate;
 
 /** On-demand installed-app picker with a glass shelf and an anchored action menu. */
 final class AppLibraryDialog {
+    static final int CATALOG_HEIGHT_DP = 280;
     /**
      * The catalogue, the labels and the icons load here, off the UI thread: each label and icon opens the app's
      * resources, and on a TCL G09 that froze Home for 60-140 ms (2 to 4 janky frames) every time the library opened.
@@ -206,13 +207,13 @@ final class AppLibraryDialog {
         panel = new LinearLayout(activity);
         panel.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         panel.setOrientation(LinearLayout.VERTICAL);
-        QuickSettingsGlass.pad(panel);
+        panel.setPadding(dp(12), dp(8), dp(12), dp(12));
         panel.setClipChildren(false);
         panel.setClipToPadding(false);
         View decor = activity.getWindow().getDecorView();
         catalogWidth = Math.min(dp(800), Math.max(dp(200), decor.getWidth() - dp(64)));
         int width = catalogWidth;
-        int height = catalogHeight();
+        int height = dp(CATALOG_HEIGHT_DP);
         popup = new TvPopupWindow(panel, width, height, true);
         popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
         popup.setOutsideTouchable(true);
@@ -459,13 +460,9 @@ final class AppLibraryDialog {
         return activity.getString(home || okOpens ? R.string.library_hint_open : R.string.library_hint_add);
     }
 
-    private int catalogHeight() {
-        return panel.getPaddingTop() + panel.getPaddingBottom() + dp(260);
-    }
-
     private void showCatalog() {
         stopHighlight();
-        resize(catalogWidth, catalogHeight());
+        resize(catalogWidth, dp(CATALOG_HEIGHT_DP));
         panel.removeAllViews();
         LinearLayout header = new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);

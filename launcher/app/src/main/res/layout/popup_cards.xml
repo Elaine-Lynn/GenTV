@@ -6,7 +6,7 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:background="@drawable/glass_panel"
-    android:padding="@dimen/glass_panel_padding"
+    android:padding="6dp"
     android:elevation="12dp">
 
     <TextView
@@ -18,7 +18,7 @@
         android:paddingBottom="6dp"
         android:text="@string/module_cards"
         android:textColor="#F5F7FA"
-        android:textSize="20sp"
+        android:textSize="11sp"
         android:fontFamily="@string/font_medium"
         android:letterSpacing="0.01" />
 
@@ -35,7 +35,6 @@
             android:layout_height="wrap_content"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:orientation="vertical"
-            android:padding="4dp" />
+            android:orientation="vertical" />
     </ScrollView>
 </LinearLayout>

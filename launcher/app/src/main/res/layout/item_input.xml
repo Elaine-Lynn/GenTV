@@ -1,15 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="wrap_content"
-    android:minHeight="@dimen/glass_row_height"
-    android:layout_marginBottom="@dimen/glass_item_gap"
+    android:layout_height="42dp"
     android:orientation="horizontal"
     android:gravity="center_vertical"
     android:paddingStart="12dp"
     android:paddingEnd="12dp"
-    android:paddingTop="3dp"
-    android:paddingBottom="3dp"
     android:focusable="true"
     android:clickable="true">
 
@@ -31,7 +27,7 @@
         android:duplicateParentState="true"
         android:textSize="15sp"
         android:fontFamily="@string/font_medium"
-        android:maxLines="2"
+        android:singleLine="true"
         android:ellipsize="end" />
 
     <View

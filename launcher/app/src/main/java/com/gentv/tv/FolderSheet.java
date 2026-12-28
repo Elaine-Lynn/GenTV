@@ -98,7 +98,19 @@ final class FolderSheet {
     static final float GRID_ALIGNMENT_PERCENT = 50f;
     private static final int[] FOCUSED = {android.R.attr.state_focused};
     private static final int[] IDLE = {};
-    private static final int LIGHT_WIDTH_DP = 380;
+    static final int LIGHT_WIDTH_DP = 320;
+    static final int LIGHT_ROW_DP = 40;
+    static final int ROW_DP = 46;
+    static final int ROW_GAP_DP = 2;
+    static final int LIGHT_LIST_TOP_DP = 8;
+    static final int ACTION_HEIGHT_DP = 40;
+    static final int NAME_FIELD_HEIGHT_DP = 48;
+    static final int SUGGESTION_HEIGHT_DP = 38;
+    static final int MANAGE_HEIGHT_DP = 38;
+    static final float LIGHT_TITLE_SP = 15f;
+    static final float TITLE_SP = 17f;
+    static final float LIGHT_ROW_SP = 15f;
+    static final float ROW_SP = 14.5f;
     private static final int[] TILE_FILL = {0xFF202A38, 0xFF161D28};
     /** A glyph at rest is quieter than its title; under focus both turn dark. */
     private static final int GLYPH_IDLE = 0xB3FFFFFF;
@@ -136,8 +148,8 @@ final class FolderSheet {
         // Clip to the sheet: a long list scrolls inside it instead of drawing over the actions below.
         sheet.setClipChildren(true);
         sheet.setClipToPadding(false);
-        int padding = dimen(R.dimen.glass_panel_padding);
-        sheet.setPadding(padding, padding, padding, padding);
+        if (light) sheet.setPadding(px(16), px(16), px(16), px(12));
+        else sheet.setPadding(px(22), px(20), px(22), px(18));
         dialog.setGlassContent(sheet);
         width = Math.min(metrics.widthPixels - px(48), px(widthDp));
         style = () -> DialogMotion.configure(dialog, width,
@@ -167,11 +179,13 @@ final class FolderSheet {
         DisplayMetrics metrics = activity.getResources().getDisplayMetrics();
         int widthSpec = View.MeasureSpec.makeMeasureSpec(s.width, View.MeasureSpec.EXACTLY);
         s.sheet.measure(widthSpec, View.MeasureSpec.UNSPECIFIED);
-        int listTop = s.px(4) - s.px(6);
+        int inset = s.px(6);
+        int listTop = s.px(LIGHT_LIST_TOP_DP) - inset;
+        int rowHeight = s.px(LIGHT_ROW_DP);
         int maxHeight = Math.max(s.px(120), Math.min(s.px(420), metrics.heightPixels - s.px(250)));
         int room = safeBottom - safeTop - s.sheet.getMeasuredHeight() - listTop;
         // Leave enough room to read and focus at least one action before constraining the viewport.
-        boolean keepClear = room >= s.dimen(R.dimen.glass_row_height) + 2 * s.px(6)
+        boolean keepClear = room >= rowHeight + 2 * inset
                 && (safeTop > 0 || safeBottom < metrics.heightPixels);
         if (keepClear) maxHeight = Math.min(maxHeight, room);
         LinearLayout list = s.scrollingColumn(listTop, maxHeight);
@@ -183,8 +197,8 @@ final class FolderSheet {
                 pick.pick(at);
             });
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            if (index > 0) params.topMargin = s.dimen(R.dimen.glass_item_gap);
+                    ViewGroup.LayoutParams.MATCH_PARENT, rowHeight);
+            if (index > 0) params.topMargin = s.px(ROW_GAP_DP);
             list.addView(row, params);
             if (first == null) first = row;
         }
@@ -212,11 +226,11 @@ final class FolderSheet {
         FolderGrid grid = null;
         if (!choices.isEmpty()) {
             grid = s.new FolderGrid(CHOOSE_COLUMNS, choices.size(), null);
-            int rowHeight = s.dimen(R.dimen.glass_row_height);
-            int gap = s.dimen(R.dimen.glass_item_gap);
+            int rowHeight = s.px(ROW_DP);
+            int gap = s.px(ROW_GAP_DP);
             int inset = s.px(6);
-            int maxHeight = Math.max(rowHeight + 2 * inset, Math.min(s.px(360),
-                    activity.getResources().getDisplayMetrics().heightPixels - s.px(230)));
+            int maxHeight = Math.max(s.px(120), Math.min(s.px(360),
+                    activity.getResources().getDisplayMetrics().heightPixels - s.px(250)));
             ChooseRows adapter = s.new ChooseRows(choices, rowHeight);
             s.addRecycledGrid(grid, choices.size(), rowHeight, gap, inset, maxHeight, 10, adapter, adapter::close);
         }
@@ -262,12 +276,12 @@ final class FolderSheet {
         field.setPadding(s.px(18), 0, s.px(18), 0);
         field.setGravity(Gravity.CENTER_VERTICAL);
         QuickSettingsGlass.input(field);
-        s.sheet.addView(field, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.dimen(R.dimen.glass_button_height), 14));
+        s.sheet.addView(field, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(NAME_FIELD_HEIGHT_DP), 14));
 
         // Suggestions: a remote can name a folder without the on-screen keyboard.
         LinearLayout chips = new LinearLayout(activity);
         chips.setClipChildren(false);
-        if (names.length > 0) s.sheet.addView(chips, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.dimen(R.dimen.glass_button_height), 14));
+        if (names.length > 0) s.sheet.addView(chips, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(SUGGESTION_HEIGHT_DP), 14));
         View firstChip = null;
         for (int index = 0; index < names.length; index++) {
             String name = names[index];
@@ -333,7 +347,7 @@ final class FolderSheet {
                 s.dialog.dismiss();
                 if (tipAction != null) tipAction.run();
             });
-            s.sheet.addView(suggestion, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 10));
+            s.sheet.addView(suggestion, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(ROW_DP), 10));
         }
         FolderGrid grid = null;
         if (apps.isEmpty()) {
@@ -351,7 +365,7 @@ final class FolderSheet {
             LinearLayout footer = new LinearLayout(activity);
             footer.setGravity(Gravity.CENTER);
             footer.setClipChildren(false);
-            s.sheet.addView(footer, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.dimen(R.dimen.glass_button_height), 14));
+            s.sheet.addView(footer, s.margins(ViewGroup.LayoutParams.MATCH_PARENT, s.px(MANAGE_HEIGHT_DP), 14));
             Button button = s.pill(activity.getString(R.string.folder_manage), false, () -> {
                 s.dialog.dismiss();
                 manage.run();
@@ -465,7 +479,7 @@ final class FolderSheet {
     }
 
     private void header(String title, String subtitle) {
-        TextView heading = text(title, light ? 20 : 22, ShareCodeEntryView.INK_LIGHT, medium);
+        TextView heading = text(title, light ? LIGHT_TITLE_SP : TITLE_SP, ShareCodeEntryView.INK_LIGHT, medium);
         heading.setSingleLine(true);
         heading.setEllipsize(TextUtils.TruncateAt.END);
         CompatApi.letterSpacing(heading, -0.01f);
@@ -508,8 +522,7 @@ final class FolderSheet {
     private View row(Row model, Runnable action) {
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dimen(R.dimen.glass_row_height));
-        row.setPadding(px(12), px(3), px(14), px(3));
+        row.setPadding(px(12), 0, px(14), 0);
         focusable(row, model.destructive, action);
         ColorStateList titleInk = QuickSettingsGlass.ink(model.destructive);
         if (model.icon != null) {
@@ -529,10 +542,10 @@ final class FolderSheet {
             }
             row.addView(well, new LinearLayout.LayoutParams(px(26), px(26)));
         }
-        TextView title = text(model.title, light ? 15 : 14.5f, QuickSettingsGlass.LIGHT, regular);
+        TextView title = text(model.title, light ? LIGHT_ROW_SP : ROW_SP, QuickSettingsGlass.LIGHT, regular);
         title.setDuplicateParentStateEnabled(true);
         title.setTextColor(titleInk);
-        title.setMaxLines(2);
+        title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams titleParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
         if (model.icon != null) titleParams.setMarginStart(px(12));
@@ -636,7 +649,7 @@ final class FolderSheet {
             row.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
             binding = new ListArtworkRequests.Binding<>(icon::setImageBitmap);
 
-            label = text("", 15, QuickSettingsGlass.LIGHT, regular);
+            label = text("", ROW_SP, QuickSettingsGlass.LIGHT, regular);
             label.setDuplicateParentStateEnabled(true);
             label.setTextColor(QuickSettingsGlass.ink(false));
             label.setSingleLine(true);
@@ -658,7 +671,7 @@ final class FolderSheet {
             discs.addState(new int[]{android.R.attr.state_selected}, selected);
             discs.addState(IDLE, empty);
             check.setBackground(discs);
-            LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(px(22), px(22));
+            LinearLayout.LayoutParams checkParams = new LinearLayout.LayoutParams(px(24), px(24));
             checkParams.setMarginStart(px(12));
             row.addView(check, checkParams);
         }
@@ -848,7 +861,7 @@ final class FolderSheet {
         actions.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         actions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         actions.setClipChildren(false);
-        sheet.addView(actions, margins(ViewGroup.LayoutParams.MATCH_PARENT, dimen(R.dimen.glass_button_height), 16));
+        sheet.addView(actions, margins(ViewGroup.LayoutParams.MATCH_PARENT, px(ACTION_HEIGHT_DP), 16));
         Button cancel = pill(activity.getString(secondaryRes), false, secondary);
         actions.addView(cancel, new LinearLayout.LayoutParams(px(120), ViewGroup.LayoutParams.MATCH_PARENT));
         Button confirm = pill(activity.getString(primaryRes), true, primary == null ? () -> { } : primary);

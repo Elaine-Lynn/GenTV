@@ -64,6 +64,7 @@ import java.util.concurrent.atomic.AtomicReference;
  * fade vignette, live shelf position indicators and scoped shuffle choices; the other tab is {@link ScreensaverPage}.
  */
 public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
+    static final int USER_MENU_WIDTH_DP = 340;
     private static final String KEY_ACTIVE_CATALOG_ID = "wallpaper_active_catalog_id";
     private static final int TAB_WALLPAPER = 0, TAB_SCREENSAVER = 1;
     /** The room the tabs take above the first shelf, in layout units. */
@@ -1351,7 +1352,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         });
 
         sheet.setGlassContent(body);
-        DialogMotion.configure(sheet, Math.min(dp(380), getResources().getDisplayMetrics().widthPixels - dp(48)),
+        DialogMotion.configure(sheet, Math.min(dp(USER_MENU_WIDTH_DP), getResources().getDisplayMetrics().widthPixels - dp(48)),
                 ViewGroup.LayoutParams.WRAP_CONTENT, .55f);
         if (DialogSlot.show(this, userMenu, sheet)) use.requestFocus();
     }

@@ -5,7 +5,7 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:background="@drawable/glass_panel"
-    android:padding="@dimen/glass_panel_padding"
+    android:padding="6dp"
     android:elevation="12dp">
 
     <ScrollView
@@ -21,7 +21,6 @@
             android:layout_height="wrap_content"
             android:clipChildren="false"
             android:clipToPadding="false"
-            android:orientation="vertical"
-            android:padding="4dp" />
+            android:orientation="vertical" />
     </ScrollView>
 </LinearLayout>

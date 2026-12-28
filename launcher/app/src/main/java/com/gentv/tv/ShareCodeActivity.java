@@ -487,8 +487,8 @@ public final class ShareCodeActivity extends Activity {
                                   boolean destructive, Consumer<Dialog> onConfirm) {
         if (confirmationDialog != null || isFinishing() || isDestroyed()) return;
         entryConfirmFocus = null;
-        Dialog dialog = GlassInfoDialog.confirm(this, getText(promptId), detailText, actionId,
-                android.R.string.cancel, destructive, GlassInfoDialog.InitialAction.CANCEL, onConfirm::accept);
+        Dialog dialog = GlassInfoDialog.confirmCompact(this, getText(promptId), detailText, actionId,
+                android.R.string.cancel, destructive, onConfirm::accept);
         confirmationDialog = dialog;
         dialog.setCanceledOnTouchOutside(false);
         dialog.setOnDismissListener(window -> {
