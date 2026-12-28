@@ -652,6 +652,31 @@ class ExtensionsTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             extension_sync.repository_metadata('Owner/Demo', {'full_name': 'Owner/Demo', 'archived': True})
 
+    def test_nginx_release_locations_set_cache_control(self):
+        conf = (Path(__file__).with_name('deploy') / 'nginx-wallpaper.locations.conf').read_text(encoding='utf-8')
+        blocks = {}
+        current = None
+        depth = 0
+        for line in conf.splitlines():
+            stripped = line.strip()
+            if current is None:
+                if stripped.startswith('location ') and stripped.endswith('{'):
+                    current = stripped[:-1].strip()
+                    blocks[current] = []
+                    depth = 1
+            else:
+                depth += stripped.count('{') - stripped.count('}')
+                if depth <= 0:
+                    current = None
+                else:
+                    blocks[current].append(stripped)
+        mirror_loc = 'location ~ "^/tv/releases/(?<gentv_extension_apk>gentv-ext-[a-f0-9]{64}\\.apk)$"'
+        releases_loc = 'location /tv/releases/'
+        self.assertIn(mirror_loc, blocks)
+        self.assertIn(releases_loc, blocks)
+        self.assertIn('add_header Cache-Control "public, max-age=31536000, immutable";', blocks[mirror_loc])
+        self.assertIn('add_header Cache-Control "public, max-age=86400";', blocks[releases_loc])
+
 
 if __name__ == '__main__':
     unittest.main()
