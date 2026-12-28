@@ -29,4 +29,25 @@ public class DesktopGuardPatienceTest {
         assertFalse(returnOnce(patience, now += 1500));
         assertTrue(returnOnce(patience, now + DesktopGuardPatience.QUIET_MS + 1));
     }
+
+    @Test public void exhaustedReportFiresAtMostOncePerBackoffWindow() {
+        DesktopGuardPatience patience = new DesktopGuardPatience();
+        long now = 10_000;
+        for (int i = 0; i < DesktopGuardPatience.RETURNS; i++) assertTrue(returnOnce(patience, now += 1500));
+        assertFalse(patience.allows(now += 1500));
+        assertTrue(patience.consumeExhaustedReport());
+        assertFalse(patience.consumeExhaustedReport());
+
+        patience.reset();
+        for (int i = 0; i < DesktopGuardPatience.RETURNS; i++) assertTrue(returnOnce(patience, now += 1500));
+        assertFalse(patience.allows(now += 1500));
+        assertTrue(patience.consumeExhaustedReport());
+
+        now += DesktopGuardPatience.QUIET_MS + 1;
+        assertTrue(patience.allows(now));
+        patience.returned();
+        for (int i = 1; i < DesktopGuardPatience.RETURNS; i++) assertTrue(returnOnce(patience, now += 1500));
+        assertFalse(patience.allows(now += 1500));
+        assertTrue(patience.consumeExhaustedReport());
+    }
 }

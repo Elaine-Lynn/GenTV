@@ -22,11 +22,39 @@ import java.util.Set;
 /** User-enabled Home takeover and recovery, sharing the existing accessibility helper. */
 final class DesktopGuard {
     private static final String PREFS = "desktop_watchdog";
+    private static final long RETURN_VERIFY_WINDOW_MS = 10_000L;
     private static String bootId;
     private static long previousReturn, retryAfter, homeSeenAt;
     private static String homeSeen = "";
     private static final DesktopGuardPatience patience = new DesktopGuardPatience();
+    private static final PendingReturn pendingReturn = new PendingReturn();
     private DesktopGuard() { }
+
+    /** Pairs a dispatched guard Home launch with the subsequent MainActivity resume within a short window. */
+    static final class PendingReturn {
+        private String source;
+        private long dispatchedAt;
+
+        synchronized void record(String source, long now) {
+            if (source == null || source.isEmpty()) return;
+            this.source = source;
+            this.dispatchedAt = now;
+        }
+
+        synchronized String consume(long now) {
+            if (source == null) return null;
+            String current = source;
+            long at = dispatchedAt;
+            source = null;
+            dispatchedAt = 0;
+            return now >= at && (now - at) <= RETURN_VERIFY_WINDOW_MS ? current : null;
+        }
+    }
+
+    /** Notes a dispatched guard Home launch so MainActivity.onResume() can report return_verified once visible. */
+    static void noteReturnDispatched(String source) {
+        pendingReturn.record(source, SystemClock.elapsedRealtime());
+    }
 
     private static SharedPreferences prefs(Context context) { return context.getSharedPreferences(PREFS, 0); }
     static boolean unlocked(Context context) {
@@ -253,7 +281,12 @@ final class DesktopGuard {
             return false;
         }
         if (targets.isLimited(component)) {
-            if (!patience.allows(now)) return false;
+            if (!patience.allows(now)) {
+                if (patience.consumeExhaustedReport()) {
+                    ProductEvents.send(context, "desktop_guard", "action", "patience_stop");
+                }
+                return false;
+            }
             patience.returned();
         }
         previousReturn = now;
@@ -293,9 +326,16 @@ final class DesktopGuard {
             context.startActivity(new Intent(context, MainActivity.class).setAction(Intent.ACTION_MAIN)
                     .addCategory(Intent.CATEGORY_HOME)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            if (enabled(context)) {
+                noteReturnDispatched("boot_home");
+                ProductEvents.send(context, "desktop_guard", "action", "boot_home", "result", "requested");
+            }
             android.util.Log.i("GenTV.Guard", "Opened Home after boot");
             return true;
         } catch (RuntimeException refused) {
+            if (enabled(context)) {
+                ProductEvents.send(context, "desktop_guard", "action", "boot_home", "result", "fail");
+            }
             android.util.Log.w("GenTV.Guard", "Home after boot was refused");
             return false;
         }
@@ -303,6 +343,12 @@ final class DesktopGuard {
 
     static void homeVisible(Context context, boolean visible) {
         if (!enabled(context)) return;
+        if (visible) {
+            String verifiedSource = pendingReturn.consume(SystemClock.elapsedRealtime());
+            if (verifiedSource != null) {
+                ProductEvents.send(context, "desktop_guard", "action", "return_verified", "source", verifiedSource);
+            }
+        }
         SharedPreferences.Editor change = prefs(context).edit().putBoolean("home_visible", visible)
                 .putString("visible_boot", boot(context)).putLong("visible_at", SystemClock.elapsedRealtime());
         // A fulfilled request must not reopen Home after the user has subsequently entered another app.
@@ -327,9 +373,15 @@ final class DesktopGuard {
                 !"unknown".equals(currentBoot) && currentBoot.equals(state.getString("visible_boot", "")), SystemClock.elapsedRealtime() - state.getLong("visible_at", -1))) {
             // Consume before launching: a firmware rejection must not create an endless resurrection loop.
             state.edit().putBoolean("home_visible", false).remove("home_request_at").remove("home_request_boot").commit();
-            try { service.startActivity(new Intent(service, MainActivity.class).setAction(HomeKeyService.ACTION_RETURN_HOME)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)); }
-            catch (RuntimeException unavailable) { android.util.Log.w("GenTV.Guard", "Home recovery was refused"); }
+            try {
+                service.startActivity(new Intent(service, MainActivity.class).setAction(HomeKeyService.ACTION_RETURN_HOME)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                noteReturnDispatched("recover_home");
+                ProductEvents.send(service, "desktop_guard", "action", "recover_home", "result", "requested");
+            } catch (RuntimeException unavailable) {
+                ProductEvents.send(service, "desktop_guard", "action", "recover_home", "result", "fail");
+                android.util.Log.w("GenTV.Guard", "Home recovery was refused");
+            }
         }
     }
 

@@ -70,6 +70,65 @@ public class ProductEventsTest {
                 new IllegalStateException("unexpected"), new HttpStatusException(429, "HTTP 429"))));
     }
 
+    @Test public void desktopGuardTokensAreAlwaysAcceptedByProductEvents() {
+        for (DesktopGuardState.Status status : DesktopGuardState.Status.values()) {
+            for (boolean needUsage : new boolean[]{false, true}) {
+                String token = DesktopGuardState.statusKey(status, needUsage);
+                Map<String, Object> attrs = ProductEvents.attributes("desktop_guard",
+                        "action", "dialog_open", "status", token, "default_home", 1, "conflicts", 2);
+                assertEquals(token, attrs.get("status"));
+            }
+        }
+        assertEquals("need_usage", DesktopGuardState.statusKey(DesktopGuardState.Status.READY, true));
+        assertEquals("ready", DesktopGuardState.statusKey(DesktopGuardState.Status.READY, false));
+        for (DesktopGuardState.Step step : DesktopGuardState.Step.values()) {
+            String stepToken = DesktopGuardState.stepKey(step);
+            for (HomeKeyLocalAdb.Result result : HomeKeyLocalAdb.Result.values()) {
+                String resToken = DesktopGuardState.adbResultKey(result);
+                Map<String, Object> attrs = ProductEvents.attributes("desktop_guard",
+                        "action", "setup", "step", stepToken, "result", resToken);
+                assertEquals(stepToken, attrs.get("step"));
+                assertEquals(resToken, attrs.get("result"));
+            }
+        }
+        for (HomeGuardConflict.Result result : HomeGuardConflict.Result.values()) {
+            String resToken = DesktopGuardState.conflictResultKey(result);
+            Map<String, Object> attrs = ProductEvents.attributes("desktop_guard",
+                    "action", "conflict", "result", resToken);
+            assertEquals(resToken, attrs.get("result"));
+        }
+        for (String source : new String[]{"window_boot", "window", "home_key", "home_broadcast"}) {
+            for (String result : new String[]{"requested", "retry_requested", "fail"}) {
+                Map<String, Object> attrs = ProductEvents.attributes("desktop_guard",
+                        "action", "return_home", "source", source, "result", result);
+                assertEquals(source, attrs.get("source"));
+                assertEquals(result, attrs.get("result"));
+            }
+        }
+        for (String source : new String[]{"boot_home", "recover_home", "window_boot", "window", "home_key", "home_broadcast"}) {
+            Map<String, Object> attrs = ProductEvents.attributes("desktop_guard",
+                    "action", "return_verified", "source", source);
+            assertEquals(source, attrs.get("source"));
+        }
+        Map<String, Object> notGranted = ProductEvents.attributes("desktop_guard",
+                "action", "setup", "step", "notification", "result", "not_granted");
+        assertEquals("not_granted", notGranted.get("result"));
+
+        DesktopGuard.PendingReturn pending = new DesktopGuard.PendingReturn();
+        assertNull(pending.consume(1_000));
+        pending.record("window_boot", 1_000);
+        assertEquals("window_boot", pending.consume(5_000));
+        assertNull(pending.consume(6_000));
+        pending.record("home_key", 10_000);
+        assertNull(pending.consume(25_000));
+
+        java.util.List<HomeGuardConflict.Candidate> conflicts = java.util.Arrays.asList(
+                new HomeGuardConflict.Candidate("com.rival.one", "com.rival.one/.SvcA", "Rival 1", "A", false),
+                new HomeGuardConflict.Candidate("com.rival.one", "com.rival.one/.SvcB", "Rival 1", "B", false),
+                new HomeGuardConflict.Candidate("com.rival.two", "com.rival.two/.SvcC", "Rival 2", "C", true));
+        assertEquals(2, HomeGuardConflict.distinctPackageCount(conflicts));
+    }
+
     @Test public void modelIsAlwaysAnAcceptedValue() {
         assertEquals("dangbei.dbb3_pro", ProductEvents.model("Dangbei", "DBB3 Pro"));
         assertEquals("sony.bravia_4k_vh2", ProductEvents.model("Sony", "BRAVIA 4K VH2"));

@@ -77,7 +77,12 @@ public class HomeKeyService extends AccessibilityService {
     private BroadcastReceiver homeDialogs;
     private long homeBroadcastAt;
     private int homeKeyEvents, homeBroadcasts, homeWindows, homeLaunches, rejectedHomeLaunches;
-    private final Runnable returnHome = this::openHome;
+    private String pendingReturnSource;
+    private final Runnable returnHome = () -> {
+        String source = pendingReturnSource;
+        pendingReturnSource = null;
+        openHome(source);
+    };
     private final Runnable lookAgain = this::lookAgain;
     /** The stock launcher's HOME activities (stock_home_redirect), disabled ones included. */
     private final Set<String> stockHome = new HashSet<>();
@@ -315,7 +320,7 @@ public class HomeKeyService extends AccessibilityService {
         boolean untouchedBoot = !touched && now < BOOT_WINDOW_MS;
         if (DesktopGuard.onHomeComponent(this, window, guardTargets, eventAt, untouchedBoot)) {
             homeWindows++;
-            openHome();
+            openHome(untouchedBoot ? "window_boot" : "window");
             // The other launcher may open itself once more, over a GenTV that is still loading.
             if (untouchedBoot) handler.postDelayed(lookAgain, LOOK_AGAIN_MS);
             return true;
@@ -407,7 +412,7 @@ public class HomeKeyService extends AccessibilityService {
                 DesktopGuardHomeGesture.Action action = homeGesture.up(event.getEventTime(), event.isCanceled());
                 if (DesktopGuard.enabled(this) && !event.isCanceled()) {
                     DesktopGuard.homePressed(this);
-                    if (action == DesktopGuardHomeGesture.Action.HOME) openHome();
+                    if (action == DesktopGuardHomeGesture.Action.HOME) openHome("home_key");
                     else if (action == DesktopGuardHomeGesture.Action.RECENTS) {
                         openGuardRecents(this::performGlobalAction);
                     }
@@ -571,7 +576,7 @@ public class HomeKeyService extends AccessibilityService {
     private void redirectHomeKey(KeyEvent event) {
         if (event.getAction() == KeyEvent.ACTION_UP && !event.isCanceled()
                 && isShortPress(event.getDownTime(), event.getEventTime(), ViewConfiguration.getLongPressTimeout())) {
-            scheduleHomeReturn(DesktopGuardPolicy.HOME_DELAY_MS);
+            scheduleHomeReturn(DesktopGuardPolicy.HOME_DELAY_MS, DesktopGuard.enabled(this) ? "home_key" : null);
         }
     }
 
@@ -579,9 +584,12 @@ public class HomeKeyService extends AccessibilityService {
         return upTime - downTime < longPressTimeout;
     }
 
-    private void openHome() {
+    private void openHome() { openHome(null); }
+
+    private void openHome(String guardSource) {
         if (!configurationAvailable()) return;
         handler.removeCallbacks(returnHome);
+        pendingReturnSource = null;
         homeLaunches++;
         DesktopGuard.requestHomeReturn(this);
         Intent home = new Intent(Intent.ACTION_MAIN).setPackage(getPackageName()).addCategory(Intent.CATEGORY_HOME);
@@ -592,17 +600,38 @@ public class HomeKeyService extends AccessibilityService {
         int flags = Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED;
         try {
             startActivity(open.addFlags(flags));
+            if (guardSource != null) {
+                DesktopGuard.noteReturnDispatched(guardSource);
+                ProductEvents.send(this, "desktop_guard", "action", "return_home",
+                        "source", guardSource, "result", "requested");
+            }
         } catch (RuntimeException refused) {
             // Not only a missing Activity or permission: a fault inside the system's own launch code is rethrown
             // here (a Letv with Android 5.0 gives a NullPointerException), and it must not end this service.
             rejectedHomeLaunches++;
             // Resolution and launch can disagree after a firmware/Home-role change. Retry only the explicit Activity.
             if (open.getComponent() == null) {
-                try { startActivity(direct.addFlags(flags)); }
-                catch (RuntimeException unavailable) {
+                try {
+                    startActivity(direct.addFlags(flags));
+                    if (guardSource != null) {
+                        DesktopGuard.noteReturnDispatched(guardSource);
+                        ProductEvents.send(this, "desktop_guard", "action", "return_home",
+                                "source", guardSource, "result", "retry_requested");
+                    }
+                } catch (RuntimeException unavailable) {
+                    if (guardSource != null) {
+                        ProductEvents.send(this, "desktop_guard", "action", "return_home",
+                                "source", guardSource, "result", "fail");
+                    }
                     android.util.Log.w("GenTV.Guard", "System declined the explicit Home Activity", unavailable);
                 }
-            } else android.util.Log.w("GenTV.Guard", "System declined the explicit Home Activity", refused);
+            } else {
+                if (guardSource != null) {
+                    ProductEvents.send(this, "desktop_guard", "action", "return_home",
+                            "source", guardSource, "result", "fail");
+                }
+                android.util.Log.w("GenTV.Guard", "System declined the explicit Home Activity", refused);
+            }
         }
     }
 
@@ -632,9 +661,10 @@ public class HomeKeyService extends AccessibilityService {
         }
     }
 
-    private void scheduleHomeReturn(long delay) {
+    private void scheduleHomeReturn(long delay, String guardSource) {
         // Persist before returning the key to Android: some TV Home handlers kill this process immediately.
         DesktopGuard.requestHomeReturn(this);
+        pendingReturnSource = guardSource;
         handler.removeCallbacks(returnHome);
         handler.postDelayed(returnHome, delay);
     }
@@ -652,7 +682,7 @@ public class HomeKeyService extends AccessibilityService {
                     DesktopGuard.homePressed(context);
                     long now = SystemClock.elapsedRealtime();
                     scheduleHomeReturn(DesktopGuardPolicy.homeDelay(homeBroadcastAt == 0 ? -1 : now - homeBroadcastAt,
-                            guardTargets.contested()));
+                            guardTargets.contested()), "home_broadcast");
                     homeBroadcastAt = now;
                 }
             };
