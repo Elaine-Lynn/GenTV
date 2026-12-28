@@ -11,6 +11,11 @@ import io
 import json
 import os
 import sqlite3
+import shutil
+import tempfile
+import logging
+import threading
+import time
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import parse_qs
@@ -111,7 +116,7 @@ def question_label(value):
 def question_rows(rows):
     return [(datetime.fromtimestamp(at/1000,timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),*question_label(value),version) for at,value,version in rows]
 
-def render(data, start, end, growth=None, app_name="gentv_tv", traffic="production"):
+def render(data, start, end, growth=None, app_name="gentv_tv", traffic="production", details=True):
     data = dict(data)
     totals = data['totals']
     cards = ''.join(f'<article class="metric"><span>{label}</span><strong>{value}</strong><small>{note}</small></article>' for label,value,note in [
@@ -157,7 +162,7 @@ def render(data, start, end, growth=None, app_name="gentv_tv", traffic="producti
     cohorts=table(['新增日期','样本数','D1 留存','D7 留存','D30 留存'],[(r[0],r[1])+tuple('未到观察日' if item is None else f'{item[0]/max(1,item[1]):.1%} ({item[0]}/{item[1]})' for item in r[2:]) for r in g['cohorts']] if g else [])
     paths=table(['来源页面 / 操作','下一步','转移次数'],[(node(a),node(b),count) for a,b,count in g['paths']] if g else [])
     growthversions=table(['应用版本','活跃安装','前台时长'],[(v,count,duration(sec)) for v,count,sec in g['versions']] if g else [])
-    growthchart=chart([dict(day=r['day'],sessions=r['new'],opens=r['active']) for r in g['daily']], ('新增去重实例', '日活跃实例')) if g else '<p class="empty">等待新版客户端开启统计并上报；历史数据不能回填新增与留存。</p>'
+    growthchart=chart([dict(day=r['day'],sessions=r['new'],opens=r['active']) for r in g['daily']], ('新增去重实例', '日活跃实例')) if g else '<p class="empty">当前来源暂无数据。查看未签名的客户端上报，请选择“未验证来源 / 历史流量”。</p>'
     template = (ROOT/'report.html').read_text()
     questions=''
     if app_name=='gentv_agent':
@@ -167,11 +172,17 @@ def render(data, start, end, growth=None, app_name="gentv_tv", traffic="producti
         before,legacy=template.split('<!-- legacy-start -->',1)
         _,after=legacy.split('<!-- legacy-end -->',1)
         template=before+after
+    features = table(['事件','结果 / 页面','次数'],[(EVENTS.get(n,n),node(n+':'+v) if n in ('screen_view','action','question') else VALUES.get(v,v) or '—',c) for n,v,c in g['features']] if g else [])
+    if g and g.get('detail_status'):
+        paths = features = '<p class="empty">' + esc(g['detail_status']) + '</p>'
+    elif not details and g:
+        url = f'?start={start}&amp;end={end}&amp;app={app_name}&amp;traffic={traffic}&amp;details=1#paths'
+        paths = features = f'<a class="download" href="{url}">加载操作路径与功能事件</a>'
     replacements = dict(PATHDAYS=str(path_days),QUESTIONS=questions,AGENTSELECTED='selected' if app_name=='gentv_agent' else '',GROWTHCARDS=growthcards, GROWTHDAILY=growthdaily, COHORTS=cohorts, PATHS=paths, GROWTHVERSIONS=growthversions, GROWTHCHART=growthchart,
         TVSELECTED='selected' if app_name=='gentv_tv' else '', MOBILESELECTED='selected' if app_name=='gentv_mobile' else '',
         PRODSELECTED='selected' if traffic=='production' else '', TESTSELECTED='selected' if traffic=='test' else '',
         UNVERIFIEDSELECTED='selected' if traffic=='unverified' else '',
-        FEATURES=table(['事件','结果 / 页面','次数'],[(EVENTS.get(n,n),node(n+':'+v) if n in ('screen_view','action','question') else VALUES.get(v,v) or '—',c) for n,v,c in g['features']] if g else []),
+        FEATURES=features,
         APP=app_name, TRAFFIC=traffic,
         APP_LABEL=APPS[app_name],
         TRAFFIC_LABEL=TRAFFIC_LABELS[traffic],
@@ -184,6 +195,78 @@ def render(data, start, end, growth=None, app_name="gentv_tv", traffic="producti
     for key,value in replacements.items():
         template = template.replace('{{'+key+'}}',value)
     return template.encode()
+
+# Process-local aggregate cache, reached only after authentication. Bound both
+# lifetime and cardinality; never cache credentials or rendered HTTP responses.
+_growth_cache = {}
+_cache_lock = threading.Lock()
+
+
+_detail_cache = {}
+_detail_running = False
+
+
+def _prepare_details(key):
+    """Sort the bounded raw window off the live DB and outside HTTP timeouts."""
+    global _detail_running
+    state, start, end, app, traffic, _ = key
+    result = dict(detail_status='暂时无法生成明细，请稍后刷新。')
+    ttl = 30
+    try:
+        source = state / 'analytics.sqlite3'
+        # /tmp may be a small tmpfs. Use the service-private on-disk directory.
+        with tempfile.TemporaryDirectory(prefix='gentv-report-', dir=os.environ.get('SQLITE_TMPDIR')) as folder:
+            tmp = Path(folder)
+            if shutil.disk_usage(tmp).free < source.stat().st_size * 2 + 512 * 1024**2:
+                raise OSError('Insufficient scratch space')
+            with closing(sqlite3.connect(source.as_uri()+'?mode=ro', uri=True, timeout=5)) as src, \
+                    closing(sqlite3.connect(tmp / source.name)) as dest:
+                src.execute('PRAGMA query_only=ON')
+                src.backup(dest)
+            data = analytics_report.collect(tmp, start, end, app, traffic)
+            result = dict(paths=data['paths'], features=data['features'])
+            ttl = 300
+    except Exception:
+        logging.exception('Failed to compute private analytics aggregates')
+    finally:
+        with _cache_lock:
+            if len(_detail_cache) >= 8:
+                del _detail_cache[min(_detail_cache, key=lambda k: _detail_cache[k][0])]
+            _detail_cache[key] = time.monotonic()+ttl, result
+            _detail_running = False
+
+
+def with_details(state, start, end, app, traffic, growth):
+    global _detail_running
+    today = datetime.now(timezone.utc).date()
+    lo = max(start, today - timedelta(days=event_days(app, 'screen_view') - 1))
+    if lo > end or not growth or not growth['observed']:
+        return growth
+    key = (state, lo, end, app, traffic, today)
+    with _cache_lock:
+        entry = _detail_cache.get(key)
+        if entry and entry[0] > time.monotonic():
+            return dict(growth, **entry[1])
+        if not _detail_running:
+            _detail_running = True
+            threading.Thread(target=_prepare_details, args=(key,), daemon=True).start()
+    return dict(growth, detail_status='正在后台计算操作路径与功能事件，页面将自动刷新。', pending=True)
+
+
+def cached_growth(state, start, end, app, traffic):
+    key = (state, start, end, app, traffic, datetime.now(timezone.utc).date())
+    with _cache_lock:
+        entry = _growth_cache.get(key)
+        if entry and entry[0] > time.monotonic():
+            return entry[1]
+    result = analytics_report.collect(state, start, end, app, traffic, details=False)
+    if result is not None:
+        with _cache_lock:
+            if len(_growth_cache) >= 8:
+                del _growth_cache[min(_growth_cache, key=lambda k: _growth_cache[k][0])]
+            _growth_cache[key] = time.monotonic() + 60, result
+    return result
+
 
 def app(environ, start_response):
     headers = [('Cache-Control','no-store'), ('X-Content-Type-Options','nosniff'),
@@ -202,18 +285,24 @@ def app(environ, start_response):
     try:
         query = parse_qs(environ.get('QUERY_STRING',''), keep_blank_values=True)
         today = datetime.now(timezone.utc).date()
-        start = date.fromisoformat(query.get('start',['2026-10-28'])[0])
         end = date.fromisoformat(query.get('end',[today.isoformat()])[0])
-        if start > end or end > today or (end-start).days > 365:
+        start = date.fromisoformat(query['start'][0]) if 'start' in query else end - timedelta(days=6)
+        if end < date(1970,1,1) or start > end or end > today or (end-start).days > 365:
             raise ValueError()
-    except ValueError:
+    except (ValueError, OverflowError):
         return respond('400 Bad Request', '日期无效：请选择不超过 366 天的日期范围，结束日期不能晚于 UTC 今天。'.encode())
     app_name=query.get('app',['gentv_tv'])[0];traffic=query.get('traffic',['production'])[0]
     if app_name not in APPS or traffic not in TRAFFIC_LABELS:
         return respond('400 Bad Request', '统计筛选无效。'.encode())
+    details = path == '/tv/report/' and query.get('details') == ['1']
     try:
         data = collect(start, end)
-        growth=analytics_report.collect(STATE,start,end,app_name,traffic)
+        growth = None if path.endswith('.csv') and query.get('kind') == ['legacy'] else cached_growth(
+            STATE, start, end, app_name, traffic)
+        if details and environ.get('REQUEST_METHOD') == 'GET':
+            growth = with_details(STATE, start, end, app_name, traffic, growth)
+            if growth and growth.get('pending'):
+                headers.append(('Refresh', '10'))
     except (sqlite3.Error, OSError):
         return respond('503 Service Unavailable', '暂时无法读取统计汇总，请稍后刷新。'.encode())
     if path.endswith('.csv'):
@@ -235,4 +324,4 @@ def app(environ, start_response):
             writer.writerow([row[k] for k in ('day','sessions','seconds','opens','connected','tidy')])
         return respond('200 OK', ('\ufeff'+output.getvalue()).encode(), 'text/csv; charset=utf-8',
                        [('Content-Disposition', f'attachment; filename="gentv-{start}-{end}.csv"')])
-    return respond('200 OK', render(data, start, end, growth, app_name, traffic))
+    return respond('200 OK', render(data, start, end, growth, app_name, traffic, details))

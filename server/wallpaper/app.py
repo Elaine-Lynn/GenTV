@@ -22,6 +22,9 @@ BASE = os.environ.get('PUBLIC_BASE_URL', 'https://api.gentv.app/tv').rstrip('/')
 STATE = Path(os.environ.get('GENTV_STATE_DIR', '/var/lib/gentv-tv'))
 MAX_TV_UPDATE_BYTES = 65536
 
+# Recover files from a stopped worker even before the next analytics upload.
+analytics.recover_spool(STATE)
+
 
 def held_release(agent):
     """The update offer paused for this TV version: its own release manifest from update-hold.json, else None.

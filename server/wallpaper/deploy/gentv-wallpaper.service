@@ -8,7 +8,7 @@ Group=www-data
 WorkingDirectory=/srv/gentv/wallpaper/current
 EnvironmentFile=/etc/gentv-wallpaper.env
 Environment=PYTHONDONTWRITEBYTECODE=1
-ExecStart=/srv/gentv/wallpaper/current/venv/bin/gunicorn --bind 127.0.0.1:18765 --workers 1 --threads 2 --timeout 30 --max-requests 500 --access-logfile - app:app
+ExecStart=/srv/gentv/wallpaper/current/venv/bin/gunicorn --bind 127.0.0.1:18765 --workers 1 --threads 4 --timeout 30 --max-requests 5000 --max-requests-jitter 500 --access-logfile - app:app
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
@@ -16,7 +16,7 @@ PrivateTmp=true
 ProtectSystem=strict
 StateDirectory=gentv-tv
 ProtectHome=true
-MemoryMax=128M
+MemoryMax=192M
 
 [Install]
 WantedBy=multi-user.target
