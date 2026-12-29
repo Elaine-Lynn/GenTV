@@ -49,8 +49,10 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
     private final View panel;
     private final QuickSettingsGlass.GlassSurfaceDrawable surface;
     private final Window source;
+    private final Window underlay;
     private final View sourceView;
     private final boolean spotlight;
+    private final boolean shareSpotlight;
     private final Consumer<Frame> display;
     private final DialogBlur.Snapshot<Frame> snapshot;
     private final Runnable retryCapture = this::capture;
@@ -99,20 +101,27 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
     }
 
     static DialogBackdrop spotlight(View panel, Window source, Consumer<Frame> display) {
-        return new DialogBackdrop(panel, null, source, null, null, display, true);
+        return new DialogBackdrop(panel, null, source, null, null, display, true, true, null);
+    }
+
+    static DialogBackdrop controlCenter(View panel, Window source, Window desktop, Consumer<Frame> display) {
+        return new DialogBackdrop(panel, null, source, null, null, display, true, false, desktop);
     }
 
     DialogBackdrop(View panel, QuickSettingsGlass.GlassSurfaceDrawable surface, Window source, View sourceView, Window target) {
-        this(panel, surface, source, sourceView, target, surface::setFrame, false);
+        this(panel, surface, source, sourceView, target, surface::setFrame, false, false, null);
     }
 
     private DialogBackdrop(View panel, QuickSettingsGlass.GlassSurfaceDrawable surface, Window source,
-                           View sourceView, Window target, Consumer<Frame> display, boolean spotlight) {
+                           View sourceView, Window target, Consumer<Frame> display, boolean spotlight,
+                           boolean shareSpotlight, Window underlay) {
         this.panel = panel;
         this.surface = surface;
         this.source = source;
+        this.underlay = underlay;
         this.sourceView = sourceView;
         this.spotlight = spotlight;
+        this.shareSpotlight = shareSpotlight;
         this.display = display;
         snapshot = new DialogBlur.Snapshot<>(frame -> {
             if (frame != null) {
@@ -120,8 +129,10 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             }
             if (!spotlight) display.accept(frame);
             else if (frame != null) {
-                frame.readyAt = SystemClock.uptimeMillis();
-                recentSpotlights.put(source, frame);
+                if (shareSpotlight) {
+                    frame.readyAt = SystemClock.uptimeMillis();
+                    recentSpotlights.put(source, frame);
+                }
                 showSpotlight(frame);
             }
         }, frame -> frame.bitmap.recycle());
@@ -131,9 +142,9 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         if (Build.VERSION.SDK_INT < 21) return;
         Context context = panel.getContext();
         Config config = Config.load(context);
-        View underlay = sourceDecor();
+        View decor = sourceDecor();
         boolean reduced = config.reducedMotion || !CompatApi.animatorsEnabled(context);
-        boolean nested = hasBlurredUnderlay(underlay);
+        boolean nested = hasBlurredUnderlay(decor);
         if (nested) blurPanels.put(panel, true);
         if (DialogBlur.mode(Build.VERSION.SDK_INT, reduced, target != null, false, nested) == DialogBlur.GLASS) return;
 
@@ -141,7 +152,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             nativeWindow = target;
             blurPanels.put(panel, true);
             if (panel.isAttachedToWindow()) onViewAttachedToWindow(panel);
-        } else if (underlay != null) {
+        } else if (decor != null) {
             blurPanels.put(panel, true);
             capture();
         }
@@ -154,13 +165,13 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             display.accept(null);
             return;
         }
-        Frame recent = recentSpotlights.get(source);
+        Frame recent = shareSpotlight ? recentSpotlights.get(source) : null;
         if (recent != null && SystemClock.uptimeMillis() - recent.readyAt < SPOTLIGHT_REUSE_MS
                 && recent.matches(decor) && (!recent.software || !hasVideoLayer(decor, true))) {
             showSpotlight(recent);
             return;
         }
-        recentSpotlights.remove(source);
+        if (shareSpotlight) recentSpotlights.remove(source);
         capture();
     }
 
@@ -226,7 +237,8 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                 copied(receiver, frame, ticket, radius, false);
             }
         } else {
-            drawSnapshot(decor, receiver, frame, ticket, radius);
+            if (drawSnapshot(decor, frame)) filterCapture(receiver, frame, ticket, radius);
+            else complete(receiver, frame, ticket, false);
         }
     }
 
@@ -241,20 +253,17 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
     private static void copied(WeakReference<DialogBackdrop> receiver, Frame frame, int ticket, int radius, boolean ok) {
         DialogBackdrop backdrop = receiver.get();
         if (backdrop != null && backdrop.snapshot.isCurrent(ticket)) {
-            if (ok) {
-                filter(receiver, frame, ticket, radius);
-                return;
-            }
             View decor = backdrop.sourceDecor();
-            if (backdrop.spotlight && captureReady(decor) && frame.matches(decor) && !hasVideoLayer(decor, true)) {
-                backdrop.drawSnapshot(decor, receiver, frame, ticket, radius);
+            if (ok || (backdrop.spotlight && captureReady(decor) && frame.matches(decor)
+                    && !hasVideoLayer(decor, true) && drawSnapshot(decor, frame))) {
+                backdrop.filterCapture(receiver, frame, ticket, radius);
                 return;
             }
         }
         complete(receiver, frame, ticket, false);
     }
 
-    private void drawSnapshot(View decor, WeakReference<DialogBackdrop> receiver, Frame frame, int ticket, int radius) {
+    private static boolean drawSnapshot(View decor, Frame frame) {
         frame.software = true;
         try {
             // Draw on the UI thread at thumbnail size; clear any partial PixelCopy first.
@@ -264,11 +273,68 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             canvas.scale((float) bitmap.getWidth() / frame.width, (float) bitmap.getHeight() / frame.height);
             decor.draw(canvas);
         } catch (RuntimeException | OutOfMemoryError unavailable) {
-            if (spotlight) Log.w("DialogBackdrop", "Could not draw spotlight backdrop", unavailable);
-            complete(receiver, frame, ticket, false);
+            Log.w("DialogBackdrop", "Could not draw backdrop", unavailable);
+            return false;
+        }
+        return true;
+    }
+
+    private void filterCapture(WeakReference<DialogBackdrop> receiver, Frame panelFrame, int ticket, int radius) {
+        if (underlay == null) {
+            filter(receiver, panelFrame, ticket, radius);
             return;
         }
-        filter(receiver, frame, ticket, radius);
+        // PixelCopy reads a single window's surface. Compose the launcher beneath the translucent
+        // Control Center at thumbnail size so StackBlur also softens the desktop and panel edges.
+        View desktop = underlay.peekDecorView();
+        boolean pixelCopy = Build.VERSION.SDK_INT >= 26;
+        if (!captureReady(desktop) || !panelFrame.matches(desktop) || hasVideoLayer(desktop, !pixelCopy)) {
+            complete(receiver, panelFrame, ticket, false);
+            return;
+        }
+        Bitmap bitmap;
+        try {
+            bitmap = Bitmap.createBitmap(panelFrame.bitmap.getWidth(), panelFrame.bitmap.getHeight(), Bitmap.Config.ARGB_8888);
+        } catch (OutOfMemoryError unavailable) {
+            complete(receiver, panelFrame, ticket, false);
+            return;
+        }
+        Frame desktopFrame = new Frame(bitmap, panelFrame.x, panelFrame.y, panelFrame.width, panelFrame.height);
+        if (pixelCopy) {
+            try {
+                Api26.copy(underlay, bitmap, ok -> compose(receiver, panelFrame, desktopFrame, ticket, radius, ok));
+                return;
+            } catch (RuntimeException unavailable) {
+                // Try a software capture if it can include all visible layers.
+            }
+        }
+        compose(receiver, panelFrame, desktopFrame, ticket, radius, false);
+    }
+
+    private static void compose(WeakReference<DialogBackdrop> receiver, Frame panelFrame, Frame desktopFrame,
+                                int ticket, int radius, boolean copied) {
+        DialogBackdrop backdrop = receiver.get();
+        boolean ready = false;
+        if (backdrop != null && backdrop.snapshot.isCurrent(ticket)) {
+            View desktop = backdrop.underlay.peekDecorView();
+            if (copied || (captureReady(desktop) && desktopFrame.matches(desktop)
+                    && !hasVideoLayer(desktop, true) && drawSnapshot(desktop, desktopFrame))) {
+                try {
+                    new Canvas(desktopFrame.bitmap).drawBitmap(panelFrame.bitmap, 0f, 0f, null);
+                    ready = true;
+                } catch (RuntimeException | OutOfMemoryError unavailable) {
+                    // Leave the live windows visible through the scrim.
+                }
+            }
+        }
+        panelFrame.bitmap.recycle();
+        if (!ready) {
+            complete(receiver, desktopFrame, ticket, false);
+            return;
+        }
+        desktopFrame.underlaySoftware = desktopFrame.software;
+        desktopFrame.software = panelFrame.software;
+        filter(receiver, desktopFrame, ticket, radius);
     }
 
     private static boolean hasVideoLayer(View view, boolean software) {
@@ -313,6 +379,10 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         if (success && currentSpotlight) {
             View decor = backdrop.sourceDecor();
             success = captureReady(decor) && frame.matches(decor) && (!frame.software || !hasVideoLayer(decor, true));
+            if (success && backdrop.underlay != null) {
+                View desktop = backdrop.underlay.peekDecorView();
+                success = captureReady(desktop) && frame.matches(desktop) && !hasVideoLayer(desktop, frame.underlaySoftware);
+            }
         }
         backdrop.snapshot.finish(ticket, frame, success);
         if (!success && currentSpotlight) backdrop.display.accept(null);
@@ -348,6 +418,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         BitmapShader shader;
         long readyAt;
         boolean software;
+        boolean underlaySoftware;
         private final Matrix matrix = new Matrix();
         private final int[] origin = new int[2], clip = new int[4];
 

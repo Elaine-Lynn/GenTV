@@ -34,22 +34,25 @@ public class CompactSettingsSheetTest {
 
     @Test public void mappingSectionsFollowTheSingleColumnAndSkipDisabledAdd() throws Exception {
         String dialog = source("KeyMappingDialog");
-        inOrder(dialog, "sheet.add(header", "section(R.string.key_mapping_device_service", "sheet.add(modelChoice.row",
-                "sheet.add(serviceButton.row", "sheet.add(globalSettingsKey", "section(R.string.key_mapping_rules",
+        inOrder(dialog, "sheet.add(header", "addSection(R.string.key_mapping_device_service", "sheet.add(modelChoice.row",
+                "sheet.add(serviceButton.row", "sheet.add(globalSettingsKey", "addSection(R.string.key_mapping_rules",
                 "sheet.add(mappings", "sheet.add(add");
         inOrder(dialog, "rows.add(modelChoice.row)", "rows.add(serviceButton.row)", "rows.add(globalSettingsKey)",
                 "rows.add(mappings.getChildAt(i))", "if (add.isEnabled()) rows.add(add)", "setNextFocusUpId", "setNextFocusDownId");
-        assertTrue(dialog.contains("heading.setFocusable(false)"));
+        String sheet = source("CompactSettingsSheet");
+        inOrder(sheet, "void addSection(", "heading.setFocusable(false)", "heading.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS)",
+                "line.setFocusable(false)");
         assertTrue(dialog.contains("sheet.addChevron(row)"));
         assertTrue(dialog.contains("globalSwitch.setChecked(intercept)"));
-        assertTrue(source("CompactSettingsSheet").contains("smoothScrollBy(0, delta)"));
+        assertTrue(sheet.contains("smoothScrollBy(0, delta)"));
         assertFalse(dialog.contains("R.string.key_mapping_step_"));
     }
 
     @Test public void guardKeepsThreeMainRowsAndTheConditionalConflictAction() throws Exception {
         String dialog = source("DesktopGuardDialog");
         inOrder(dialog, "sheet.title(R.string.watchdog_title)", "sheet.new Status(true)",
-                "home = row(R.string.quick_default_home", "toggle = toggleRow()", "conflict = row(",
+                "home = row(R.string.quick_default_home", "sheet.addSection(R.string.watchdog_fallback_section",
+                "toggle = toggleRow()", "conflict = row(",
                 "revival = row(R.string.watchdog_revival");
         assertTrue(dialog.contains("conflict.row.setVisibility(hasConflict ? View.VISIBLE : View.GONE)"));
         assertTrue(dialog.contains("if (toggleButton.isChecked() != enabled) toggleButton.setChecked(enabled)"));
@@ -59,6 +62,28 @@ public class CompactSettingsSheetTest {
         assertEquals(CompactSettingsSheet.Tone.GREEN, DesktopGuardDialog.bannerTone(DesktopGuardState.Status.READY));
         assertEquals(CompactSettingsSheet.Tone.AMBER, DesktopGuardDialog.bannerTone(DesktopGuardState.Status.NEED_SERVICE));
         assertEquals(CompactSettingsSheet.Tone.AMBER, DesktopGuardDialog.bannerTone(DesktopGuardState.Status.OFF));
+    }
+
+    @Test public void defaultHomeTakesPriorityOverEveryGuardPrompt() {
+        for (DesktopGuardState.Status status : DesktopGuardState.Status.values()) {
+            assertEquals(R.string.watchdog_default_ready, DesktopGuardDialog.bannerMessage(true, status, true, true));
+            assertEquals(R.string.watchdog_default_ready, DesktopGuardDialog.bannerMessage(true, status, false, false));
+        }
+        assertEquals(R.string.watchdog_need_recovery,
+                DesktopGuardDialog.bannerMessage(false, DesktopGuardState.Status.NEED_RECOVERY, true, false));
+        assertEquals(R.string.watchdog_legacy_needs_access,
+                DesktopGuardDialog.bannerMessage(false, DesktopGuardState.Status.NEED_SERVICE, false, false));
+        assertEquals(R.string.watchdog_need_usage,
+                DesktopGuardDialog.bannerMessage(false, DesktopGuardState.Status.READY, true, true));
+    }
+
+    @Test public void compactDialogsUseTheFullscreenLifecycle() throws Exception {
+        assertTrue(source("DesktopGuardDialog").contains("sheet.attachTo(this, WIDTH_DP)"));
+        assertTrue(source("KeyMappingDialog").contains("sheet.attachTo(this, WIDTH_DP)"));
+        inOrder(source("CompactSettingsSheet"), "new FullscreenBackdrop(", "layer.addView(this", "dialog.setFullscreenContent(layer)");
+        inOrder(source("QuickSettingsActivity"), "void onPause()", "desktopGuardDialog.pauseFullscreenBackdrop()",
+                "keyMappingDialog.pauseFullscreenBackdrop()", "void onDestroy()", "DialogBackdrop.dismissFullscreen(this)");
+        inOrder(source("TvDialog"), "void pauseFullscreenBackdrop()", "fullscreen.clearFrame()");
     }
 
     @Test public void switchesUseGreenWhenOnAndBackgroundSpecificGraysWhenOff() {

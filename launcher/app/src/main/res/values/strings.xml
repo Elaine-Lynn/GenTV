@@ -262,6 +262,8 @@
     <string name="watchdog_ready">Ready</string>
     <string name="watchdog_setup">Set up</string>
     <string name="watchdog_default_set">Set as default</string>
+    <string name="watchdog_fallback_section">Desktop guard fallback</string>
+    <string name="watchdog_default_ready">GenTV is the default Home. Desktop guard is optional.</string>
     <string name="settings_status_enabled">Enabled</string>
     <string name="watchdog_limitations">Set GenTV as default Home for best results. Apps, settings and inputs you open remain usable. Firmware background restrictions can affect recovery.</string>
     <string name="watchdog_back">Back</string>

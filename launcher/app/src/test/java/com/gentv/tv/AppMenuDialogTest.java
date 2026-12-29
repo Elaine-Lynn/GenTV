@@ -140,10 +140,13 @@ public class AppMenuDialogTest {
         String dialog = source("TvDialog");
         assertTrue(dialog.contains("window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)"));
         int show = dialog.indexOf("@Override public void show()");
-        int wait = dialog.indexOf("fullscreen.awaitFrame(this::closeBackdrop)", show);
-        int capture = dialog.indexOf("DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame)", show);
+        int start = dialog.indexOf("startFullscreenCapture()", show);
         int attach = dialog.indexOf("super.show()", show);
-        assertTrue(show >= 0 && wait > show && capture > wait && attach > capture);
+        assertTrue(show >= 0 && start > show && attach > start);
+        int captureMethod = dialog.indexOf("private void startFullscreenCapture()");
+        int wait = dialog.indexOf("fullscreen.awaitFrame(this::closeBackdrop)", captureMethod);
+        int capture = dialog.indexOf("DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame)", captureMethod);
+        assertTrue(captureMethod >= 0 && wait > captureMethod && capture > wait);
         assertTrue(dialog.contains("onStop() {\n        releaseBackdrop();"));
         assertTrue(dialog.contains("backdrop.close();\n            backdrop = null;"));
         assertTrue(source("DialogBackdrop").contains("onViewDetachedFromWindow(View view) { close(); }"));

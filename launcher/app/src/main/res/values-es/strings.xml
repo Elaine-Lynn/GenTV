@@ -150,6 +150,8 @@
     <string name="settings_key_global_service">Requiere activar el servicio del botón de inicio en los ajustes de accesibilidad.</string>
     <string name="key_mapping_service_first">Activa primero el servicio de botones.</string>
     <string name="watchdog_default_set">Establecida como predeterminada</string>
+    <string name="watchdog_fallback_section">Protección de Inicio alternativa</string>
+    <string name="watchdog_default_ready">GenTV es la pantalla de Inicio predeterminada. La protección de Inicio es opcional.</string>
     <string name="settings_status_enabled">Activado</string>
     <string name="settings_key_global_state">Interceptar el botón de ajustes en otras aplicaciones (%1$s)</string>
     <string name="native_source_panel">Menú de entradas del TV</string>

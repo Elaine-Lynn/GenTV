@@ -7,12 +7,17 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
+import static org.robolectric.util.ReflectionHelpers.callInstanceMethod;
 import static org.robolectric.util.ReflectionHelpers.getField;
 import static org.robolectric.util.ReflectionHelpers.getStaticField;
+import static org.robolectric.util.ReflectionHelpers.setField;
 
 import android.app.Activity;
 import android.app.Application;
+import android.content.ComponentName;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.Color;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.PixelCopy;
@@ -20,6 +25,8 @@ import android.view.TextureView;
 import android.view.View;
 import android.view.Window;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import org.junit.After;
 import org.junit.Before;
@@ -29,6 +36,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.annotation.Implementation;
 import org.robolectric.annotation.Implements;
 import org.robolectric.annotation.LooperMode;
@@ -169,6 +177,131 @@ public class FullscreenDialogTest {
         assertEquals(2, WindowCopy.requests);
     }
 
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void compactDialogsCaptureControlCenterOverHomeAndReleaseOnClose() throws Exception {
+        try (ActivityController<QuickSettingsActivity> control = openControlCenter()) {
+            QuickSettingsActivity center = control.get();
+            setField(center, "desktopWindow", activity.getWindow());
+            for (String entry : new String[]{"desktopGuard", "keyMapping"}) {
+                Opening dialog = openCompact(center, entry);
+                assertTrue(dialog.drawDeferred());
+                assertSame(center.getWindow(), WindowCopy.source);
+                Bitmap panel = WindowCopy.bitmap;
+                assertEquals(160, panel.getWidth());
+                assertEquals(90, panel.getHeight());
+                panel.eraseColor(0x80FF0000);
+                reachFirstFrameTimeout();
+                assertFalse(dialog.drawDeferred());
+                WindowCopy.finish(PixelCopy.SUCCESS);
+                assertSame(activity.getWindow(), WindowCopy.source);
+                WindowCopy.bitmap.eraseColor(Color.BLUE);
+                WindowCopy.finish(PixelCopy.SUCCESS);
+                drainFilter();
+                assertTrue(panel.isRecycled());
+                assertNotNull(dialog.frame());
+                assertEquals(0xFF80007F, dialog.frame().bitmap.getPixel(80, 45));
+
+                dialog.dialog.cancel();
+                shadowOf(Looper.getMainLooper()).idle();
+                assertFalse(dialog.dialog.isShowing());
+                assertNull(dialog.layer.getWindowToken());
+                assertNull(dialog.frame());
+            }
+            assertEquals(4, WindowCopy.requests);
+        }
+    }
+
+    @Test public void controlCenterClearsCapturesOnPauseAndRecapturesAfterAPermissionPage() throws Exception {
+        try (ActivityController<QuickSettingsActivity> control = openControlCenter()) {
+            QuickSettingsActivity center = control.get();
+            Opening dialog = openCompact(center, "desktopGuard");
+            WindowCopy.finish(PixelCopy.SUCCESS);
+            drainFilter();
+            assertNotNull(dialog.frame());
+
+            setField(center, "awaitingPage", true);
+            control.pause();
+            assertTrue(dialog.dialog.isShowing());
+            assertNull(dialog.frame());
+            assertTrue(dialog.layer.willNotDraw());
+            control.resume();
+            assertSame(center.getWindow(), WindowCopy.source);
+            assertEquals(2, WindowCopy.requests);
+            assertFalse(dialog.layer.willNotDraw());
+
+            Bitmap late = WindowCopy.bitmap;
+            control.pause().stop().destroy();
+            assertFalse(dialog.dialog.isShowing());
+            WindowCopy.finish(PixelCopy.SUCCESS);
+            assertTrue(late.isRecycled());
+            assertNull(dialog.frame());
+        }
+    }
+
+    @Test public void controlCenterKeepsTheLiveDesktopWhenVideoCannotBeCopied() {
+        activity.setContentView(new TextureView(activity));
+        layoutHost(activity);
+        try (ActivityController<QuickSettingsActivity> control = openControlCenter()) {
+            QuickSettingsActivity center = control.get();
+            setField(center, "desktopWindow", activity.getWindow());
+            Opening dialog = openCompact(center, "keyMapping");
+            WindowCopy.finish(PixelCopy.SUCCESS);
+            assertSame(activity.getWindow(), WindowCopy.source);
+            Bitmap failed = WindowCopy.bitmap;
+            WindowCopy.finish(PixelCopy.ERROR_SOURCE_NO_DATA);
+            assertTrue(failed.isRecycled());
+            assertFalse(dialog.drawDeferred());
+            assertNull(dialog.frame());
+        }
+    }
+
+    @Test public void defaultHomeShowsAReadyBannerAndTheGuardDividerSkipsFocus() {
+        ComponentName home = new ComponentName(activity, MainActivity.class);
+        PackageManager packages = activity.getPackageManager();
+        packages.setComponentEnabledSetting(home, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+        assertFalse(HomeSettingsActivity.isDefaultHome(activity));
+        DesktopGuardDialog dialog = new DesktopGuardDialog(activity, ignored -> false);
+        CompactSettingsSheet sheet = getField(dialog, "sheet");
+        CompactSettingsSheet.Status summary = getField(dialog, "summary");
+        TextView message = getField(summary, "message");
+        dialog.refresh();
+        assertFalse(activity.getString(R.string.watchdog_default_ready).contentEquals(message.getText()));
+
+        packages.setComponentEnabledSetting(home, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.DONT_KILL_APP);
+        assertTrue(HomeSettingsActivity.isDefaultHome(activity));
+        dialog.refresh();
+        assertEquals(activity.getString(R.string.watchdog_default_ready), message.getText().toString());
+        assertEquals(CompactSettingsSheet.Tone.GREEN.ink, message.getCurrentTextColor());
+        CompactSettingsSheet.Link homeRow = getField(dialog, "home");
+        TextView value = getField(homeRow, "value");
+        assertEquals(activity.getString(R.string.watchdog_default_set), value.getText().toString());
+        assertEquals(CompactSettingsSheet.Tone.GREEN.ink, value.getCurrentTextColor());
+
+        View toggle = getField(dialog, "toggle");
+        LinearLayout heading = (LinearLayout) sheet.column.getChildAt(sheet.column.indexOfChild(homeRow.row) + 1);
+        assertEquals(activity.getString(R.string.watchdog_fallback_section), ((TextView) heading.getChildAt(0)).getText());
+        assertFalse(heading.isFocusable());
+        assertFalse(heading.getChildAt(1).isFocusable());
+        assertTrue(heading.getFocusables(View.FOCUS_DOWN).isEmpty());
+        assertEquals(toggle.getId(), homeRow.row.getNextFocusDownId());
+        assertEquals(homeRow.row.getId(), toggle.getNextFocusUpId());
+        assertTrue(toggle.isEnabled());
+    }
+
+    private static ActivityController<QuickSettingsActivity> openControlCenter() {
+        ActivityController<QuickSettingsActivity> control = Robolectric.buildActivity(QuickSettingsActivity.class).setup();
+        layoutHost(control.get());
+        return control;
+    }
+
+    private static Opening openCompact(QuickSettingsActivity center, String entry) {
+        callInstanceMethod(center, "show" + Character.toUpperCase(entry.charAt(0)) + entry.substring(1));
+        TvDialog dialog = getField(center, entry + "Dialog");
+        assertNotNull(dialog);
+        assertTrue(dialog.hasFullscreenBackdrop());
+        return new Opening(dialog, getField(dialog, "fullscreen"));
+    }
+
     private static void layoutHost(Activity activity) {
         View decor = activity.getWindow().getDecorView();
         int width = View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY);
@@ -216,6 +349,7 @@ public class FullscreenDialogTest {
     @Implements(PixelCopy.class)
     public static final class WindowCopy {
         static int requests;
+        static Window source;
         static Bitmap bitmap;
         static PixelCopy.OnPixelCopyFinishedListener callback;
 
@@ -223,6 +357,7 @@ public class FullscreenDialogTest {
                                                      PixelCopy.OnPixelCopyFinishedListener listener, Handler handler) {
             assertNull(callback);
             requests++;
+            WindowCopy.source = source;
             bitmap = destination;
             callback = listener;
         }
@@ -231,6 +366,7 @@ public class FullscreenDialogTest {
             PixelCopy.OnPixelCopyFinishedListener listener = callback;
             callback = null;
             bitmap = null;
+            source = null;
             listener.onPixelCopyFinished(result);
         }
     }

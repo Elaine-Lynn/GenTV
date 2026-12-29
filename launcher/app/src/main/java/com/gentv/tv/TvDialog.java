@@ -53,17 +53,36 @@ class TvDialog extends Dialog {
 
     @Override public void show() {
         try {
-            if (fullscreen != null && !isShowing() && host != null) {
-                // Pin the Activity window and start the capture before Dialog.show attaches a new window.
-                fullscreen.awaitFrame(this::closeBackdrop);
-                backdrop = DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame);
-                backdrop.startSpotlight();
-            }
+            if (!isShowing()) startFullscreenCapture();
             super.show();
         } catch (RuntimeException | Error failure) {
             releaseBackdrop();
             throw failure;
         }
+    }
+
+    private void startFullscreenCapture() {
+        if (fullscreen == null || host == null || backdrop != null) return;
+        // Capture the activity's window before Dialog.show adds another window above it.
+        fullscreen.setWillNotDraw(false);
+        fullscreen.awaitFrame(this::closeBackdrop);
+        if (host instanceof QuickSettingsActivity) {
+            Window desktop = ((QuickSettingsActivity) host).desktopWindow();
+            backdrop = DialogBackdrop.controlCenter(fullscreen, host.getWindow(), desktop, fullscreen::setFrame);
+        } else {
+            backdrop = DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame);
+        }
+        backdrop.startSpotlight();
+    }
+
+    void pauseFullscreenBackdrop() {
+        if (fullscreen == null) return;
+        fullscreen.clearFrame();
+        fullscreen.setWillNotDraw(true);
+    }
+
+    void resumeFullscreenBackdrop() {
+        if (isShowing()) startFullscreenCapture();
     }
 
     @Override public void dismiss() {

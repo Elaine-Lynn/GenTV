@@ -57,8 +57,11 @@ final class QuickSettingsGlass {
     }
 
     static void open(Activity activity, android.os.Bundle restoreState) {
-        if (activity instanceof MainActivity) home = new java.lang.ref.WeakReference<>((MainActivity) activity);
         Intent intent = new Intent(activity, QuickSettingsActivity.class);
+        if (activity instanceof MainActivity) {
+            home = new java.lang.ref.WeakReference<>((MainActivity) activity);
+            intent.putExtra(QuickSettingsActivity.EXTRA_FROM_HOME, true);
+        }
         if (restoreState != null) intent.putExtra(QuickSettingsActivity.EXTRA_RESTORE_STATE, restoreState);
         activity.startActivity(intent);
         if (restoreState != null) activity.overridePendingTransition(0, 0);

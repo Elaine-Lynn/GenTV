@@ -100,6 +100,8 @@
     <string name="settings_key_global_service">Le service de la touche Accueil doit être activé dans les paramètres d’accessibilité.</string>
     <string name="key_mapping_service_first">Activez d’abord le service des touches.</string>
     <string name="watchdog_default_set">Défini par défaut</string>
+    <string name="watchdog_fallback_section">Protection de l’accueil en secours</string>
+    <string name="watchdog_default_ready">GenTV est l’écran d’accueil par défaut. La protection de l’accueil est facultative.</string>
     <string name="settings_status_enabled">@string/on</string>
     <string name="settings_key_global_state">Intercepter la touche Paramètres dans les autres applications (%1$s)</string>
     <string name="native_source_panel">Menu des entrées TV</string>

@@ -78,6 +78,8 @@
     <string name="settings_key_global_service">Der Starttastendienst muss in den Bedienungshilfen aktiviert sein.</string>
     <string name="key_mapping_service_first">Aktiviere zuerst den Tastendienst.</string>
     <string name="watchdog_default_set">Als Standard festgelegt</string>
+    <string name="watchdog_fallback_section">Startbildschirmschutz als Alternative</string>
+    <string name="watchdog_default_ready">GenTV ist der Standard-Startbildschirm. Der Startbildschirmschutz ist optional.</string>
     <string name="settings_status_enabled">Aktiviert</string>
     <string name="settings_key_global_state">Einstellungstaste in anderen Apps abfangen (%1$s)</string>
     <string name="vpn">VPN</string>

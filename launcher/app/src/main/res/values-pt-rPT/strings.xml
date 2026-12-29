@@ -20,6 +20,8 @@
     <string name="settings_key_global_service">O serviço do botão Início tem de estar ativado nas definições de acessibilidade.</string>
     <string name="key_mapping_service_first">Ative primeiro o serviço de botões.</string>
     <string name="watchdog_default_set">Definido como predefinido</string>
+    <string name="watchdog_fallback_section">Proteção alternativa do ecrã inicial</string>
+    <string name="watchdog_default_ready">O GenTV é o ecrã inicial predefinido. A proteção do ecrã inicial é opcional.</string>
     <string name="settings_status_enabled">Ativado</string>
     <string name="settings_key_global_state">Intercetar o botão Definições noutras aplicações (%1$s)</string>
     <string name="app_name">GenTV</string>

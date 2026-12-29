@@ -152,6 +152,8 @@
     <string name="home_content_legacy_unavailable">As extensões do Gen requerem o Android 5.0 ou posterior.</string>
     <string name="settings_key_global_service">O serviço do botão Início precisa estar ativado nas configurações de acessibilidade.</string>
     <string name="watchdog_default_set">Definida como padrão</string>
+    <string name="watchdog_fallback_section">Proteção da tela inicial alternativa</string>
+    <string name="watchdog_default_ready">O GenTV é a tela inicial padrão. A proteção da tela inicial é opcional.</string>
     <string name="settings_status_enabled">@string/on</string>
     <string name="settings_key_global_state">Interceptar o botão Configurações em outros apps (%1$s)</string>
     <string name="native_source_panel">Menu de entradas da TV</string>

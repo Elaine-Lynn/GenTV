@@ -46,6 +46,22 @@ public class CompactSettingsTranslationsTest {
         }
     }
 
+    @Test public void completedLocalesTranslateTheGuardFallbackAndDefaultHomeBanner() throws Exception {
+        File root = new File("src/main/res");
+        DocumentBuilder builder = DocumentBuilderFactory.newInstance().newDocumentBuilder();
+        Map<String, String> english = strings(builder, new File(root, "values"));
+        for (String key : new String[]{"watchdog_fallback_section", "watchdog_default_ready"}) {
+            assertNotNull(key, english.get(key));
+            for (String qualifier : new String[]{"zh-rCN", "zh-rTW", "es", "fr", "de", "it", "pt", "pt-rPT"}) {
+                String value = strings(builder, new File(root, "values-" + qualifier)).get(key);
+                String name = qualifier + "/" + key;
+                assertNotNull(name, value);
+                assertFalse(name, value.isEmpty());
+                assertNotEquals(name, english.get(key), value);
+            }
+        }
+    }
+
     private static Map<String, String> strings(DocumentBuilder builder, File directory) throws Exception {
         File[] resources = directory.listFiles((dir, name) -> name.endsWith(".xml"));
         assertNotNull(resources);

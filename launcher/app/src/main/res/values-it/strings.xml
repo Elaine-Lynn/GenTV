@@ -150,6 +150,8 @@
     <string name="settings_key_global_service">Il servizio del tasto Home deve essere attivato nelle impostazioni di accessibilità.</string>
     <string name="key_mapping_service_first">Attiva prima il servizio dei tasti.</string>
     <string name="watchdog_default_set">Impostata come predefinita</string>
+    <string name="watchdog_fallback_section">Protezione della Home alternativa</string>
+    <string name="watchdog_default_ready">GenTV è la schermata Home predefinita. La protezione della Home è facoltativa.</string>
     <string name="settings_status_enabled">Attivo</string>
     <string name="settings_key_global_state">Intercetta il tasto Impostazioni nelle altre app (%1$s)</string>
     <string name="native_source_panel">Menu ingressi TV</string>

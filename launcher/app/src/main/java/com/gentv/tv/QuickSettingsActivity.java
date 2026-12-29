@@ -40,6 +40,7 @@ import java.util.Map;
  */
 public final class QuickSettingsActivity extends Activity {
     static final String EXTRA_RESTORE_STATE = "gentv_restore_toolbox";
+    static final String EXTRA_FROM_HOME = "gentv_toolbox_from_home";
     private static final int INK_DARK = 0xFF121418;
     private static final int INK_DARK_MUTED = 0x99121418;
     private static final int INK_LIGHT = 0xFFF5F7FA;
@@ -51,6 +52,7 @@ public final class QuickSettingsActivity extends Activity {
 
     private MemoryCleanupView memoryAnimation;
     private DesktopGuardDialog desktopGuardDialog;
+    private Window desktopWindow;
     private final DialogSlot<Dialog> infoDialog = new DialogSlot<>(Dialog::dismiss);
     /** The red dot on Software update while a newer GenTV is known (TvCloud.updateAvailable). */
     private View updateDot;
@@ -77,6 +79,7 @@ public final class QuickSettingsActivity extends Activity {
     protected void onCreate(Bundle state) {
         CompatApi.releaseOrientation(this);
         super.onCreate(state);
+        if (getIntent().getBooleanExtra(EXTRA_FROM_HOME, false)) desktopWindow = QuickSettingsGlass.homeWindow();
         final Bundle restoredState = state != null ? state : getIntent().getBundleExtra(EXTRA_RESTORE_STATE);
         wallpaperSelection = BundledWallpapers.selected(this);
         awaitingPage = restoredState != null && restoredState.getBoolean("toolboxAwaitingPage", false);
@@ -99,7 +102,7 @@ public final class QuickSettingsActivity extends Activity {
         glassPanel.setFocusable(false);
         CompatApi.disableDefaultFocusHighlight(glassPanel);
         CompatApi.roundClip(glassPanel, getResources().getDimension(R.dimen.quick_settings_panel_radius));
-        QuickSettingsGlass.frost(glassPanel, R.dimen.quick_settings_panel_radius, QuickSettingsGlass.homeWindow(), null);
+        QuickSettingsGlass.frost(glassPanel, R.dimen.quick_settings_panel_radius, desktopWindow, null);
 
         if (getResources().getBoolean(R.bool.rtl_menu_bar)) {
             applyLeftEdgePosition(glassPanel);
@@ -164,8 +167,14 @@ public final class QuickSettingsActivity extends Activity {
         super.onResume();
         if (isFinishing()) return;
         if (SystemSettings.onResume(this)) return;
-        if (desktopGuardDialog != null && desktopGuardDialog.isShowing()) desktopGuardDialog.refresh();
-        if (keyMappingDialog != null) keyMappingDialog.refreshStatus();
+        if (desktopGuardDialog != null && desktopGuardDialog.isShowing()) {
+            desktopGuardDialog.resumeFullscreenBackdrop();
+            desktopGuardDialog.refresh();
+        }
+        if (keyMappingDialog != null && keyMappingDialog.isShowing()) {
+            keyMappingDialog.resumeFullscreenBackdrop();
+            keyMappingDialog.refreshStatus();
+        }
         if (updateDot != null) updateDot.setVisibility(TvCloud.updateAvailable(this) ? View.VISIBLE : View.GONE);
         String current = BundledWallpapers.selected(this);
         if (!awaitingPage && !wallpaperSelection.equals(current)) {
@@ -820,7 +829,12 @@ public final class QuickSettingsActivity extends Activity {
 
     @Override protected void onPause() {
         displayBacklight.pause();
-        if (keyMappingDialog != null) keyMappingDialog.pauseCapture();
+        // Permission results and row focus still belong to the dialogs that opened the pages.
+        if (desktopGuardDialog != null) desktopGuardDialog.pauseFullscreenBackdrop();
+        if (keyMappingDialog != null) {
+            keyMappingDialog.pauseCapture();
+            keyMappingDialog.pauseFullscreenBackdrop();
+        }
         super.onPause();
     }
 
@@ -830,13 +844,14 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        DialogBackdrop.dismissFullscreen(this);
         infoDialog.close();
         if (memoryAnimation != null) memoryAnimation.dispose();
-        if (desktopGuardDialog != null) desktopGuardDialog.dismiss();
-        if (keyMappingDialog != null) keyMappingDialog.dismiss();
         if (isFinishing()) ToolboxBackdrop.visible(this, false);
         super.onDestroy();
     }
+
+    Window desktopWindow() { return desktopWindow; }
 
     @Override protected void onStop() {
         if (!awaitingPage) ToolboxBackdrop.visible(this, false);

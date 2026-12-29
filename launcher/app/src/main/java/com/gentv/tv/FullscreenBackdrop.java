@@ -10,7 +10,7 @@ import android.os.SystemClock;
 import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 
-/** Draws the shared Home snapshot and scrim below a dialog's sharp content. */
+/** Draws the shared window snapshot and scrim below a dialog's sharp content. */
 class FullscreenBackdrop extends FrameLayout {
     static final int SCRIM = 0x57080A10;
     static final long FIRST_FRAME_TIMEOUT_MS = 75;

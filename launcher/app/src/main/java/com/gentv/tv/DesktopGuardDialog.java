@@ -7,9 +7,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
-import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -47,7 +45,7 @@ final class DesktopGuardDialog extends TvDialog {
     };
 
     DesktopGuardDialog(Activity host, Predicate<Intent> openPage) {
-        super(host);
+        super(host, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen, false);
         this.host = host;
         this.openPage = openPage;
         requestWindowFeature(Window.FEATURE_NO_TITLE);
@@ -57,20 +55,22 @@ final class DesktopGuardDialog extends TvDialog {
         summary = sheet.new Status(true);
         sheet.add(summary, 16);
         home = row(R.string.quick_default_home, 14, this::openHomeSetup);
+        sheet.addSection(R.string.watchdog_fallback_section, true, 16);
         toggle = toggleRow();
         conflict = row(R.string.watchdog_setup, CompactSettingsSheet.ROW_GAP_DP, this::resolveHomeConflict);
         revival = row(R.string.watchdog_revival, CompactSettingsSheet.ROW_GAP_DP, this::guideSetup);
         home.row.setNextFocusUpId(home.row.getId());
         revival.row.setNextFocusDownId(revival.row.getId());
-        setGlassContent(sheet);
-        int width = CompactSettingsSheet.windowWidth(host.getResources().getDisplayMetrics().widthPixels, dp(WIDTH_DP),
-                dp(CompactSettingsSheet.SCREEN_MARGIN_DP));
-        DialogMotion.configure(this, width,
-                ViewGroup.LayoutParams.WRAP_CONTENT, .58f);
+        sheet.attachTo(this, WIDTH_DP);
         setOnShowListener(ignored -> {
             refresh();
             home.row.requestFocus();
         });
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        DialogMotion.enter(sheet);
     }
 
     void refresh() {
@@ -83,32 +83,22 @@ final class DesktopGuardDialog extends TvDialog {
                 DesktopGuard.revivalEnabled(host), listenerConnected());
         boolean needUsage = state == DesktopGuardState.Status.READY
                 && Build.VERSION.SDK_INT >= 21 && !DesktopGuardUsageProbe.allowed(host);
-        int statusMessage = R.string.watchdog_description;
-        switch (state) {
-            case NEED_SERVICE: statusMessage = recoverySupported
-                    ? R.string.watchdog_needs_access : R.string.watchdog_legacy_needs_access; break;
-            case STARTING: statusMessage = R.string.watchdog_starting; break;
-            case BASIC: statusMessage = recoverySupported ? R.string.watchdog_basic : R.string.watchdog_legacy_basic; break;
-            case NEED_RECOVERY: statusMessage = R.string.watchdog_need_recovery; break;
-            case CONNECTING: statusMessage = R.string.watchdog_connecting; break;
-            case READY: statusMessage = needUsage ? R.string.watchdog_need_usage : R.string.watchdog_complete; break;
-            case OFF: break;
-        }
-        String statusText = text(statusMessage);
-        if (legacySetup) statusText += "\n" + text(R.string.watchdog_legacy_recovery);
-        summary.show(statusText, bannerTone(state));
+        boolean defaultHome = isDefaultHome();
+        String statusText = text(bannerMessage(defaultHome, state, recoverySupported, needUsage));
+        if (!defaultHome && legacySetup) statusText += "\n" + text(R.string.watchdog_legacy_recovery);
+        summary.show(statusText, defaultHome ? CompactSettingsSheet.Tone.GREEN : bannerTone(state));
         updatingToggle = true;
         if (toggleButton.isChecked() != enabled) toggleButton.setChecked(enabled);
         updatingToggle = false;
-        boolean defaultHome = isDefaultHome();
         home.setValue(text(defaultHome ? R.string.watchdog_default_set : R.string.watchdog_setup),
                 defaultHome ? CompactSettingsSheet.Tone.GREEN : CompactSettingsSheet.Tone.AMBER);
         int recoveryState = !enabled ? R.string.watchdog_guard_off
                 : step == DesktopGuardState.Step.CONNECTION ? R.string.watchdog_connection_pending
                 : step == DesktopGuardState.Step.NONE ? R.string.settings_status_enabled : R.string.watchdog_setup;
         if (recoverySupported) {
-            revival.setValue(text(recoveryState), step == DesktopGuardState.Step.NONE && enabled
-                    ? CompactSettingsSheet.Tone.GREEN : CompactSettingsSheet.Tone.AMBER);
+            CompactSettingsSheet.Tone recoveryTone = step == DesktopGuardState.Step.NONE && enabled
+                    ? CompactSettingsSheet.Tone.GREEN : CompactSettingsSheet.Tone.AMBER;
+            revival.setValue(text(recoveryState), defaultHome ? CompactSettingsSheet.Tone.NEUTRAL : recoveryTone);
         } else {
             revival.setTitle(text(legacySetup ? R.string.watchdog_legacy_accessibility : R.string.watchdog_legacy_recovery));
         }
@@ -135,6 +125,19 @@ final class DesktopGuardDialog extends TvDialog {
         toggle.setNextFocusDownId(hasConflict ? conflict.row.getId() : canSetup ? revival.row.getId() : toggle.getId());
         conflict.row.setNextFocusDownId(canSetup ? revival.row.getId() : conflict.row.getId());
         revival.row.setNextFocusUpId(hasConflict ? conflict.row.getId() : toggle.getId());
+    }
+
+    static int bannerMessage(boolean defaultHome, DesktopGuardState.Status state, boolean recoverySupported, boolean needUsage) {
+        if (defaultHome) return R.string.watchdog_default_ready;
+        switch (state) {
+            case NEED_SERVICE: return recoverySupported ? R.string.watchdog_needs_access : R.string.watchdog_legacy_needs_access;
+            case STARTING: return R.string.watchdog_starting;
+            case BASIC: return recoverySupported ? R.string.watchdog_basic : R.string.watchdog_legacy_basic;
+            case NEED_RECOVERY: return R.string.watchdog_need_recovery;
+            case CONNECTING: return R.string.watchdog_connecting;
+            case READY: return needUsage ? R.string.watchdog_need_usage : R.string.watchdog_complete;
+            default: return R.string.watchdog_description;
+        }
     }
 
     static CompactSettingsSheet.Tone bannerTone(DesktopGuardState.Status state) {
@@ -404,6 +407,4 @@ final class DesktopGuardDialog extends TvDialog {
         lastRow = view;
         sheet.add(view, gap);
     }
-
-    private int dp(int value) { return Math.round(value * host.getResources().getDisplayMetrics().density); }
 }

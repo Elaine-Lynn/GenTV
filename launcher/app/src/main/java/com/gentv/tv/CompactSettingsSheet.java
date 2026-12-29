@@ -8,6 +8,7 @@ import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -99,6 +100,36 @@ final class CompactSettingsSheet extends FocusScrollView {
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(topDp);
         column.addView(view, params);
+    }
+
+    void attachTo(TvDialog dialog, int preferredWidthDp) {
+        int width = windowWidth(getResources().getDisplayMetrics().widthPixels, dp(preferredWidthDp), dp(SCREEN_MARGIN_DP));
+        FullscreenBackdrop layer = new FullscreenBackdrop(dialog.getContext(), FullscreenBackdrop.SCRIM);
+        layer.setOnClickListener(view -> dialog.cancel());
+        layer.setFocusable(false);
+        setBackground(QuickSettingsGlass.panelSurface(getContext(), R.dimen.glass_panel_corner_radius));
+        setClickable(true);
+        layer.addView(this, new FrameLayout.LayoutParams(width, LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+        dialog.setFullscreenContent(layer);
+        TvDialog.allowFocusOverflow(this);
+    }
+
+    void addSection(int label, boolean divider, int topDp) {
+        LinearLayout heading = new LinearLayout(getContext());
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setFocusable(false);
+        heading.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+        heading.addView(text(getResources().getText(label), 11.5f, MUTED, R.string.font_medium));
+        if (divider) {
+            View line = new View(getContext());
+            line.setBackgroundColor(0x28FFFFFF);
+            line.setFocusable(false);
+            line.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, 1, 1f);
+            params.setMarginStart(dp(10));
+            heading.addView(line, params);
+        }
+        add(heading, topDp);
     }
 
     TextView text(CharSequence value, float size, int ink, int font) {

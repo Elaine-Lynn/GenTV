@@ -164,6 +164,8 @@
     <string name="watchdog_ready">已就緒</string>
     <string name="watchdog_setup">待設定</string>
     <string name="watchdog_default_set">已設為預設</string>
+    <string name="watchdog_fallback_section">桌面守護備選</string>
+    <string name="watchdog_default_ready">已設為系統預設桌面，無需開啟桌面守護。</string>
     <string name="settings_status_enabled">已開啟</string>
     <string name="watchdog_limitations">建议先设为系统桌面。正常打开的应用、系统设置和信号源保留；不同固件的后台限制可能影响恢复。</string>
     <string name="watchdog_back">返回</string>
