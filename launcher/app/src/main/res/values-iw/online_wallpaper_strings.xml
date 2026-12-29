@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">טפטים מקוונים</string>
+    <string name="wallpaper_online_loading">בטעינה…</string>
+    <string name="wallpaper_online_unavailable">לא זמין · לחיצה לניסיון חוזר</string>
+    <string name="wallpaper_online_empty">אין טפטים · לחיצה לרענון</string>
+    <string name="wallpaper_online_name">טפט %1$d</string>
+    <string name="wallpaper_online_applying">הטפט בהכנה…</string>
+</resources>
