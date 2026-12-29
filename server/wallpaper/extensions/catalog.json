@@ -2060,6 +2060,70 @@
       ],
       "repository": "earthpanda/ACGTV",
       "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
+    },
+    {
+      "id": "howtocook",
+      "package": "com.yexingyu.howtocook.tv",
+      "source": "community",
+      "category": "tools",
+      "name": "HowToCook TV",
+      "nameEn": "HowToCook TV",
+      "summary": "从 374 道离线菜谱里挑一道，或按每日推荐配一桌菜。在 GenTV 首页就能看「今晚吃什么」。",
+      "summaryEn": "Choose from 374 offline recipes, try a daily menu or see what's for dinner on GenTV Home.",
+      "description": "开源《程序员做饭指南》（HowToCook）的 Android TV 定制版，采用「宋韵食帖」暖纸风格。每天推荐一道主打菜和一桌菜搭配。可浏览 10 大菜品分类，按用时、难度筛选，找出适合新手或用空气炸锅做的菜，也可用拼音或首字母即时搜索。原料与步骤分两栏显示，方便边看边做。将应用添加到 GenTV 首页第一行并授权后，聚焦图标即可在 GHCP 1 面板查看今晚主推和今日推荐，直达最近观看、我的收藏、全部菜谱、寻味搜索与风味分类。",
+      "descriptionEn": "This Android TV edition of the open-source HowToCook cookbook features a warm paper background, a daily dinner pick and a full menu. Browse 10 categories, filter by time or difficulty, find beginner-friendly and air fryer recipes, or search by pinyin or initials. Ingredients and steps appear side by side. Add the app to the first row of GenTV Home and allow Home content. Focus its icon to see tonight's pick and daily recommendations on the GHCP 1 panel, or open recent recipes, favorites, the full cookbook, search and categories.",
+      "author": "earthpanda",
+      "authorEn": "earthpanda",
+      "tags": [
+        "离线菜谱",
+        "每日搭配",
+        "拼音搜索"
+      ],
+      "tagsEn": [
+        "Offline recipes",
+        "Daily menus",
+        "Pinyin search"
+      ],
+      "homeShows": [
+        "今晚吃什么",
+        "最近观看与我的收藏",
+        "寻味搜索与风味分类"
+      ],
+      "homeShowsEn": [
+        "What's for dinner?",
+        "Recents and favorites",
+        "Search and categories"
+      ],
+      "versionName": "0.5.1",
+      "screenshots": [
+        {
+          "file": "howtocook-gentv-home.webp",
+          "caption": "GenTV 首页暖暮胡桃面板：今晚主推、食帖入口、寻味搜索与风味分类",
+          "captionEn": "GenTV Home: tonight's pick, recipe shortcuts, search and categories"
+        },
+        {
+          "file": "howtocook-home.webp",
+          "caption": "应用内：「宋韵食帖」推荐首页、今日一桌菜搭配与 30 分钟快手菜",
+          "captionEn": "In the app: today's featured dish, a full menu and 30-minute meals"
+        },
+        {
+          "file": "howtocook-categories.webp",
+          "caption": "应用内：10 大菜品分类与时长、难度、新手友好、空气炸锅筛选",
+          "captionEn": "In the app: 10 categories plus time, difficulty, beginner and air fryer filters"
+        },
+        {
+          "file": "howtocook-search.webp",
+          "caption": "应用内：拼音或首字母搜索、分类磁贴、热门搜索与最近在看",
+          "captionEn": "In the app: pinyin or initials, category tiles, top searches and recent recipes"
+        },
+        {
+          "file": "howtocook-search-result.webp",
+          "caption": "应用内：「红烧鱼」精确匹配大图卡及其他以「红烧」开头的菜品列表",
+          "captionEn": "In the app: an exact match for red-braised fish and other red-braised dishes"
+        }
+      ],
+      "repository": "earthpanda/programmer-cook-custom",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
     }
   ]
 }

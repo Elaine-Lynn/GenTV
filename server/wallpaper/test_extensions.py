@@ -67,7 +67,7 @@ class ExtensionsTest(unittest.TestCase):
                           'com.yexingyu.nuvio', 'com.backrt.gameontv', 'com.kuaishoutv.tv',
                           'com.earthpanda.newsnow', 'com.backrt.kidskart', 'com.amaze.filemanager',
                           'org.azahar_emu.azahar', 'com.limelight.noir', 'com.chinesepoetry.tv',
-                          'org.supertuxkart.stk', 'com.earthpanda.acgtv'])
+                          'org.supertuxkart.stk', 'com.earthpanda.acgtv', 'com.yexingyu.howtocook.tv'])
         self.assertEqual([e['id'] for e in result if e['source'] == 'official'],
                          ['gen-weather', 'game-on-tv', 'minikart-tv'])
         acgtv = next(e for e in result if e['id'] == 'acgtv')
@@ -80,6 +80,17 @@ class ExtensionsTest(unittest.TestCase):
             'acgtv-detail.webp',
             'acgtv-comic-reader.webp',
             'acgtv-novel-reader.webp',
+        ])
+        howtocook = next(e for e in result if e['id'] == 'howtocook')
+        self.assertEqual((howtocook['source'], howtocook['category'], howtocook['versionName']),
+                         ('community', 'tools', '0.5.1'))
+        self.assertEqual(howtocook['repository']['fullName'], 'earthpanda/programmer-cook-custom')
+        self.assertEqual([shot['url'].split('?')[0].rsplit('/', 1)[-1] for shot in howtocook['screenshots']], [
+            'howtocook-gentv-home.webp',
+            'howtocook-home.webp',
+            'howtocook-categories.webp',
+            'howtocook-search.webp',
+            'howtocook-search-result.webp',
         ])
         game_on_tv = next(e for e in result if e['id'] == 'game-on-tv')
         self.assertEqual(game_on_tv['versionName'], '1.0.23')
@@ -127,6 +138,38 @@ class ExtensionsTest(unittest.TestCase):
             self.assertTrue(item['screenshots'])
             for shot in item['screenshots']:
                 self.assertRegex(shot['url'], r'^https://api\.gentv\.app/tv/extensions/[a-z0-9.-]+\.(?:jpg|png|webp)\?v=[0-9a-f]{16}$')
+
+    def test_shipped_catalog_references_every_image(self):
+        rows = extensions.catalog_entries(SHIPPED)
+        referenced = {shot['file'] for row in rows for shot in row['screenshots']}
+        referenced.update(row['icon'] for row in rows if 'icon' in row)
+        images = {p.name for p in SHIPPED.iterdir() if p.suffix.lower() in extensions.IMAGE_TYPES}
+        self.assertEqual(images, referenced)
+
+    def test_howtocook_uses_the_reviewed_community_mirror(self):
+        raw = next(row for row in extensions.catalog_entries(SHIPPED) if row['id'] == 'howtocook')
+        identity = extensions.mirror_identity(raw)
+        self.assertFalse(identity['pinned'])
+        self.assertEqual(identity['package'], 'com.yexingyu.howtocook.tv')
+        self.assertEqual(identity['certificate'], '07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7')
+
+        mirror = self.root / 'mirror'
+        (mirror / 'apks').mkdir(parents=True)
+        digest = 'a' * 64
+        filename = f'gentv-ext-{digest}.apk'
+        size = 40_858_582
+        with (mirror / 'apks' / filename).open('wb') as output:
+            output.truncate(size)
+        extension_sync.write_snapshot(mirror, {'howtocook': {
+            'identity': identity, 'apk': {
+                'file': filename, 'versionName': 'v0.5.1', 'versionCode': 68, 'minSdk': 26, 'size': size, 'sha256': digest,
+            },
+        }})
+        entries = extensions.manifest('https://x/tv', SHIPPED, self.root, mirror)['extensions']
+        apk = next(e for e in entries if e['id'] == 'howtocook')['apk']
+        self.assertEqual(apk['url'], f'https://x/tv/releases/{filename}')
+        self.assertEqual(apk['signingCertificateSha256'], identity['certificate'])
+        self.assertEqual((apk['versionCode'], apk['minSdk'], apk['size']), (68, 26, size))
 
     def test_minikart_tv_uses_home_and_game_screenshots_and_mirrored_apk_artwork(self):
         raw = next(row for row in extensions.catalog_entries(SHIPPED) if row['id'] == 'minikart-tv')
