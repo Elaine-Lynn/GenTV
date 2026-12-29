@@ -14,8 +14,10 @@ import static org.robolectric.util.ReflectionHelpers.setField;
 import static org.robolectric.util.ReflectionHelpers.setStaticField;
 
 import android.app.Activity;
+import android.app.ActivityManager;
 import android.app.Application;
 import android.content.ComponentName;
+import android.content.Context;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
@@ -25,6 +27,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.PixelCopy;
+import android.view.SurfaceView;
 import android.view.TextureView;
 import android.view.View;
 import android.view.Window;
@@ -163,6 +166,46 @@ public class FullscreenDialogTest {
         assertTrue(menu.frame().software);
     }
 
+    @Test @Config(sdk = 28) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void android9AppMenuBlursLowMemoryHomeWithStandardMotionAndASurfaceView() throws Exception {
+        ActivityManager memory = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
+        ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
+        info.totalMem = 1536L * 1024 * 1024;
+        shadowOf(memory).setMemoryInfo(info);
+        shadowOf(memory).setMemoryClass(128);
+        activity.getSharedPreferences(com.gentv.tv.Config.SETTINGS_NAME, Context.MODE_PRIVATE).edit()
+                .putBoolean("animations", true).putBoolean("advanced_effects", false).apply();
+        assertTrue(DesktopStore.limitedDevice(activity));
+        assertTrue(MotionPreferences.get(activity).animations());
+        assertTrue(MotionPreferences.get(activity).reducedMotion());
+        assertFalse(com.gentv.tv.Config.load(activity).advancedEffects);
+
+        Opening menu = openAppMenu(new SurfaceView(activity));
+        assertEquals(0x90, Color.alpha(menu.drawBackgroundPixel()));
+        assertSame("SurfaceView must not prevent a copy of the Home window", activity.getWindow(), WindowCopy.source);
+        paintHardEdge(WindowCopy.bitmap);
+        WindowCopy.finish(PixelCopy.SUCCESS);
+        assertDrawsBlur(menu);
+        assertFalse(menu.frame().software);
+    }
+
+    @Test @Config(sdk = 28) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void android9CapturesAfterTheFirstDrawWhenTheHostIsNotLaidOutYet() throws Exception {
+        activity.getWindow().getDecorView().layout(0, 0, 0, 0);
+        Opening dialog = open(activity);
+        assertNull(dialog.frame());
+        assertEquals(0, WindowCopy.requests);
+
+        layoutHost(activity);
+        layoutFullscreen(dialog.layer);
+        dialog.drawScrim();
+        shadowOf(Looper.getMainLooper()).idle();
+        assertSame(activity.getWindow(), WindowCopy.source);
+        paintHardEdge(WindowCopy.bitmap);
+        WindowCopy.finish(PixelCopy.SUCCESS);
+        assertDrawsBlur(dialog);
+    }
+
     @Test public void overlappingDialogsShareACaptureEvenWhenTheFirstCloses() throws Exception {
         Opening first = open(activity);
         Opening second = open(activity);
@@ -244,6 +287,10 @@ public class FullscreenDialogTest {
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
     public void compactDialogsCaptureControlCenterOverHomeAndReleaseOnClose() throws Exception {
+        FrameLayout home = new FrameLayout(activity);
+        home.addView(new SurfaceView(activity), new FrameLayout.LayoutParams(32, 32));
+        activity.setContentView(home);
+        layoutHost(activity);
         try (ActivityController<QuickSettingsActivity> control = openControlCenter()) {
             QuickSettingsActivity center = control.get();
             setField(center, "desktopWindow", new WeakReference<>(activity.getWindow()));
@@ -272,6 +319,31 @@ public class FullscreenDialogTest {
                 DialogBackdrop.dismissFullscreen(center);
             }
             assertEquals(4, WindowCopy.requests);
+        }
+    }
+
+    @Test @Config(sdk = 28) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void compactDialogRedrawsBothWindowsWhenTheirCopiesAreTransparent() throws Exception {
+        activity.getWindow().getDecorView().setBackgroundColor(Color.BLUE);
+        try (ActivityController<QuickSettingsActivity> control = openControlCenter()) {
+            QuickSettingsActivity center = control.get();
+            setField(center, "desktopWindow", new WeakReference<>(activity.getWindow()));
+            Opening dialog = openCompact(center, "keyMapping");
+            assertSame(center.getWindow(), WindowCopy.source);
+            WindowCopy.bitmap.eraseColor(Color.TRANSPARENT);
+            WindowCopy.finish(PixelCopy.SUCCESS);
+            assertSame(activity.getWindow(), WindowCopy.source);
+            WindowCopy.bitmap.eraseColor(Color.TRANSPARENT);
+            WindowCopy.finish(PixelCopy.SUCCESS);
+            drainFilter();
+            drainFilter();
+
+            DialogBackdrop.Frame frame = dialog.frame();
+            assertNotNull(frame);
+            assertTrue(frame.software);
+            assertTrue(frame.underlaySoftware);
+            assertEquals(255, Color.alpha(frame.bitmap.getPixel(0, 0)));
+            assertEquals(2, WindowCopy.requests);
         }
     }
 
@@ -522,10 +594,15 @@ public class FullscreenDialogTest {
     }
 
     private Opening openAppMenu() {
+        return openAppMenu(null);
+    }
+
+    private Opening openAppMenu(View separateLayer) {
         FrameLayout home = new FrameLayout(activity);
         home.addView(new View(activity) {
             @Override protected void onDraw(Canvas canvas) { paintHardEdge(canvas, getWidth(), getHeight()); }
         }, new FrameLayout.LayoutParams(-1, -1));
+        if (separateLayer != null) home.addView(separateLayer, new FrameLayout.LayoutParams(32, 32));
         View tile = new View(activity);
         tile.setBackgroundColor(Color.BLUE);
         FrameLayout.LayoutParams tileBounds = new FrameLayout.LayoutParams(144, 96);
@@ -537,10 +614,14 @@ public class FullscreenDialogTest {
         AppMenuDialog menu = (AppMenuDialog) FolderSheet.list(activity, "NewPipe", null,
                 Collections.singletonList(new FolderSheet.Row(null, false, "Open", null, false)), tile, index -> { });
         FullscreenBackdrop layer = getField(menu, "fullscreen");
+        layoutFullscreen(layer);
+        return new Opening(menu, layer);
+    }
+
+    private static void layoutFullscreen(FullscreenBackdrop layer) {
         layer.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY));
         layer.layout(0, 0, 1280, 720);
-        return new Opening(menu, layer);
     }
 
     private static void paintHardEdge(Bitmap bitmap) {
@@ -609,7 +690,7 @@ public class FullscreenDialogTest {
         int drawBackgroundPixel() {
             Bitmap rendered = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888);
             try {
-                layer.onDraw(new Canvas(rendered));
+                layer.draw(new Canvas(rendered));
                 return rendered.getPixel(640, 500);
             } finally {
                 rendered.recycle();

@@ -164,7 +164,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
 
     void startSpotlight(Window target) {
         boolean animations = MotionPreferences.get(panel.getContext()).animations();
-        if (!TileSpotlight.blurEnabled(Build.VERSION.SDK_INT, animations) || sourceDecor() == null) return;
+        if (!TileSpotlight.blurEnabled(Build.VERSION.SDK_INT, animations)) return;
         if (Build.VERSION.SDK_INT >= 31 && target != null && startNative(target)) return;
         startSpotlightSnapshot();
     }
@@ -175,11 +175,11 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         Window window = source.get();
         Frame recent = recentSpotlights.get(window);
         if (recent != null && decor != null && SystemClock.uptimeMillis() - recent.readyAt < SPOTLIGHT_REUSE_MS
-                && recent.matchesSource(decor, desktop, underlay != null)) {
+                && recent.matchesSource(decor, desktop, underlay != null, true)) {
             showSpotlight(recent);
             return;
         }
-        if (Build.VERSION.SDK_INT < 26) ((FullscreenBackdrop) panel).afterFirstDraw(this::capture);
+        if (Build.VERSION.SDK_INT < 26 || decor == null) ((FullscreenBackdrop) panel).afterFirstDraw(this::capture);
         else capture();
     }
 
@@ -245,7 +245,6 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             return;
         }
         boolean pixelCopy = DialogBlur.usesPixelCopy(Build.VERSION.SDK_INT, sourceView == null);
-        // PixelCopy sees window textures. A software Canvas omits video layers entirely.
         Capture request = new Capture(this, decor, desktop, pixelCopy);
         Receiver receiver = new Receiver(this, snapshot.begin(), allowRetry);
         for (Capture pending : captures) {
@@ -370,7 +369,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         void start() {
             DialogBackdrop backdrop = current();
             View view = backdrop == null ? null : backdrop.sourceDecor();
-            if (view == null || hasVideoLayer(view, !pixelCopy)) {
+            if (view == null || blocksSnapshot(view, !pixelCopy, fullscreen)) {
                 finish(null, false);
                 return;
             }
@@ -384,13 +383,13 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                 finish(null, false);
                 return;
             }
-            copy(source.get(), frame, pixelCopy, ok -> copied(frame, ok));
+            copy(source.get(), frame, pixelCopy, ok -> copied(frame, ok, pixelCopy));
         }
 
-        private void copied(Frame frame, boolean ok) {
+        private void copied(Frame frame, boolean ok, boolean copyDesktop) {
             DialogBackdrop backdrop = current();
             View view = backdrop == null ? null : backdrop.sourceDecor();
-            if (!acceptCopy(view, frame, ok)) {
+            if (!acceptCopy(view, frame, ok, fullscreen)) {
                 finish(frame, false);
                 return;
             }
@@ -399,8 +398,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                 return;
             }
             View below = backdrop.underlayDecor();
-            boolean copyDesktop = DialogBlur.usesPixelCopy(Build.VERSION.SDK_INT, true);
-            if (below == null || !frame.matches(below) || hasVideoLayer(below, !copyDesktop)) {
+            if (below == null || !frame.matches(below) || blocksSnapshot(below, !copyDesktop, fullscreen)) {
                 finish(frame, false);
                 return;
             }
@@ -415,7 +413,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             copy(underlay.get(), base, copyDesktop, copied -> {
                 DialogBackdrop recipient = current();
                 View home = recipient == null ? null : recipient.underlayDecor();
-                if (!acceptCopy(home, base, copied)) {
+                if (!acceptCopy(home, base, copied, fullscreen)) {
                     base.bitmap.recycle();
                     finish(frame, false);
                     return;
@@ -437,7 +435,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                     int[] pixels = blurWorkspace.pixels(w * h);
                     bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
                     blurWorkspace.blur(pixels, w, h, radius);
-                    empty = fullscreen && pixelCopy && !hasVisiblePixels(pixels, w * h);
+                    empty = fullscreen && !hasVisiblePixels(pixels, w * h);
                     if (!empty) {
                         bitmap.setPixels(pixels, 0, w, 0, 0, w, h);
                         ready = true;
@@ -448,11 +446,11 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                     if (overlay != null) overlay.recycle();
                 }
                 boolean success = ready;
-                boolean trySoftware = empty && !frame.software && underlay == null;
+                boolean trySoftware = empty && (!frame.software || underlay != null && !frame.underlaySoftware);
                 MAIN.post(() -> {
                     if (trySoftware) {
-                        // A successful copy can still contain only transparency. Use the host's view tree.
-                        copied(frame, false);
+                        // Successful window copies can still be empty. Redraw the source and any underlay.
+                        copied(frame, false, false);
                     } else {
                         finish(frame, success);
                     }
@@ -480,7 +478,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                 if (backdrop == null) continue;
                 if (!valid(backdrop)) {
                     backdrop.close();
-                } else if (success && frame.matchesSource(backdrop.sourceDecor(), backdrop.underlayDecor(), underlay != null)) {
+                } else if (success && frame.matchesSource(backdrop.sourceDecor(), backdrop.underlayDecor(), underlay != null, fullscreen)) {
                     if (backdrop.spotlight) {
                         frame.readyAt = SystemClock.uptimeMillis();
                         recentSpotlights.put(source.get(), frame);
@@ -520,9 +518,9 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         done.received(false);
     }
 
-    private static boolean acceptCopy(View decor, Frame frame, boolean copied) {
+    private static boolean acceptCopy(View decor, Frame frame, boolean copied, boolean fullscreen) {
         return decor != null && frame.matches(decor)
-                && (copied || !hasVideoLayer(decor, true) && drawSnapshot(decor, frame));
+                && (copied || !blocksSnapshot(decor, true, fullscreen) && drawSnapshot(decor, frame));
     }
 
     private static boolean drawSnapshot(View decor, Frame frame) {
@@ -542,13 +540,15 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         return true;
     }
 
-    private static boolean hasVideoLayer(View view, boolean software) {
+    private static boolean blocksSnapshot(View view, boolean software, boolean fullscreen) {
         if (view.getVisibility() != View.VISIBLE || view.getAlpha() == 0f) return false;
-        if (view instanceof SurfaceView || (software && view instanceof TextureView)) return true;
+        // A SurfaceView is a separate surface. Its presence must not discard the fullscreen window's UI.
+        if (view instanceof SurfaceView) return !fullscreen;
+        if (software && view instanceof TextureView) return true;
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
-                if (hasVideoLayer(group.getChildAt(i), software)) return true;
+                if (blocksSnapshot(group.getChildAt(i), software, fullscreen)) return true;
             }
         }
         return false;
@@ -628,11 +628,11 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                     && width == decor.getWidth() && height == decor.getHeight();
         }
 
-        boolean matchesSource(View decor, View desktop, boolean composite) {
+        boolean matchesSource(View decor, View desktop, boolean composite, boolean fullscreen) {
             return decor != null && sourceToken == decor.getWindowToken() && matches(decor)
-                    && !hasVideoLayer(decor, software)
+                    && !blocksSnapshot(decor, software, fullscreen)
                     && (composite ? desktop != null && desktopToken == desktop.getWindowToken()
-                            && matches(desktop) && !hasVideoLayer(desktop, underlaySoftware) : desktopToken == null);
+                            && matches(desktop) && !blocksSnapshot(desktop, underlaySoftware, fullscreen) : desktopToken == null);
         }
 
         void draw(View panel, Canvas canvas, RectF bounds, float radius, Paint paint) {
