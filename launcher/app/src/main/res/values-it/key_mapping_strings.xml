@@ -14,4 +14,34 @@
     <string name="key_mapping_add_action">+ %1$s</string>
     <string name="key_mapping_button_to_app">%1$s → %2$s</string>
     <string name="key_mapping_enable_service">Apri le impostazioni di accessibilità</string>
+
+    <string name="key_mapping_model">Questo televisore: %1$s</string>
+    <string name="key_mapping_profile">Profilo modello: %1$s</string>
+    <string name="key_mapping_choose_model">Scegli un profilo modello</string>
+    <string name="key_mapping_detected">Modello rilevato (%1$s)</string>
+    <string name="key_mapping_tcl_c655">TCL C655 (configurazione manuale non verificata)</string>
+    <string name="key_mapping_custom">Inserisci un altro modello</string>
+    <string name="key_mapping_custom_hint">Nome del modello</string>
+    <string name="key_mapping_profile_note">Ogni profilo conserva un elenco di tasti su questo televisore. Anche per i modelli predefiniti, Android potrebbe non ricevere la pressione di alcuni tasti.</string>
+    <string name="key_mapping_intro">Scegli un profilo, premi un tasto del telecomando e scegli quale app deve aprire. Le mappature valgono solo per questo televisore.</string>
+    <string name="key_mapping_service_off">Attiva il servizio tasti di GenTV nelle impostazioni di accessibilità per usare i tasti mappati anche fuori da GenTV.</string>
+    <string name="key_mapping_service_on">Il servizio tasti di GenTV è attivo. Alcuni tasti del produttore potrebbero restare riservati al televisore.</string>
+    <string name="key_mapping_empty">Nessuna mappatura personalizzata</string>
+    <string name="key_mapping_capture_title">Premi un tasto del telecomando</string>
+    <string name="key_mapping_capture_hint">Premi entro 1 minuto il tasto da mappare. I tasti Indietro, Home, accensione, volume e navigazione sono protetti.</string>
+    <string name="key_mapping_capture_timeout">Nessun tasto rilevato. Il televisore potrebbe intercettarlo prima che Android possa inoltrarlo a GenTV.</string>
+    <string name="key_mapping_choose_app">Scegli l’app da aprire</string>
+    <string name="key_mapping_no_apps">Nessuna app avviabile.</string>
+    <string name="key_mapping_saved">Tasto associato a %1$s</string>
+    <string name="key_mapping_save_failed">Impossibile salvare la mappatura.</string>
+    <string name="key_mapping_limit">Puoi associare fino a 16 tasti.</string>
+    <string name="key_mapping_change">Cambia app</string>
+    <string name="key_mapping_delete">Rimuovi mappatura</string>
+    <string name="key_mapping_removed">Mappatura rimossa</string>
+    <string name="key_mapping_hint">OK per modificare · Indietro per tornare</string>
+    <string name="key_mapping_step_one">Passaggio 1</string>
+    <string name="key_mapping_step_two">Passaggio 2</string>
+    <string name="key_mapping_step_three">Passaggio 3</string>
+    <string name="key_mapping_service_step">Attiva servizio tasti</string>
+    <string name="key_mapping_service_enabled">Servizio tasti attivato</string>
 </resources>

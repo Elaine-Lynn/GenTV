@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">Sfondi online</string>
+    <string name="wallpaper_online_loading">Caricamento…</string>
+    <string name="wallpaper_online_unavailable">Non disponibile · Premi per riprovare</string>
+    <string name="wallpaper_online_empty">Nessuno sfondo · Premi per aggiornare</string>
+    <string name="wallpaper_online_name">Sfondo %1$d</string>
+    <string name="wallpaper_online_applying">Preparazione dello sfondo…</string>
+</resources>

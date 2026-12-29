@@ -4,4 +4,31 @@
     <string name="file_transfer_delete">Eliminar</string>
     <string name="file_transfer_open">Abrir</string>
     <string name="file_transfer_clear">Borrar todo</string>
+
+    <string name="file_transfer_subtitle">Móvil u ordenador · Misma red local</string>
+    <string name="file_transfer_connect">Escanea el código o abre esta dirección en un navegador</string>
+    <string name="file_transfer_waiting">Listo para recibir</string>
+    <string name="file_transfer_receiving">Recibiendo %1$s</string>
+    <string name="file_transfer_received">Recibido: %1$s</string>
+    <string name="file_transfer_interrupted">Transferencia interrumpida. Reintenta desde el navegador.</string>
+    <string name="file_transfer_files">Archivos recibidos</string>
+    <string name="file_transfer_empty">Tus archivos aparecerán aquí</string>
+    <string name="file_transfer_empty_hint">Elige archivos en el móvil o el ordenador. Selecciona un archivo recibido para abrirlo en el televisor.</string>
+    <string name="file_transfer_location">Guardado en %1$s</string>
+    <string name="file_transfer_limit">Hasta %1$s por archivo. Mantén esta pantalla abierta durante la transferencia.</string>
+    <string name="file_transfer_retry">Volver a conectar</string>
+    <string name="file_transfer_back">Atrás</string>
+    <string name="file_transfer_no_network">Conecta el televisor por Wi-Fi o Ethernet y vuelve a intentarlo.</string>
+    <string name="file_transfer_unavailable">No se ha podido iniciar la recepción. Revisa la red y el almacenamiento.</string>
+    <string name="file_transfer_open_failed">No hay ninguna aplicación para abrir este archivo.</string>
+    <string name="file_transfer_install_permission">Permite que GenTV instale aplicaciones y vuelve a seleccionar el APK.</string>
+    <string name="file_transfer_row_hint">Selecciona para abrir</string>
+    <string name="file_transfer_open_description">Abrir %1$s</string>
+    <string name="file_transfer_clear_confirm">¿Borrar del televisor todos los archivos recibidos? No se puede deshacer.</string>
+    <string name="file_transfer_cleared">Archivos recibidos borrados</string>
+    <string name="file_transfer_delete_description">Borrar %1$s</string>
+    <string name="file_transfer_delete_confirm">¿Borrar «%1$s» del televisor? No se puede deshacer.</string>
+    <string name="file_transfer_deleted">Archivo borrado</string>
+    <string name="file_transfer_delete_failed">No se ha podido borrar este archivo. Vuelve a intentarlo.</string>
+    <string name="file_transfer_delete_installing">Espera a que termine la instalación del APK para borrar el archivo.</string>
 </resources>

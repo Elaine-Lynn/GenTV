@@ -14,4 +14,34 @@
     <string name="key_mapping_add_action">+ %1$s</string>
     <string name="key_mapping_button_to_app">%1$s → %2$s</string>
     <string name="key_mapping_enable_service">Bedienungshilfen öffnen</string>
+
+    <string name="key_mapping_model">Dieser Fernseher: %1$s</string>
+    <string name="key_mapping_profile">Modellprofil: %1$s</string>
+    <string name="key_mapping_choose_model">Modellprofil auswählen</string>
+    <string name="key_mapping_detected">Erkanntes Modell (%1$s)</string>
+    <string name="key_mapping_tcl_c655">TCL C655 (manuelle Einrichtung, ungeprüft)</string>
+    <string name="key_mapping_custom">Anderes Modell eingeben</string>
+    <string name="key_mapping_custom_hint">Modellname</string>
+    <string name="key_mapping_profile_note">Jedes Profil speichert auf diesem Fernseher eine eigene Tastenliste. Auch bei einem vordefinierten Modell kann es sein, dass Tastendrücke der Fernbedienung Android nicht erreichen.</string>
+    <string name="key_mapping_intro">Ein Modellprofil wählen, eine Taste auf der Fernbedienung drücken und die gewünschte App auswählen. Die Belegungen gelten nur für diesen Fernseher.</string>
+    <string name="key_mapping_service_off">Den GenTV-Tastendienst in den Bedienungshilfen einschalten, um belegte Tasten auch außerhalb von GenTV zu nutzen.</string>
+    <string name="key_mapping_service_on">Der GenTV-Tastendienst ist eingeschaltet. Einige Herstellertasten können weiterhin für den Fernseher reserviert sein.</string>
+    <string name="key_mapping_empty">Noch keine benutzerdefinierten Tastenbelegungen</string>
+    <string name="key_mapping_capture_title">Taste auf der Fernbedienung drücken</string>
+    <string name="key_mapping_capture_hint">Die gewünschte Taste innerhalb einer Minute drücken. Zurück, Home, Ein/Aus sowie Lautstärke- und Navigationstasten sind geschützt.</string>
+    <string name="key_mapping_capture_timeout">Kein Tastendruck erkannt. Möglicherweise fängt der Fernseher die Taste ab, bevor Android sie an GenTV weitergeben kann.</string>
+    <string name="key_mapping_choose_app">Zu öffnende App auswählen</string>
+    <string name="key_mapping_no_apps">Keine Apps zum Starten gefunden.</string>
+    <string name="key_mapping_saved">Taste mit %1$s belegt</string>
+    <string name="key_mapping_save_failed">Die Tastenbelegung konnte nicht gespeichert werden.</string>
+    <string name="key_mapping_limit">Es lassen sich bis zu 16 Tasten belegen.</string>
+    <string name="key_mapping_change">App ändern</string>
+    <string name="key_mapping_delete">Belegung entfernen</string>
+    <string name="key_mapping_removed">Tastenbelegung entfernt</string>
+    <string name="key_mapping_hint">OK zum Bearbeiten · Zurück zum Verlassen</string>
+    <string name="key_mapping_step_one">Schritt 1</string>
+    <string name="key_mapping_step_two">Schritt 2</string>
+    <string name="key_mapping_step_three">Schritt 3</string>
+    <string name="key_mapping_service_step">Tastendienst einschalten</string>
+    <string name="key_mapping_service_enabled">Tastendienst eingeschaltet</string>
 </resources>

@@ -4,4 +4,31 @@
     <string name="file_transfer_delete">Elimina</string>
     <string name="file_transfer_open">Apri</string>
     <string name="file_transfer_clear">Svuota</string>
+
+    <string name="file_transfer_subtitle">Telefono o computer · Stessa rete locale</string>
+    <string name="file_transfer_connect">Scansiona il codice o apri questo indirizzo nel browser</string>
+    <string name="file_transfer_waiting">Pronto per la ricezione</string>
+    <string name="file_transfer_receiving">Ricezione di %1$s</string>
+    <string name="file_transfer_received">Ricevuto: %1$s</string>
+    <string name="file_transfer_interrupted">Trasferimento interrotto. Riprova dal browser.</string>
+    <string name="file_transfer_files">File ricevuti</string>
+    <string name="file_transfer_empty">I tuoi file appariranno qui</string>
+    <string name="file_transfer_empty_hint">Scegli i file sul telefono o sul computer. Seleziona un file ricevuto per aprirlo sul televisore.</string>
+    <string name="file_transfer_location">Salvato in %1$s</string>
+    <string name="file_transfer_limit">Fino a %1$s per file. Lascia aperta questa schermata durante il trasferimento.</string>
+    <string name="file_transfer_retry">Riconnetti</string>
+    <string name="file_transfer_back">Indietro</string>
+    <string name="file_transfer_no_network">Collega il televisore tramite Wi-Fi o Ethernet e riprova.</string>
+    <string name="file_transfer_unavailable">Impossibile avviare la ricezione. Controlla la rete e lo spazio di archiviazione.</string>
+    <string name="file_transfer_open_failed">Nessuna app può aprire questo file.</string>
+    <string name="file_transfer_install_permission">Consenti a GenTV di installare app, poi seleziona di nuovo l’APK.</string>
+    <string name="file_transfer_row_hint">Seleziona per aprire</string>
+    <string name="file_transfer_open_description">Apri %1$s</string>
+    <string name="file_transfer_clear_confirm">Eliminare dal televisore tutti i file ricevuti? L’operazione non si può annullare.</string>
+    <string name="file_transfer_cleared">File ricevuti eliminati</string>
+    <string name="file_transfer_delete_description">Elimina %1$s</string>
+    <string name="file_transfer_delete_confirm">Eliminare «%1$s» dal televisore? L’operazione non si può annullare.</string>
+    <string name="file_transfer_deleted">File eliminato</string>
+    <string name="file_transfer_delete_failed">Impossibile eliminare il file. Riprova.</string>
+    <string name="file_transfer_delete_installing">Aspetta che finisca l’installazione dell’APK prima di eliminare il file.</string>
 </resources>

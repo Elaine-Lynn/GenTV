@@ -19,4 +19,63 @@
         <item>Bambini</item>
         <item>Preferiti</item>
     </string-array>
+
+    <string name="desktop_folder_rename">Rinomina cartella</string>
+    <string name="desktop_folder_edit">Scegli app</string>
+    <string name="desktop_folder_dissolve">Sciogli cartella</string>
+    <string name="desktop_folder_empty">La cartella è vuota. Seleziona «Gestisci cartella» per aggiungere app.</string>
+    <string name="cloud_statistics">Condividi statistiche d’uso anonime</string>
+    <string name="cloud_statistics_hint">Facoltativo. Include solo il numero di sessioni, il tempo in primo piano e la versione di GenTV. Non include identificativi del dispositivo né elenchi di app. Disattivato per impostazione predefinita.</string>
+    <string name="cloud_failed">Servizio non disponibile o verifica non riuscita. Riprova più tardi.</string>
+    <string name="cloud_install_permission">Consenti a GenTV di installare gli aggiornamenti, poi torna qui e seleziona «Installa».</string>
+    <string name="cloud_install_confirm">Conferma l’installazione nella schermata di Android.</string>
+    <string name="cloud_current_version">Versione installata: %1$s</string>
+    <string name="cloud_later">Più tardi</string>
+    <string name="cloud_upgrade_now">Aggiorna ora</string>
+    <string name="cloud_unconfigured">Il servizio di aggiornamento di GenTV non è configurato in questa build.</string>
+    <string name="cloud_required">Aggiorna questa versione per continuare.</string>
+    <string name="cloud_stats_on">Statistiche d’uso anonime · Attive</string>
+    <string name="cloud_stats_off">Statistiche d’uso anonime · Disattivate</string>
+    <string name="hdmi_connected">HDMI collegato</string>
+    <string name="update_checking_title">Ricerca aggiornamenti</string>
+    <string name="update_checking_detail">Connessione al servizio di aggiornamento di GenTV…</string>
+    <string name="update_latest_title">Hai già l’ultima versione</string>
+    <string name="update_latest_detail">GenTV %1$s è la versione più recente.</string>
+    <string name="update_available_title">GenTV %1$s è disponibile</string>
+    <string name="update_available_detail">Il pacchetto viene verificato dopo il download. Poi conferma l’installazione sul televisore.</string>
+    <string name="update_new_version">Nuova versione: %1$s</string>
+    <string name="update_downloading_title">Download di %1$s</string>
+    <string name="update_downloading_detail">%1$d%% scaricato. Il pacchetto verrà verificato al termine.</string>
+    <string name="update_verifying">Verifica del pacchetto…</string>
+    <string name="update_ready_title">Aggiornamento pronto</string>
+    <string name="update_ready_detail">Pacchetto scaricato e verificato. Conferma per installare.</string>
+    <string name="update_permission_title">Manca un ultimo passaggio</string>
+    <string name="update_check_failed_title">Impossibile cercare aggiornamenti</string>
+    <string name="update_download_failed_title">Download non completato</string>
+    <string name="update_unconfigured_title">Servizio di aggiornamento assente</string>
+    <string name="update_done">Fine</string>
+    <string name="update_retry">Riprova</string>
+    <string name="update_install_now">Installa</string>
+    <string name="folder_name_subtitle">Dai un nome alla cartella o scegline uno qui sotto</string>
+    <string name="folder_name_hint">Nome cartella</string>
+    <string name="folder_done">Fine</string>
+    <string name="folder_cancel">Annulla</string>
+    <string name="folder_move_subtitle">Dove vuoi spostare %1$s?</string>
+    <string name="folder_new_detail">Crea e aggiungi</string>
+    <string name="folder_manage">Gestisci cartella</string>
+    <string name="folder_dissolve_detail">La cartella %1$s verrà rimossa e le sue app torneranno alla schermata Home.</string>
+    <string name="folder_choose_subtitle">Scegli le app per questa cartella</string>
+    <string name="system_folder">App di sistema</string>
+    <string name="folder_take_out">Sposta fuori dalla cartella</string>
+    <string name="system_folder_added">Aggiunta alla schermata Home. Tieni premuto OK sull’icona per spostarla.</string>
+    <string name="system_folder_put_back">Rimetti in App di sistema</string>
+    <string name="system_folder_put_back_done">Spostata di nuovo in %1$s</string>
+    <string name="system_folder_choose_subtitle">Le app selezionate restano nella cartella. Le altre passano alla schermata Home.</string>
+    <string name="system_folder_off">Smetti di raggruppare le app di sistema</string>
+    <string name="system_folder_off_detail">Le app di sistema appariranno nella schermata Home insieme alle altre. Puoi riattivare la cartella nelle impostazioni del launcher.</string>
+    <string name="system_folder_state">Cartella App di sistema: %1$s</string>
+    <string name="system_folder_tip_title">Aggiungere %1$s alla schermata Home?</string>
+    <string name="system_folder_tip_detail">Usata spesso</string>
+    <string name="system_folder_off_confirm">Disattiva</string>
+    <string name="rename_app_subtitle">Lascia vuoto per usare il nome originale dell’app</string>
 </resources>

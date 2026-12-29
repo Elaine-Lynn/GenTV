@@ -14,4 +14,34 @@
     <string name="key_mapping_add_action">+ %1$s</string>
     <string name="key_mapping_button_to_app">%1$s → %2$s</string>
     <string name="key_mapping_enable_service">Ouvrir les paramètres d’accessibilité</string>
+
+    <string name="key_mapping_model">Ce téléviseur : %1$s</string>
+    <string name="key_mapping_profile">Profil du modèle : %1$s</string>
+    <string name="key_mapping_choose_model">Choisissez un profil de modèle</string>
+    <string name="key_mapping_detected">Modèle détecté (%1$s)</string>
+    <string name="key_mapping_tcl_c655">TCL C655 (configuration manuelle non vérifiée)</string>
+    <string name="key_mapping_custom">Saisir un autre modèle</string>
+    <string name="key_mapping_custom_hint">Nom du modèle</string>
+    <string name="key_mapping_profile_note">Chaque profil conserve sa liste de touches sur ce téléviseur. Même si un modèle est proposé, certaines touches de sa télécommande peuvent ne pas être transmises à Android.</string>
+    <string name="key_mapping_intro">Choisissez un profil de modèle, appuyez sur une touche de la télécommande, puis choisissez l’appli à ouvrir. Les attributions s’appliquent uniquement à ce téléviseur.</string>
+    <string name="key_mapping_service_off">Activez le service de gestion des touches de GenTV dans les paramètres d’accessibilité pour utiliser les touches attribuées en dehors de GenTV.</string>
+    <string name="key_mapping_service_on">Le service de gestion des touches de GenTV est actif. Certaines touches du fabricant peuvent rester réservées au téléviseur.</string>
+    <string name="key_mapping_empty">Aucune touche personnalisée</string>
+    <string name="key_mapping_capture_title">Appuyez sur une touche de la télécommande</string>
+    <string name="key_mapping_capture_hint">Appuyez sur la touche à attribuer dans la minute. Les touches Retour, Accueil, marche/arrêt, volume et navigation sont protégées.</string>
+    <string name="key_mapping_capture_timeout">Aucune touche détectée. Le téléviseur peut intercepter cette touche avant qu’Android ne la transmette à GenTV.</string>
+    <string name="key_mapping_choose_app">Choisissez l’appli à ouvrir</string>
+    <string name="key_mapping_no_apps">Aucune appli ne peut être lancée.</string>
+    <string name="key_mapping_saved">Touche attribuée à %1$s</string>
+    <string name="key_mapping_save_failed">Impossible d’enregistrer l’attribution de la touche.</string>
+    <string name="key_mapping_limit">Vous pouvez attribuer jusqu’à 16 touches.</string>
+    <string name="key_mapping_change">Changer d’appli</string>
+    <string name="key_mapping_delete">Supprimer l’attribution</string>
+    <string name="key_mapping_removed">Attribution supprimée</string>
+    <string name="key_mapping_hint">OK pour modifier · Retour pour revenir</string>
+    <string name="key_mapping_step_one">Étape 1</string>
+    <string name="key_mapping_step_two">Étape 2</string>
+    <string name="key_mapping_step_three">Étape 3</string>
+    <string name="key_mapping_service_step">Activer le service de gestion des touches</string>
+    <string name="key_mapping_service_enabled">Service de gestion des touches activé</string>
 </resources>

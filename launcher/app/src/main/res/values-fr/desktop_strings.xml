@@ -19,4 +19,63 @@
         <item>Enfants</item>
         <item>Favoris</item>
     </string-array>
+
+    <string name="desktop_folder_rename">Renommer le dossier</string>
+    <string name="desktop_folder_edit">Choisir les applis</string>
+    <string name="desktop_folder_dissolve">Dissoudre le dossier</string>
+    <string name="desktop_folder_empty">Ce dossier est vide. Choisissez « Gérer le dossier » pour ajouter des applis.</string>
+    <string name="cloud_statistics">Partager des statistiques d’utilisation anonymes</string>
+    <string name="cloud_statistics_hint">Facultatif. Seuls le nombre de sessions, le temps passé au premier plan et la version de GenTV sont partagés. Aucun identifiant d’appareil ni liste d’applis. Désactivé par défaut.</string>
+    <string name="cloud_failed">Service indisponible ou échec de la vérification. Réessayez plus tard.</string>
+    <string name="cloud_install_permission">Autorisez GenTV à installer les mises à jour, puis revenez et sélectionnez « Installer ».</string>
+    <string name="cloud_install_confirm">Confirmez l’installation dans le programme d’installation Android.</string>
+    <string name="cloud_current_version">Version installée : %1$s</string>
+    <string name="cloud_later">Plus tard</string>
+    <string name="cloud_upgrade_now">Mettre à jour</string>
+    <string name="cloud_unconfigured">Le service de mise à jour de GenTV n’est pas configuré dans cette version.</string>
+    <string name="cloud_required">Vous devez mettre à jour cette version pour continuer.</string>
+    <string name="cloud_stats_on">Statistiques d’utilisation anonymes · Activées</string>
+    <string name="cloud_stats_off">Statistiques d’utilisation anonymes · Désactivées</string>
+    <string name="hdmi_connected">HDMI connecté</string>
+    <string name="update_checking_title">Recherche de mises à jour</string>
+    <string name="update_checking_detail">Connexion au service de mise à jour de GenTV…</string>
+    <string name="update_latest_title">Vous êtes à jour</string>
+    <string name="update_latest_detail">GenTV %1$s est la version la plus récente.</string>
+    <string name="update_available_title">GenTV %1$s est disponible</string>
+    <string name="update_available_detail">Le paquet sera vérifié après le téléchargement. Confirmez ensuite l’installation sur le téléviseur.</string>
+    <string name="update_new_version">Nouvelle version : %1$s</string>
+    <string name="update_downloading_title">Téléchargement de %1$s</string>
+    <string name="update_downloading_detail">%1$d%% téléchargés. Le paquet sera vérifié à la fin du téléchargement.</string>
+    <string name="update_verifying">Vérification du paquet…</string>
+    <string name="update_ready_title">Mise à jour prête</string>
+    <string name="update_ready_detail">Paquet téléchargé et vérifié. Confirmez pour l’installer.</string>
+    <string name="update_permission_title">Encore une étape</string>
+    <string name="update_check_failed_title">Impossible de rechercher les mises à jour</string>
+    <string name="update_download_failed_title">Téléchargement interrompu</string>
+    <string name="update_unconfigured_title">Aucun service de mise à jour</string>
+    <string name="update_done">Terminé</string>
+    <string name="update_retry">Réessayer</string>
+    <string name="update_install_now">Installer</string>
+    <string name="folder_name_subtitle">Nommez le dossier ou choisissez un nom ci-dessous</string>
+    <string name="folder_name_hint">Nom du dossier</string>
+    <string name="folder_done">Terminé</string>
+    <string name="folder_cancel">Annuler</string>
+    <string name="folder_move_subtitle">Où déplacer %1$s ?</string>
+    <string name="folder_new_detail">Créer et ajouter</string>
+    <string name="folder_manage">Gérer le dossier</string>
+    <string name="folder_dissolve_detail">Le dossier %1$s sera supprimé et ses applis reviendront sur l’accueil.</string>
+    <string name="folder_choose_subtitle">Choisissez les applis de ce dossier</string>
+    <string name="system_folder">Applis système</string>
+    <string name="folder_take_out">Sortir du dossier</string>
+    <string name="system_folder_added">Ajouté à l’accueil. Maintenez OK sur l’icône pour la déplacer.</string>
+    <string name="system_folder_put_back">Remettre dans Applis système</string>
+    <string name="system_folder_put_back_done">Remis dans %1$s</string>
+    <string name="system_folder_choose_subtitle">Les applis cochées restent dans le dossier. Les autres passent sur l’accueil.</string>
+    <string name="system_folder_off">Ne plus regrouper les applis système</string>
+    <string name="system_folder_off_detail">Les applis système apparaîtront avec les autres sur l’accueil. Vous pourrez réactiver le dossier dans les paramètres du lanceur.</string>
+    <string name="system_folder_state">Dossier Applis système : %1$s</string>
+    <string name="system_folder_tip_title">Ajouter %1$s à l’accueil ?</string>
+    <string name="system_folder_tip_detail">Utilisée souvent</string>
+    <string name="system_folder_off_confirm">Désactiver</string>
+    <string name="rename_app_subtitle">Laissez vide pour utiliser le nom d’origine de l’appli</string>
 </resources>
