@@ -100,6 +100,8 @@
     <string name="settings_key_global_service">Erişilebilirlik ayarlarında Ana ekran tuşu hizmeti etkin olmalıdır.</string>
     <string name="key_mapping_service_first">Önce tuş hizmetini açın.</string>
     <string name="watchdog_default_set">Varsayılan olarak ayarlandı</string>
+    <string name="watchdog_fallback_section">Yedek seçenek: Ana ekran koruması</string>
+    <string name="watchdog_default_ready">GenTV varsayılan ana ekran olarak ayarlandı. Ana ekran koruması isteğe bağlıdır.</string>
     <string name="settings_status_enabled">Etkin</string>
     <string name="settings_key_global_state">Diğer uygulamalarda Ayarlar tuşunu yakala (%1$s)</string>
     <string name="native_source_panel">TV giriş menüsü</string>

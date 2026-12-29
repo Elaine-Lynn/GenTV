@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Knappetilordning</string>
+    <string name="key_mapping_steps_hint">Tilpass knappene på fjernkontrollen i 3 trinn</string>
     <string name="key_mapping_device_service">Enhet og tjeneste</string>
     <string name="key_mapping_rules">Regler for knappetilordning</string>
+    <string name="key_mapping_count">Tilordnede knapper: %1$d</string>
     <string name="key_mapping_profile_label">Modellprofil</string>
+    <string name="key_mapping_profile_ready">Klar</string>
+    <string name="key_mapping_switch_model">Bytt modell</string>
     <string name="key_mapping_access_service">Tilgjengelighetstjeneste for knapper</string>
     <string name="key_mapping_status_on">Tjeneste på</string>
     <string name="key_mapping_status_off">Tjeneste av</string>

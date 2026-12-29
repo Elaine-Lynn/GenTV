@@ -152,6 +152,8 @@
     <string name="settings_key_global_service">접근성 설정에서 홈 버튼 서비스를 켜야 합니다.</string>
     <string name="key_mapping_service_first">먼저 버튼 서비스를 켜세요.</string>
     <string name="watchdog_default_set">기본으로 설정됨</string>
+    <string name="watchdog_fallback_section">홈 화면 보호 (대체 수단)</string>
+    <string name="watchdog_default_ready">GenTV가 기본 홈 화면으로 설정되었습니다. 홈 화면 보호는 선택 사항입니다.</string>
     <string name="settings_status_enabled">@string/on</string>
     <string name="settings_key_global_state">다른 앱에서 설정 버튼 입력 가로채기 (%1$s)</string>
     <string name="native_source_panel">TV 입력 메뉴</string>

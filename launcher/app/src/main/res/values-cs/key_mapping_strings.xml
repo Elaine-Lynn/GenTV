@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Mapování tlačítek</string>
+    <string name="key_mapping_steps_hint">Přizpůsobte tlačítka ovladače ve 3 krocích</string>
     <string name="key_mapping_device_service">Zařízení a služba</string>
     <string name="key_mapping_rules">Pravidla mapování tlačítek</string>
+    <string name="key_mapping_count">Přiřazená tlačítka: %1$d</string>
     <string name="key_mapping_profile_label">Profil modelu</string>
+    <string name="key_mapping_profile_ready">Připraveno</string>
+    <string name="key_mapping_switch_model">Změnit model</string>
     <string name="key_mapping_access_service">Služba tlačítek pro usnadnění</string>
     <string name="key_mapping_status_on">Služba zapnutá</string>
     <string name="key_mapping_status_off">Služba vypnutá</string>

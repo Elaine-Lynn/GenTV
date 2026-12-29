@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Tuş eşleme</string>
+    <string name="key_mapping_steps_hint">Kumanda tuşlarını 3 adımda özelleştirin</string>
     <string name="key_mapping_device_service">Cihaz ve hizmet</string>
     <string name="key_mapping_rules">Tuş eşleme kuralları</string>
+    <string name="key_mapping_count">Eşlenen tuş sayısı: %1$d</string>
     <string name="key_mapping_profile_label">Model profili</string>
+    <string name="key_mapping_profile_ready">Hazır</string>
+    <string name="key_mapping_switch_model">Modeli değiştir</string>
     <string name="key_mapping_access_service">Erişilebilirlik tuş hizmeti</string>
     <string name="key_mapping_status_on">Hizmet açık</string>
     <string name="key_mapping_status_off">Hizmet kapalı</string>

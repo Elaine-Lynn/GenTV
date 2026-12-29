@@ -7,6 +7,7 @@
     <string name="settings_animations">Animationer</string>
     <string name="settings_system_folder">Mappe til systemapps</string>
     <string name="settings_other_entries">Andre genveje</string>
+    <string name="settings_auto_update_prompts">Beskeder om nye versioner</string>
     <string name="settings_removed_apps">Apps fjernet fra startskærmen</string>
     <string name="settings_summary_corners">" · Hjørner %1$s"</string>
     <string name="settings_summary">Aktuelle indstillinger: %1$s%2$s · %3$s pr. række · Afstand %4$s · Dokkens opacitet %5$s</string>

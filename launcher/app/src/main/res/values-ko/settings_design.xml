@@ -7,6 +7,7 @@
     <string name="settings_animations">애니메이션</string>
     <string name="settings_system_folder">시스템 앱 폴더</string>
     <string name="settings_other_entries">기타 바로가기</string>
+    <string name="settings_auto_update_prompts">새 버전 알림</string>
     <string name="settings_removed_apps">홈 화면에서 제거된 앱</string>
     <string name="settings_summary_corners">" · 모서리 %1$s"</string>
     <string name="settings_summary">현재 설정: %1$s%2$s · %3$s 개씩 · 간격 %4$s · 독 불투명도 %5$s</string>

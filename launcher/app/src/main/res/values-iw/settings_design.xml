@@ -7,6 +7,7 @@
     <string name="settings_animations">הנפשות</string>
     <string name="settings_system_folder">תיקיית אפליקציות מערכת</string>
     <string name="settings_other_entries">קיצורי דרך נוספים</string>
+    <string name="settings_auto_update_prompts">התראות על גרסאות חדשות</string>
     <string name="settings_removed_apps">אפליקציות שהוסרו ממסך הבית</string>
     <string name="settings_summary_corners">" · פינות %1$s"</string>
     <string name="settings_summary">הגדרות נוכחיות: %1$s%2$s · %3$s בשורה · מרווח %4$s · אטימות הסרגל %5$s</string>

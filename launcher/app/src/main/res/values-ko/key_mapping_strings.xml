@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">버튼 매핑</string>
+    <string name="key_mapping_steps_hint">3단계로 리모컨 버튼을 원하는 대로 설정하세요</string>
     <string name="key_mapping_device_service">기기 및 서비스</string>
     <string name="key_mapping_rules">버튼 매핑 규칙</string>
+    <string name="key_mapping_count">설정한 버튼: %1$d개</string>
     <string name="key_mapping_profile_label">모델 프로필</string>
+    <string name="key_mapping_profile_ready">준비 완료</string>
+    <string name="key_mapping_switch_model">모델 변경</string>
     <string name="key_mapping_access_service">접근성 버튼 서비스</string>
     <string name="key_mapping_status_on">서비스 켜짐</string>
     <string name="key_mapping_status_off">서비스 꺼짐</string>

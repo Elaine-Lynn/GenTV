@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Painikkeiden määritys</string>
+    <string name="key_mapping_steps_hint">Mukauta kaukosäätimen painikkeita 3 vaiheessa</string>
     <string name="key_mapping_device_service">Laite ja palvelu</string>
     <string name="key_mapping_rules">Painikemääritysten säännöt</string>
+    <string name="key_mapping_count">Määritetyt painikkeet: %1$d</string>
     <string name="key_mapping_profile_label">Malliprofiili</string>
+    <string name="key_mapping_profile_ready">Valmis</string>
+    <string name="key_mapping_switch_model">Vaihda mallia</string>
     <string name="key_mapping_access_service">Esteettömyyden painikepalvelu</string>
     <string name="key_mapping_status_on">Palvelu käytössä</string>
     <string name="key_mapping_status_off">Palvelu pois käytöstä</string>

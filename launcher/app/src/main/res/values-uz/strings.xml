@@ -116,6 +116,8 @@
     <string name="settings_key_global_service">Maxsus imkoniyatlar sozlamalarida Bosh ekran tugmasi xizmati yoqilgan boʻlishi kerak.</string>
     <string name="key_mapping_service_first">Avval tugma xizmatini yoqing.</string>
     <string name="watchdog_default_set">Standart qilib belgilangan</string>
+    <string name="watchdog_fallback_section">Zaxira chora: bosh ekran himoyasi</string>
+    <string name="watchdog_default_ready">GenTV standart bosh ekran sifatida belgilangan. Xohlasangiz, bosh ekran himoyasini yoqing.</string>
     <string name="settings_status_enabled">@string/on</string>
     <string name="settings_key_global_state">Boshqa ilovalarda Sozlamalar tugmasi bosilishini ushlab qolish (%1$s)</string>
     <string name="native_source_panel">TV kirishlari menyusi</string>

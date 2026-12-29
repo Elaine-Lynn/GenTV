@@ -155,6 +155,8 @@
     <string name="settings_key_global_service">У налаштуваннях спеціальних можливостей потрібно ввімкнути службу кнопки «Додому».</string>
     <string name="key_mapping_service_first">Спочатку ввімкніть службу кнопок.</string>
     <string name="watchdog_default_set">Установлено за умовчанням</string>
+    <string name="watchdog_fallback_section">Захист головного екрана як запасний варіант</string>
+    <string name="watchdog_default_ready">GenTV вибрано головним екраном за умовчанням. Захист головного екрана можна ввімкнути за бажанням.</string>
     <string name="settings_status_enabled">Увімкнено</string>
     <string name="settings_key_global_state">Перехоплювати кнопку налаштувань в інших програмах (%1$s)</string>
     <string name="native_source_panel">Меню джерел ТБ</string>

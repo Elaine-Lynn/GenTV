@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">מיפוי מקשים</string>
+    <string name="key_mapping_steps_hint">התאימו אישית את מקשי השלט ב־3 שלבים</string>
     <string name="key_mapping_device_service">מכשיר ושירות</string>
     <string name="key_mapping_rules">כללים למיפוי לחצנים</string>
+    <string name="key_mapping_count">מקשים שהוגדרו: %1$d</string>
     <string name="key_mapping_profile_label">פרופיל דגם</string>
+    <string name="key_mapping_profile_ready">מוכן</string>
+    <string name="key_mapping_switch_model">החלפת דגם</string>
     <string name="key_mapping_access_service">שירות נגישות ללחצנים</string>
     <string name="key_mapping_status_on">השירות פעיל</string>
     <string name="key_mapping_status_off">השירות כבוי</string>

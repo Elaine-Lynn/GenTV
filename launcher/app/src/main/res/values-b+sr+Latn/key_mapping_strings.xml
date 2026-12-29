@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Mapiranje tastera</string>
+    <string name="key_mapping_steps_hint">Prilagodite dugmad na daljinskom u 3 koraka</string>
     <string name="key_mapping_device_service">Uređaj i usluga</string>
     <string name="key_mapping_rules">Pravila mapiranja dugmadi</string>
+    <string name="key_mapping_count">Dodeljena dugmad: %1$d</string>
     <string name="key_mapping_profile_label">Profil modela</string>
+    <string name="key_mapping_profile_ready">Spremno</string>
+    <string name="key_mapping_switch_model">Promeni model</string>
     <string name="key_mapping_access_service">Usluga dugmadi za pristupačnost</string>
     <string name="key_mapping_status_on">Usluga je uključena</string>
     <string name="key_mapping_status_off">Usluga je isključena</string>

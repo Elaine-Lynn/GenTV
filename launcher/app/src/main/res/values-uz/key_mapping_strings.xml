@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Tugmalarni moslash</string>
+    <string name="key_mapping_steps_hint">Pult tugmalarini 3 qadamda moslang</string>
     <string name="key_mapping_device_service">Qurilma va xizmat</string>
     <string name="key_mapping_rules">Tugmalarni biriktirish qoidalari</string>
+    <string name="key_mapping_count">Sozlangan tugmalar: %1$d</string>
     <string name="key_mapping_profile_label">Model profili</string>
+    <string name="key_mapping_profile_ready">Tayyor</string>
+    <string name="key_mapping_switch_model">Modelni almashtirish</string>
     <string name="key_mapping_access_service">Maxsus imkoniyatlar tugma xizmati</string>
     <string name="key_mapping_status_on">Xizmat yoqilgan</string>
     <string name="key_mapping_status_off">Xizmat oʻchiq</string>

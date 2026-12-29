@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Gán nút</string>
+    <string name="key_mapping_steps_hint">Tùy chỉnh các nút trên điều khiển qua 3 bước</string>
     <string name="key_mapping_device_service">Thiết bị và dịch vụ</string>
     <string name="key_mapping_rules">Quy tắc gán nút</string>
+    <string name="key_mapping_count">Số nút đã gán: %1$d</string>
     <string name="key_mapping_profile_label">Hồ sơ kiểu máy</string>
+    <string name="key_mapping_profile_ready">Sẵn sàng</string>
+    <string name="key_mapping_switch_model">Đổi kiểu máy</string>
     <string name="key_mapping_access_service">Dịch vụ nút trợ năng</string>
     <string name="key_mapping_status_on">Dịch vụ đang bật</string>
     <string name="key_mapping_status_off">Dịch vụ đang tắt</string>

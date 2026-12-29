@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Pemetaan tombol</string>
+    <string name="key_mapping_steps_hint">Sesuaikan tombol remote dalam 3 langkah</string>
     <string name="key_mapping_device_service">Perangkat dan layanan</string>
     <string name="key_mapping_rules">Aturan pemetaan tombol</string>
+    <string name="key_mapping_count">Tombol yang dipetakan: %1$d</string>
     <string name="key_mapping_profile_label">Profil model</string>
+    <string name="key_mapping_profile_ready">Siap</string>
+    <string name="key_mapping_switch_model">Ganti model</string>
     <string name="key_mapping_access_service">Layanan tombol aksesibilitas</string>
     <string name="key_mapping_status_on">Layanan aktif</string>
     <string name="key_mapping_status_off">Layanan nonaktif</string>

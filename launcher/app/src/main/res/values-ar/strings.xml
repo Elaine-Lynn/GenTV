@@ -104,6 +104,8 @@
     <string name="settings_key_global_service">يتطلب تفعيل خدمة زر الشاشة الرئيسية في إعدادات تسهيل الاستخدام.</string>
     <string name="key_mapping_service_first">فعّل خدمة الأزرار أولاً.</string>
     <string name="watchdog_default_set">تم التعيين كافتراضي</string>
+    <string name="watchdog_fallback_section">حماية الشاشة الرئيسية كخيار احتياطي</string>
+    <string name="watchdog_default_ready">GenTV هي الشاشة الرئيسية الافتراضية. تفعيل حماية الشاشة الرئيسية اختياري.</string>
     <string name="settings_status_enabled">مفعّل</string>
     <string name="settings_key_global_state">اعتراض زر الإعدادات في التطبيقات الأخرى (%1$s)</string>
     <string name="native_source_panel">قائمة مداخل التلفاز</string>

@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">বোতাম ম্যাপিং</string>
+    <string name="key_mapping_steps_hint">৩ ধাপে রিমোটের বোতাম নিজের মতো সেট করুন</string>
     <string name="key_mapping_device_service">ডিভাইস ও পরিষেবা</string>
     <string name="key_mapping_rules">বোতাম ম্যাপিংয়ের নিয়ম</string>
+    <string name="key_mapping_count">সেট করা বোতাম: %1$d</string>
     <string name="key_mapping_profile_label">মডেল প্রোফাইল</string>
+    <string name="key_mapping_profile_ready">প্রস্তুত</string>
+    <string name="key_mapping_switch_model">মডেল বদলান</string>
     <string name="key_mapping_access_service">অ্যাক্সেসিবিলিটি বোতাম পরিষেবা</string>
     <string name="key_mapping_status_on">পরিষেবা চালু</string>
     <string name="key_mapping_status_off">পরিষেবা বন্ধ</string>

@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Mapowanie przycisków</string>
+    <string name="key_mapping_steps_hint">Dostosuj przyciski pilota w 3 krokach</string>
     <string name="key_mapping_device_service">Urządzenie i usługa</string>
     <string name="key_mapping_rules">Reguły przypisywania przycisków</string>
+    <string name="key_mapping_count">Przypisane przyciski: %1$d</string>
     <string name="key_mapping_profile_label">Profil modelu</string>
+    <string name="key_mapping_profile_ready">Gotowe</string>
+    <string name="key_mapping_switch_model">Zmień model</string>
     <string name="key_mapping_access_service">Usługa przycisków w ustawieniach dostępności</string>
     <string name="key_mapping_status_on">Usługa włączona</string>
     <string name="key_mapping_status_off">Usługa wyłączona</string>

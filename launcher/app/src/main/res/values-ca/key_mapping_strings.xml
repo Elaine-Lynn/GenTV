@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Assignació de botons</string>
+    <string name="key_mapping_steps_hint">Personalitza els botons del comandament en 3 passos</string>
     <string name="key_mapping_device_service">Dispositiu i servei</string>
     <string name="key_mapping_rules">Regles d’assignació de botons</string>
+    <string name="key_mapping_count">Botons assignats: %1$d</string>
     <string name="key_mapping_profile_label">Perfil del model</string>
+    <string name="key_mapping_profile_ready">A punt</string>
+    <string name="key_mapping_switch_model">Canvia de model</string>
     <string name="key_mapping_access_service">Servei de botons d’accessibilitat</string>
     <string name="key_mapping_status_on">Servei activat</string>
     <string name="key_mapping_status_off">Servei desactivat</string>

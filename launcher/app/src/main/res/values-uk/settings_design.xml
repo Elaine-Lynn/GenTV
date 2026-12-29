@@ -7,6 +7,7 @@
     <string name="settings_animations">Анімація</string>
     <string name="settings_system_folder">Папка системних програм</string>
     <string name="settings_other_entries">Інші ярлики</string>
+    <string name="settings_auto_update_prompts">Сповіщення про нові версії</string>
     <string name="settings_removed_apps">Програми, прибрані з головного екрана</string>
     <string name="settings_summary_corners">" · Кути %1$s"</string>
     <string name="settings_summary">Поточні налаштування: %1$s%2$s · %3$s в рядку · Проміжок %4$s · Непрозорість панелі %5$s</string>

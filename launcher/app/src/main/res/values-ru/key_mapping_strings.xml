@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Назначение кнопок</string>
+    <string name="key_mapping_steps_hint">Настройте кнопки пульта за 3 шага</string>
     <string name="key_mapping_device_service">Устройство и служба</string>
     <string name="key_mapping_rules">Правила назначения кнопок</string>
+    <string name="key_mapping_count">Назначено кнопок: %1$d</string>
     <string name="key_mapping_profile_label">Профиль модели</string>
+    <string name="key_mapping_profile_ready">Готово</string>
+    <string name="key_mapping_switch_model">Сменить модель</string>
     <string name="key_mapping_access_service">Служба кнопок специальных возможностей</string>
     <string name="key_mapping_status_on">Служба включена</string>
     <string name="key_mapping_status_off">Служба выключена</string>

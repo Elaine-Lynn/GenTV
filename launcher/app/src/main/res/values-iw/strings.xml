@@ -154,6 +154,8 @@
     <string name="settings_key_global_service">יש להפעיל את שירות לחצן הבית בהגדרות הנגישות.</string>
     <string name="key_mapping_service_first">יש להפעיל תחילה את שירות הלחצנים.</string>
     <string name="watchdog_default_set">הוגדר כברירת מחדל</string>
+    <string name="watchdog_fallback_section">הגנת מסך הבית כפתרון גיבוי</string>
+    <string name="watchdog_default_ready">GenTV מוגדר כמסך הבית כברירת מחדל. אפשר להפעיל את הגנת מסך הבית לפי הצורך.</string>
     <string name="settings_status_enabled">@string/on</string>
     <string name="settings_key_global_state">לכידת לחצן ההגדרות באפליקציות אחרות (%1$s)</string>
     <string name="native_source_panel">תפריט מקורות הטלוויזיה</string>

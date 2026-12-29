@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">กำหนดปุ่ม</string>
+    <string name="key_mapping_steps_hint">ปรับแต่งปุ่มรีโมตใน 3 ขั้นตอน</string>
     <string name="key_mapping_device_service">อุปกรณ์และบริการ</string>
     <string name="key_mapping_rules">กฎการกำหนดปุ่ม</string>
+    <string name="key_mapping_count">กำหนดแล้ว: %1$d ปุ่ม</string>
     <string name="key_mapping_profile_label">โปรไฟล์รุ่น</string>
+    <string name="key_mapping_profile_ready">พร้อม</string>
+    <string name="key_mapping_switch_model">เปลี่ยนรุ่น</string>
     <string name="key_mapping_access_service">บริการปุ่มสำหรับการช่วยเหลือพิเศษ</string>
     <string name="key_mapping_status_on">เปิดบริการแล้ว</string>
     <string name="key_mapping_status_off">ปิดบริการแล้ว</string>

@@ -1,9 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Knoptoewijzing</string>
+    <string name="key_mapping_steps_hint">Pas de knoppen van je afstandsbediening aan in 3 stappen</string>
     <string name="key_mapping_device_service">Apparaat en service</string>
     <string name="key_mapping_rules">Regels voor knoptoewijzing</string>
+    <string name="key_mapping_count">Toegewezen knoppen: %1$d</string>
     <string name="key_mapping_profile_label">Modelprofiel</string>
+    <string name="key_mapping_profile_ready">Gereed</string>
+    <string name="key_mapping_switch_model">Ander model kiezen</string>
     <string name="key_mapping_access_service">Toegankelijkheidsservice voor knoppen</string>
     <string name="key_mapping_status_on">Service aan</string>
     <string name="key_mapping_status_off">Service uit</string>

@@ -102,6 +102,8 @@
     <string name="settings_key_global_service">W ustawieniach dostępności musi być włączona usługa przycisku ekranu głównego.</string>
     <string name="key_mapping_service_first">Najpierw włącz usługę przycisków.</string>
     <string name="watchdog_default_set">Ustawiono jako domyślny</string>
+    <string name="watchdog_fallback_section">Awaryjna ochrona ekranu głównego</string>
+    <string name="watchdog_default_ready">GenTV jest domyślnym ekranem głównym. Ochrona ekranu głównego jest opcjonalna.</string>
     <string name="settings_status_enabled">Włączono</string>
     <string name="settings_key_global_state">Przechwytuj przycisk ustawień w innych aplikacjach (%1$s)</string>
     <string name="native_source_panel">Menu wejść TV</string>
