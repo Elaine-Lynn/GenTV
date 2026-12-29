@@ -37,7 +37,7 @@ import java.util.concurrent.Executors;
 
 /**
  * The startup-app picker: a fixed Home choice above two scrolling columns of launchable apps.
- * Focus turns a row white like the control center's tiles; OK saves at once, Back leaves the choice as it was.
+ * Focus turns a row white like the control center's tiles. OK saves at once and Back closes the picker.
  */
 final class OpenOnStartDialog {
     static final float TITLE_SP = 21f;
@@ -52,6 +52,7 @@ final class OpenOnStartDialog {
     private static final int INK_DARK = 0xFF121418;
     private static final int INK_SOFT = 0x99FFFFFF;
     private static final int INK_FAINT = 0x73FFFFFF;
+    private static final Object SELECTION_PAYLOAD = new Object();
 
     private final Activity activity;
     private final float density;
@@ -59,6 +60,8 @@ final class OpenOnStartDialog {
     private final Typeface medium, regular;
     private final TvDialog dialog;
     private final PackageManager packages;
+    private final Row home;
+    private final VerticalGridView list;
     private PickerItems items;
     private TextView statusLabel, sectionCount;
     private View statusCapsule;
@@ -103,11 +106,11 @@ final class OpenOnStartDialog {
         sheet.setPadding(dp(22), dp(22), dp(22), dp(22));
         sheet.addView(header(status(items)));
 
-        Row home = new Row(true, dp(HOME_ROW_DP), 0);
-        home.bind(items.off);
+        home = new Row(true, dp(HOME_ROW_DP), 0);
+        home.bind(new Choice("", ""), items.isHomeSelected());
         // Until the catalog validates a saved package, show only the sheet and its safe Back/Home route.
-        needsInitialFocus = items.pending;
-        if (items.pending) statusCapsule.setVisibility(View.INVISIBLE);
+        needsInitialFocus = items.isPending();
+        if (needsInitialFocus) statusCapsule.setVisibility(View.INVISIBLE);
         LinearLayout.LayoutParams homeParams = new LinearLayout.LayoutParams(-1, -2);
         homeParams.topMargin = dp(16);
         sheet.addView(home.itemView, homeParams);
@@ -119,7 +122,7 @@ final class OpenOnStartDialog {
         int contentWidth = width - sheet.getPaddingLeft() - sheet.getPaddingRight();
         int rowHeight = Math.max(dp(ROW_DP), 2 * text("", 14, INK, medium).getLineHeight() + dp(8));
         int columnWidth = Math.max(1, (contentWidth - dp(COLUMN_GAP_DP)) / COLUMNS);
-        VerticalGridView list = pickerList(home.itemView, rowHeight, columnWidth);
+        list = pickerList(home.itemView, rowHeight, columnWidth);
         int viewport = Math.round(activity.getResources().getDisplayMetrics().heightPixels * .48f);
         LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(-1, listHeight(rowHeight, viewport));
         listParams.leftMargin = listParams.rightMargin = -dp(4);
@@ -133,7 +136,7 @@ final class OpenOnStartDialog {
                     && FocusBoundaryMotion.atBoundary();
         });
 
-        TextView footer = text(activity.getString(R.string.open_on_start_remote_hint), 11.5f, INK_FAINT, regular);
+        TextView footer = text(activity.getString(R.string.child_lock_remote_hint), 11.5f, INK_FAINT, regular);
         footer.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams footerParams = new LinearLayout.LayoutParams(-1, -2);
         footerParams.topMargin = dp(12);
@@ -142,23 +145,21 @@ final class OpenOnStartDialog {
         dialog.setFullscreenPanel(sheet, width, ViewGroup.LayoutParams.WRAP_CONTENT);
         dialog.setOnShowListener(d -> {
             if (!dialog.isShowing()) return;
-            if (items.initialPosition < 0 || !list.requestFocusFromTouch()) home.itemView.requestFocusFromTouch();
+            if (items.selectedPosition < 0 || !list.requestFocusFromTouch()) home.itemView.requestFocusFromTouch();
             stopCatalog = catalog.observe(activity, apps -> {
                 if (apps == items.catalog || !dialog.isShowing() || activity.isFinishing() || activity.isDestroyed()) return;
                 int priorPosition = list.getSelectedPosition();
                 boolean listFocused = list.hasFocus();
                 String focusedPackage = listFocused && priorPosition >= 0 && priorPosition < items.count()
                         ? items.apps.get(priorPosition).pkg : null;
-                items = new PickerItems(apps, current);
-                statusLabel.setText(status(items));
-                statusCapsule.setVisibility(View.VISIBLE);
-                home.bind(items.off);
+                items = new PickerItems(apps, items.selectedPackage);
+                refreshSelection();
                 sectionCount.setText(activity.getString(R.string.open_on_start_apps, items.count()));
                 listParams.height = listHeight(rowHeight, viewport);
                 list.setLayoutParams(listParams);
                 list.setVisibility(items.count() == 0 ? View.GONE : View.VISIBLE);
                 list.getAdapter().notifyDataSetChanged();
-                int next = focusedPackage == null ? items.initialPosition : items.positionOf(focusedPackage);
+                int next = focusedPackage == null ? items.selectedPosition : items.positionOf(focusedPackage);
                 if (items.count() > 0) list.setSelectedPosition(Math.max(0, next));
                 if (items.count() == 0 || listFocused && next < 0) home.itemView.requestFocus();
                 else if (needsInitialFocus && focusedPackage == null && next >= 0) list.requestFocusFromTouch();
@@ -173,44 +174,51 @@ final class OpenOnStartDialog {
     }
 
     private String status(PickerItems items) {
-        return items.currentLabel == null ? activity.getString(R.string.open_on_start_off_row) : items.currentLabel;
+        String label = items.currentLabel();
+        return label == null ? activity.getString(R.string.open_on_start_off_row) : label;
+    }
+
+    private void refreshSelection() {
+        statusLabel.setText(status(items));
+        statusCapsule.setVisibility(View.VISIBLE);
+        home.paintSelection(items.isHomeSelected());
     }
 
     static final class Choice {
         final String pkg, label;
-        final boolean chosen;
-
-        Choice(String pkg, String label, boolean chosen) {
+        Choice(String pkg, String label) {
             this.pkg = pkg;
             this.label = label;
-            this.chosen = chosen;
         }
     }
 
     static final class PickerItems {
         final List<Choice> apps = new ArrayList<>();
         final Map<String, String> catalog;
-        final boolean pending;
-        final Choice off;
-        final int initialPosition;
-        final String currentLabel;
+        String selectedPackage;
+        int selectedPosition;
 
         PickerItems(Map<String, String> packages, String current) {
             catalog = packages;
-            pending = packages == null && current != null && !current.isEmpty();
-            int position = RecyclerView.NO_POSITION;
             Map<String, String> known = packages == null ? Collections.emptyMap() : packages;
             for (Map.Entry<String, String> app : known.entrySet()) {
-                boolean chosen = app.getKey().equals(current);
-                if (chosen) position = apps.size();
-                apps.add(new Choice(app.getKey(), app.getValue(), chosen));
+                apps.add(new Choice(app.getKey(), app.getValue()));
             }
-            initialPosition = position;
-            off = new Choice("", "", !pending && position == RecyclerView.NO_POSITION);
-            currentLabel = position < 0 ? null : apps.get(position).label;
+            select(current);
         }
 
         int count() { return apps.size(); }
+
+        void select(String pkg) {
+            selectedPackage = pkg;
+            selectedPosition = positionOf(pkg);
+        }
+
+        boolean isPending() { return catalog == null && selectedPackage != null && !selectedPackage.isEmpty(); }
+
+        boolean isHomeSelected() { return !isPending() && selectedPosition == RecyclerView.NO_POSITION; }
+
+        String currentLabel() { return selectedPosition < 0 ? null : apps.get(selectedPosition).label; }
 
         int positionOf(String pkg) {
             for (int i = 0; i < apps.size(); i++) if (apps.get(i).pkg.equals(pkg)) return i;
@@ -255,7 +263,12 @@ final class OpenOnStartDialog {
             }
 
             @Override public void onBindViewHolder(@NonNull Row holder, int position) {
-                holder.bind(items.apps.get(position));
+                holder.bind(items.apps.get(position), position == items.selectedPosition);
+            }
+
+            @Override public void onBindViewHolder(@NonNull Row holder, int position, @NonNull List<Object> payloads) {
+                if (payloads.contains(SELECTION_PAYLOAD)) holder.paintSelection(position == items.selectedPosition);
+                else onBindViewHolder(holder, position);
             }
 
             @Override public void onViewAttachedToWindow(@NonNull Row holder) {
@@ -286,7 +299,7 @@ final class OpenOnStartDialog {
             return items.atBoundary(position, event.getKeyCode(), list.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL)
                     && FocusBoundaryMotion.atBoundary();
         });
-        if (items.count() > 0) list.setSelectedPosition(Math.max(0, items.initialPosition));
+        if (items.count() > 0) list.setSelectedPosition(Math.max(0, items.selectedPosition));
         return list;
     }
 
@@ -408,23 +421,29 @@ final class OpenOnStartDialog {
             row.addView(mark, markParams);
             row.setOnFocusChangeListener((v, focused) -> paintFocus(focused));
             row.setOnClickListener(v -> {
-                if (choice != null) choose(choice.pkg, choice.label);
+                if (choice == null) return;
+                if (!v.isFocused()) v.requestFocusFromTouch();
+                choose(choice);
             });
         }
 
-        void bind(Choice item) {
+        void bind(Choice item, boolean chosen) {
+            paintSelection(chosen);
             if (choice == item) return;
             choice = item;
             name.setText(off ? activity.getString(R.string.open_on_start_off_row) : item.label);
-            mark.setOn(item.chosen);
-            mark.setVisibility(item.chosen ? View.VISIBLE : View.GONE);
-            row.setSelected(item.chosen);
-            row.setBackground(item.chosen ? checkedFill : plainFill);
             if (off) return;
             binding.reset();
             iconReady = false;
             icon.setImageDrawable(null);
             if (row.getWindowToken() != null) requestIcon();
+        }
+
+        void paintSelection(boolean chosen) {
+            mark.setOn(chosen);
+            mark.setVisibility(chosen ? View.VISIBLE : View.GONE);
+            row.setSelected(chosen);
+            row.setBackground(chosen ? checkedFill : plainFill);
         }
 
         void requestIcon() {
@@ -457,14 +476,22 @@ final class OpenOnStartDialog {
         }
     }
 
-    private void choose(String pkg, String label) {
-        if (!OpenOnStart.save(activity, pkg)) {
+    private void choose(Choice choice) {
+        if (!OpenOnStart.save(activity, choice.pkg)) {
             Toast.makeText(activity, R.string.open_on_start_save_failed, Toast.LENGTH_SHORT).show();
             return;
         }
-        Toast.makeText(activity, pkg.isEmpty() ? activity.getString(R.string.open_on_start_removed_generic)
-                : activity.getString(R.string.open_on_start_saved, label), Toast.LENGTH_SHORT).show();
-        dialog.dismiss();
+        needsInitialFocus = false;
+        int previousPosition = items.selectedPosition;
+        items.select(choice.pkg);
+        refreshSelection();
+        if (previousPosition != items.selectedPosition) {
+            RecyclerView.Adapter<?> adapter = list.getAdapter();
+            if (previousPosition >= 0) adapter.notifyItemChanged(previousPosition, SELECTION_PAYLOAD);
+            if (items.selectedPosition >= 0) adapter.notifyItemChanged(items.selectedPosition, SELECTION_PAYLOAD);
+        }
+        Toast.makeText(activity, choice.pkg.isEmpty() ? activity.getString(R.string.open_on_start_removed_generic)
+                : activity.getString(R.string.open_on_start_saved, choice.label), Toast.LENGTH_SHORT).show();
     }
 
     // ---- small parts -----------------------------------------------------------------------------------------

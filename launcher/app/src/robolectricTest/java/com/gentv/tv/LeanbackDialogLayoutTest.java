@@ -1,7 +1,9 @@
 package com.gentv.tv;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
 
@@ -11,6 +13,7 @@ import android.app.Dialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Looper;
@@ -188,6 +191,78 @@ public class LeanbackDialogLayoutTest {
             assertTrue(second.requestFocusFromTouch());
             assertTrue(grid.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)));
             assertTrue(home.isFocused());
+        } finally {
+            dialog.dismiss();
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void startupPickerSavesAppAndHomeChoicesInPlaceUntilBack() throws Exception {
+        String firstPackage = "com.example.alpha";
+        String secondPackage = "com.example.beta";
+        ShadowPackageManager packages = shadowOf(activity.getPackageManager());
+        IntentFilter launch = new IntentFilter(Intent.ACTION_MAIN);
+        launch.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+        for (String pkg : Arrays.asList(firstPackage, secondPackage)) {
+            ComponentName player = new ComponentName(pkg, pkg + ".Player");
+            packages.addActivityIfNotPresent(player).nonLocalizedLabel = pkg;
+            packages.addIntentFilterForActivity(player, launch);
+        }
+        SharedPreferences settings = activity.getSharedPreferences(com.gentv.tv.Config.SETTINGS_NAME, Activity.MODE_PRIVATE);
+        settings.edit().putString(OpenOnStart.KEY, firstPackage).commit();
+
+        Dialog dialog = OpenOnStartDialog.create(activity);
+        try {
+            dialog.show();
+            VerticalGridView list = findGrid(measureDecor(dialog));
+            drainAppCatalog();
+            measureDecor(dialog);
+            RecyclerView.LayoutManager layout = list.getLayoutManager();
+            LinearLayout first = (LinearLayout) layout.findViewByPosition(0);
+            LinearLayout second = (LinearLayout) layout.findViewByPosition(1);
+            LinearLayout panel = (LinearLayout) list.getParent();
+            LinearLayout home = (LinearLayout) panel.getChildAt(1);
+            ViewGroup header = (ViewGroup) panel.getChildAt(0);
+            TextView status = (TextView) ((ViewGroup) header.getChildAt(1)).getChildAt(1);
+            assertEquals(firstPackage, status.getText().toString());
+            assertEquals(View.VISIBLE, first.getChildAt(2).getVisibility());
+
+            List<Integer> changedRows = new ArrayList<>();
+            list.getAdapter().registerAdapterDataObserver(new RecyclerView.AdapterDataObserver() {
+                @Override public void onChanged() { throw new AssertionError("Unexpected full grid refresh"); }
+
+                @Override public void onItemRangeChanged(int positionStart, int itemCount, Object payload) {
+                    assertEquals(1, itemCount);
+                    assertNotNull(payload);
+                    changedRows.add(positionStart);
+                }
+            });
+
+            assertTrue(second.performClick());
+            measureDecor(dialog);
+            assertEquals(secondPackage, settings.getString(OpenOnStart.KEY, null));
+            assertEquals(secondPackage, status.getText().toString());
+            assertEquals(Arrays.asList(0, 1), changedRows);
+            assertEquals(View.GONE, first.getChildAt(2).getVisibility());
+            assertEquals(View.VISIBLE, second.getChildAt(2).getVisibility());
+            assertEquals(View.GONE, home.getChildAt(2).getVisibility());
+            assertSame(second, dialog.getCurrentFocus());
+            assertTrue(dialog.isShowing());
+
+            changedRows.clear();
+            assertTrue(home.performClick());
+            measureDecor(dialog);
+            assertEquals("", settings.getString(OpenOnStart.KEY, null));
+            assertEquals(activity.getString(R.string.open_on_start_off_row), status.getText().toString());
+            assertEquals(Collections.singletonList(1), changedRows);
+            assertEquals(View.GONE, second.getChildAt(2).getVisibility());
+            assertEquals(View.VISIBLE, home.getChildAt(2).getVisibility());
+            assertSame(home, dialog.getCurrentFocus());
+            assertTrue(dialog.isShowing());
+
+            dialog.onBackPressed();
+            assertFalse(dialog.isShowing());
+            assertEquals("", settings.getString(OpenOnStart.KEY, null));
         } finally {
             dialog.dismiss();
         }

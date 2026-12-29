@@ -20,12 +20,10 @@ public class OpenOnStartTest {
         apps.put("a.app", "Beta");
         OpenOnStartDialog.PickerItems choices = new OpenOnStartDialog.PickerItems(apps, "a.app");
         assertEquals(2, choices.count());
-        assertEquals("", choices.off.pkg);
-        assertFalse(choices.off.chosen);
+        assertFalse(choices.isHomeSelected());
         assertEquals("z.app", choices.apps.get(0).pkg);
-        assertEquals("Beta", choices.currentLabel);
-        assertTrue(choices.apps.get(1).chosen);
-        assertEquals(1, choices.initialPosition);
+        assertEquals("Beta", choices.currentLabel());
+        assertEquals(1, choices.selectedPosition);
         assertFalse(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_UP, false));
         assertTrue(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_DOWN, false));
         assertTrue(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_LEFT, false));
@@ -37,21 +35,24 @@ public class OpenOnStartTest {
     @Test public void pickerFallsBackToOffWhenTheSavedAppIsMissing() {
         OpenOnStartDialog.PickerItems missing =
                 new OpenOnStartDialog.PickerItems(Collections.singletonMap("enabled", "Enabled"), "removed");
-        assertEquals(-1, missing.initialPosition);
-        assertNull(missing.currentLabel);
-        assertTrue(missing.off.chosen);
-        assertFalse(missing.apps.get(0).chosen);
+        assertEquals(-1, missing.selectedPosition);
+        assertNull(missing.currentLabel());
+        assertTrue(missing.isHomeSelected());
         assertFalse(missing.atBoundary(-1, KeyEvent.KEYCODE_DPAD_UP, false));
         OpenOnStartDialog.PickerItems off = new OpenOnStartDialog.PickerItems(Collections.emptyMap(), "");
-        assertTrue(off.off.chosen);
+        assertTrue(off.isHomeSelected());
     }
 
     @Test public void startupSelectionStaysPendingUntilTheCatalogCanValidateIt() {
         OpenOnStartDialog.PickerItems pending = new OpenOnStartDialog.PickerItems(null, "saved.app");
-        assertTrue(pending.pending);
-        assertFalse(pending.off.chosen);
-        assertNull(pending.currentLabel);
-        assertEquals(-1, pending.initialPosition);
+        assertTrue(pending.isPending());
+        assertFalse(pending.isHomeSelected());
+        assertNull(pending.currentLabel());
+        assertEquals(-1, pending.selectedPosition);
+
+        pending.select("");
+        assertFalse(pending.isPending());
+        assertTrue(pending.isHomeSelected());
     }
 
     private static final String SELF = "com.gentv.tv";
