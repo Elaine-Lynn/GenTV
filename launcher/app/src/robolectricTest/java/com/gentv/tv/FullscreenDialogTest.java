@@ -327,7 +327,17 @@ public class FullscreenDialogTest {
         try (ActivityController<LauncherSettingsActivity> control = Robolectric.buildActivity(LauncherSettingsActivity.class).setup()) {
             LauncherSettingsActivity settings = control.get();
             layoutHost(settings);
-            assertTrue(settings.findViewById(R.id.moreAppsChoice).performClick());
+            LauncherSettingRow removed = settings.findViewById(R.id.moreAppsChoice);
+            TextView title = (TextView) removed.getChildAt(0);
+            assertEquals(settings.getString(R.string.settings_removed_apps), title.getText().toString());
+            int left = removed.getLeft() + title.getLeft();
+            for (int id : new int[]{R.id.shapeChoice, R.id.cornerChoice, R.id.columnsChoice, R.id.spacingChoice,
+                    R.id.dockChoice, R.id.animationsChoice, R.id.advancedChoice, R.id.systemFolderChoice,
+                    R.id.updatePromptsChoice}) {
+                LauncherSettingRow row = settings.findViewById(id);
+                assertEquals(left, row.getLeft() + row.getChildAt(0).getLeft());
+            }
+            assertTrue(removed.performClick());
             java.util.concurrent.ExecutorService loader = getStaticField(AppLibraryDialog.class, "LOADER");
             loader.submit(() -> { }).get(5, TimeUnit.SECONDS);
             shadowOf(Looper.getMainLooper()).idle();

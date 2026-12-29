@@ -12,7 +12,7 @@ import static org.junit.Assert.assertTrue;
 public class LauncherSettingsLibraryTest {
     @Test public void removedAppsClickOpensThePopupFromSettingsWithoutFinishing() throws Exception {
         String settings = source("LauncherSettingsActivity");
-        assertTrue(settings.contains("removedApps.bindLink(R.drawable.ic_apps, v -> showRemovedApps(config))"));
+        assertTrue(settings.contains("removedApps.bindLink(v -> showRemovedApps(config))"));
         String opening = between(settings, "private void showRemovedApps(", "private void refocusRemovedApps(");
         assertTrue(opening.contains("AppLibraryDialog.fromSettings(this,"));
         assertTrue(opening.contains("removedAppsLibrary.show()"));

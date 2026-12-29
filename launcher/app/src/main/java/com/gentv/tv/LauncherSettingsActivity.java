@@ -113,7 +113,7 @@ public final class LauncherSettingsActivity extends ActivityTransitions.Page {
         systemFolderChoice.bindToggle(v -> toggleSystemFolder());
         LauncherSettingRow removedApps = row(R.id.moreAppsChoice, R.string.settings_removed_apps);
         removedApps.setVisibility(config.appLibrary ? View.VISIBLE : View.GONE);
-        removedApps.bindLink(R.drawable.ic_apps, v -> showRemovedApps(config));
+        removedApps.bindLink(v -> showRemovedApps(config));
         LauncherSettingRow updatePrompts = row(R.id.updatePromptsChoice, R.string.settings_auto_update_prompts);
         updatePrompts.bindToggle(v -> {
             boolean enabled = !Config.autoUpdatePrompts(choices);

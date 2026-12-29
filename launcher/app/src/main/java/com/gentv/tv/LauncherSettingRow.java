@@ -7,15 +7,12 @@ import android.graphics.Path;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
 import android.os.Bundle;
 import android.util.AttributeSet;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -39,7 +36,6 @@ public final class LauncherSettingRow extends LinearLayout {
     private IntFunction<String> format;
     private IntConsumer save;
     private View indicator;
-    private ImageView linkIcon;
     private boolean toggle;
     private boolean checked;
     private boolean reverseSteps;
@@ -128,32 +124,6 @@ public final class LauncherSettingRow extends LinearLayout {
         addIndicator(9);
         updateDescription();
         setOnClickListener(click);
-    }
-
-    void bindLink(int icon, OnClickListener click) {
-        linkIcon = new ImageView(getContext());
-        linkIcon.setImageResource(icon);
-        linkIcon.setPadding(dp(5), dp(5), dp(5), dp(5));
-        linkIcon.setFocusable(false);
-        linkIcon.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
-        linkIcon.setDuplicateParentStateEnabled(true);
-        StateListDrawable well = new StateListDrawable();
-        well.addState(new int[]{android.R.attr.state_focused}, iconWell(0x120d1421, 0x220d1421));
-        well.addState(new int[]{}, iconWell(0x0dffffff, 0x20ffffff));
-        linkIcon.setBackground(well);
-        LayoutParams params = new LayoutParams(dp(23), dp(23));
-        params.setMarginEnd(dp(10));
-        addView(linkIcon, 0, params);
-        bindLink(click);
-        refreshAppearance();
-    }
-
-    private GradientDrawable iconWell(int fill, int stroke) {
-        GradientDrawable well = new GradientDrawable();
-        well.setCornerRadius(dp(7));
-        well.setColor(fill);
-        well.setStroke(Math.max(1, dp(.7f)), stroke);
-        return well;
     }
 
     private void addIndicator(int width) {
@@ -258,7 +228,6 @@ public final class LauncherSettingRow extends LinearLayout {
         value.setTextColor(toggle ? (isFocused() ? FOCUSED_MUTED : MUTED) : label.getCurrentTextColor());
         value.setAlpha(controlAlpha);
         value.setTranslationY(isFocused() && stepper != null ? -dp(4) : 0);
-        if (linkIcon != null) linkIcon.setColorFilter(isFocused() ? DARK : MUTED);
         if (indicator != null && !toggle) indicator.setAlpha(controlAlpha);
         for (int i = 0; i < getChildCount(); i++) getChildAt(i).invalidate();
         invalidate();
