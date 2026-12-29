@@ -18,8 +18,11 @@ import android.os.OperationCanceledException;
 import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -134,10 +137,10 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
     private ScreensaverPage screensaverPage;
     private FrameLayout pages;
     private int tab = TAB_WALLPAPER;
-    /** A key was pressed: from then on a catalogue refresh must not take the focus. */
-    private boolean touched;
+    private ViewTreeObserver.OnPreDrawListener initialFocusLayout;
+    private boolean catalogResolved;
+    private int submittedCatalogRequest;
     private AmbientBackdropView.Scene wallpaperLight;
-    private boolean catalogArrived;
     private ImageView lightSource;
     private final Runnable lightPage = this::lightFromPoster;
     private final List<GalleryShelf> shelfModels = new ArrayList<>();
@@ -217,6 +220,12 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         setContentView(root);
         // Both tabs and the local actions are available before any filesystem or network work.
         tabs.focusSelected();
+        initialFocusLayout = () -> {
+            if (isFinishing() || focusFirstWallpaper()) endInitialFocus();
+            else if (!tabs.hasFocus()) tabs.focusSelected();
+            return true;
+        };
+        shelvesGrid.getViewTreeObserver().addOnPreDrawListener(initialFocusLayout);
         if (animateFocus) entranceUntil = android.os.SystemClock.uptimeMillis() + 1200;
         GalleryShelf local = new GalleryShelf("custom", copy("自定义壁纸", "Custom wallpapers"),
                 customActions());
@@ -270,6 +279,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
 
     private void openTab(int index) {
         if (index == tab) return;
+        endInitialFocus();
         tab = index;
         lights.begin();
         boolean saver = index == TAB_SCREENSAVER;
@@ -350,9 +360,9 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         });
     }
 
-    @Override public void onUserInteraction() {
-        super.onUserInteraction();
-        touched = true;
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_DOWN) endInitialFocus();
+        return super.dispatchTouchEvent(event);
     }
 
     /** The lower of the two action tiles has focus: Up belongs to the one above it. */
@@ -361,8 +371,24 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         return focus != null && focus.getTag(R.id.hint) == Boolean.TRUE;
     }
 
-    @Override public boolean dispatchKeyEvent(android.view.KeyEvent event) {
-        touched = true;
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN) {
+            switch (event.getKeyCode()) {
+                case KeyEvent.KEYCODE_DPAD_UP:
+                case KeyEvent.KEYCODE_DPAD_DOWN:
+                case KeyEvent.KEYCODE_DPAD_LEFT:
+                case KeyEvent.KEYCODE_DPAD_RIGHT:
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_ENTER:
+                case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                case KeyEvent.KEYCODE_BUTTON_A:
+                case KeyEvent.KEYCODE_TAB:
+                    endInitialFocus();
+                    break;
+                default:
+                    break;
+            }
+        }
         return super.dispatchKeyEvent(event);
     }
 
@@ -398,12 +424,14 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                 }
                 ui.post(page -> {
                     if (cached == null || !cached.toString().equals(groups.toString())) page.render(groups);
+                    page.catalogResolved = true;
                     page.updateCatalogStatus(null, false);
                 });
             } catch (Exception error) {
                 if (jobs.isShutdown()) return;
                 android.util.Log.w("GenTV.Wallpaper", "Catalog refresh failed", error);
                 ui.post(page -> {
+                    page.catalogResolved = true;
                     if (cached != null) {
                         page.updateCatalogStatus(page.copy("网络不可用 · 显示上次内容", "Offline · Showing cached wallpapers"), true);
                     } else {
@@ -449,7 +477,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
             try {
                 CatalogModel model = buildCatalog(rawGroups);
                 postPage(() -> {
-                    if (catalogLoads.current(request)) submitCatalog(model, rawGroups.length() > 0);
+                    if (catalogLoads.current(request)) submitCatalog(model, rawGroups.length() > 0, request);
                 });
             } catch (RuntimeException | OutOfMemoryError unavailable) {
                 android.util.Log.w("GenTV.Wallpaper", "Cannot prepare the wallpaper catalogue", unavailable);
@@ -539,12 +567,10 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
 
     private static String downloadKey(String id, String path) { return id + '\n' + path; }
 
-    private void submitCatalog(CatalogModel model, boolean hasCatalog) {
+    private void submitCatalog(CatalogModel model, boolean hasCatalog, int request) {
         List<GalleryShelf> previous = new ArrayList<>(shelfModels);
         int prior = shelvesGrid.getSelectedPosition();
         String key = prior >= 0 && prior < previous.size() ? previous.get(prior).id : null;
-        boolean firstCatalog = hasCatalog && !catalogArrived;
-        if (hasCatalog) catalogArrived = true;
         playableByCategory.clear();
         playableByCategory.putAll(model.categories);
         allPlayable.clear();
@@ -557,16 +583,49 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         shelfModels.clear();
         shelfModels.addAll(model.shelves);
         diff.dispatchUpdatesTo(shelfAdapter);
-        if (firstCatalog && !touched && tab == TAB_WALLPAPER) {
-            shelvesGrid.post(() -> {
-                if (pageClosed || touched || tab != TAB_WALLPAPER) return;
-                shelvesGrid.setSelectedPosition(0);
-                shelvesGrid.requestFocus();
-            });
+        submittedCatalogRequest = request;
+        if (initialFocusLayout != null) {
+            // Even an unchanged catalogue can make the custom-only fallback eligible.
+            shelvesGrid.invalidate();
         } else if (key != null) {
             int next = CatalogListDiff.position(shelfModels, shelf -> shelf.id, key, prior);
             if (next != shelvesGrid.getSelectedPosition()) shelvesGrid.setSelectedPosition(next);
         }
+    }
+
+    /** Leanback can keep the old selection across inserts, and each shelf lays out its own adapter. */
+    private boolean focusFirstWallpaper() {
+        if (initialFocusLayout == null || shelfModels.isEmpty() || !layoutReady(shelvesGrid)) return false;
+        GalleryShelf first = shelfModels.get(0);
+        boolean custom = "custom".equals(first.id);
+        if (custom && (!catalogResolved || !catalogLoads.current(submittedCatalogRequest))) return false;
+        if ("shuffle".equals(first.id)) return false;
+
+        RowHolder shelf = (RowHolder) shelvesGrid.findViewHolderForAdapterPosition(0);
+        if (shelf == null) {
+            shelvesGrid.setSelectedPosition(0);
+            return false;
+        }
+        ShelfBinding binding = shelf.binding;
+        if (binding == null || !first.id.equals(binding.id) || !layoutReady(binding.row)) return false;
+        RecyclerView.ViewHolder item = binding.row.findViewHolderForAdapterPosition(0);
+        if (item == null) {
+            binding.row.setSelectedPosition(0);
+            return false;
+        }
+        if (custom) return item.itemView.requestFocus();
+        return item instanceof PosterHolder && ((PosterHolder) item).poster != null
+                && ((PosterHolder) item).card.requestFocus();
+    }
+
+    private static boolean layoutReady(RecyclerView grid) {
+        return !grid.hasPendingAdapterUpdates() && !grid.isLayoutRequested();
+    }
+
+    private void endInitialFocus() {
+        if (initialFocusLayout == null) return;
+        shelvesGrid.getViewTreeObserver().removeOnPreDrawListener(initialFocusLayout);
+        initialFocusLayout = null;
     }
 
     /** Real wallpapers only: no placeholders and no Shuffle scope without candidates. */
@@ -2031,6 +2090,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
     private void closePage() {
         if (pageClosed) return;
         pageClosed = true;
+        endInitialFocus();
         endLocalImport(0);
         callbacks.close();
         previewRequests.close();
