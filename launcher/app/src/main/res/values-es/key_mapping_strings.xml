@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Asignación de botones</string>
+    <string name="key_mapping_steps_hint">Personaliza el mando en 3 pasos</string>
     <string name="key_mapping_device_service">Dispositivo y servicio</string>
-    <string name="key_mapping_rules">Reglas de asignación de botones</string>
+    <string name="key_mapping_rules">Gestionar asignaciones de botones</string>
+    <string name="key_mapping_count">Configuradas: %1$d</string>
     <string name="key_mapping_profile_label">Perfil del modelo</string>
+    <string name="key_mapping_profile_ready">Listo</string>
+    <string name="key_mapping_switch_model">Cambiar modelo</string>
     <string name="key_mapping_access_service">Servicio de botones de accesibilidad</string>
-    <string name="key_mapping_status_on">Servicio activado</string>
-    <string name="key_mapping_status_off">Servicio desactivado</string>
+    <string name="key_mapping_status_on">En ejecución</string>
+    <string name="key_mapping_status_off">Por activar</string>
     <string name="key_mapping_status_setup">Activar</string>
     <string name="settings_key_global_label">Interceptar el botón de ajustes en otras aplicaciones</string>
     <string name="settings_key_name">Botón de ajustes</string>

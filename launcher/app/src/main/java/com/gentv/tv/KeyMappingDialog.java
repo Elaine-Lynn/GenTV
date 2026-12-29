@@ -25,11 +25,16 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 
+import com.gentv.tv.CompactSettingsSheet.StepState;
+
 /** TV-side editor for user remote shortcuts. The button is learned from this TV's real remote. */
 final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listener {
-    static final int WIDTH_DP = 560;
+    static final int WIDTH_DP = 585;
     static final int SERVICE_ROW_DP = 54;
     static final int ADD_BUTTON_DP = 42;
+    private static final int ROW_DP = 40;
+    private static final int STEP_GAP_DP = 13;
+    private static final int ROW_GAP_DP = 6;
     private static final long CAPTURE_TIMEOUT_MS = 60_000L;
     private final Activity host;
     /** Opens a system page through the host, which keeps itself and this dialog alive behind it. */
@@ -38,7 +43,8 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Runnable connectionListener = this::refreshStatus;
     private CompactSettingsSheet sheet;
-    private CompactSettingsSheet.Status serviceStatus;
+    private CompactSettingsSheet.Step profileStep, serviceStep, mappingStep;
+    private boolean hasModelProfile;
     private CompactSettingsSheet.Link modelChoice, serviceButton;
     private LinearLayout mappings;
     private LinearLayout globalSettingsKey;
@@ -76,20 +82,25 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         LinearLayout header = new LinearLayout(host);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.addView(sheet.title(R.string.key_mapping_title), new LinearLayout.LayoutParams(0, -2, 1f));
-        serviceStatus = sheet.new Status(false);
-        sheet.addTrailing(header, serviceStatus);
+        TextView hint = sheet.text(getString(R.string.key_mapping_steps_hint), 11, CompactSettingsSheet.MUTED,
+                R.string.font_regular);
+        hint.setGravity(Gravity.END);
+        LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(0, -2, 1f);
+        hintParams.setMarginStart(dp(8));
+        header.addView(hint, hintParams);
         sheet.add(header, 0);
-        sheet.addSection(R.string.key_mapping_device_service, false, 18);
 
-        modelChoice = sheet.new Link(R.string.key_mapping_profile_label, 0, CompactSettingsSheet.ROW_DP);
+        profileStep = sheet.addStep(1, R.string.key_mapping_choose_model, true, 18);
+        modelChoice = sheet.new Link(R.string.key_mapping_profile_label, 0, ROW_DP);
         modelChoice.row.setOnClickListener(v -> chooseModel());
-        sheet.add(modelChoice.row, CompactSettingsSheet.ROW_GAP_DP);
+        profileStep.add(modelChoice.row, 3);
 
+        serviceStep = sheet.addStep(2, R.string.key_mapping_service_step, true, STEP_GAP_DP);
         serviceButton = sheet.new Link(R.string.key_mapping_access_service, R.string.settings_key_global_service, SERVICE_ROW_DP);
         serviceButton.row.setOnClickListener(v -> enableKeys());
-        sheet.add(serviceButton.row, CompactSettingsSheet.ROW_GAP_DP);
+        serviceStep.add(serviceButton.row, 3);
 
-        globalSettingsKey = sheet.row(CompactSettingsSheet.ROW_DP);
+        globalSettingsKey = sheet.row(ROW_DP);
         TextView intercept = sheet.rowText(getString(R.string.settings_key_global_label), 15,
                 QuickSettingsGlass.LIGHT, R.string.font_medium);
         globalSettingsKey.addView(intercept, new LinearLayout.LayoutParams(0, -2, 1f));
@@ -103,16 +114,16 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
             SettingsKey.setInterceptInOtherApps(host, !SettingsKey.interceptInOtherApps(host));
             refreshStatus();
         });
-        sheet.add(globalSettingsKey, CompactSettingsSheet.ROW_GAP_DP);
-        sheet.addSection(R.string.key_mapping_rules, true, 16);
+        serviceStep.add(globalSettingsKey, ROW_GAP_DP);
+        mappingStep = sheet.addStep(3, R.string.key_mapping_rules, false, STEP_GAP_DP);
         mappings = new LinearLayout(host);
         mappings.setOrientation(LinearLayout.VERTICAL);
         mappings.setClipChildren(false);
         mappings.setClipToPadding(false);
-        sheet.add(mappings, 0);
+        mappingStep.add(mappings, 0);
         add = addButton();
         add.setOnClickListener(v -> beginCapture());
-        sheet.add(add, 10);
+        mappingStep.add(add, 8);
         sheet.attachTo(this, WIDTH_DP);
         modelChoice.row.requestFocus();
         refreshStatus();
@@ -127,7 +138,9 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         if (serviceButton != null) {
             boolean connected = keysConnected();
             CompactSettingsSheet.Tone tone = connected ? CompactSettingsSheet.Tone.GREEN : CompactSettingsSheet.Tone.AMBER;
-            serviceStatus.show(getString(connected ? R.string.key_mapping_status_on : R.string.key_mapping_status_off), tone);
+            serviceStep.setState(serviceStepState(connected));
+            serviceStep.setStatus(getString(connected ? R.string.key_mapping_status_on : R.string.key_mapping_status_off), tone);
+            mappingStep.setState(mappingStepState(hasModelProfile, connected));
             serviceButton.setValue(getString(connected ? R.string.settings_status_enabled : R.string.key_mapping_status_setup), tone);
             boolean intercept = SettingsKey.interceptInOtherApps(host);
             globalSwitch.setChecked(intercept);
@@ -140,6 +153,18 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
             add.setAlpha(connected ? 1f : .55f);
             linkRows();
         }
+    }
+
+    static StepState profileStepState(boolean hasProfile) {
+        return hasProfile ? StepState.COMPLETE : StepState.PENDING;
+    }
+
+    static StepState serviceStepState(boolean connected) {
+        return connected ? StepState.COMPLETE : StepState.CURRENT;
+    }
+
+    static StepState mappingStepState(boolean hasProfile, boolean connected) {
+        return hasProfile && connected ? StepState.CURRENT : StepState.PENDING;
     }
 
     private boolean keysConnected() { return HomeKeyService.isRunning() || InputKeyService.isRunning(); }
@@ -184,15 +209,28 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
     }
 
     private List<RemoteKeyMappings.Entry> render() {
-        modelChoice.setValue(RemoteKeyMappings.selectedModel(host), CompactSettingsSheet.Tone.NEUTRAL);
+        String model = RemoteKeyMappings.selectedModel(host);
+        hasModelProfile = !TextUtils.isEmpty(model);
+        String switchModel = getString(R.string.key_mapping_switch_model);
+        modelChoice.setTitle(hasModelProfile ? model : getString(R.string.key_mapping_profile_label));
+        modelChoice.setValue(switchModel, CompactSettingsSheet.Tone.NEUTRAL);
+        if (hasModelProfile) {
+            modelChoice.row.setContentDescription(getString(R.string.settings_detail_with_title,
+                    getString(R.string.key_mapping_profile, model), switchModel));
+        }
+        profileStep.setState(profileStepState(hasModelProfile));
+        profileStep.setStatus(hasModelProfile ? getString(R.string.key_mapping_profile_ready) : null,
+                CompactSettingsSheet.Tone.GREEN);
+        mappingStep.setState(mappingStepState(hasModelProfile, keysConnected()));
         mappings.removeAllViews();
         List<RemoteKeyMappings.Entry> entries = RemoteKeyMappings.read(host);
+        mappingStep.setStatus(getString(R.string.key_mapping_count, entries.size()), CompactSettingsSheet.Tone.NEUTRAL);
         mappings.setVisibility(entries.isEmpty() ? View.GONE : View.VISIBLE);
         for (RemoteKeyMappings.Entry entry : entries) {
             String label = appLabel(entry.packageName);
             LinearLayout row = mappingRow(entry, label);
             LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-            params.topMargin = dp(CompactSettingsSheet.ROW_GAP_DP);
+            params.topMargin = dp(ROW_GAP_DP);
             mappings.addView(row, params);
             row.setOnClickListener(v -> edit(entry));
         }
@@ -364,7 +402,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
     }
 
     private LinearLayout mappingRow(RemoteKeyMappings.Entry entry, String label) {
-        LinearLayout row = sheet.row(CompactSettingsSheet.ROW_DP);
+        LinearLayout row = sheet.row(ROW_DP);
         String key = entry.keyCode == KeyEvent.KEYCODE_HOME ? getString(R.string.home_key_name)
                 : entry.keyCode == KeyEvent.KEYCODE_SETTINGS ? getString(R.string.settings_key_name) : entry.button();
         TextView keycap = sheet.rowText(key, 12, QuickSettingsGlass.LIGHT, R.string.font_medium);
@@ -404,6 +442,12 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         button.setNextFocusLeftId(button.getId());
         button.setNextFocusRightId(button.getId());
         QuickSettingsGlass.action(button, false, true);
+        StateListDrawable pill = new StateListDrawable();
+        pill.addState(new int[]{-android.R.attr.state_enabled}, sheet.surface(99, 0x0AFFFFFF, 0));
+        pill.addState(new int[]{android.R.attr.state_focused}, sheet.surface(99, QuickSettingsGlass.LIGHT, 0));
+        pill.addState(new int[]{android.R.attr.state_pressed}, sheet.surface(99, 0xFFE6EFFB, 0));
+        pill.addState(new int[0], sheet.surface(99, 0x26FFFFFF, 0x22FFFFFF));
+        button.setBackground(pill);
         return button;
     }
 

@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Mappatura tasti</string>
+    <string name="key_mapping_steps_hint">Personalizza il telecomando in 3 passaggi</string>
     <string name="key_mapping_device_service">Dispositivo e servizio</string>
-    <string name="key_mapping_rules">Regole di assegnazione dei tasti</string>
+    <string name="key_mapping_rules">Gestisci le mappature dei tasti</string>
+    <string name="key_mapping_count">Configurate: %1$d</string>
     <string name="key_mapping_profile_label">Profilo del modello</string>
+    <string name="key_mapping_profile_ready">Pronto</string>
+    <string name="key_mapping_switch_model">Cambia modello</string>
     <string name="key_mapping_access_service">Servizio di accessibilità per i tasti</string>
-    <string name="key_mapping_status_on">Servizio attivo</string>
-    <string name="key_mapping_status_off">Servizio disattivato</string>
+    <string name="key_mapping_status_on">In esecuzione</string>
+    <string name="key_mapping_status_off">Da attivare</string>
     <string name="key_mapping_status_setup">Attiva</string>
     <string name="settings_key_global_label">Intercetta il tasto Impostazioni nelle altre app</string>
     <string name="settings_key_name">Tasto Impostazioni</string>

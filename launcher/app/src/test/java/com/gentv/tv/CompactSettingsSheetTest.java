@@ -16,10 +16,11 @@ import static org.junit.Assert.assertTrue;
 
 public class CompactSettingsSheetTest {
     @Test public void bothDialogsFitTheTvCanvasAndTheHostViewport() {
-        assertEquals(560, KeyMappingDialog.WIDTH_DP);
+        assertEquals(585, KeyMappingDialog.WIDTH_DP);
         assertEquals(548, DesktopGuardDialog.WIDTH_DP);
         assertEquals(24, CompactSettingsSheet.PANEL_PADDING_DP);
         assertEquals(21, CompactSettingsSheet.TITLE_SP);
+        assertEquals(20, CompactSettingsSheet.STEP_NODE_DP);
         assertEquals(46, CompactSettingsSheet.ROW_DP);
         assertEquals(46, DesktopGuardDialog.ROW_DP);
         assertEquals(8, CompactSettingsSheet.ROW_GAP_DP);
@@ -32,20 +33,34 @@ public class CompactSettingsSheetTest {
         assertEquals(500, CompactSettingsSheet.viewportHeight(720, 48, 500));
     }
 
-    @Test public void mappingSectionsFollowTheSingleColumnAndSkipDisabledAdd() throws Exception {
+    @Test public void timelineFollowsProfileAndServiceReadiness() {
+        assertEquals(CompactSettingsSheet.StepState.PENDING, KeyMappingDialog.profileStepState(false));
+        assertEquals(CompactSettingsSheet.StepState.COMPLETE, KeyMappingDialog.profileStepState(true));
+        assertEquals(CompactSettingsSheet.StepState.CURRENT, KeyMappingDialog.serviceStepState(false));
+        assertEquals(CompactSettingsSheet.StepState.COMPLETE, KeyMappingDialog.serviceStepState(true));
+        assertEquals(CompactSettingsSheet.StepState.PENDING, KeyMappingDialog.mappingStepState(false, false));
+        assertEquals(CompactSettingsSheet.StepState.PENDING, KeyMappingDialog.mappingStepState(true, false));
+        assertEquals(CompactSettingsSheet.StepState.PENDING, KeyMappingDialog.mappingStepState(false, true));
+        assertEquals(CompactSettingsSheet.StepState.CURRENT, KeyMappingDialog.mappingStepState(true, true));
+    }
+
+    @Test public void mappingTimelineFollowsTheSingleColumnAndSkipsDisabledAdd() throws Exception {
         String dialog = source("KeyMappingDialog");
-        inOrder(dialog, "sheet.add(header", "addSection(R.string.key_mapping_device_service", "sheet.add(modelChoice.row",
-                "sheet.add(serviceButton.row", "sheet.add(globalSettingsKey", "addSection(R.string.key_mapping_rules",
-                "sheet.add(mappings", "sheet.add(add");
+        inOrder(dialog, "sheet.add(header", "sheet.addStep(1, R.string.key_mapping_choose_model", "profileStep.add(modelChoice.row",
+                "sheet.addStep(2, R.string.key_mapping_service_step", "serviceStep.add(serviceButton.row",
+                "serviceStep.add(globalSettingsKey", "sheet.addStep(3, R.string.key_mapping_rules",
+                "mappingStep.add(mappings", "mappingStep.add(add");
+        inOrder(dialog, "boolean connected = keysConnected()", "serviceStep.setState(serviceStepState(connected))",
+                "mappingStep.setState(mappingStepState(hasModelProfile, connected))", "add.setEnabled(connected)",
+                "add.setFocusable(connected)", "linkRows()");
         inOrder(dialog, "rows.add(modelChoice.row)", "rows.add(serviceButton.row)", "rows.add(globalSettingsKey)",
                 "rows.add(mappings.getChildAt(i))", "if (add.isEnabled()) rows.add(add)", "setNextFocusUpId", "setNextFocusDownId");
         String sheet = source("CompactSettingsSheet");
-        inOrder(sheet, "void addSection(", "heading.setFocusable(false)", "heading.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS)",
-                "line.setFocusable(false)");
+        inOrder(sheet, "Step(int number", "rail.setFocusable(false)", "rail.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS)",
+                "heading.setFocusable(false)", "heading.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS)");
         assertTrue(dialog.contains("sheet.addChevron(row)"));
         assertTrue(dialog.contains("globalSwitch.setChecked(intercept)"));
         assertTrue(sheet.contains("smoothScrollBy(0, delta)"));
-        assertFalse(dialog.contains("R.string.key_mapping_step_"));
     }
 
     @Test public void guardKeepsThreeMainRowsAndTheConditionalConflictAction() throws Exception {

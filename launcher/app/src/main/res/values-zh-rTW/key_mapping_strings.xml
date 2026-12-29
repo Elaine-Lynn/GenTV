@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">按鍵映射</string>
+    <string name="key_mapping_steps_hint">依 3 個步驟自訂遙控器按鍵</string>
     <string name="key_mapping_device_service">裝置與服務</string>
-    <string name="key_mapping_rules">按鍵映射規則</string>
+    <string name="key_mapping_rules">新增與管理按鍵映射</string>
+    <string name="key_mapping_count">已設定 %1$d 項</string>
     <string name="key_mapping_profile_label">機型設定檔</string>
+    <string name="key_mapping_profile_ready">已就緒</string>
+    <string name="key_mapping_switch_model">切換機型</string>
     <string name="key_mapping_access_service">無障礙按鍵服務</string>
-    <string name="key_mapping_status_on">服務已開啟</string>
-    <string name="key_mapping_status_off">服務未開啟</string>
+    <string name="key_mapping_status_on">執行中</string>
+    <string name="key_mapping_status_off">待開啟</string>
     <string name="key_mapping_status_setup">前往開啟</string>
     <string name="key_mapping_add_action">＋ %1$s</string>
     <string name="key_mapping_add">新增按鍵映射</string>

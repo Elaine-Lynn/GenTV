@@ -21,6 +21,8 @@ final class CompactSettingsSheet extends FocusScrollView {
     static final int ROW_GAP_DP = 8;
     static final int BANNER_RADIUS_DP = 10;
     static final int MUTED = 0xFFA8B1C0;
+    static final int STEP_NODE_DP = 20;
+    private static final int STEP_BORDER = 0x44FFFFFF;
     private static final int[] ACTIVE = {android.R.attr.state_focused};
     private static final int[] DISABLED = {-android.R.attr.state_enabled};
     private static final int[] IDLE = {};
@@ -37,6 +39,21 @@ final class CompactSettingsSheet extends FocusScrollView {
             this.dot = dot;
             this.fill = fill;
             this.border = border;
+        }
+    }
+
+    enum StepState {
+        COMPLETE(0xFF8DE4B5, 0x302FC66B, 0xFF2FC66B, 0x882FC66B),
+        CURRENT(QuickSettingsGlass.DARK, QuickSettingsGlass.LIGHT, 0, STEP_BORDER),
+        PENDING(MUTED, 0, STEP_BORDER, STEP_BORDER);
+
+        final int ink, fill, border, line;
+
+        StepState(int ink, int fill, int border, int line) {
+            this.ink = ink;
+            this.fill = fill;
+            this.border = border;
+            this.line = line;
         }
     }
 
@@ -130,6 +147,89 @@ final class CompactSettingsSheet extends FocusScrollView {
             heading.addView(line, params);
         }
         add(heading, topDp);
+    }
+
+    Step addStep(int number, int label, boolean continues, int topDp) {
+        Step step = new Step(number, label, continues);
+        add(step, topDp);
+        return step;
+    }
+
+    final class Step extends LinearLayout {
+        private final int number;
+        private final TextView node, status;
+        private final View line;
+        private final LinearLayout body;
+        private StepState state;
+
+        Step(int number, int label, boolean continues) {
+            super(CompactSettingsSheet.this.getContext());
+            this.number = number;
+            setOrientation(HORIZONTAL);
+            setFocusable(false);
+            setClipChildren(false);
+            setClipToPadding(false);
+
+            FrameLayout rail = new FrameLayout(getContext());
+            rail.setFocusable(false);
+            rail.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+            rail.setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+            addView(rail, new LinearLayout.LayoutParams(dp(STEP_NODE_DP), LayoutParams.MATCH_PARENT));
+            node = text("", 11, MUTED, R.string.font_medium);
+            node.setGravity(Gravity.CENTER);
+            rail.addView(node, new FrameLayout.LayoutParams(dp(STEP_NODE_DP), dp(STEP_NODE_DP)));
+            line = continues ? new View(getContext()) : null;
+            if (line != null) {
+                FrameLayout.LayoutParams lineParams = new FrameLayout.LayoutParams(
+                        QuickSettingsGlass.dp(getContext(), 1.5f), LayoutParams.MATCH_PARENT, Gravity.CENTER_HORIZONTAL);
+                lineParams.topMargin = dp(STEP_NODE_DP + 5);
+                rail.addView(line, lineParams);
+            }
+
+            body = new LinearLayout(getContext());
+            body.setOrientation(VERTICAL);
+            body.setClipChildren(false);
+            body.setClipToPadding(false);
+            LinearLayout.LayoutParams bodyParams = new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f);
+            bodyParams.setMarginStart(dp(12));
+            addView(body, bodyParams);
+
+            LinearLayout heading = new LinearLayout(getContext());
+            heading.setGravity(Gravity.CENTER_VERTICAL);
+            heading.setMinimumHeight(dp(STEP_NODE_DP));
+            heading.setFocusable(false);
+            heading.setDescendantFocusability(FOCUS_BLOCK_DESCENDANTS);
+            heading.addView(text(getResources().getText(label), 12.5f, QuickSettingsGlass.LIGHT, R.string.font_medium),
+                    new LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+            status = text("", 10.5f, MUTED, R.string.font_regular);
+            status.setVisibility(GONE);
+            addTrailing(heading, status);
+            add(heading, 0);
+        }
+
+        void add(View view, int topDp) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT);
+            params.topMargin = dp(topDp);
+            body.addView(view, params);
+        }
+
+        void setState(StepState next) {
+            if (state == next) return;
+            state = next;
+            node.setText(state == StepState.COMPLETE ? "✓" : Integer.toString(number));
+            node.setTextColor(state.ink);
+            node.setBackground(surface(STEP_NODE_DP, state.fill, state.border));
+            if (line != null) {
+                line.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                        new int[]{state.line, STEP_BORDER}));
+            }
+        }
+
+        void setStatus(CharSequence value, Tone tone) {
+            if (!TextUtils.equals(status.getText(), value)) status.setText(value);
+            status.setVisibility(TextUtils.isEmpty(value) ? GONE : VISIBLE);
+            status.setTextColor(tone.ink);
+        }
     }
 
     TextView text(CharSequence value, float size, int ink, int font) {

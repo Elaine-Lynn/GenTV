@@ -16,6 +16,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import androidx.leanback.widget.VerticalGridView;
 import androidx.recyclerview.widget.RecyclerView;
@@ -31,6 +32,7 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowPackageManager;
+import org.robolectric.util.ReflectionHelpers;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -66,6 +68,64 @@ public class LeanbackDialogLayoutTest {
         } finally {
             mapping.dismiss();
         }
+    }
+
+    @Test public void keyMappingTimelineKeepsTheRemoteFocusOrderAcrossServiceChanges() {
+        assertTrue(RemoteKeyMappings.save(activity, Arrays.asList(
+                new RemoteKeyMappings.Entry(100, 0, "com.example.player"),
+                new RemoteKeyMappings.Entry(101, 0, "com.example.player"))));
+        KeyMappingDialog mapping = new KeyMappingDialog(activity, intent -> false);
+        mapping.show();
+        try {
+            measureDecor(mapping);
+            CompactSettingsSheet sheet = ReflectionHelpers.getField(mapping, "sheet");
+            assertEquals(585, sheet.getWidth());
+            assertEquals("✓", stepNode(sheet, 1));
+            assertEquals("2", stepNode(sheet, 2));
+            assertEquals("3", stepNode(sheet, 3));
+            ViewGroup profileRail = (ViewGroup) ((ViewGroup) sheet.column.getChildAt(1)).getChildAt(0);
+            assertTrue(profileRail.getChildAt(1).getHeight() > 0);
+
+            View model = mapping.getCurrentFocus();
+            assertNotNull(model);
+            View service = model.focusSearch(View.FOCUS_DOWN);
+            View toggle = service.focusSearch(View.FOCUS_DOWN);
+            View firstRule = toggle.focusSearch(View.FOCUS_DOWN);
+            View secondRule = firstRule.focusSearch(View.FOCUS_DOWN);
+            List<View> rows = Arrays.asList(model, service, toggle, firstRule, secondRule);
+            assertEquals(rows, sheet.getFocusables(View.FOCUS_DOWN));
+            assertEquals(secondRule, secondRule.focusSearch(View.FOCUS_DOWN));
+
+            ReflectionHelpers.setStaticField(InputKeyService.class, "running", new InputKeyService());
+            HomeKeyService.keyServiceConnectionChanged();
+            assertEquals("✓", stepNode(sheet, 2));
+            assertEquals("3", stepNode(sheet, 3));
+            View add = secondRule.focusSearch(View.FOCUS_DOWN);
+            List<View> enabledRows = new ArrayList<>(rows);
+            enabledRows.add(add);
+            assertEquals(enabledRows, sheet.getFocusables(View.FOCUS_DOWN));
+            for (int i = 0; i < enabledRows.size(); i++) {
+                View row = enabledRows.get(i);
+                assertEquals(enabledRows.get(Math.max(0, i - 1)), row.focusSearch(View.FOCUS_UP));
+                assertEquals(enabledRows.get(Math.min(enabledRows.size() - 1, i + 1)), row.focusSearch(View.FOCUS_DOWN));
+                assertEquals(row, row.focusSearch(View.FOCUS_LEFT));
+                assertEquals(row, row.focusSearch(View.FOCUS_RIGHT));
+            }
+
+            ReflectionHelpers.setStaticField(InputKeyService.class, "running", null);
+            HomeKeyService.keyServiceConnectionChanged();
+            assertEquals("2", stepNode(sheet, 2));
+            assertEquals(rows, sheet.getFocusables(View.FOCUS_DOWN));
+        } finally {
+            ReflectionHelpers.setStaticField(InputKeyService.class, "running", null);
+            mapping.dismiss();
+        }
+    }
+
+    private static String stepNode(CompactSettingsSheet sheet, int step) {
+        ViewGroup section = (ViewGroup) sheet.column.getChildAt(step);
+        ViewGroup rail = (ViewGroup) section.getChildAt(0);
+        return ((TextView) rail.getChildAt(0)).getText().toString();
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)

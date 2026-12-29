@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Tastenbelegung</string>
+    <string name="key_mapping_steps_hint">Fernbedienung in 3 Schritten anpassen</string>
     <string name="key_mapping_device_service">Gerät und Dienst</string>
-    <string name="key_mapping_rules">Regeln für die Tastenbelegung</string>
+    <string name="key_mapping_rules">Tastenbelegungen verwalten</string>
+    <string name="key_mapping_count">Eingerichtet: %1$d</string>
     <string name="key_mapping_profile_label">Modellprofil</string>
+    <string name="key_mapping_profile_ready">Bereit</string>
+    <string name="key_mapping_switch_model">Modell wechseln</string>
     <string name="key_mapping_access_service">Tastendienst für Bedienungshilfen</string>
-    <string name="key_mapping_status_on">Dienst aktiv</string>
-    <string name="key_mapping_status_off">Dienst inaktiv</string>
+    <string name="key_mapping_status_on">Läuft</string>
+    <string name="key_mapping_status_off">Ausstehend</string>
     <string name="key_mapping_status_setup">Aktivieren</string>
     <string name="settings_key_global_label">Einstellungstaste in anderen Apps abfangen</string>
     <string name="settings_key_name">Einstellungstaste</string>

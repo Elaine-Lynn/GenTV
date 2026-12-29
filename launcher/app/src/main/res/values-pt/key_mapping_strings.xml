@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Mapeamento de botões</string>
+    <string name="key_mapping_steps_hint">Personalize o controle remoto em 3 etapas</string>
     <string name="key_mapping_model">Esta TV: %1$s</string>
     <string name="key_mapping_profile">Perfil do modelo: %1$s</string>
     <string name="key_mapping_choose_model">Escolher um perfil de modelo</string>
@@ -34,11 +35,14 @@
     <string name="key_mapping_service_step">Ativar serviço de botões</string>
     <string name="key_mapping_service_enabled">Serviço de botões ativado</string>
     <string name="key_mapping_device_service">Dispositivo e serviço</string>
-    <string name="key_mapping_rules">Regras de mapeamento de botões</string>
+    <string name="key_mapping_rules">Gerenciar mapeamentos de botões</string>
+    <string name="key_mapping_count">Configurados: %1$d</string>
     <string name="key_mapping_profile_label">Perfil do modelo</string>
+    <string name="key_mapping_profile_ready">Pronto</string>
+    <string name="key_mapping_switch_model">Trocar modelo</string>
     <string name="key_mapping_access_service">Serviço de acessibilidade para botões</string>
-    <string name="key_mapping_status_on">Serviço ativado</string>
-    <string name="key_mapping_status_off">Serviço desativado</string>
+    <string name="key_mapping_status_on">Em execução</string>
+    <string name="key_mapping_status_off">A ativar</string>
     <string name="key_mapping_status_setup">Ativar</string>
     <string name="settings_key_global_label">Interceptar o botão Configurações em outros apps</string>
     <string name="settings_key_name">Botão Configurações</string>

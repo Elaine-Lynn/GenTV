@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Mapeamento de botões</string>
+    <string name="key_mapping_steps_hint">Personalize o comando em 3 passos</string>
     <string name="key_mapping_device_service">Dispositivo e serviço</string>
-    <string name="key_mapping_rules">Regras de mapeamento de botões</string>
+    <string name="key_mapping_rules">Gerir mapeamentos de botões</string>
+    <string name="key_mapping_count">Configurados: %1$d</string>
     <string name="key_mapping_profile_label">Perfil do modelo</string>
+    <string name="key_mapping_profile_ready">Pronto</string>
+    <string name="key_mapping_switch_model">Mudar de modelo</string>
     <string name="key_mapping_access_service">Serviço de acessibilidade para botões</string>
-    <string name="key_mapping_status_on">Serviço ativado</string>
-    <string name="key_mapping_status_off">Serviço desativado</string>
+    <string name="key_mapping_status_on">Em execução</string>
+    <string name="key_mapping_status_off">Por ativar</string>
     <string name="key_mapping_status_setup">Ativar</string>
     <string name="settings_key_global_label">Intercetar o botão Definições noutras aplicações</string>
     <string name="settings_key_name">Botão Definições</string>
