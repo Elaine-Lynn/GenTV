@@ -1638,6 +1638,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     @Override
     protected void onPause() {
+        DialogBackdrop.dismissFullscreen(this);
         handler.removeCallbacks(refreshTheme);
         sourceInputsDialog.dismiss();
         settingsKeyResumed = false;

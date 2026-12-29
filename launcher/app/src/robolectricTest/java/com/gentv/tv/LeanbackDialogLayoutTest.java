@@ -11,6 +11,7 @@ import android.app.Dialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 
@@ -31,6 +32,7 @@ import org.robolectric.shadows.ShadowPackageManager;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, qualifiers = "w1280dp-h720dp-land-mdpi", application = Application.class)
@@ -92,15 +94,37 @@ public class LeanbackDialogLayoutTest {
                 null, null, null, null, TileStyle.BANNER, 12), 5);
     }
 
+    @Test public void decorMeasurementResolvesNonPositiveWidthsToTheDisplayWidth() {
+        Dialog dialog = new Dialog(activity);
+        try {
+            dialog.show();
+            int displayWidth = activity.getResources().getDisplayMetrics().widthPixels;
+            for (int width : new int[]{ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 0, 480}) {
+                dialog.getWindow().setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+                assertEquals(width > 0 ? width : displayWidth, measureDecor(dialog).getMeasuredWidth());
+            }
+        } finally {
+            dialog.dismiss();
+        }
+    }
+
+    private View measureDecor(Dialog dialog) {
+        // Let the dialog attach its decor before laying out a fullscreen window by hand.
+        shadowOf(Looper.getMainLooper()).idleFor(16, TimeUnit.MILLISECONDS);
+        View decor = dialog.getWindow().getDecorView();
+        int width = dialog.getWindow().getAttributes().width;
+        if (width <= 0) width = activity.getResources().getDisplayMetrics().widthPixels;
+        int maxHeight = activity.getResources().getDisplayMetrics().heightPixels;
+        decor.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST));
+        decor.layout(0, 0, decor.getMeasuredWidth(), decor.getMeasuredHeight());
+        return decor;
+    }
+
     private void assertGridLayout(Dialog dialog, int itemCount) {
         try {
             if (!dialog.isShowing()) dialog.show();
-            View decor = dialog.getWindow().getDecorView();
-            int width = dialog.getWindow().getAttributes().width;
-            int maxHeight = activity.getResources().getDisplayMetrics().heightPixels;
-            decor.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(maxHeight, View.MeasureSpec.AT_MOST));
-            decor.layout(0, 0, decor.getMeasuredWidth(), decor.getMeasuredHeight());
+            View decor = measureDecor(dialog);
 
             VerticalGridView grid = findGrid(decor);
             assertNotNull(grid);

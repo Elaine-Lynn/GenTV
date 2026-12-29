@@ -140,13 +140,15 @@ public class AppMenuDialogTest {
         String dialog = source("TvDialog");
         assertTrue(dialog.contains("window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)"));
         int show = dialog.indexOf("@Override public void show()");
+        int wait = dialog.indexOf("fullscreen.awaitFrame(this::closeBackdrop)", show);
         int capture = dialog.indexOf("DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame)", show);
         int attach = dialog.indexOf("super.show()", show);
-        assertTrue(show >= 0 && capture > show && attach > capture);
+        assertTrue(show >= 0 && wait > show && capture > wait && attach > capture);
         assertTrue(dialog.contains("onStop() {\n        releaseBackdrop();"));
         assertTrue(dialog.contains("backdrop.close();\n            backdrop = null;"));
         assertTrue(source("DialogBackdrop").contains("onViewDetachedFromWindow(View view) { close(); }"));
-        assertTrue(source("MainActivity").contains("DialogBackdrop.dismissFullscreen(this)"));
+        String home = source("MainActivity");
+        assertTrue(home.contains("onPause() {\n        DialogBackdrop.dismissFullscreen(this);"));
     }
 
     private static FolderSheet.Row row(boolean destructive) {

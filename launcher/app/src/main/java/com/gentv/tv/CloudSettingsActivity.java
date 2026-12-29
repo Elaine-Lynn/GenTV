@@ -30,8 +30,9 @@ public final class CloudSettingsActivity extends Activity {
     static final String EXTRA_FOCUS_TEST = "com.gentv.tv.updateFocusTest";
     private static final int BLUE = 0xFF8CC6FF;
     private static final int NOTES_SURFACE = 0xFF2A3039;
-    /** Checks and downloads the person is waiting on; never queued behind Home's background work on TvCloud.IO. */
+    /** Serializes downloads and installation work. Manifest checks own a separate cancellable task. */
     private static final java.util.concurrent.ExecutorService WORK = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private UpdateCheck updateCheck;
     private FrameLayout cardFrame;
     private QuickSettingsGlass.GlassSurfaceDrawable cardGlass;
     private LinearLayout sheet;
@@ -68,6 +69,7 @@ public final class CloudSettingsActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        cancelCheck();
         removeCheckingCard();
         installHandoff.close();
         super.onDestroy();
@@ -82,7 +84,18 @@ public final class CloudSettingsActivity extends Activity {
     @Override public void onBackPressed() {
         if (mandatory && !TvCloud.required(this)) mandatory(false);
         if (mandatory) Toast.makeText(this, R.string.cloud_required, Toast.LENGTH_SHORT).show();
-        else super.onBackPressed();
+        else finish();
+    }
+
+    @Override public void finish() {
+        cancelCheck();
+        super.finish();
+    }
+
+    private void cancelCheck() {
+        UpdateCheck request = updateCheck;
+        updateCheck = null;
+        if (request != null) request.cancel();
     }
 
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
@@ -590,19 +603,20 @@ public final class CloudSettingsActivity extends Activity {
     }
 
     private void check() {
+        cancelCheck();
         showCheckingCard();
-        WORK.execute(() -> {
+        UpdateCheck request = new UpdateCheck();
+        updateCheck = request;
+        request.start(() -> {
             try {
-                JSONObject update = TvCloud.updateManifest(this);
-                TvCloud.remember(this,update);
+                JSONObject update = TvCloud.updateManifest(this, request);
+                request.throwIfCancelled();
                 long version = update.getLong("versionCode");
                 int level = TvCloud.promptLevel(update);
-                boolean required = level == UpdatePolicy.FORCE;
-                if(version <= BuildConfig.VERSION_CODE) {
-                    ProductEvents.send(this, "update", "step", "check", "result", "current", "trigger", trigger());
-                    TvCloud.prefs(this).edit().putLong("requiredVersion",0).apply();
-                    runOnUiThread(()->{
-                        if(isFinishing() || isDestroyed()) return;
+                if (version <= BuildConfig.VERSION_CODE) {
+                    deliverCheck(request, () -> {
+                        TvCloud.rememberValidated(this, version, level);
+                        ProductEvents.send(this, "update", "step", "check", "result", "current", "trigger", trigger());
                         mandatory(false);
                         settle(getString(R.string.update_latest_title),
                                 getString(R.string.update_latest_detail, BuildConfig.VERSION_NAME));
@@ -612,25 +626,32 @@ public final class CloudSettingsActivity extends Activity {
                     return;
                 }
                 String url = update.getString("url"), hash = update.getString("sha256");
-                if(!TvCloud.allowedUpdateUrl(url) || !hash.matches("[a-fA-F0-9]{64}")) throw new IOException("Invalid update");
                 String name = update.optString("versionName", Long.toString(version));
                 String notes = TvCloud.releaseNotes(update, CompatApi.locale(getResources().getConfiguration()));
-                ProductEvents.send(this, "update", "step", "check", "result", "available", "trigger", trigger(), "required", required ? 1 : 0,
-                        "level", UpdatePolicy.name(level));
-                runOnUiThread(()->{
-                    if(isFinishing() || isDestroyed()) return;
-                    TvCloud.prefs(this).edit().putLong("requiredVersion",required?version:0).apply();
+                deliverCheck(request, () -> {
+                    TvCloud.rememberValidated(this, version, level);
+                    ProductEvents.send(this, "update", "step", "check", "result", "available", "trigger", trigger(),
+                            "required", level == UpdatePolicy.FORCE ? 1 : 0, "level", UpdatePolicy.name(level));
                     showAvailable(version, name, level, notes, () -> download(url, hash, version, name));
                 });
-            } catch(Exception e) {
-                android.util.Log.w("GenTV.Update", "Update check failed", e);
-                ProductEvents.send(this, "update", "step", "check", "result", "fail", "trigger", trigger(), "reason", updateFailure(e));
-                runOnUiThread(()->{
-                    if(isFinishing() || isDestroyed()) return;
+            } catch (Exception e) {
+                deliverCheck(request, () -> {
+                    android.util.Log.w("GenTV.Update", "Update check failed", e);
+                    ProductEvents.send(this, "update", "step", "check", "result", "fail", "trigger", trigger(), "reason", updateFailure(e));
                     mandatory(TvCloud.required(this));
                     failed(false, this::check);
                 });
             }
+        });
+    }
+
+    private void deliverCheck(UpdateCheck request, Runnable result) {
+        if (request.isCancelled()) return;
+        runOnUiThread(() -> {
+            // Serialize cache writes and UI callbacks with dismissal on the main thread.
+            if (updateCheck != request || isFinishing() || isDestroyed()) return;
+            updateCheck = null;
+            result.run();
         });
     }
 

@@ -16,6 +16,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.PixelCopy;
 import android.view.SurfaceView;
@@ -33,21 +34,24 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
-/** Captures one small frame per opening. All filtering runs on a single bounded worker. */
+/** Shares recent fullscreen captures of the same window. Filtering runs on a single bounded worker. */
 final class DialogBackdrop implements View.OnAttachStateChangeListener {
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private static final ThreadPoolExecutor WORKER = new ThreadPoolExecutor(
             0, 1, 5, TimeUnit.SECONDS, new ArrayBlockingQueue<>(2));
     private static final int MAX_EDGE = 384;
+    private static final long SPOTLIGHT_REUSE_MS = 400;
     private static int pending;
     private static final ArrayList<WeakReference<TvDialog>> dialogs = new ArrayList<>();
     private static final WeakHashMap<View, Boolean> blurPanels = new WeakHashMap<>();
+    private static final WeakHashMap<Window, Frame> recentSpotlights = new WeakHashMap<>();
 
     private final View panel;
     private final QuickSettingsGlass.GlassSurfaceDrawable surface;
     private final Window source;
     private final View sourceView;
     private final boolean spotlight;
+    private final Consumer<Frame> display;
     private final DialogBlur.Snapshot<Frame> snapshot;
     private final Runnable retryCapture = this::capture;
     private final DialogBlur.Attachment attachment = new DialogBlur.Attachment();
@@ -87,6 +91,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
     }
 
     static void dismissFullscreen(Activity host) {
+        recentSpotlights.remove(host.getWindow());
         for (WeakReference<TvDialog> reference : new ArrayList<>(dialogs)) {
             TvDialog dialog = reference.get();
             if (dialog != null && dialog.host == host && dialog.hasFullscreenBackdrop()) dialog.dismiss();
@@ -108,25 +113,27 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         this.source = source;
         this.sourceView = sourceView;
         this.spotlight = spotlight;
+        this.display = display;
         snapshot = new DialogBlur.Snapshot<>(frame -> {
             if (frame != null) {
                 frame.shader = new BitmapShader(frame.bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
             }
-            display.accept(frame);
+            if (!spotlight) display.accept(frame);
+            else if (frame != null) {
+                frame.readyAt = SystemClock.uptimeMillis();
+                recentSpotlights.put(source, frame);
+                showSpotlight(frame);
+            }
         }, frame -> frame.bitmap.recycle());
         panel.addOnAttachStateChangeListener(this);
-        if (Build.VERSION.SDK_INT < 21) return;
+        if (spotlight || Build.VERSION.SDK_INT < 21) return;
         Context context = panel.getContext();
         Config config = Config.load(context);
         View underlay = sourceDecor();
-        if (spotlight) {
-            if (!TileSpotlight.blurEnabled(Build.VERSION.SDK_INT, config.animations)) return;
-        } else {
-            boolean reduced = config.reducedMotion || !CompatApi.animatorsEnabled(context);
-            boolean nested = hasBlurredUnderlay(underlay);
-            if (nested) blurPanels.put(panel, true);
-            if (DialogBlur.mode(Build.VERSION.SDK_INT, reduced, target != null, false, nested) == DialogBlur.GLASS) return;
-        }
+        boolean reduced = config.reducedMotion || !CompatApi.animatorsEnabled(context);
+        boolean nested = hasBlurredUnderlay(underlay);
+        if (nested) blurPanels.put(panel, true);
+        if (DialogBlur.mode(Build.VERSION.SDK_INT, reduced, target != null, false, nested) == DialogBlur.GLASS) return;
 
         if (Build.VERSION.SDK_INT >= 31 && target != null) {
             nativeWindow = target;
@@ -136,6 +143,28 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             blurPanels.put(panel, true);
             capture();
         }
+    }
+
+    void startSpotlight() {
+        Config config = Config.load(panel.getContext());
+        View decor = sourceDecor();
+        if (!TileSpotlight.blurEnabled(Build.VERSION.SDK_INT, config.animations) || !captureReady(decor)) {
+            display.accept(null);
+            return;
+        }
+        Frame recent = recentSpotlights.get(source);
+        if (recent != null && SystemClock.uptimeMillis() - recent.readyAt < SPOTLIGHT_REUSE_MS
+                && recent.matches(decor) && (!recent.software || !hasVideoLayer(decor, true))) {
+            showSpotlight(recent);
+            return;
+        }
+        recentSpotlights.remove(source);
+        capture();
+    }
+
+    private void showSpotlight(Frame frame) {
+        blurPanels.put(panel, true);
+        display.accept(frame);
     }
 
     private static boolean hasBlurredUnderlay(View source) {
@@ -158,15 +187,17 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
     }
 
     private void capture() {
+        boolean pixelCopy = sourceView == null && Build.VERSION.SDK_INT >= 26;
+        View decor = sourceDecor();
+        // PixelCopy sees window textures. A software Canvas omits video layers entirely.
+        if (!captureReady(decor) || ((!spotlight || !pixelCopy) && hasVideoLayer(decor, !pixelCopy))) {
+            if (spotlight) display.accept(null);
+            return;
+        }
         if (pending >= 2) {
             if (spotlight) MAIN.postDelayed(retryCapture, 16);
             return;
         }
-        boolean pixelCopy = sourceView == null && Build.VERSION.SDK_INT >= 26;
-        View decor = sourceDecor();
-        if (decor == null || decor.getWindowToken() == null || decor.getWidth() <= 0 || decor.getHeight() <= 0) return;
-        // A separate video layer is unavailable to the window capture, but Home's tiles are still in it.
-        if (!spotlight && hasVideoLayer(decor, !pixelCopy)) return;
 
         int[] origin = new int[2];
         decor.getLocationOnScreen(origin);
@@ -179,6 +210,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             bitmap = Bitmap.createBitmap(Math.max(1, Math.round(DialogBlur.sampleSize(width, sample) * limit)),
                     Math.max(1, Math.round(DialogBlur.sampleSize(height, sample) * limit)), Bitmap.Config.ARGB_8888);
         } catch (OutOfMemoryError unavailable) {
+            if (spotlight) display.accept(null);
             return;
         }
         Frame frame = new Frame(bitmap, origin[0], origin[1], width, height);
@@ -200,6 +232,10 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         return sourceView != null ? sourceView : source == null ? null : source.peekDecorView();
     }
 
+    private static boolean captureReady(View decor) {
+        return decor != null && decor.getWindowToken() != null && decor.getWidth() > 0 && decor.getHeight() > 0;
+    }
+
     private static void copied(WeakReference<DialogBackdrop> receiver, Frame frame, int ticket, int radius, boolean ok) {
         DialogBackdrop backdrop = receiver.get();
         if (backdrop != null && backdrop.snapshot.isCurrent(ticket)) {
@@ -208,7 +244,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                 return;
             }
             View decor = backdrop.sourceDecor();
-            if (backdrop.spotlight && decor != null && decor.getWindowToken() != null) {
+            if (backdrop.spotlight && captureReady(decor) && frame.matches(decor) && !hasVideoLayer(decor, true)) {
                 backdrop.drawSnapshot(decor, receiver, frame, ticket, radius);
                 return;
             }
@@ -217,6 +253,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
     }
 
     private void drawSnapshot(View decor, WeakReference<DialogBackdrop> receiver, Frame frame, int ticket, int radius) {
+        frame.software = true;
         try {
             // Draw on the UI thread at thumbnail size; clear any partial PixelCopy first.
             Bitmap bitmap = frame.bitmap;
@@ -266,8 +303,17 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
     private static void complete(WeakReference<DialogBackdrop> receiver, Frame frame, int ticket, boolean success) {
         pending--;
         DialogBackdrop backdrop = receiver.get();
-        if (backdrop != null) backdrop.snapshot.finish(ticket, frame, success);
-        else frame.bitmap.recycle();
+        if (backdrop == null) {
+            frame.bitmap.recycle();
+            return;
+        }
+        boolean currentSpotlight = backdrop.spotlight && backdrop.snapshot.isCurrent(ticket);
+        if (success && currentSpotlight) {
+            View decor = backdrop.sourceDecor();
+            success = captureReady(decor) && frame.matches(decor) && (!frame.software || !hasVideoLayer(decor, true));
+        }
+        backdrop.snapshot.finish(ticket, frame, success);
+        if (!success && currentSpotlight) backdrop.display.accept(null);
     }
 
     void close() {
@@ -298,6 +344,8 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         final Bitmap bitmap;
         final int x, y, width, height;
         BitmapShader shader;
+        long readyAt;
+        boolean software;
         private final Matrix matrix = new Matrix();
         private final int[] origin = new int[2], clip = new int[4];
 
@@ -307,6 +355,12 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             this.y = y;
             this.width = width;
             this.height = height;
+        }
+
+        boolean matches(View decor) {
+            decor.getLocationOnScreen(origin);
+            return !bitmap.isRecycled() && x == origin[0] && y == origin[1]
+                    && width == decor.getWidth() && height == decor.getHeight();
         }
 
         void draw(View panel, Canvas canvas, RectF bounds, float radius, Paint paint) {

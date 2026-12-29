@@ -53,9 +53,11 @@ class TvDialog extends Dialog {
 
     @Override public void show() {
         try {
-            if (fullscreen != null && backdrop == null && host != null) {
+            if (fullscreen != null && !isShowing() && host != null) {
                 // Pin the Activity window and start the capture before Dialog.show attaches a new window.
+                fullscreen.awaitFrame(this::closeBackdrop);
                 backdrop = DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame);
+                backdrop.startSpotlight();
             }
             super.show();
         } catch (RuntimeException | Error failure) {
@@ -79,7 +81,7 @@ class TvDialog extends Dialog {
             super.dismiss();
         } finally {
             // Dialog can skip onStop if its window is already gone or never finished attaching.
-            if (backdrop != null) releaseBackdrop();
+            releaseBackdrop();
         }
     }
 
@@ -113,6 +115,11 @@ class TvDialog extends Dialog {
 
     private void releaseBackdrop() {
         DialogBackdrop.closed(this);
+        if (fullscreen != null) fullscreen.clearFrame();
+        closeBackdrop();
+    }
+
+    private void closeBackdrop() {
         if (backdrop != null) {
             backdrop.close();
             backdrop = null;

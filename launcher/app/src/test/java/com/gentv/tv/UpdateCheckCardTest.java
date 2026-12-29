@@ -61,9 +61,9 @@ public class UpdateCheckCardTest {
         assertTrue(activity.contains("new DialogBackdrop(cardFrame, cardGlass, QuickSettingsGlass.takeUnderlay(this), null, null)"));
         assertTrue(activity.contains("new UpdateCheckCard(this, motion, this::finish)"));
         assertTrue(activity.contains("checking.setCancelVisible(!mandatory)"));
-        assertTrue(activity.contains("if (mandatory) Toast.makeText(this, R.string.cloud_required, Toast.LENGTH_SHORT).show();\n        else super.onBackPressed();"));
+        assertTrue(activity.contains("if (mandatory) Toast.makeText(this, R.string.cloud_required, Toast.LENGTH_SHORT).show();\n        else finish();"));
         assertTrue(activity.contains("cardFrame.removeView(checking)"));
-        assertTrue(activity.contains("onDestroy() {\n        removeCheckingCard();"));
+        assertTrue(activity.contains("onDestroy() {\n        cancelCheck();\n        removeCheckingCard();"));
     }
 
     private static String source(String type) throws Exception {

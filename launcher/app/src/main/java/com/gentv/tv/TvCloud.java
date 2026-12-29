@@ -25,52 +25,66 @@ final class TvCloud {
         return c;
     }
     static JSONObject json(String path) throws Exception {
-        HttpURLConnection c = open(BASE + path);
-        try (HttpResponse response = new HttpResponse(c)) {
+        return readJson(open(BASE + path), null, "HTTP ");
+    }
+    private static JSONObject readJson(HttpURLConnection connection, UpdateCheck check, String errorPrefix) throws Exception {
+        try (HttpResponse response = new HttpResponse(connection)) {
+            if (check != null) check.attach(connection);
             int status = response.status();
-            if (status != 200) throw new IOException("HTTP " + status);
+            if (status != 200) throw new IOException(errorPrefix + status);
             return new JSONObject(new String(read(response.takeBody(), 65536), java.nio.charset.Charset.forName("UTF-8")));
-        } finally { c.disconnect(); }
+        } finally {
+            if (check != null) check.detach();
+            connection.disconnect();
+        }
     }
     static JSONObject updateManifest(Context context) throws Exception {
+        return updateManifest(context, null);
+    }
+    static JSONObject updateManifest(Context context, UpdateCheck check) throws Exception {
         if (!enabled()) throw new IOException("Update service is not configured");
         if (!BuildConfig.UPDATE_FALLBACK_URL.equals("https://raw.githubusercontent.com/Elaine-Lynn/GenTV/update-manifest/config.json"))
             throw new IOException("Invalid fallback manifest address");
         return UpdateFailover.load(() -> {
+            if (check != null) check.throwIfCancelled();
             try {
-                JSONObject primary = json("update?platform=tv");
+                JSONObject primary = readJson(open(BASE + "update?platform=tv"), check, "HTTP ");
                 validate(primary, context);
                 return primary;
             } catch (Exception failure) {
+                if (check != null) check.throwIfCancelled();
                 android.util.Log.w("GenTV.Update", "Primary update manifest failed", failure);
                 throw failure;
             }
         }, () -> {
+            if (check != null) check.throwIfCancelled();
             android.util.Log.w("GenTV.Update", "Primary manifest failed; requesting GitHub backup once");
-            return backupUpdateManifest(context);
+            return backupUpdateManifest(context, check);
         });
     }
     static JSONObject backupUpdateManifest(Context context) throws Exception {
+        return backupUpdateManifest(context, null);
+    }
+    private static JSONObject backupUpdateManifest(Context context, UpdateCheck check) throws Exception {
         if (!BuildConfig.UPDATE_FALLBACK_URL.equals("https://raw.githubusercontent.com/Elaine-Lynn/GenTV/update-manifest/config.json"))
             throw new IOException("Invalid backup URL");
         // The download proxies first, GitHub itself last. Whatever a route returns must still pass validate():
         // this package, a GitHub asset of this repository and this app's own signing certificate.
         Exception last = null;
         for (String route : GitHubMirrors.routes(BuildConfig.UPDATE_FALLBACK_URL)) {
+            if (check != null) check.throwIfCancelled();
             HttpURLConnection connection = external(route);
-            try (HttpResponse response = new HttpResponse(connection)) {
-                int status = response.status();
-                if (status != 200) throw new IOException("GitHub update HTTP " + status);
-                JSONObject fallback = new JSONObject(new String(read(response.takeBody(), 65536),
-                        java.nio.charset.Charset.forName("UTF-8")));
+            try {
+                JSONObject fallback = readJson(connection, check, "GitHub update HTTP ");
                 validate(fallback, context);
                 if (!fallback.getString("url").startsWith("https://github.com/Elaine-Lynn/GenTV/releases/download/"))
                     throw new IOException("Backup must use a GitHub asset");
                 return fallback;
             } catch (Exception failure) {
+                if (check != null) check.throwIfCancelled();
                 android.util.Log.w("GenTV.Update", "Backup manifest route failed: " + route, failure);
                 last = failure;
-            } finally { connection.disconnect(); }
+            }
         }
         throw last;
     }
@@ -209,8 +223,9 @@ final class TvCloud {
     }
     static void remember(Context context, JSONObject update) throws Exception {
         validate(update,context);
-        long latest=update.getLong("versionCode");
-        int level=promptLevel(update);
+        rememberValidated(context, update.getLong("versionCode"), promptLevel(update));
+    }
+    static void rememberValidated(Context context, long latest, int level) {
         boolean required=level==UpdatePolicy.FORCE;
         boolean newer=latest>BuildConfig.VERSION_CODE;
         prefs(context).edit().putLong("requiredVersion",required?latest:0)
