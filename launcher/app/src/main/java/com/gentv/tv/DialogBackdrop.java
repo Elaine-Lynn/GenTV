@@ -10,8 +10,10 @@ import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Matrix;
 import android.graphics.Paint;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.Shader;
+import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Handler;
@@ -520,10 +522,14 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
 
     private static boolean acceptCopy(View decor, Frame frame, boolean copied, boolean fullscreen) {
         return decor != null && frame.matches(decor)
-                && (copied || !blocksSnapshot(decor, true, fullscreen) && drawSnapshot(decor, frame));
+                && (copied || !blocksSnapshot(decor, true, fullscreen) && drawSnapshot(decor, frame, fullscreen));
     }
 
-    private static boolean drawSnapshot(View decor, Frame frame) {
+    private static boolean legacyFullscreen(boolean fullscreen) {
+        return fullscreen && Build.VERSION.SDK_INT >= 21 && Build.VERSION.SDK_INT < 26;
+    }
+
+    private static boolean drawSnapshot(View decor, Frame frame, boolean fullscreen) {
         frame.software = true;
         try {
             // Draw on the UI thread at thumbnail size; clear any partial PixelCopy first.
@@ -531,7 +537,8 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             bitmap.eraseColor(Color.TRANSPARENT);
             Canvas canvas = new Canvas(bitmap);
             canvas.scale((float) bitmap.getWidth() / frame.width, (float) bitmap.getHeight() / frame.height);
-            decor.draw(canvas);
+            if (legacyFullscreen(fullscreen)) drawWithoutVideo(decor, canvas);
+            else decor.draw(canvas);
         } catch (Throwable unavailable) {
             // A vendor view or a hardware-only bitmap can fail during a software draw.
             Log.w("DialogBackdrop", "Could not draw backdrop", unavailable);
@@ -540,15 +547,65 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         return true;
     }
 
+    /**
+     * Split only the ancestors of live surfaces. Hiding a SurfaceView can tear down its decoder,
+     * and drawing it normally can punch a transparent hole through the wallpaper. Let Android
+     * draw intact subtrees (including the Dock and the entire control panel) as usual.
+     */
+    @TargetApi(21)
+    private static void drawWithoutVideo(View view, Canvas canvas) {
+        if (view instanceof TextureView || view instanceof SurfaceView) {
+            Activity owner = activity(view.getContext());
+            if (owner instanceof MainActivity) ((MainActivity) owner).drawDialogWallpaper(view, canvas);
+            return;
+        }
+        if (!containsVideo(view, true, true)) {
+            canvas.translate(-view.getScrollX(), -view.getScrollY());
+            view.draw(canvas);
+            return;
+        }
+        ViewGroup group = (ViewGroup) view;
+        Drawable background = group.getBackground();
+        if (background != null) {
+            Rect bounds = background.copyBounds();
+            try {
+                background.setBounds(0, 0, group.getWidth(), group.getHeight());
+                background.draw(canvas);
+            } finally {
+                background.setBounds(bounds);
+            }
+        }
+        if (group.getClipToPadding()) {
+            canvas.clipRect(group.getPaddingLeft(), group.getPaddingTop(),
+                    group.getWidth() - group.getPaddingRight(), group.getHeight() - group.getPaddingBottom());
+        }
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child.getVisibility() != View.VISIBLE || child.getAlpha() == 0f) continue;
+            int saved = canvas.save();
+            canvas.translate(child.getLeft() - group.getScrollX(), child.getTop() - group.getScrollY());
+            canvas.concat(child.getMatrix());
+            if (group.getClipChildren()) canvas.clipRect(0, 0, child.getWidth(), child.getHeight());
+            if (child.getAlpha() < 1f) canvas.saveLayerAlpha(null, Math.round(255 * child.getAlpha()));
+            drawWithoutVideo(child, canvas);
+            canvas.restoreToCount(saved);
+        }
+    }
+
     private static boolean blocksSnapshot(View view, boolean software, boolean fullscreen) {
+        // Use the same policy at capture, publication and recent-frame reuse for both windows.
+        return !legacyFullscreen(fullscreen) && containsVideo(view, software, !fullscreen);
+    }
+
+    private static boolean containsVideo(View view, boolean textures, boolean surfaces) {
         if (view.getVisibility() != View.VISIBLE || view.getAlpha() == 0f) return false;
         // A SurfaceView is a separate surface. Its presence must not discard the fullscreen window's UI.
-        if (view instanceof SurfaceView) return !fullscreen;
-        if (software && view instanceof TextureView) return true;
+        if (view instanceof SurfaceView) return surfaces;
+        if (view instanceof TextureView) return textures;
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
-                if (blocksSnapshot(group.getChildAt(i), software, fullscreen)) return true;
+                if (containsVideo(group.getChildAt(i), textures, surfaces)) return true;
             }
         }
         return false;

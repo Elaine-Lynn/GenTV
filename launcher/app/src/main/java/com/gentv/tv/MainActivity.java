@@ -2021,6 +2021,20 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         refreshWallpaperBlurIfBlurred();
     }
 
+    /** Draw the shared sample at the wallpaper's own z-order, below the blur layer and Dock. */
+    void drawDialogWallpaper(View surface, Canvas canvas) {
+        // Channel and cast previews live in nested containers. Leave their placeholders intact.
+        if (surface.getParent() != root || videoWallpaper == null) return;
+        Bitmap frame = videoWallpaper.cachedFrame();
+        // Until the first sample, the static wallpaper ImageViews underneath supply the picture.
+        if (frame == null || frame.isRecycled()) return;
+        int width = surface.getWidth(), height = surface.getHeight();
+        if (width <= 0 || height <= 0) return;
+        int[] crop = WallpaperThumbnail.coverCrop(frame.getWidth(), frame.getHeight(), width, height);
+        canvas.drawBitmap(frame, new Rect(crop[0], crop[1], crop[0] + crop[2], crop[1] + crop[3]),
+                new Rect(0, 0, width, height), new Paint(Paint.FILTER_BITMAP_FLAG));
+    }
+
     /** Re-renders Home's in-page blur without invalidating backdrop requests for already-opening settings pages. */
     private void refreshWallpaperBlurIfBlurred() {
         if (wallpaperBlurred && !Config.settingsChanged(wallpaperRevision, settingsRevision())) {

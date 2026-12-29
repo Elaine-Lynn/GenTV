@@ -23,6 +23,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -168,6 +169,18 @@ public class FullscreenDialogTest {
 
     @Test @Config(sdk = 28) @GraphicsMode(GraphicsMode.Mode.NATIVE)
     public void android9AppMenuBlursLowMemoryHomeWithStandardMotionAndASurfaceView() throws Exception {
+        useStandardMotionOnLimitedDevice();
+
+        Opening menu = openAppMenu(new SurfaceView(activity));
+        assertEquals(0x90, Color.alpha(menu.drawBackgroundPixel()));
+        assertSame("SurfaceView must not prevent a copy of the Home window", activity.getWindow(), WindowCopy.source);
+        paintHardEdge(WindowCopy.bitmap);
+        WindowCopy.finish(PixelCopy.SUCCESS);
+        assertDrawsBlur(menu);
+        assertFalse(menu.frame().software);
+    }
+
+    private void useStandardMotionOnLimitedDevice() {
         ActivityManager memory = (ActivityManager) activity.getSystemService(Context.ACTIVITY_SERVICE);
         ActivityManager.MemoryInfo info = new ActivityManager.MemoryInfo();
         info.totalMem = 1536L * 1024 * 1024;
@@ -179,14 +192,118 @@ public class FullscreenDialogTest {
         assertTrue(MotionPreferences.get(activity).animations());
         assertTrue(MotionPreferences.get(activity).reducedMotion());
         assertFalse(com.gentv.tv.Config.load(activity).advancedEffects);
+    }
 
-        Opening menu = openAppMenu(new SurfaceView(activity));
-        assertEquals(0x90, Color.alpha(menu.drawBackgroundPixel()));
-        assertSame("SurfaceView must not prevent a copy of the Home window", activity.getWindow(), WindowCopy.source);
-        paintHardEdge(WindowCopy.bitmap);
-        WindowCopy.finish(PixelCopy.SUCCESS);
-        assertDrawsBlur(menu);
-        assertFalse(menu.frame().software);
+    // Robolectric 4.16 starts at API 23. Run the API 22 branch with a native rasterizer for pixel assertions.
+    private static AutoCloseable simulateAndroid51() {
+        int sdk = Build.VERSION.SDK_INT;
+        setStaticField(Build.VERSION.class, "SDK_INT", 22);
+        return () -> setStaticField(Build.VERSION.class, "SDK_INT", sdk);
+    }
+
+    @Test @Config(sdk = 28) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void android51AppMenuBlursTheCachedVideoFrameBehindTheDock() throws Exception {
+        useStandardMotionOnLimitedDevice();
+        try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+             AutoCloseable ignored = simulateAndroid51()) {
+            MainActivity home = controller.get();
+            VideoWallpaperPlayer player = getField(home, "videoWallpaper");
+            TextureView video = getField(player, "video");
+            Bitmap sample = Bitmap.createBitmap(256, 144, Bitmap.Config.ARGB_8888);
+            paintHardEdge(sample);
+            setField(player, "sampledFrame", sample);
+            video.setVisibility(View.VISIBLE);
+            video.bringToFront();
+            View tile = addTile(home.findViewById(R.id.root));
+            layoutHost(home);
+
+            Opening menu = showAppMenu(home, tile);
+            assertEquals(0x90, Color.alpha(menu.drawBackgroundPixel()));
+            shadowOf(Looper.getMainLooper()).idle();
+            assertDrawsBlur(menu);
+            assertTrue(menu.frame().software);
+            assertEquals(0, WindowCopy.requests);
+            assertEquals(Color.WHITE, menu.frame().bitmap.getPixel(40, 62));
+            assertEquals(Color.BLACK, menu.frame().bitmap.getPixel(120, 62));
+            assertSoftEdge(menu.drawBackdropPixel(664, 500));
+            assertEquals(Color.BLACK, sample.getPixel(128, 72));
+            assertEquals(View.VISIBLE, video.getVisibility());
+            menu.dialog.dismiss();
+        }
+    }
+
+    @Test @Config(sdk = 28) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void android51ReplacementPickerKeepsTheStillUnderASurfaceView() throws Exception {
+        FrameLayout home = homeWithHardEdge();
+        SurfaceView video = new SurfaceView(activity);
+        video.setBackgroundColor(Color.GREEN);
+        home.addView(video, new FrameLayout.LayoutParams(-1, -1));
+        activity.setContentView(home);
+        layoutHost(activity);
+        try (AutoCloseable ignored = simulateAndroid51()) {
+            AppLibraryDialog picker = AppLibraryDialog.picker(activity, true, false,
+                    pkg -> false, "example.app", app -> { }, () -> { });
+            picker.show();
+            ExecutorService loader = getStaticField(AppLibraryDialog.class, "LOADER");
+            loader.submit(() -> { }).get(5, TimeUnit.SECONDS);
+            shadowOf(Looper.getMainLooper()).idle();
+            TvDialog dialog = getField(picker, "dialog");
+            Opening opening = new Opening(dialog, getField(dialog, "fullscreen"));
+            captureSoftwareFrame(opening);
+            assertSoftEdge(opening.drawBackdropPixel(664, 100));
+            assertEquals(View.VISIBLE, video.getVisibility());
+            picker.close();
+        }
+    }
+
+    @Test @Config(sdk = 28) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void android51ControlCenterDialogsBlurBothTheDockOverVideoAndThePanel() throws Exception {
+        FrameLayout home = new FrameLayout(activity);
+        home.setBackgroundColor(Color.RED);
+        home.addView(new TextureView(activity), new FrameLayout.LayoutParams(-1, -1));
+        home.addView(new SurfaceView(activity), new FrameLayout.LayoutParams(-1, -1));
+        View tile = addTile(home);
+        activity.setContentView(home);
+        layoutHost(activity);
+        try (ActivityController<QuickSettingsActivity> control = openControlCenter();
+             AutoCloseable ignored = simulateAndroid51()) {
+            QuickSettingsActivity center = control.get();
+            setField(center, "desktopWindow", new WeakReference<>(activity.getWindow()));
+            FrameLayout panel = center.findViewById(R.id.panel);
+            panel.clearAnimation();
+            panel.setForeground(new ColorDrawable(Color.GREEN));
+            for (String entry : new String[]{"keyMapping", "desktopGuard", "about", "openOnStart"}) {
+                DialogBackdrop.invalidateRecent(center.getWindow());
+                Opening dialog = openControlDialog(center, entry);
+                captureSoftwareFrame(dialog);
+                assertTrue(dialog.frame().underlaySoftware);
+                // Sample three thumbnail pixels away from each edge, beyond bilinear interpolation.
+                int[] origin = new int[2];
+                tile.getLocationOnScreen(origin);
+                int dockEdge = dialog.drawBackdropPixel(origin[0] + 24, origin[1] + tile.getHeight() / 2);
+                assertEquals(255, Color.alpha(dockEdge));
+                assertTrue(entry + " should mix the blue Dock tile into Home",
+                        Color.red(dockEdge) > 40 && Color.blue(dockEdge) > 40);
+                panel.getLocationOnScreen(origin);
+                int panelEdge = dialog.drawBackdropPixel(origin[0] - 24, origin[1] + panel.getHeight() / 2);
+                assertEquals(255, Color.alpha(panelEdge));
+                assertTrue(entry + " should mix the green panel into Home",
+                        Color.red(panelEdge) > 40 && Color.green(panelEdge) > 30);
+                dialog.dialog.dismiss();
+            }
+        }
+    }
+
+    private static void captureSoftwareFrame(Opening dialog) throws Exception {
+        layoutFullscreen(dialog.layer);
+        dialog.drawScrim();
+        shadowOf(Looper.getMainLooper()).idle();
+        drainFilter();
+        shadowOf(Looper.getMainLooper()).idleFor(Motion.BLUR_IN_MS + 32, TimeUnit.MILLISECONDS);
+        assertEquals(0, WindowCopy.requests);
+        assertNotNull(dialog.frame());
+        assertNotNull(dialog.frame().shader);
+        assertTrue(dialog.frame().software);
     }
 
     @Test @Config(sdk = 28) @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -295,7 +412,7 @@ public class FullscreenDialogTest {
             QuickSettingsActivity center = control.get();
             setField(center, "desktopWindow", new WeakReference<>(activity.getWindow()));
             for (String entry : new String[]{"desktopGuard", "keyMapping"}) {
-                Opening dialog = openCompact(center, entry);
+                Opening dialog = openControlDialog(center, entry);
                 assertFalse(dialog.drawDeferred());
                 assertSame(center.getWindow(), WindowCopy.source);
                 Bitmap panel = WindowCopy.bitmap;
@@ -328,7 +445,7 @@ public class FullscreenDialogTest {
         try (ActivityController<QuickSettingsActivity> control = openControlCenter()) {
             QuickSettingsActivity center = control.get();
             setField(center, "desktopWindow", new WeakReference<>(activity.getWindow()));
-            Opening dialog = openCompact(center, "keyMapping");
+            Opening dialog = openControlDialog(center, "keyMapping");
             assertSame(center.getWindow(), WindowCopy.source);
             WindowCopy.bitmap.eraseColor(Color.TRANSPARENT);
             WindowCopy.finish(PixelCopy.SUCCESS);
@@ -350,7 +467,7 @@ public class FullscreenDialogTest {
     @Test public void controlCenterClearsCapturesOnPauseAndRecapturesAfterAPermissionPage() throws Exception {
         try (ActivityController<QuickSettingsActivity> control = openControlCenter()) {
             QuickSettingsActivity center = control.get();
-            Opening dialog = openCompact(center, "desktopGuard");
+            Opening dialog = openControlDialog(center, "desktopGuard");
             WindowCopy.finish(PixelCopy.SUCCESS);
             drainFilter();
             assertNotNull(dialog.frame());
@@ -380,7 +497,7 @@ public class FullscreenDialogTest {
             layoutHost(home.get());
             QuickSettingsActivity center = control.get();
             setField(center, "desktopWindow", new WeakReference<>(home.get().getWindow()));
-            Opening dialog = openCompact(center, "keyMapping");
+            Opening dialog = openControlDialog(center, "keyMapping");
             WindowCopy.finish(PixelCopy.SUCCESS);
             assertSame(home.get().getWindow(), WindowCopy.source);
             Bitmap late = WindowCopy.bitmap;
@@ -399,7 +516,7 @@ public class FullscreenDialogTest {
         try (ActivityController<QuickSettingsActivity> control = openControlCenter()) {
             QuickSettingsActivity center = control.get();
             setField(center, "desktopWindow", new WeakReference<>(activity.getWindow()));
-            Opening dialog = openCompact(center, "keyMapping");
+            Opening dialog = openControlDialog(center, "keyMapping");
             WindowCopy.finish(PixelCopy.SUCCESS);
             assertSame(activity.getWindow(), WindowCopy.source);
             Bitmap failed = WindowCopy.bitmap;
@@ -414,11 +531,8 @@ public class FullscreenDialogTest {
         try (ActivityController<QuickSettingsActivity> control = openControlCenter()) {
             QuickSettingsActivity center = control.get();
             setField(center, "desktopWindow", new WeakReference<>(activity.getWindow()));
-            for (String action : new String[]{"showAbout", "showOpenOnStart"}) {
-                callInstanceMethod(center, action);
-                DialogSlot<?> slot = getField(center, "infoDialog");
-                TvDialog dialog = getField(slot, "current");
-                Opening opening = new Opening(dialog, getField(dialog, "fullscreen"));
+            for (String entry : new String[]{"about", "openOnStart"}) {
+                Opening opening = openControlDialog(center, entry);
                 assertSame(center.getWindow(), WindowCopy.source);
                 WindowCopy.finish(PixelCopy.SUCCESS);
                 assertSame(activity.getWindow(), WindowCopy.source);
@@ -426,7 +540,7 @@ public class FullscreenDialogTest {
                 drainFilter();
                 assertNotNull(opening.frame());
                 control.pause();
-                assertFalse(dialog.isShowing());
+                assertFalse(opening.dialog.isShowing());
                 assertNull(opening.layer.getWindowToken());
                 assertNull(opening.frame());
                 DialogBackdrop.dismissFullscreen(center);
@@ -507,18 +621,14 @@ public class FullscreenDialogTest {
             assertNotNull(still.frame());
             assertTrue(still.frame().software);
             DialogBackdrop.dismissFullscreen(activity);
-            activity.setContentView(new TextureView(activity));
-            layoutHost(activity);
-            Opening video = open(activity);
-            assertFalse(video.drawDeferred());
-            assertNull(video.frame());
-            video.dialog.dismiss();
-
             activity.setContentView(new View(activity) {
                 @Override public void draw(Canvas canvas) { throw new OutOfMemoryError("software view"); }
             });
             layoutHost(activity);
             Opening failed = open(activity);
+            failed.drawScrim();
+            shadowOf(Looper.getMainLooper()).idle();
+            drainFilter();
             assertNull(failed.frame());
             assertFalse(failed.drawDeferred());
             assertEquals(0, WindowCopy.requests);
@@ -569,9 +679,15 @@ public class FullscreenDialogTest {
         return control;
     }
 
-    private static Opening openCompact(QuickSettingsActivity center, String entry) {
+    private static Opening openControlDialog(QuickSettingsActivity center, String entry) {
         callInstanceMethod(center, "show" + Character.toUpperCase(entry.charAt(0)) + entry.substring(1));
-        TvDialog dialog = getField(center, entry + "Dialog");
+        TvDialog dialog;
+        if ("about".equals(entry) || "openOnStart".equals(entry)) {
+            DialogSlot<?> slot = getField(center, "infoDialog");
+            dialog = getField(slot, "current");
+        } else {
+            dialog = getField(center, entry + "Dialog");
+        }
         assertNotNull(dialog);
         assertTrue(dialog.hasFullscreenBackdrop());
         return new Opening(dialog, getField(dialog, "fullscreen"));
@@ -597,20 +713,34 @@ public class FullscreenDialogTest {
         return openAppMenu(null);
     }
 
-    private Opening openAppMenu(View separateLayer) {
+    private FrameLayout homeWithHardEdge() {
         FrameLayout home = new FrameLayout(activity);
         home.addView(new View(activity) {
             @Override protected void onDraw(Canvas canvas) { paintHardEdge(canvas, getWidth(), getHeight()); }
         }, new FrameLayout.LayoutParams(-1, -1));
+        return home;
+    }
+
+    private Opening openAppMenu(View separateLayer) {
+        FrameLayout home = homeWithHardEdge();
         if (separateLayer != null) home.addView(separateLayer, new FrameLayout.LayoutParams(32, 32));
-        View tile = new View(activity);
+        View tile = addTile(home);
+        activity.setContentView(home);
+        layoutHost(activity);
+        return showAppMenu(activity, tile);
+    }
+
+    private static View addTile(FrameLayout home) {
+        View tile = new View(home.getContext());
         tile.setBackgroundColor(Color.BLUE);
         FrameLayout.LayoutParams tileBounds = new FrameLayout.LayoutParams(144, 96);
         tileBounds.leftMargin = 100;
         tileBounds.topMargin = 200;
         home.addView(tile, tileBounds);
-        activity.setContentView(home);
-        layoutHost(activity);
+        return tile;
+    }
+
+    private static Opening showAppMenu(Activity activity, View tile) {
         AppMenuDialog menu = (AppMenuDialog) FolderSheet.list(activity, "NewPipe", null,
                 Collections.singletonList(new FolderSheet.Row(null, false, "Open", null, false)), tile, index -> { });
         FullscreenBackdrop layer = getField(menu, "fullscreen");
@@ -641,7 +771,10 @@ public class FullscreenDialogTest {
         DialogBackdrop.Frame frame = menu.frame();
         assertNotNull(frame);
         assertNotNull(frame.shader);
-        int pixel = menu.drawBackgroundPixel();
+        assertSoftEdge(menu.drawBackgroundPixel());
+    }
+
+    private static void assertSoftEdge(int pixel) {
         assertEquals(255, Color.alpha(pixel));
         assertTrue("Expected visible gray where StackBlur softens the edge: " + Color.red(pixel),
                 Color.red(pixel) > 40 && Color.red(pixel) < 140);
@@ -692,6 +825,18 @@ public class FullscreenDialogTest {
             try {
                 layer.draw(new Canvas(rendered));
                 return rendered.getPixel(640, 500);
+            } finally {
+                rendered.recycle();
+            }
+        }
+
+        int drawBackdropPixel(int x, int y) {
+            Bitmap rendered = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888);
+            try {
+                Canvas canvas = new Canvas(rendered);
+                canvas.translate(-x, -y);
+                layer.onDraw(canvas);
+                return rendered.getPixel(0, 0);
             } finally {
                 rendered.recycle();
             }
