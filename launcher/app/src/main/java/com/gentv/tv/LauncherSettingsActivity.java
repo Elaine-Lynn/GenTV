@@ -269,17 +269,17 @@ public final class LauncherSettingsActivity extends ActivityTransitions.Page {
         corner.setLabel(hasCorners ? R.string.corner_radius_label : R.string.corner_radius_label_circle);
         corner.setEnabled(hasCorners);
         corner.setFocusable(hasCorners);
-        animationsChoice.showChecked(animations);
-        advancedChoice.showChecked(advancedEffects);
-        advancedChoice.setEnabled(animations);
-        systemFolderChoice.showChecked(systemFolderCollects);
-
         boolean animateFocus = Motion.animateHome(animations, reducedMotion);
         for (int i = 0; i < rows.getChildCount(); i++) {
             View child = rows.getChildAt(i);
             if (child instanceof LauncherSettingRow) ((LauncherSettingRow) child).setAnimateFocus(animateFocus);
         }
         ((LauncherSettingRow) findViewById(R.id.reorderChoice)).setAnimateFocus(animateFocus);
+        animationsChoice.showChecked(animations);
+        advancedChoice.showChecked(advancedEffects);
+        advancedChoice.setEnabled(animations);
+        systemFolderChoice.showChecked(systemFolderCollects);
+
         String shapeText = getString(SHAPE_LABELS[tileShape]);
         String corners = hasCorners ? getString(R.string.settings_summary_corners, numbers.format(cornerDp)) : "";
         summary.setText(getString(R.string.settings_summary, shapeText, corners,

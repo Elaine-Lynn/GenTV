@@ -36,8 +36,9 @@ public final class LauncherSettingRow extends LinearLayout {
     private IntFunction<String> format;
     private IntConsumer save;
     private View indicator;
-    private boolean toggle;
+    private ToggleMotion switchMotion;
     private boolean checked;
+    private boolean checkedShown;
     private boolean reverseSteps;
     private boolean animateFocus;
 
@@ -58,6 +59,7 @@ public final class LauncherSettingRow extends LinearLayout {
         value = text(16);
         value.setGravity(Gravity.CENTER);
         addView(value, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
+        refreshAppearance();
     }
 
     private TextView text(int size) {
@@ -74,6 +76,7 @@ public final class LauncherSettingRow extends LinearLayout {
     }
 
     void setAnimateFocus(boolean animateFocus) {
+        if (this.animateFocus && !animateFocus && switchMotion != null) switchMotion.finish();
         this.animateFocus = animateFocus;
     }
 
@@ -112,9 +115,9 @@ public final class LauncherSettingRow extends LinearLayout {
     }
 
     void bindToggle(OnClickListener click) {
-        toggle = true;
         value.setTextSize(13);
         addIndicator(38);
+        switchMotion = new ToggleMotion(indicator, checked);
         ((LayoutParams) indicator.getLayoutParams()).setMarginStart(dp(9));
         setOnClickListener(click);
     }
@@ -131,7 +134,7 @@ public final class LauncherSettingRow extends LinearLayout {
             @Override protected void onDraw(Canvas canvas) {
                 float x = getWidth() / 2f;
                 float y = getHeight() / 2f;
-                if (toggle) drawSwitch(canvas, x, y);
+                if (switchMotion != null) drawSwitch(canvas, x, y);
                 else drawChevron(canvas, x, y, getLayoutDirection() == LAYOUT_DIRECTION_RTL ? -1 : 1, true);
             }
         };
@@ -142,8 +145,11 @@ public final class LauncherSettingRow extends LinearLayout {
     int chosenValue() { return stepper.value(); }
 
     void showChecked(boolean checked) {
+        if (checkedShown && this.checked == checked) return;
         this.checked = checked;
         value.setText(checked ? R.string.settings_on : R.string.settings_off);
+        switchMotion.setChecked(checked, checkedShown && animateFocus);
+        checkedShown = true;
         refreshAppearance();
     }
 
@@ -167,7 +173,7 @@ public final class LauncherSettingRow extends LinearLayout {
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
         int key = event.getKeyCode();
-        if (isEnabled() && (stepper != null || toggle) && event.hasNoModifiers()
+        if (isEnabled() && (stepper != null || switchMotion != null) && event.hasNoModifiers()
                 && (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT)) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && !event.isCanceled()) {
                 int direction = (key == KeyEvent.KEYCODE_DPAD_RIGHT) != reverseSteps ? 1 : -1;
@@ -183,8 +189,8 @@ public final class LauncherSettingRow extends LinearLayout {
 
     @Override public void onInitializeAccessibilityNodeInfo(AccessibilityNodeInfo info) {
         super.onInitializeAccessibilityNodeInfo(info);
-        info.setClassName(toggle ? "android.widget.Switch" : "android.widget.Button");
-        if (toggle) {
+        info.setClassName(switchMotion != null ? "android.widget.Switch" : "android.widget.Button");
+        if (switchMotion != null) {
             info.setCheckable(true);
             info.setChecked(checked);
         }
@@ -220,15 +226,20 @@ public final class LauncherSettingRow extends LinearLayout {
         refreshAppearance();
     }
 
+    @Override protected void onDetachedFromWindow() {
+        if (switchMotion != null) switchMotion.finish();
+        super.onDetachedFromWindow();
+    }
+
     private void refreshAppearance() {
-        if (label == null) return;
+        if (value == null) return;
         float controlAlpha = isEnabled() ? 1f : (isFocused() ? 0.72f : 0.56f);
         label.setTextColor(isFocused() ? DARK : LIGHT);
         label.setAlpha(controlAlpha);
-        value.setTextColor(toggle ? (isFocused() ? FOCUSED_MUTED : MUTED) : label.getCurrentTextColor());
+        value.setTextColor(switchMotion != null ? (isFocused() ? FOCUSED_MUTED : MUTED) : label.getCurrentTextColor());
         value.setAlpha(controlAlpha);
         value.setTranslationY(isFocused() && stepper != null ? -dp(4) : 0);
-        if (indicator != null && !toggle) indicator.setAlpha(controlAlpha);
+        if (indicator != null && switchMotion == null) indicator.setAlpha(controlAlpha);
         for (int i = 0; i < getChildCount(); i++) getChildAt(i).invalidate();
         invalidate();
     }
@@ -275,9 +286,8 @@ public final class LauncherSettingRow extends LinearLayout {
         float halfWidth = 19f * density;
         float radius = 10.5f * density;
         rect.set(x - halfWidth, y - radius, x + halfWidth, y + radius);
-        boolean atEnd = checked != (getLayoutDirection() == LAYOUT_DIRECTION_RTL);
         ToggleAppearance.draw(canvas, paint, rect, dp(1), 8.5f * density,
-                atEnd ? 1f : 0f, checked, isFocused());
+                switchMotion.progress(), getLayoutDirection() == LAYOUT_DIRECTION_RTL, isFocused());
     }
 
     private void round(Canvas canvas, float left, float top, float right, float bottom,

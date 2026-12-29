@@ -1,6 +1,5 @@
 package com.gentv.tv;
 
-import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -15,9 +14,9 @@ final class GuardToggleButton extends CompoundButton {
     static final int HEIGHT_DP = 20;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final RectF track = new RectF();
-    private ValueAnimator animator;
-    private float position;
-    private boolean ready, motion, rowFocused;
+    private final ToggleMotion switchMotion;
+    private final boolean motion;
+    private boolean rowFocused;
 
     GuardToggleButton(Context context) {
         super(context);
@@ -25,9 +24,8 @@ final class GuardToggleButton extends CompoundButton {
         setBackgroundColor(Color.TRANSPARENT);
         setPadding(0, 0, 0, 0);
         Config config = Config.load(context);
-        motion = config.animations && !config.reducedMotion;
-        position = isChecked() ? 1f : 0f;
-        ready = true;
+        motion = Motion.animateHome(config.animations, config.reducedMotion);
+        switchMotion = new ToggleMotion(this, isChecked());
         CompatApi.disableDefaultFocusHighlight(this);
     }
 
@@ -36,18 +34,10 @@ final class GuardToggleButton extends CompoundButton {
     }
 
     @Override public void setChecked(boolean checked) {
-        boolean changed = checked != isChecked();
+        if (checked == isChecked()) return;
         super.setChecked(checked);
-        if (!ready) return;
-        if (animator != null) animator.cancel();
-        float target = checked ? 1f : 0f;
-        if (changed && motion && getWidth() > 0) {
-            animator = ValueAnimator.ofFloat(position, target);
-            animator.setDuration(160);
-            animator.setInterpolator(CompatApi.easeOut());
-            animator.addUpdateListener(value -> { position = (Float) value.getAnimatedValue(); invalidate(); });
-            animator.start();
-        } else { position = target; invalidate(); }
+        // CompoundButton can call this from its constructor or a listener can change the value again.
+        if (switchMotion != null) switchMotion.setChecked(isChecked(), motion);
     }
 
     @Override protected void onDraw(Canvas canvas) {
@@ -55,9 +45,8 @@ final class GuardToggleButton extends CompoundButton {
         float width = Math.min(getWidth(), dp(WIDTH_DP));
         float left = (getWidth() - width) / 2f, top = (getHeight() - height) / 2f;
         track.set(left, top, left + width, top + height);
-        float progress = thumbPosition(position, getLayoutDirection() == LAYOUT_DIRECTION_RTL);
         ToggleAppearance.draw(canvas, paint, track, dp(1), Math.max(0f, height / 2f - dp(2)),
-                progress, isChecked(), rowFocused);
+                switchMotion.progress(), getLayoutDirection() == LAYOUT_DIRECTION_RTL, rowFocused);
     }
 
     void followRowFocus(View row) {
@@ -71,10 +60,8 @@ final class GuardToggleButton extends CompoundButton {
         invalidate();
     }
 
-    static float thumbPosition(float position, boolean rtl) { return rtl ? 1f - position : position; }
-
     @Override protected void onDetachedFromWindow() {
-        if (animator != null) animator.cancel();
+        switchMotion.finish();
         super.onDetachedFromWindow();
     }
     private int dp(int size) { return Math.round(size * getResources().getDisplayMetrics().density); }

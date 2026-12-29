@@ -118,18 +118,26 @@ public class CompactSettingsSheetTest {
     }
 
     @Test public void bothSwitchWidgetsUseTheSharedRendererAndTheirRowFocus() throws Exception {
-        inOrder(source("GuardToggleButton"), "ToggleAppearance.draw(", "progress, isChecked(), rowFocused)");
+        inOrder(source("GuardToggleButton"), "ToggleAppearance.draw(",
+                "switchMotion.progress(), getLayoutDirection() == LAYOUT_DIRECTION_RTL, rowFocused)");
         inOrder(source("LauncherSettingRow"), "private void drawSwitch(", "ToggleAppearance.draw(",
-                "atEnd ? 1f : 0f, checked, isFocused())");
+                "switchMotion.progress(), getLayoutDirection() == LAYOUT_DIRECTION_RTL, isFocused())");
     }
 
     @Test public void switchKeepsItsSizeAndMirrorsItsThumbForRtl() {
         assertEquals(36, GuardToggleButton.WIDTH_DP);
         assertEquals(20, GuardToggleButton.HEIGHT_DP);
-        assertEquals(0f, GuardToggleButton.thumbPosition(0f, false), 0f);
-        assertEquals(1f, GuardToggleButton.thumbPosition(1f, false), 0f);
-        assertEquals(1f, GuardToggleButton.thumbPosition(0f, true), 0f);
-        assertEquals(0f, GuardToggleButton.thumbPosition(1f, true), 0f);
+        assertEquals(0f, ToggleAppearance.thumbPosition(0f, false), 0f);
+        assertEquals(1f, ToggleAppearance.thumbPosition(1f, false), 0f);
+        assertEquals(1f, ToggleAppearance.thumbPosition(0f, true), 0f);
+        assertEquals(0f, ToggleAppearance.thumbPosition(1f, true), 0f);
+    }
+
+    @Test public void switchThumbStretchesOnlyInTransitAndSettlesRound() {
+        assertEquals(1f, ToggleAppearance.thumbScale(0f), 0f);
+        assertEquals(1.17f, ToggleAppearance.thumbScale(0.5f), 0.0001f);
+        assertEquals(ToggleAppearance.thumbScale(0.25f), ToggleAppearance.thumbScale(0.75f), 0.0001f);
+        assertEquals(1f, ToggleAppearance.thumbScale(1f), 0f);
     }
 
     @Test public void focusFollowsBothCodesWhenAnEditedMappingMoves() {

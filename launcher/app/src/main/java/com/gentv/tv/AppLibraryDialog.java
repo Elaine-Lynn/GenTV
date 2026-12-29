@@ -58,6 +58,8 @@ import java.util.function.Predicate;
 /** On-demand installed-app picker with a glass shelf and an anchored action menu. */
 final class AppLibraryDialog {
     static final int CATALOG_HEIGHT_DP = 280;
+    private static final int PICKER_HEIGHT_DP = 248;
+    private static final int PICKER_FADE_DP = 28;
     /**
      * The catalogue, the labels and the icons load here, off the UI thread: each label and icon opens the app's
      * resources, and on a TCL G09 that froze Home for 60-140 ms (2 to 4 janky frames) every time the library opened.
@@ -218,7 +220,7 @@ final class AppLibraryDialog {
             }
         };
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        dialog.setFullscreenPanel(panel, catalogWidth, dp(CATALOG_HEIGHT_DP));
+        dialog.setFullscreenPanel(panel, catalogWidth, dp(pick == null ? CATALOG_HEIGHT_DP : PICKER_HEIGHT_DP));
     }
 
     void close() {
@@ -467,10 +469,11 @@ final class AppLibraryDialog {
     private void showCatalog() {
         stopHighlight();
         panel.removeAllViews();
+        boolean picker = pick != null;
         LinearLayout header = new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(12), dp(4), dp(8), dp(4));
-        TextView title = text(activity.getString(pick != null ? R.string.tile_replace_in_dock : R.string.more_apps), 22, Color.WHITE);
+        TextView title = text(activity.getString(picker ? R.string.tile_replace_in_dock : R.string.more_apps), 22, Color.WHITE);
         header.addView(title, new LinearLayout.LayoutParams(0, dp(36), 1));
         title.setGravity(Gravity.CENTER_VERTICAL);
         title.setSingleLine(true);
@@ -478,22 +481,30 @@ final class AppLibraryDialog {
         TextView count = text(activity.getResources().getQuantityString(
                 R.plurals.library_app_count, totalApps, totalApps), 13, 0xA6FFFFFF);
         count.setSingleLine(true);
+        if (picker) {
+            count.setTextColor(0xD9FFFFFF);
+            count.setPadding(dp(10), dp(4), dp(10), dp(4));
+            count.setBackground(surface(0x19FFFFFF, dp(14)));
+        }
         header.addView(count, new LinearLayout.LayoutParams(-2, -2));
         panel.addView(header, new LinearLayout.LayoutParams(-1, dp(44)));
-        instructions = text(hint(false), 13, 0xBBFFFFFF);
-        instructions.setSingleLine(true);
-        instructions.setEllipsize(TextUtils.TruncateAt.END);
-        instructions.setPadding(dp(12), 0, dp(12), dp(6));
-        panel.addView(instructions, new LinearLayout.LayoutParams(-1, dp(26)));
-        // The picker's title already says what OK does, and no translated hint fits it.
-        if (pick != null) instructions.setVisibility(View.INVISIBLE);
         panel.setFocusableInTouchMode(apps.isEmpty());
+        if (!picker) {
+            instructions = text(hint(false), 13, 0xBBFFFFFF);
+            instructions.setSingleLine(true);
+            instructions.setEllipsize(TextUtils.TruncateAt.END);
+            instructions.setPadding(dp(12), 0, dp(12), dp(6));
+            panel.addView(instructions, new LinearLayout.LayoutParams(-1, dp(26)));
+        }
         if (apps.isEmpty()) {
-            instructions.setVisibility(View.GONE);
-            heading(activity.getString(pick == null && installedApps > 0 ? R.string.library_all_on_home : R.string.library_empty));
-            panel.setFocusableInTouchMode(true);
+            if (!picker) instructions.setVisibility(View.GONE);
+            heading(activity.getString(!picker && installedApps > 0 ? R.string.library_all_on_home : R.string.library_empty));
             panel.requestFocus();
             return;
+        }
+        if (picker) {
+            TextView subtitle = pickerCaption(R.string.desktop_folder_edit, 13, 0xA6FFFFFF);
+            panel.addView(subtitle, new LinearLayout.LayoutParams(-1, dp(22)));
         }
         shelf = new FrameLayout(activity) {
             @Override protected void dispatchDraw(Canvas canvas) {
@@ -507,7 +518,7 @@ final class AppLibraryDialog {
         shelf.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         shelf.setClipChildren(false);
         shelf.setClipToPadding(false);
-        RecyclerView list = new RecyclerView(activity);
+        RecyclerView list = picker ? new PickerShelfList(activity) : new RecyclerView(activity);
         list.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         catalog = list;
         list.setLayoutManager(new LinearLayoutManager(activity, RecyclerView.HORIZONTAL, false) {
@@ -517,7 +528,14 @@ final class AppLibraryDialog {
         list.setOverScrollMode(View.OVER_SCROLL_NEVER);
         list.setClipChildren(false);
         list.setClipToPadding(false);
-        list.setPadding(dp(10), dp(8), dp(10), dp(8));
+        // Let outlying cards peek through the fade and keep focus, its halo and the edge nudge inside it.
+        int gutter = dp(picker ? PICKER_FADE_DP + 8 : 10);
+        int verticalInset = dp(picker ? 9 : 8);
+        list.setPadding(gutter, verticalInset, gutter, verticalInset);
+        if (picker) {
+            list.setHorizontalFadingEdgeEnabled(true);
+            list.setFadingEdgeLength(dp(PICKER_FADE_DP));
+        }
         list.setAdapter(new Catalog());
         shelf.addView(list, new FrameLayout.LayoutParams(-1, -1));
         highlight = new View(activity);
@@ -542,6 +560,11 @@ final class AppLibraryDialog {
             }
         });
         panel.addView(shelf, new LinearLayout.LayoutParams(-1, 0, 1));
+        if (picker) {
+            TextView footer = pickerCaption(R.string.open_on_start_remote_hint, 11, 0x80FFFFFF);
+            footer.setGravity(Gravity.CENTER);
+            panel.addView(footer, new LinearLayout.LayoutParams(-1, dp(22)));
+        }
         int position = Math.min(selectedPosition, apps.size() - 1);
         for (int i = 0; i < apps.size(); i++) {
             if (apps.get(i).activityInfo.packageName.equals(selectedPackage)) { position = i; break; }
@@ -553,6 +576,25 @@ final class AppLibraryDialog {
             RecyclerView.ViewHolder holder = list.findViewHolderForAdapterPosition(target);
             if (holder != null) holder.itemView.requestFocus();
         });
+    }
+
+    private TextView pickerCaption(int resource, int size, int color) {
+        TextView caption = text(activity.getString(resource), size, color);
+        caption.setSingleLine(true);
+        caption.setEllipsize(TextUtils.TruncateAt.END);
+        caption.setPadding(dp(12), 0, dp(12), 0);
+        return caption;
+    }
+
+    /** Fades the edges of the visible shelf, including the cards that extend into the padding. */
+    private static final class PickerShelfList extends RecyclerView {
+        PickerShelfList(Context context) { super(context); }
+
+        @Override protected boolean isPaddingOffsetRequired() { return true; }
+        @Override protected int getLeftPaddingOffset() { return -getPaddingLeft(); }
+        @Override protected int getRightPaddingOffset() { return getPaddingRight(); }
+        @Override protected int getTopPaddingOffset() { return -getPaddingTop(); }
+        @Override protected int getBottomPaddingOffset() { return getPaddingBottom(); }
     }
 
     private void dismissActions() {
@@ -747,23 +789,25 @@ final class AppLibraryDialog {
         }
 
         @NonNull @Override public Row onCreateViewHolder(@NonNull ViewGroup parent, int type) {
+            boolean picker = pick != null;
             FrameLayout row = new FrameLayout(activity);
-            RecyclerView.LayoutParams params = new RecyclerView.LayoutParams(dp(132), dp(170));
+            RecyclerView.LayoutParams params = new RecyclerView.LayoutParams(dp(picker ? 120 : 132), dp(picker ? 116 : 170));
             params.setMargins(dp(6), dp(2), dp(6), dp(2));
             row.setLayoutParams(params);
-            row.setPadding(dp(10), dp(12), dp(10), dp(10));
+            row.setPadding(dp(10), dp(picker ? 10 : 12), dp(10), dp(10));
             row.setFocusableInTouchMode(true);
             row.setClickable(true);
             CompatApi.disableDefaultFocusHighlight(row);
             LinearLayout content = new LinearLayout(activity);
             content.setDuplicateParentStateEnabled(true);
             content.setOrientation(LinearLayout.VERTICAL);
-            content.setGravity(Gravity.CENTER_HORIZONTAL);
+            content.setGravity(picker ? Gravity.CENTER : Gravity.CENTER_HORIZONTAL);
             row.addView(content, new FrameLayout.LayoutParams(-1, -1));
             ImageView icon = new ImageView(activity);
             icon.setId(R.id.icon);
             icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            content.addView(icon, new LinearLayout.LayoutParams(dp(60), dp(60)));
+            int iconSize = dp(picker ? 48 : 60);
+            content.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
             TextView name = text("", 15, Color.WHITE);
             name.setId(R.id.title);
             name.setDuplicateParentStateEnabled(true);
@@ -771,8 +815,8 @@ final class AppLibraryDialog {
             name.setGravity(Gravity.CENTER);
             name.setMaxLines(2);
             name.setEllipsize(TextUtils.TruncateAt.END);
-            LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, dp(44));
-            nameParams.topMargin = dp(10);
+            LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, picker ? ViewGroup.LayoutParams.WRAP_CONTENT : dp(44));
+            nameParams.topMargin = dp(picker ? 4 : 10);
             content.addView(name, nameParams);
             TextView status = text("", 11, 0xBBFFFFFF);
             status.setId(R.id.status);
@@ -786,6 +830,10 @@ final class AppLibraryDialog {
             FrameLayout.LayoutParams badge = new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP | Gravity.END);
             badge.setMargins(0, dp(2), dp(2), 0);
             row.addView(check, badge);
+            if (picker) {
+                status.setVisibility(View.GONE);
+                check.setVisibility(View.GONE);
+            }
             return new Row(row, icon, name, status, check);
         }
         @Override public void onBindViewHolder(@NonNull Row holder, int position) {
@@ -813,7 +861,7 @@ final class AppLibraryDialog {
                 QuickSettingsGlass.lift(v, focused, animations && !reducedMotion);
                 if (focused) {
                     selectedPackage = pkg;
-                    updateHint(isOnHome(pkg));
+                    if (pick == null) updateHint(isOnHome(pkg));
                     v.post(() -> { if (v.hasFocus() && catalog != null) highlight(v, true); });
                     int index = holder.getBindingAdapterPosition();
                     if (index != RecyclerView.NO_POSITION) selectedPosition = index;
@@ -858,14 +906,15 @@ final class AppLibraryDialog {
 
         void bindState(String pkg) {
             // The picker shows plain cards: where an app is now makes no difference to choosing it.
-            boolean home = pick == null && isOnHome(pkg);
-            boolean recent = !selectionMode && pick == null && LibraryApps.recent(installTimes.getOrDefault(pkg, 0L), catalogTime);
+            if (pick != null) return;
+            boolean home = isOnHome(pkg);
+            boolean recent = !selectionMode && LibraryApps.recent(installTimes.getOrDefault(pkg, 0L), catalogTime);
             int text = home ? R.string.library_on_home : recent ? R.string.library_recent : R.string.library_add_home;
             if (statusText != text) {
                 statusText = text;
                 status.setText(text);
             }
-            status.setVisibility(home || !(okOpens || pick != null) ? View.VISIBLE : View.INVISIBLE);
+            status.setVisibility(home || !okOpens ? View.VISIBLE : View.INVISIBLE);
             if (homeStyle != home) applyHomeStyle(home);
             check.setVisibility(home || recent ? View.VISIBLE : View.GONE);
         }

@@ -28,7 +28,7 @@ public class LauncherSettingsLibraryTest {
 
     @Test public void dialogUsesFullscreenHostGlassAndHomeReloadsThePersistedChanges() throws Exception {
         String library = source("AppLibraryDialog");
-        assertTrue(library.contains("dialog.setFullscreenPanel(panel, catalogWidth, dp(CATALOG_HEIGHT_DP))"));
+        assertTrue(library.contains("dialog.setFullscreenPanel(panel, catalogWidth, dp(pick == null ? CATALOG_HEIGHT_DP : PICKER_HEIGHT_DP))"));
         assertTrue(library.contains("dialog.show()"));
         assertTrue(library.contains("if (dialog.isShowing()) dialog.dismiss()"));
         assertTrue(source("AboutSheet").contains("dialog.setFullscreenPanel(sheet,"));
