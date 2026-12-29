@@ -45,7 +45,10 @@ class AnalyticsTest(unittest.TestCase):
         if source and batch['traffic']=='production':
             key=self.keys[batch['app'] if source=='matching' else source]
             headers['HTTP_X_GENTV_ANALYTICS_SIGNATURE']=hmac.new(key,raw,hashlib.sha256).hexdigest()
-        mobile.handle_analytics(headers,lambda s,h:result.update(status=s),self.state)
+        with patch.object(analytics,'_ensure_flusher'):
+            mobile.handle_analytics(headers,lambda s,h:result.update(status=s),self.state)
+        if result['status'].startswith('204'):
+            analytics.flush_spool(self.state)
         return result['status']
     def data(self,traffic='production'):
         return analytics_report.collect(self.state,date(2026,11,1),date(2026,11,3),traffic=traffic)

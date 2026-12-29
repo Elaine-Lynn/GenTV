@@ -5,6 +5,8 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.util.DisplayMetrics;
 import android.util.Log;
@@ -37,6 +39,7 @@ final class WallpaperPlayer {
     private final long interval;
     private final String order;
     private final SharedPreferences preferences;
+    private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService decoder = Executors.newSingleThreadExecutor();
     private final Random random = new Random();
     private final int width;
@@ -47,10 +50,14 @@ final class WallpaperPlayer {
     private final int dimColor;
     /** The picture on screen, released once the next one has been drawn. */
     private WallpaperBlur.Still current;
+    private Runnable onImageReady;
     private Runnable onImageChanged;
+    private Runnable onUnavailable;
     private boolean active;
-    private boolean closed;
+    private volatile boolean closed;
     private boolean loading;
+    private volatile int generation;
+    private int loadingToken;
     private String displayed = "";
     /** wallpaper_captions: the shown picture's name from wallpapers/captions.txt; null when off or there are none. */
     private final TextView caption;
@@ -101,40 +108,83 @@ final class WallpaperPlayer {
     }
 
     /**
-     * The picture Home opens with is decoded right here, on the main thread, as the single wallpaper always was:
-     * Home's first frame already has it instead of drawing the plain colour and the picture popping in later.
-     * Only the later changes of a rotation decode in the background.
+     * Decodes Home's opening picture off the main thread so slow TV storage never stalls the first frame or
+     * triggers jank/ANR; the rebuild curtain waits for {@link #decoding()} while the background decode finishes.
+     * Results post through the main looper rather than {@code root.post()} because Android 4.2-6.0 can queue
+     * pre-attach view posts onto the worker thread where they never run.
      */
     private void showFirst() {
         String previous = preferences.getString("image", "");
-        List<File> playable = playable();
-        File first = WallpaperRotation.find(playable, previous);
-        if (first == null) first = WallpaperRotation.pick(playable, previous, order, random);
-        while (first != null) {
-            WallpaperBlur.Still bitmap = decode(first);
-            if (bitmap != null) {
-                show(bitmap);
-                // The picture covers the whole screen: the root's plain colour under it is overdraw.
-                root.setBackground(null);
-                displayed = first.getName();
-                showCaption(false);
-                if (!displayed.equals(previous)) {
-                    preferences.edit().putString("image", displayed)
-                            .putLong("changed", System.currentTimeMillis()).apply();
-                }
-                return;
-            }
-            files.remove(first);   // unreadable or over 4K: try another, or keep the plain colour
-            playable = playable();
-            first = WallpaperRotation.pick(playable, previous, order, random);
+        List<File> pool = new ArrayList<>(playable());
+        List<File> candidates = new ArrayList<>(pool.size());
+        File next = WallpaperRotation.find(pool, previous);
+        if (next == null) next = WallpaperRotation.pick(pool, previous, order, random);
+        while (next != null) {
+            candidates.add(next);
+            pool.remove(next);
+            next = WallpaperRotation.pick(pool, previous, order, random);
         }
+        if (candidates.isEmpty()) {
+            if (files.isEmpty() && onUnavailable != null) onUnavailable.run();
+            return;
+        }
+        final int token = ++generation;
+        loading = true;
+        loadingToken = token;
+        decoder.execute(() -> {
+            File chosen = null;
+            WallpaperBlur.Still bitmap = null;
+            List<File> unreadable = new ArrayList<>();
+            for (File candidate : candidates) {
+                if (closed || token != generation) break;
+                WallpaperBlur.Still decoded = decode(candidate);
+                if (decoded != null) {
+                    chosen = candidate;
+                    bitmap = decoded;
+                    break;
+                }
+                unreadable.add(candidate);
+            }
+            final File selected = chosen;
+            final WallpaperBlur.Still ready = bitmap;
+            main.post(() -> {
+                if (loadingToken == token) loading = false;
+                if (closed || token != generation) {
+                    if (ready != null) ready.recycle();
+                    return;
+                }
+                if (!unreadable.isEmpty()) files.removeAll(unreadable);
+                if (ready != null && selected != null) {
+                    show(ready, true);
+                    displayed = selected.getName();
+                    showCaption(false);
+                    if (!displayed.equals(previous)) {
+                        preferences.edit().putString("image", displayed)
+                                .putLong("changed", System.currentTimeMillis()).apply();
+                    }
+                    if (active) update();
+                    return;
+                }
+                // All candidates in the active mood were unreadable: retry remaining files or release fallback.
+                if (!files.isEmpty()) {
+                    if (active) update();
+                    else showFirst();
+                } else if (current == null && onUnavailable != null) {
+                    onUnavailable.run();
+                }
+            });
+        });
     }
 
     boolean hasImage() { return current != null; }
+    /** True while this player either displays a local wallpaper or is still decoding one for Home. */
+    boolean ownsWallpaper() { return current != null || (loading && !closed); }
     /** A picture is being decoded for the screen (Home just started or the rotation moved on). */
-    boolean decoding() { return active && loading; }
+    boolean decoding() { return loading && !closed; }
     Bitmap stillFrame() { return current == null ? null : current.frameForBlur(); }
+    void setOnImageReady(Runnable listener) { onImageReady = listener; }
     void setOnImageChanged(Runnable listener) { onImageChanged=listener; }
+    void setOnUnavailable(Runnable listener) { onUnavailable = listener; }
 
     void start() {
         active = true;
@@ -145,14 +195,16 @@ final class WallpaperPlayer {
         active = false;
     }
 
-    /** Drops the wallpaper texture when Home is hidden and Android asks the process to free memory. */
+    /** Drops the wallpaper texture and invalidates any in-flight decode when Home is hidden under memory pressure. */
     void releaseForMemoryPressure() {
+        generation++;
+        loading = false;
+        displayed = "";
         if (current == null) return;
         image.setImageDrawable(null);
         // The renderer may still have a queued frame that references this hardware bitmap. Drop our references and
         // let Android reclaim its native buffer after rendering releases it instead of recycling it mid-frame.
         current = null;
-        displayed = "";
         // The bundled fallback remains in RemoteWallpaper while this local image is released.
         root.setBackground(null);
     }
@@ -171,6 +223,8 @@ final class WallpaperPlayer {
     void close() {
         active = false;
         closed = true;
+        generation++;
+        loading = false;
         decoder.shutdownNow();
     }
 
@@ -186,22 +240,25 @@ final class WallpaperPlayer {
         }
         if (selected == null || selected.getName().equals(displayed)) return;
         File next = selected;
+        final int token = ++generation;
         loading = true;
+        loadingToken = token;
         decoder.execute(() -> {
             WallpaperBlur.Still bitmap = decode(next);
-            root.post(() -> {
-                loading = false;
-                if (closed || !active) {
+            main.post(() -> {
+                if (loadingToken == token) loading = false;
+                if (closed || !active || token != generation) {
                     if (bitmap != null) bitmap.recycle();
                     return;
                 }
                 if (bitmap == null) {
                     files.remove(next);
                     Log.w("GenTV.Wallpaper", "Skipping unreadable image: " + next.getName());
-                    update();
+                    if (!files.isEmpty()) update();
+                    else if (current == null && onUnavailable != null) onUnavailable.run();
                     return;
                 }
-                show(bitmap);
+                show(bitmap, false);
                 displayed = next.getName();
                 showCaption(true);
                 if (!displayed.equals(previous) || changed == 0) {
@@ -269,13 +326,14 @@ final class WallpaperPlayer {
     }
 
     /** Puts a picture on screen and releases the previous one after a frame has drawn the new one. */
-    private void show(WallpaperBlur.Still picture) {
+    private void show(WallpaperBlur.Still picture, boolean initial) {
         WallpaperBlur.Still old = current;
         current = picture;
         // The wallpaper covers the whole root; avoid drawing the fallback colour under it.
         root.setBackground(null);
         image.setImageBitmap(picture.bitmap);
-        if(onImageChanged!=null) onImageChanged.run();
+        Runnable listener = initial ? onImageReady : onImageChanged;
+        if (listener != null) listener.run();
         if (old != null) image.postDelayed(old::recycle, 500);
     }
 

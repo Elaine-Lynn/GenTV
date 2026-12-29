@@ -14,6 +14,7 @@ final class TvCloud {
     /** Empty in builds without a configured GenTV API; every cloud feature is then off. */
     static final String BASE = BuildConfig.API_BASE_URL;
     private static final int MAX_RELEASE_NOTES_LENGTH = 8192;
+    static final int DOWNLOAD_READ_TIMEOUT_MS = 30000;
     static final java.util.concurrent.ExecutorService IO = java.util.concurrent.Executors.newSingleThreadExecutor();
     static SharedPreferences prefs(Context c) { return c.getSharedPreferences("gentv-cloud", Context.MODE_PRIVATE); }
     static boolean enabled() { return !BASE.isEmpty(); }
@@ -31,7 +32,7 @@ final class TvCloud {
         try (HttpResponse response = new HttpResponse(connection)) {
             if (check != null) check.attach(connection);
             int status = response.status();
-            if (status != 200) throw new IOException(errorPrefix + status);
+            if (status != 200) throw new HttpStatusException(status, errorPrefix + status);
             return new JSONObject(new String(read(response.takeBody(), 65536), java.nio.charset.Charset.forName("UTF-8")));
         } finally {
             if (check != null) check.detach();
@@ -114,10 +115,16 @@ final class TvCloud {
             // A proxy serves the asset itself; it may not redirect anywhere (external() follows no redirects).
             String asset = GitHubMirrors.unwrap(url);
             if (!asset.startsWith("https://github.com/") || !allowedUpdateUrl(asset)) throw new IOException("Unexpected update URL");
-            return external(url);
+            HttpURLConnection connection = external(url);
+            connection.setReadTimeout(DOWNLOAD_READ_TIMEOUT_MS);
+            return connection;
         }
         if (!allowedUpdateUrl(url)) throw new IOException("Unexpected update URL");
-        if (url.startsWith(BASE + "releases/")) return open(url);
+        if (url.startsWith(BASE + "releases/")) {
+            HttpURLConnection connection = open(url);
+            connection.setReadTimeout(DOWNLOAD_READ_TIMEOUT_MS);
+            return connection;
+        }
         return followGithubRelease(url);
     }
     private static HttpURLConnection followGithubRelease(String url) throws IOException {
@@ -132,6 +139,7 @@ final class TvCloud {
                     || "objects.githubusercontent.com".equalsIgnoreCase(host)))
                 throw new IOException("Unexpected update redirect");
             HttpURLConnection connection = external(url);
+            connection.setReadTimeout(DOWNLOAD_READ_TIMEOUT_MS);
             boolean handedOff = false;
             String location;
             try {
@@ -143,7 +151,7 @@ final class TvCloud {
                 HttpResponse.discard(connection, status);
                 location = connection.getHeaderField("Location");
                 if ((status != 301 && status != 302 && status != 303 && status != 307 && status != 308)
-                        || location == null) throw new IOException("Update download HTTP " + status);
+                        || location == null) throw new HttpStatusException(status, "Update download HTTP " + status);
             } finally {
                 if (!handedOff) connection.disconnect();
             }
@@ -324,7 +332,7 @@ final class TvCloud {
             } catch (Exception error) {
                 android.util.Log.w("GenTV.Update", "Both update checks failed", error);
                 prefs(activity).edit().putInt("updateFailures", prefs(activity).getInt("updateFailures", 0) + 1).apply();
-                ProductEvents.send(activity, "update", "step", "auto_check", "result", "fail", "reason", ProductEvents.reason(error));
+                ProductEvents.send(activity, "update", "step", "auto_check", "result", "fail", "reason", ProductEvents.updateReason(error));
             }
         });
     }

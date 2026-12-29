@@ -38,6 +38,18 @@ final class HomeGuardConflict {
 
     private HomeGuardConflict() {}
 
+    /** Number of distinct conflicting launcher packages represented by the found services. */
+    static int distinctPackageCount(List<Candidate> candidates) {
+        if (candidates == null || candidates.isEmpty()) return 0;
+        Set<String> packages = new HashSet<>();
+        for (Candidate candidate : candidates) {
+            if (candidate != null && candidate.packageName != null && !candidate.packageName.isEmpty()) {
+                packages.add(candidate.packageName);
+            }
+        }
+        return packages.size();
+    }
+
     static List<Candidate> find(Context context) {
         if (android.os.Build.VERSION.SDK_INT < 18) return Collections.emptyList();
         PackageManager pm = context.getPackageManager();

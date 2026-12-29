@@ -8,6 +8,7 @@ Group=www-data
 WorkingDirectory=/srv/gentv/report/current
 EnvironmentFile=/etc/gentv-report.env
 Environment=PYTHONDONTWRITEBYTECODE=1
+Environment=SQLITE_TMPDIR=/var/tmp
 ExecStart=/srv/gentv/report/current/venv/bin/gunicorn --bind 127.0.0.1:18766 --workers 1 --threads 2 --timeout 20 --max-requests 500 report:app
 Restart=on-failure
 RestartSec=5
@@ -16,7 +17,8 @@ PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 ReadOnlyPaths=/var/lib/gentv-tv
-MemoryMax=128M
+MemoryHigh=160M
+MemoryMax=192M
 
 [Install]
 WantedBy=multi-user.target

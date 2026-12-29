@@ -92,9 +92,12 @@ curl -fsS --retry 5 --retry-connrefused --retry-delay 1 http://127.0.0.1:18765/t
 sudo -n systemctl reload nginx
 curl -fsS --retry 3 https://api.gentv.app/tv/wallpaper >/dev/null
 # Converts a database from an earlier release; analytics uploads get 503 and retry until it finishes.
-# Runs before the backup, which needs twice the database size in free space.
+# Leave headroom for the compressed snapshot and its restore check.
 sudo -n -u www-data env PYTHONDONTWRITEBYTECODE=1 python3 "$release/analytics.py" compact "$analytics"
 sudo -n systemctl start gentv-backup.service
+# A previously elapsed relative timer can remain active with no next trigger.
+sudo -n systemctl restart gentv-health.timer
+sudo -n systemctl start gentv-health.service
 sudo -n systemctl enable --now gentv-retention.timer gentv-backup.timer gentv-health.timer gentv-app-icons.timer gentv-extension-mirror.timer
 # First mirror of app tile artwork; an unreachable upstream must not undo the deployment.
 sudo -n systemctl start gentv-app-icons.service || printf 'App icon mirror failed; the daily timer will retry.\n' >&2

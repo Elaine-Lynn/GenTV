@@ -170,6 +170,14 @@ final class WallpaperCardMarks {
             postInvalidateOnAnimation();
         }
 
+        /** Clears progress back to indeterminate when a failed download begins a retry attempt. */
+        void reset() {
+            if (doneAt != 0) return;
+            target = -1f;
+            shown = 0f;
+            postInvalidateOnAnimation();
+        }
+
         /** Closes the ring, draws the check and then runs {@code then} (about half a second with motion). */
         void complete(Runnable then) {
             if (doneAt != 0) return;

@@ -593,13 +593,7 @@ public final class CloudSettingsActivity extends Activity {
 
     /** Update failure kind from the exception, never its text. */
     private static String updateFailure(Exception e) {
-        String message = e.getMessage() == null ? "" : e.getMessage();
-        if (message.equals("Checksum mismatch")) return "hash_mismatch";
-        if (message.equals("Package verification failed")) return "package_mismatch";
-        if (message.equals("Invalid update")) return "invalid";
-        if (message.equals("Incompatible signing certificate")) return "certificate";
-        if (e instanceof org.json.JSONException) return "invalid";
-        return ProductEvents.reason(e);
+        return ProductEvents.updateReason(e);
     }
 
     private void check() {
@@ -749,7 +743,8 @@ public final class CloudSettingsActivity extends Activity {
     private void fetchUpdate(String route, File file, String hash, String name) throws Exception {
         HttpURLConnection c = TvCloud.openUpdate(route);
         try (HttpResponse response = new HttpResponse(c)) {
-            if(response.status()!=200) throw new IOException("Download refused");
+            int status = response.status();
+            if (status != 200) throw new HttpStatusException(status, "Download refused: HTTP " + status);
             String type = c.getContentType();
             if (type != null && type.startsWith("text/html")) throw new IOException("Download returned a page");
             long length=c.getContentLength();

@@ -140,6 +140,17 @@ final class RemoteWallpaper {
             finishTransition();setStill(null);
         }
     }
+    /** Called if an async local wallpaper decode exhausted all files; returns true if a fallback image notified listeners. */
+    boolean localWallpaperUnavailable() {
+        if (!closed && chosenResource == 0 && showingFallback && current == null && !localWallpaperPresent.getAsBoolean()) {
+            showFallback();
+            if (current != null) {
+                if (onImageChanged != null) onImageChanged.run();
+                return true;
+            }
+        }
+        return false;
+    }
     /** The saved frame of the user's video wallpaper, or null when it is missing, unreadable or blank. Worker only. */
     private WallpaperBlur.Still videoStill() {
         try {

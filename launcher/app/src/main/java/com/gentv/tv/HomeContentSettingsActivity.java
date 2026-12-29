@@ -7,7 +7,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
-import android.content.pm.PackageInfo;
 import android.content.pm.PackageInstaller;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
@@ -43,7 +42,6 @@ import androidx.dynamicanimation.animation.SpringForce;
 import java.io.File;
 import java.io.IOException;
 import java.net.URL;
-import java.security.MessageDigest;
 import java.text.NumberFormat;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -1086,18 +1084,8 @@ public final class HomeContentSettingsActivity extends ActivityTransitions.Page 
     }
 
     /** The downloaded archive must be the catalogue's package, signed by the catalogue's certificate. */
-    @SuppressWarnings("deprecation")
     static boolean matchesCatalog(Context context, File apk, String packageName, String certificate) {
-        PackageInfo archive = context.getPackageManager().getPackageArchiveInfo(apk.getPath(),
-                PackageManager.GET_SIGNATURES);
-        if (archive == null || !packageName.equals(archive.packageName)
-                || archive.signatures == null || archive.signatures.length != 1) return false;
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(archive.signatures[0].toByteArray());
-            return certificate.equals(UpdatePackage.hex(digest));
-        } catch (java.security.NoSuchAlgorithmException unavailable) {
-            return false;
-        }
+        return UpdatePackage.matchesCertificate(context, apk, packageName, certificate);
     }
 
     private void closeInstallDialog(Dialog dialog, int message) {
