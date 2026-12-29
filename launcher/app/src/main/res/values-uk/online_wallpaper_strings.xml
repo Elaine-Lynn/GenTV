@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">Шпалери з інтернету</string>
+    <string name="wallpaper_online_loading">Завантаження…</string>
+    <string name="wallpaper_online_unavailable">Недоступно · натисніть, щоб повторити</string>
+    <string name="wallpaper_online_empty">Немає шпалер · натисніть, щоб оновити</string>
+    <string name="wallpaper_online_name">Шпалери %1$d</string>
+    <string name="wallpaper_online_applying">Підготовка шпалер…</string>
+</resources>
