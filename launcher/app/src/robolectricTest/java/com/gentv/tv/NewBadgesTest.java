@@ -8,6 +8,7 @@ import android.content.res.Configuration;
 import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -23,6 +24,7 @@ import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.annotation.Implementation;
 import org.robolectric.annotation.Implements;
+import org.robolectric.shadows.ShadowContextImpl;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.util.ReflectionHelpers;
 
@@ -41,6 +43,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
@@ -48,36 +52,65 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, qualifiers = "en-rUS-w1280dp-h720dp-land-mdpi", application = Application.class)
 public class NewBadgesTest {
-    @Test public void settingsClickClearsNewAcrossRecreationAndNextRevisionCanShowAgain() {
-        NewBadges state = NewBadges.get(RuntimeEnvironment.getApplication());
+    @Test public void settingsImageClearsOnClickAndStaysHiddenUntilNextRevision() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        app.getApplicationInfo().flags |= ApplicationInfo.FLAG_SUPPORTS_RTL;
+        NewBadges state = NewBadges.get(app);
+        int revision = ReflectionHelpers.getStaticField(QuickSettingsActivity.class, "SETTINGS_REVISION");
         try (ActivityController<QuickSettingsActivity> controller =
                      Robolectric.buildActivity(QuickSettingsActivity.class).setup()) {
             QuickSettingsActivity panel = controller.get();
             NewBadgeView badge = ReflectionHelpers.getField(panel, "settingsBadge");
             LinearLayout card = (LinearLayout) badge.getParent();
+            View title = card.getChildAt(1);
+            layoutPanel(panel);
             assertEquals(badge, card.getChildAt(2));
-            assertVisibleLabel(badge, "NEW");
-            assertDot(badge);
-            assertEquals(0.06f, label(badge).getLetterSpacing(), 0f);
-            assertEquals(0xC7FFFFFF, label(badge).getCurrentTextColor());
+            assertTrue(title.getRight() < badge.getLeft());
+            assertSettingsImage(badge);
+
+            card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            layoutPanel(panel);
+            assertTrue(badge.getRight() < title.getLeft());
             assertTrue(card.requestFocusFromTouch());
-            assertEquals(0xFF374151, label(badge).getCurrentTextColor());
+            assertSettingsImage(badge);
             assertTrue(card.performClick());
             assertEquals(LauncherSettingsActivity.class.getName(),
                     shadowOf(panel).getNextStartedActivityForResult().intent.getComponent().getClassName());
             assertEquals(View.GONE, badge.getVisibility());
         }
 
-        NewBadges restarted = new NewBadges(state.prefs, TvCloud.BASE);
-        assertFalse(restarted.isNew("gentv_settings", 1));
-        assertTrue(restarted.isNew("gentv_settings", 2));
+        // Flush apply() and clear both caches to simulate a process restart from disk.
+        ReflectionHelpers.callStaticMethod(Class.forName("android.app.QueuedWork"), "waitToFinish");
+        ShadowContextImpl.reset();
+        ReflectionHelpers.setStaticField(NewBadges.class, "instance", null);
+        NewBadges restarted = NewBadges.get(app);
+        assertNotSame(state.prefs, restarted.prefs);
+        assertFalse(restarted.isNew("gentv_settings", revision));
         try (ActivityController<QuickSettingsActivity> controller =
                      Robolectric.buildActivity(QuickSettingsActivity.class).setup()) {
-            NewBadgeView badge = ReflectionHelpers.getField(controller.get(), "settingsBadge");
+            QuickSettingsActivity panel = controller.get();
+            NewBadgeView badge = ReflectionHelpers.getField(panel, "settingsBadge");
             assertEquals(View.GONE, badge.getVisibility());
-            badge.showNew(restarted.isNew("gentv_settings", 2));
-            assertVisibleLabel(badge, "NEW");
+            badge.showNew(restarted.isNew("gentv_settings", revision + 1));
+            layoutPanel(panel);
+            assertSettingsImage(badge);
         }
+    }
+
+    private static void assertSettingsImage(NewBadgeView badge) {
+        assertEquals(View.VISIBLE, badge.getVisibility());
+        assertEquals(1, badge.getChildCount());
+        assertNull(badge.getBackground());
+        ImageView image = (ImageView) badge.getChildAt(0);
+        assertEquals(ImageView.ScaleType.FIT_CENTER, image.getScaleType());
+        assertEquals(42, image.getWidth());
+        assertEquals(18, image.getHeight());
+        assertEquals("NEW", image.getContentDescription());
+        assertNull(image.getBackground());
+        assertNull(image.getImageTintList());
+        assertNotNull(image.getDrawable());
+        assertEquals(R.drawable.ic_badge_new, shadowOf(image.getDrawable()).getCreatedFromResId());
+        assertFalse(image.getDrawable().isAutoMirrored());
     }
 
     @Test public void wallpaperAndExtensionCatalogsPersistExactAdditions() throws Exception {
