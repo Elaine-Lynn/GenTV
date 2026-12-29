@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="wallpaper_still_title">Statické tapety</string>
+  <string name="wallpaper_motion_title">Animované tapety</string>
+  <string name="wallpaper_motion_teal">Tyrkysový příliv</string>
+  <string name="wallpaper_motion_indigo">Indigový oblouk</string>
+  <string name="wallpaper_motion_cat">Zvědavé kotě</string>
+  <string name="wallpaper_motion_aquarium">Akvárium</string>
+</resources>

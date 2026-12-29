@@ -5,11 +5,10 @@
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
-    android:background="@drawable/glass_panel"
-    android:paddingStart="26dp"
-    android:paddingEnd="26dp"
-    android:paddingTop="22dp"
-    android:paddingBottom="20dp"
+    android:paddingStart="@dimen/glass_panel_padding"
+    android:paddingEnd="@dimen/glass_panel_padding"
+    android:paddingTop="@dimen/glass_panel_padding"
+    android:paddingBottom="@dimen/glass_panel_padding"
     android:elevation="12dp">
 
     <TextView
@@ -74,6 +73,7 @@
         <TextView
             android:id="@+id/btnKeep"
             style="@style/TopButton"
+            android:layout_height="@dimen/glass_button_height"
             android:text="@string/card_keep_hidden"
             android:nextFocusUp="@+id/btnKeep"
             android:nextFocusDown="@+id/btnKeep"
@@ -83,6 +83,7 @@
         <TextView
             android:id="@+id/btnShow"
             style="@style/TopButton"
+            android:layout_height="@dimen/glass_button_height"
             android:text="@string/card_show"
             android:nextFocusUp="@+id/btnShow"
             android:nextFocusDown="@+id/btnShow"

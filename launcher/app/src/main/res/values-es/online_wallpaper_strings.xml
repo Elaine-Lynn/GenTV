@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">Fondos de pantalla en línea</string>
+    <string name="wallpaper_online_loading">Cargando…</string>
+    <string name="wallpaper_online_unavailable">No disponible · Pulsa para reintentar</string>
+    <string name="wallpaper_online_empty">No hay fondos · Pulsa para actualizar</string>
+    <string name="wallpaper_online_name">Fondo de pantalla %1$d</string>
+    <string name="wallpaper_online_applying">Preparando el fondo de pantalla…</string>
+</resources>

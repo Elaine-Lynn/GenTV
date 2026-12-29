@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Ztlumit</string>
+    <string name="desktop_volume_up">Zesílit</string>
+    <string name="update_skip_version">Tuto verzi už nepřipomínat</string>
+    <string name="update_release_notes">Co je nového</string>
+    <string name="update_notes_scroll_hint">Stiskněte → pro posun</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Posun · ← Zpět</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d aplikace</item>
+        <item quantity="few">%d aplikace</item>
+        <item quantity="many">%d aplikace</item>
+        <item quantity="other">%d aplikací</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>Hry</item>
+        <item>Nástroje</item>
+        <item>Výuka</item>
+        <item>Děti</item>
+        <item>Oblíbené</item>
+    </string-array>
+    <string name="desktop_folder_rename">Přejmenovat složku</string>
+    <string name="desktop_folder_edit">Vybrat aplikace</string>
+    <string name="desktop_folder_dissolve">Zrušit složku</string>
+    <string name="desktop_folder_empty">Složka je zatím prázdná. Aplikace přidáte volbou Spravovat složku.</string>
+    <string name="cloud_statistics">Sdílet anonymní statistiky využití</string>
+    <string name="cloud_statistics_hint">Volitelné: pouze počet relací, doba běhu na popředí a verze GenTV. Bez identifikátorů zařízení a seznamů aplikací. Ve výchozím stavu vypnuto.</string>
+    <string name="cloud_failed">Služba není dostupná nebo ověření selhalo. Zkuste to později.</string>
+    <string name="cloud_install_permission">Povolte GenTV instalovat aktualizace, pak se vraťte a vyberte Nainstalovat.</string>
+    <string name="cloud_install_confirm">Potvrďte instalaci v instalačním programu Androidu.</string>
+    <string name="cloud_current_version">Aktuální %1$s</string>
+    <string name="cloud_later">Později</string>
+    <string name="cloud_upgrade_now">Aktualizovat nyní</string>
+    <string name="cloud_unconfigured">Toto sestavení nemá nastavenou aktualizační službu GenTV.</string>
+    <string name="cloud_required">Chcete-li pokračovat, aktualizujte tuto verzi.</string>
+    <string name="cloud_stats_on">Anonymní statistiky využití · zapnuto</string>
+    <string name="cloud_stats_off">Anonymní statistiky využití · vypnuto</string>
+    <string name="hdmi_connected">HDMI připojeno</string>
+    <string name="update_checking_title">Kontrola aktualizací</string>
+    <string name="update_checking_detail">Připojování k aktualizační službě GenTV…</string>
+    <string name="update_latest_title">Máte nejnovější verzi</string>
+    <string name="update_latest_detail">GenTV %1$s je nejnovější verze.</string>
+    <string name="update_available_title">GenTV %1$s je k dispozici</string>
+    <string name="update_available_detail">Po stažení se balíček ověří. Poté potvrďte instalaci na TV.</string>
+    <string name="update_new_version">Nová %1$s</string>
+    <string name="update_downloading_title">Stahování verze %1$s</string>
+    <string name="update_downloading_detail">Staženo %1$d%%. Po stažení se balíček ověří.</string>
+    <string name="update_verifying">Ověřování balíčku…</string>
+    <string name="update_ready_title">Aktualizace je připravena</string>
+    <string name="update_ready_detail">Balíček byl stažen a ověřen. Potvrďte instalaci.</string>
+    <string name="update_permission_title">Ještě jeden krok</string>
+    <string name="update_check_failed_title">Aktualizace se nepodařilo zkontrolovat</string>
+    <string name="update_download_failed_title">Stahování se nedokončilo</string>
+    <string name="update_unconfigured_title">Aktualizační služba není nastavena</string>
+    <string name="update_done">Hotovo</string>
+    <string name="update_retry">Zkusit znovu</string>
+    <string name="update_install_now">Nainstalovat</string>
+    <string name="folder_name_subtitle">Pojmenujte složku nebo vyberte název níže</string>
+    <string name="folder_name_hint">Název složky</string>
+    <string name="folder_done">Hotovo</string>
+    <string name="folder_cancel">Zrušit</string>
+    <string name="folder_move_subtitle">Kam přesunout %1$s?</string>
+    <string name="folder_new_detail">Vytvořit a přidat</string>
+    <string name="folder_manage">Spravovat složku</string>
+    <string name="folder_dissolve_detail">Složka %1$s se odstraní a její aplikace se vrátí na plochu.</string>
+    <string name="folder_choose_subtitle">Vyberte aplikace do této složky</string>
+    <string name="system_folder">Systémové aplikace</string>
+    <string name="folder_take_out">Přesunout ze složky</string>
+    <string name="system_folder_added">Přidáno na plochu. Pro přesun podržte OK.</string>
+    <string name="system_folder_put_back">Vrátit do systémových aplikací</string>
+    <string name="system_folder_put_back_done">Vráceno do složky %1$s</string>
+    <string name="system_folder_choose_subtitle">Zaškrtnuté aplikace zůstanou ve složce, ostatní se přesunou na plochu.</string>
+    <string name="system_folder_off">Ukončit seskupování systémových aplikací</string>
+    <string name="system_folder_off_detail">Systémové aplikace se zobrazí na ploše jako ostatní aplikace. Složku můžete znovu zapnout v nastavení spouštěče.</string>
+    <string name="system_folder_state">Složka systémových aplikací: %1$s</string>
+    <string name="system_folder_tip_title">Přidat %1$s na plochu?</string>
+    <string name="system_folder_tip_detail">Často otevíraná aplikace</string>
+    <string name="system_folder_off_confirm">Ukončit</string>
+    <string name="rename_app_subtitle">Ponechte prázdné pro použití původního názvu aplikace</string>
+</resources>

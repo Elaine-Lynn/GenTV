@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Çocuk modu</string>
+    <string-array name="child_lock_math_scope">
+        <item>20’ye kadar, eksik sayılar</item>
+        <item>100’e kadar, çarpım tablosu</item>
+        <item>Büyük sayılar, parantezler</item>
+        <item>Çok basamaklı işlemler, ondalık sayılar</item>
+        <item>Ondalık sayılar, kesirleri toplama</item>
+        <item>Kesirler, yüzdeler</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Resimli kelimeler, günlük eşyalar</item>
+        <item>Resimli kelimeler, renkler ve yiyecekler</item>
+        <item>Zaman, hava durumu, eylemler</item>
+        <item>Yerler, günlük betimlemeler</item>
+        <item>Kelime anlamı, kısa bağlamlar</item>
+        <item>Soyut kelimeler, ifadeler ve bağlamlar</item>
+    </string-array>
+
+    <string name="child_lock_rest">Mola · %1$d saniye kaldı</string>
+    <string name="child_lock_question">İzlemeye devam etmek için yanıtla · %1$d + 1 = ?</string>
+    <string name="child_lock_teacher_line">Kısa bir soru, sonra izlemeye devam.</string>
+    <string name="child_lock_choose">Bir yanıt seç</string>
+    <string name="child_lock_parent">Ebeveyn girişi</string>
+    <string name="child_lock_mode">Soru türleri</string>
+    <string name="child_lock_math">Matematik</string>
+    <string name="child_lock_words">İngilizce kelime bilgisi</string>
+    <string name="child_lock_mixed">Karışık</string>
+    <string name="child_lock_grade">%1$d. sınıf</string>
+    <string name="child_lock_minutes">%1$d dk.</string>
+    <string name="child_lock_interval">İzleme aralığı</string>
+    <string name="child_lock_player">Denetlenen uygulama · %1$s</string>
+    <string name="child_lock_player_none">Uygulama seçilmedi</string>
+    <string name="child_lock_pick_player">Denetlenecek uygulamaları seçin (birden çok seçim yapılabilir)</string>
+    <string name="child_lock_confirm_apps">Seçimi kaydet</string>
+    <string name="child_lock_preview">Soruları dene</string>
+    <string name="child_lock_permission">İzleme zamanlayıcısı hizmeti</string>
+    <string name="child_lock_disable">Çocuk modunu kapat</string>
+    <string name="child_lock_enable">Çocuk modunu aç</string>
+    <string name="child_lock_preview_answer">Doğru yanıt · %1$s</string>
+    <string name="child_lock_preview_next">Sonraki soru</string>
+    <string name="child_lock_create_pin">Ebeveyn PIN’i oluştur</string>
+    <string name="child_lock_pin_length">4–8 rakam girin</string>
+    <string name="child_lock_pin_incorrect">PIN hatalı</string>
+    <string name="child_lock_service_description">İzleme süresini ölçmek ve soru göstermek için seçilen uygulamanın ön planda olduğunu algılar.</string>
+    <string name="child_lock_picture">Resme uyan kelimeyi seç</string>
+    <string name="child_lock_retry_line">Çok yaklaştın. Başka bir yanıt dene.</string>
+    <string name="child_lock_rest_line">Bir nefes al. Soru bekleyebilir.</string>
+    <string name="child_lock_difficulty">Soru zorluğu</string>
+    <string name="child_lock_new_pin">Yeni ebeveyn PIN’i (4–8 rakam)</string>
+    <string name="child_lock_enter_pin">Ebeveyn PIN’ini girin</string>
+    <string name="child_lock_confirm_pin">PIN’i tekrar girin</string>
+    <string name="child_lock_pin_mismatch">PIN’ler eşleşmiyor</string>
+    <string name="child_lock_brand">GenTV  /  Çocuk modu</string>
+    <string name="child_lock_parent_settings">Ebeveyn ayarları</string>
+    <string name="child_lock_settings_heading">Çocuk modu ayarları</string>
+    <string name="child_lock_settings_intro">Soru türünü, sınıfı ve izleme aralığını seçip bir soru deneyin.</string>
+    <string name="child_lock_grade_short">%1$d. sınıf</string>
+    <string name="child_lock_shared_grade_hint">Matematik ve kelime bilgisi aynı sınıf düzeyini kullanır.</string>
+    <string name="child_lock_preview_heading">Bir soru dene.\nSonra izlemeye devam.</string>
+    <string name="child_lock_preview_note">Önizleme izlemeyi kilitlemez.</string>
+    <string name="child_lock_settings_summary">%1$s · %2$d. sınıf · Her %3$s</string>
+    <string name="child_lock_remote_hint">Yön tuşları: gezin · OK: seç · Geri: dön</string>
+    <string name="child_lock_pin_setup_title">Ebeveyn parolası belirle</string>
+    <string name="child_lock_pin_setup_hint">Çocuk modu ayarlarını açmak için bu parola gerekir.</string>
+    <string name="child_lock_pin_verify_hint">Çocuk modu ayarlarını açmak için parolanızı doğrulayın.</string>
+    <string name="child_lock_pin_save">Parolayı kaydet ve gir</string>
+    <string name="child_lock_pin_verify">Doğrula ve gir</string>
+    <string name="child_lock_app_count">%1$d uygulama seçildi</string>
+    <string name="child_lock_app_uninstalled">%1$s · Kaldırıldı, denetim listesinde</string>
+    <string name="child_lock_select_app">En az bir uygulama seçin.</string>
+    <string name="child_lock_service_required">Çocuk modu açık. İzleme zamanlayıcısı için GenTV çocuk modu erişilebilirlik hizmeti gerekir. Sorular görünmüyorsa hizmeti sistem ayarlarından açın.</string>
+    <string name="child_lock_draft_preview">Kelime sorusu taslakları eğitim incelemesi bekliyor ve yalnızca önizlemede gösterilir.</string>
+    <string name="child_lock_grade_reference">Çin’deki ilkokul 1–6. sınıfları yalnızca zorluk düzeyi için ölçüttür. Gerekirse daha alt bir sınıf deneyin.</string>
+    <string name="child_lock_grade_scope">Matematik: %1$s · İngilizce: %2$s</string>
+    <string name="child_lock_preview_review">İngilizce önizlemesinde incelenmemiş taslaklar var. Zorunlu sorular onaylı ya da özgün soru havuzundan seçilir.</string>
+    <string name="child_lock_preview_close">Ayarlara dön</string>
+    <string name="child_lock_settings_unavailable">Sistem ayarları açılamadı. GenTV çocuk modu erişilebilirlik hizmetini TV ayarlarından açın.</string>
+    <string name="child_service_disconnected">Zamanlayıcı hizmeti bağlı değil · otomatik sorular kullanılamıyor</string>
+    <string name="child_service_active">İzleme zamanlayıcısı koruması etkin</string>
+    <string name="child_service_ready">Zamanlayıcı hizmeti hazır · başlamak için çocuk modunu açın</string>
+    <string name="child_service_system">Sistem erişilebilirlik ayarlarını aç</string>
+    <string name="child_adb_title">Yerel ADB ile etkinleştir</string>
+    <string name="child_adb_help">Önce TV ayarlarından ağ üzerinden ADB hata ayıklamayı açın. Bağlantı yalnızca bu TV’ye kurulur ve diğer hizmetlere dokunmadan GenTV çocuk zamanlayıcısının erişilebilirlik hizmetini açar. Sistemin bildirdiği bağlantı noktasını kullanın veya TV’de gösterilen gerçek ADB ağ bağlantı noktasını girin. Sistem yetkilendirme isteğini onaylayın. Sonrasında hata ayıklamayı kapatabilirsiniz. Bu yöntem yalnızca eski ağ ADB bağlantısını destekler. Kablosuz eşleştirme desteklenmez.</string>
+    <string name="child_adb_port">Gerçek ADB ağ bağlantı noktası (1–65535)</string>
+    <string name="child_adb_connect">Bağlan ve zamanlayıcı hizmetini aç</string>
+    <string name="child_adb_waiting">Yerel bağlantı kuruluyor · TV’de hata ayıklamaya izin verin (en çok 90 saniye)</string>
+    <string name="child_adb_success">Çocuk zamanlayıcısı bağlandı. İzleme testine hazır.</string>
+    <string name="child_adb_restored">Hizmet bağlanamadı. Önceki erişilebilirlik ayarları geri yüklendi.</string>
+    <string name="child_adb_failed">Yerel ADB ile etkinleştirme tamamlanamadı. Ağ hata ayıklamasını, kullanılan bağlantı noktasını ve sistem iznini kontrol edin veya sistem erişilebilirlik ayarlarını kullanın. Koruma için hizmetin bağlı olması gerekir.</string>
+    <string name="child_adb_button_enable">Zamanlayıcı hizmetini aç</string>
+    <string name="child_adb_button_working">Etkinleştiriliyor…</string>
+    <string name="child_adb_button_enabled">Zamanlayıcı hizmeti açık</string>
+    <string name="child_adb_inline_help">Bu işlem yerel ADB üzerinden bağlanıp çocuk zamanlayıcısının erişilebilirlik hizmetini açar. Önce ağ hata ayıklamasını açın ve sistem isteğini onaylayın. Sonrasında hata ayıklamayı kapatabilirsiniz.</string>
+    <string name="child_adb_retry">Yeniden dene</string>
+    <string name="child_adb_port_edit">Bağlantı noktasını gir</string>
+</resources>

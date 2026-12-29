@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Barnläge</string>
+    <string-array name="child_lock_math_scope">
+        <item>Upp till 20, tal som saknas</item>
+        <item>Upp till 100, multiplikationstabeller</item>
+        <item>Större tal, parenteser</item>
+        <item>Räkning med flersiffriga tal, decimaltal</item>
+        <item>Decimaltal, addition av bråk</item>
+        <item>Bråk, procent</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Ord med bilder, vardagsföremål</item>
+        <item>Ord med bilder, färger och mat</item>
+        <item>Tid, väder, handlingar</item>
+        <item>Platser, vardagliga beskrivningar</item>
+        <item>Ordens betydelse, korta sammanhang</item>
+        <item>Abstrakta ord, uttryck och sammanhang</item>
+    </string-array>
+    <string name="child_lock_rest">Paus · %1$d sekunder kvar</string>
+    <string name="child_lock_question">Svara för att fortsätta · %1$d + 1 = ?</string>
+    <string name="child_lock_teacher_line">En snabb fråga. Sedan kan du titta vidare.</string>
+    <string name="child_lock_choose">Välj ett svar</string>
+    <string name="child_lock_parent">Föräldraåtkomst</string>
+    <string name="child_lock_mode">Frågetyper</string>
+    <string name="child_lock_math">Matematik</string>
+    <string name="child_lock_words">Engelska ord</string>
+    <string name="child_lock_mixed">Blandat</string>
+    <string name="child_lock_grade">Årskurs %1$d</string>
+    <string name="child_lock_minutes">%1$d min</string>
+    <string name="child_lock_interval">Tid mellan frågor</string>
+    <string name="child_lock_player">Hanterad app · %1$s</string>
+    <string name="child_lock_player_none">Inget valt</string>
+    <string name="child_lock_pick_player">Välj en eller flera appar att hantera</string>
+    <string name="child_lock_confirm_apps">Spara urval</string>
+    <string name="child_lock_preview">Prova frågorna</string>
+    <string name="child_lock_permission">Tjänst för visningstid</string>
+    <string name="child_lock_disable">Stäng av barnläget</string>
+    <string name="child_lock_enable">Slå på barnläget</string>
+    <string name="child_lock_preview_answer">Rätt svar · %1$s</string>
+    <string name="child_lock_preview_next">Nästa fråga</string>
+    <string name="child_lock_create_pin">Skapa en föräldra-PIN</string>
+    <string name="child_lock_pin_length">Ange 4–8 siffror</string>
+    <string name="child_lock_pin_incorrect">Fel PIN-kod</string>
+    <string name="child_lock_service_description">Mäter visningstiden när den valda appen är aktiv och visar frågor.</string>
+    <string name="child_lock_picture">Vilket ord passar till bilden?</string>
+    <string name="child_lock_retry_line">Nära! Prova ett annat svar.</string>
+    <string name="child_lock_rest_line">Ta en paus. Frågan kan vänta.</string>
+    <string name="child_lock_difficulty">Svårighetsgrad</string>
+    <string name="child_lock_new_pin">Ny föräldra-PIN (4–8 siffror)</string>
+    <string name="child_lock_enter_pin">Ange föräldra-PIN</string>
+    <string name="child_lock_confirm_pin">Ange PIN-koden igen</string>
+    <string name="child_lock_pin_mismatch">PIN-koderna stämmer inte överens</string>
+    <string name="child_lock_brand">GenTV  /  Barnläge</string>
+    <string name="child_lock_parent_settings">Föräldrainställningar</string>
+    <string name="child_lock_settings_heading">Inställningar för barnläge</string>
+    <string name="child_lock_settings_intro">Välj frågetyp, årskurs och intervall. Prova sedan en fråga.</string>
+    <string name="child_lock_grade_short">Årskurs %1$d</string>
+    <string name="child_lock_shared_grade_hint">Matematik och engelska använder samma årskurs.</string>
+    <string name="child_lock_preview_heading">Prova en fråga.\nSedan tillbaka till tv:n.</string>
+    <string name="child_lock_preview_note">Visningen spärras inte när du provar en fråga.</string>
+    <string name="child_lock_settings_summary">%1$s · Årskurs %2$d · Intervall: %3$s</string>
+    <string name="child_lock_remote_hint">Piltangenter för att flytta · OK för att välja · Tillbaka för att gå tillbaka</string>
+    <string name="child_lock_pin_setup_title">Ange ett föräldralösenord</string>
+    <string name="child_lock_pin_setup_hint">Lösenordet krävs för att öppna inställningarna för barnläget.</string>
+    <string name="child_lock_pin_verify_hint">Bekräfta lösenordet för att öppna inställningarna för barnläget.</string>
+    <string name="child_lock_pin_save">Spara lösenordet och fortsätt</string>
+    <string name="child_lock_pin_verify">Bekräfta och fortsätt</string>
+    <string name="child_lock_app_count">%1$d appar valda</string>
+    <string name="child_lock_app_uninstalled">%1$s · Avinstallerad, hanteras fortfarande</string>
+    <string name="child_lock_select_app">Välj minst en app.</string>
+    <string name="child_lock_service_required">Barnläget är på. Visningstiden kräver GenTV:s tillgänglighetstjänst för barnläget. Slå på den i systeminställningarna om inga frågor visas.</string>
+    <string name="child_lock_draft_preview">Förhandsfrågorna om ord väntar på pedagogisk granskning. De används bara när du provar frågor.</string>
+    <string name="child_lock_grade_reference">Årskurs 1–6 i den kinesiska grundskolan anger ungefärlig svårighetsgrad. Frågorna följer ingen garanterad läroplan. Prova en lägre årskurs vid behov.</string>
+    <string name="child_lock_grade_scope">Matematik: %1$s · Engelska: %2$s</string>
+    <string name="child_lock_preview_review">När du provar engelska kan ogranskade frågor visas. Under visning används den godkända eller ursprungliga frågebanken.</string>
+    <string name="child_lock_preview_close">Tillbaka till inställningarna</string>
+    <string name="child_lock_settings_unavailable">Det gick inte att öppna systeminställningarna. Aktivera tillgänglighetstjänsten för GenTV:s barnläge i tv-inställningarna.</string>
+    <string name="child_service_disconnected">Tidstjänsten är frånkopplad · automatiska frågor är inte tillgängliga</string>
+    <string name="child_service_active">Skyddet för visningstid är aktivt</string>
+    <string name="child_service_ready">Tidstjänsten är redo · slå på barnläget</string>
+    <string name="child_service_system">Öppna systemets tillgänglighetsinställningar</string>
+    <string name="child_adb_title">Aktivera via lokal ADB</string>
+    <string name="child_adb_help">Slå först på ADB-felsökning via nätverket i tv-inställningarna. Anslutningen går bara till den här tv:n och aktiverar GenTV:s tillgänglighetstjänst för visningstid. Övriga tjänster behålls. Använd porten som systemet anger eller ange nätverksporten för ADB som visas på tv:n. Godkänn systemets begäran. Du kan sedan stänga av felsökningen. Metoden stöder äldre ADB över nätverket utan trådlös parkoppling.</string>
+    <string name="child_adb_port">Aktuell nätverksport för ADB (1–65535)</string>
+    <string name="child_adb_connect">Anslut och aktivera tidstjänsten</string>
+    <string name="child_adb_waiting">Ansluter lokalt · tillåt felsökning på tv:n (upp till 90 sekunder)</string>
+    <string name="child_adb_success">Tidstjänsten är ansluten. Du kan testa visningstiden.</string>
+    <string name="child_adb_restored">Tjänsten kunde inte ansluta. Tidigare tillgänglighetsinställningar har återställts.</string>
+    <string name="child_adb_failed">Aktivering via lokal ADB misslyckades. Kontrollera nätverksfelsökning, porten och systemets godkännande eller använd tillgänglighetsinställningarna. Skyddet kräver att tjänsten är ansluten.</string>
+    <string name="child_adb_button_enable">Aktivera tidstjänsten</string>
+    <string name="child_adb_button_working">Aktiverar…</string>
+    <string name="child_adb_button_enabled">Tidstjänsten är aktiverad</string>
+    <string name="child_adb_inline_help">Detta ansluter via lokal ADB och aktiverar tillgänglighetstjänsten för visningstid. Aktivera först nätverksfelsökning och godkänn systemets begäran. Sedan kan du stänga av felsökningen.</string>
+    <string name="child_adb_retry">Försök igen</string>
+    <string name="child_adb_port_edit">Ange port</string>
+</resources>

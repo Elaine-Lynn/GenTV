@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">وضع الأطفال</string>
+    <string-array name="child_lock_math_scope">
+        <item>حتى 20، أعداد ناقصة</item>
+        <item>حتى 100، جداول الضرب</item>
+        <item>أعداد أكبر، أقواس</item>
+        <item>حساب بأعداد متعددة الخانات، أعداد عشرية</item>
+        <item>أعداد عشرية، جمع الكسور</item>
+        <item>كسور، نسب مئوية</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>كلمات مصوّرة، أشياء يومية</item>
+        <item>كلمات مصوّرة، ألوان وطعام</item>
+        <item>الوقت، الطقس، الأفعال</item>
+        <item>أماكن، أوصاف يومية</item>
+        <item>معاني الكلمات، سياقات قصيرة</item>
+        <item>كلمات مجردة، عبارات وسياقات</item>
+    </string-array>
+
+    <string name="child_lock_rest">وقت الاستراحة · تبقّى %1$d ثانية</string>
+    <string name="child_lock_question">أجب لمواصلة المشاهدة · %1$d + 1 = ؟</string>
+    <string name="child_lock_teacher_line">سؤال سريع، ثم نعود إلى المشاهدة.</string>
+    <string name="child_lock_choose">اختر إجابة واحدة</string>
+    <string name="child_lock_parent">دخول الوالدين</string>
+    <string name="child_lock_mode">أنواع الأسئلة</string>
+    <string name="child_lock_math">الرياضيات</string>
+    <string name="child_lock_words">مفردات الإنجليزية</string>
+    <string name="child_lock_mixed">مختلطة</string>
+    <string name="child_lock_grade">الصف %1$d</string>
+    <string name="child_lock_minutes">%1$d دقيقة</string>
+    <string name="child_lock_interval">الفاصل بين الأسئلة</string>
+    <string name="child_lock_player">التطبيق الخاضع للإشراف · %1$s</string>
+    <string name="child_lock_player_none">لم يُختر أي تطبيق</string>
+    <string name="child_lock_pick_player">اختر التطبيقات للإشراف عليها (يمكن اختيار أكثر من تطبيق)</string>
+    <string name="child_lock_confirm_apps">حفظ الاختيار</string>
+    <string name="child_lock_preview">تجربة الأسئلة</string>
+    <string name="child_lock_permission">خدمة مؤقّت المشاهدة</string>
+    <string name="child_lock_disable">إيقاف وضع الأطفال</string>
+    <string name="child_lock_enable">تشغيل وضع الأطفال</string>
+    <string name="child_lock_preview_answer">الإجابة الصحيحة · %1$s</string>
+    <string name="child_lock_preview_next">السؤال التالي</string>
+    <string name="child_lock_create_pin">إنشاء رمز PIN للوالدين</string>
+    <string name="child_lock_pin_length">أدخل 4–8 أرقام</string>
+    <string name="child_lock_pin_incorrect">رمز PIN غير صحيح</string>
+    <string name="child_lock_service_description">ترصد التطبيق المحدد عندما يكون مفتوحًا لحساب وقت المشاهدة وعرض الأسئلة.</string>
+    <string name="child_lock_picture">اختر الكلمة المطابقة للصورة</string>
+    <string name="child_lock_retry_line">كدت تصيب. جرّب إجابة أخرى.</string>
+    <string name="child_lock_rest_line">خذ نفسًا. السؤال يمكنه الانتظار.</string>
+    <string name="child_lock_difficulty">صعوبة الأسئلة</string>
+    <string name="child_lock_new_pin">رمز PIN جديد للوالدين (4–8 أرقام)</string>
+    <string name="child_lock_enter_pin">أدخل رمز PIN للوالدين</string>
+    <string name="child_lock_confirm_pin">أدخل رمز PIN مرة أخرى</string>
+    <string name="child_lock_pin_mismatch">رمزا PIN غير متطابقين</string>
+    <string name="child_lock_brand">GenTV  /  وضع الأطفال</string>
+    <string name="child_lock_parent_settings">إعدادات الوالدين</string>
+    <string name="child_lock_settings_heading">إعدادات وضع الأطفال</string>
+    <string name="child_lock_settings_intro">حدّد نوع الأسئلة والصف والفاصل الزمني، ثم جرّب سؤالًا.</string>
+    <string name="child_lock_grade_short">الصف %1$d</string>
+    <string name="child_lock_shared_grade_hint">يُستخدم الصف نفسه للرياضيات والمفردات.</string>
+    <string name="child_lock_preview_heading">جرّب سؤالًا.\nثم نعود إلى المشاهدة.</string>
+    <string name="child_lock_preview_note">تجربة الأسئلة لا توقف المشاهدة.</string>
+    <string name="child_lock_settings_summary">%1$s · الصف %2$d · كل %3$s</string>
+    <string name="child_lock_remote_hint">أسهم للتنقل · OK للاختيار · رجوع للعودة</string>
+    <string name="child_lock_pin_setup_title">تعيين كلمة مرور للوالدين</string>
+    <string name="child_lock_pin_setup_hint">ستحتاج إلى كلمة المرور هذه لفتح إعدادات وضع الأطفال.</string>
+    <string name="child_lock_pin_verify_hint">أكّد كلمة المرور لفتح إعدادات وضع الأطفال.</string>
+    <string name="child_lock_pin_save">حفظ كلمة المرور والدخول</string>
+    <string name="child_lock_pin_verify">التحقق والدخول</string>
+    <string name="child_lock_app_count">التطبيقات المحددة: %1$d</string>
+    <string name="child_lock_app_uninstalled">%1$s · أُزيل لكنه ما زال خاضعًا للإشراف</string>
+    <string name="child_lock_select_app">اختر تطبيقًا واحدًا على الأقل.</string>
+    <string name="child_lock_service_required">وضع الأطفال قيد التشغيل. يحتاج مؤقّت المشاهدة إلى خدمة تسهيل الاستخدام لوضع الأطفال في GenTV. فعّلها في إعدادات النظام إذا لم تظهر الأسئلة.</string>
+    <string name="child_lock_draft_preview">معاينة مسودات المفردات: بانتظار مراجعة تربوية، ولن تُطرح كأسئلة إلزامية.</string>
+    <string name="child_lock_grade_reference">الصفوف 1–6 في مدارس الصين الابتدائية مرجع للصعوبة فقط. جرّب صفًا أدنى عند الحاجة.</string>
+    <string name="child_lock_grade_scope">الرياضيات: %1$s · الإنجليزية: %2$s</string>
+    <string name="child_lock_preview_review">تتضمن معاينة الإنجليزية مسودات لم تُراجع. تُطرح الأسئلة الإلزامية من المجموعة المعتمدة أو الأصلية.</string>
+    <string name="child_lock_preview_close">العودة إلى الإعدادات</string>
+    <string name="child_lock_settings_unavailable">تعذّر فتح إعدادات النظام. فعّل خدمة تسهيل الاستخدام لوضع الأطفال في GenTV من إعدادات التلفاز.</string>
+    <string name="child_service_disconnected">خدمة المؤقّت غير متصلة · لا يمكن طرح الأسئلة تلقائيًا</string>
+    <string name="child_service_active">الحماية بمؤقّت المشاهدة مفعّلة</string>
+    <string name="child_service_ready">خدمة المؤقّت جاهزة · شغّل وضع الأطفال للبدء</string>
+    <string name="child_service_system">فتح إعدادات تسهيل الاستخدام في النظام</string>
+    <string name="child_adb_title">التفعيل عبر ADB المحلي</string>
+    <string name="child_adb_help">فعّل أولًا تصحيح أخطاء ADB عبر الشبكة من إعدادات التلفاز. سيتم الاتصال بهذا التلفاز فقط لتفعيل خدمة تسهيل الاستخدام لمؤقّت الأطفال في GenTV مع إبقاء الخدمات الأخرى كما هي. استخدم المنفذ الذي يحدده النظام أو أدخل منفذ ADB الفعلي الظاهر على التلفاز. وافق على طلب الإذن، ثم يمكنك إيقاف التصحيح. تدعم هذه الطريقة ADB التقليدي عبر الشبكة فقط، دون الاقتران اللاسلكي.</string>
+    <string name="child_adb_port">منفذ ADB الفعلي عبر الشبكة (1–65535)</string>
+    <string name="child_adb_connect">الاتصال وتفعيل خدمة المؤقّت</string>
+    <string name="child_adb_waiting">جارٍ الاتصال محليًا · اسمح بتصحيح الأخطاء على التلفاز (حتى 90 ثانية)</string>
+    <string name="child_adb_success">اتصلت خدمة مؤقّت الأطفال. يمكنك الآن تجربة المشاهدة.</string>
+    <string name="child_adb_restored">لم تتصل الخدمة. استُعيدت إعدادات تسهيل الاستخدام السابقة.</string>
+    <string name="child_adb_failed">لم يكتمل التفعيل عبر ADB المحلي. تحقّق من تصحيح الأخطاء عبر الشبكة والمنفذ الفعلي وإذن النظام، أو استخدم إعدادات تسهيل الاستخدام. تعمل الحماية عند اتصال الخدمة.</string>
+    <string name="child_adb_button_enable">تفعيل خدمة المؤقّت</string>
+    <string name="child_adb_button_working">جارٍ التفعيل…</string>
+    <string name="child_adb_button_enabled">خدمة المؤقّت مفعّلة</string>
+    <string name="child_adb_inline_help">يتصل التفعيل عبر ADB المحلي ويشغّل خدمة تسهيل الاستخدام لمؤقّت الأطفال. شغّل تصحيح الأخطاء عبر الشبكة أولًا ووافق على طلب النظام. يمكنك إيقاف التصحيح بعد ذلك.</string>
+    <string name="child_adb_retry">إعادة المحاولة</string>
+    <string name="child_adb_port_edit">إدخال المنفذ</string>
+</resources>

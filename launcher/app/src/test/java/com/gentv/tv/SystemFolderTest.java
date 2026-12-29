@@ -1,5 +1,7 @@
 package com.gentv.tv;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -63,8 +65,8 @@ public class SystemFolderTest {
         assertTrue(read.placed);
         assertTrue(read.smart);
         assertFalse(read.off);
-        assertEquals(List.of(APP), List.copyOf(read.out));
-        assertEquals(List.of(OTHER), List.copyOf(read.in));
+        assertEquals(Collections.singletonList(APP), new ArrayList<>(read.out));
+        assertEquals(Collections.singletonList(OTHER), new ArrayList<>(read.in));
     }
 
     @Test public void anOlderOrBrokenStateReadsAsTheDefaults() throws Exception {
@@ -74,7 +76,7 @@ public class SystemFolderTest {
                 .put("out", new JSONArray().put("not a component").put(APP).put(7))
                 .put("in", new JSONArray().put(APP)));
         SystemFolder.Choices read = SystemFolder.Choices.of(broken);
-        assertEquals(List.of(APP), List.copyOf(read.out));
+        assertEquals(Collections.singletonList(APP), new ArrayList<>(read.out));
         // An app in both reads as on Home, never as both.
         assertTrue(read.in.isEmpty());
         assertTrue(SystemFolder.Choices.of(null).out.isEmpty());

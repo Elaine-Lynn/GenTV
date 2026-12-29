@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">降低音量</string>
+    <string name="desktop_volume_up">提高音量</string>
+</resources>

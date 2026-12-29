@@ -1,3 +1,33 @@
 <resources>
     <string name="file_transfer_title">Slanje datoteka na TV</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Izbriši</string>
+    <string name="file_transfer_open">Otvori</string>
+    <string name="file_transfer_clear">Obriši sve</string>
+    <string name="file_transfer_subtitle">Telefon ili računar · Ista lokalna mreža</string>
+    <string name="file_transfer_connect">Skenirajte kôd ili otvorite ovu adresu u pregledaču</string>
+    <string name="file_transfer_waiting">Spremno za prijem</string>
+    <string name="file_transfer_receiving">Prijem datoteke %1$s</string>
+    <string name="file_transfer_received">Primljeno: %1$s</string>
+    <string name="file_transfer_interrupted">Prenos je prekinut. Pokušajte ponovo u pregledaču.</string>
+    <string name="file_transfer_files">Primljene datoteke</string>
+    <string name="file_transfer_empty">Ovde će se pojaviti vaše datoteke</string>
+    <string name="file_transfer_empty_hint">Izaberite datoteke na telefonu ili računaru. Izaberite primljenu datoteku da biste je otvorili na TV-u.</string>
+    <string name="file_transfer_location">Sačuvano u %1$s</string>
+    <string name="file_transfer_limit">Do %1$s po datoteci. Ostavite ovaj ekran otvoren tokom prenosa.</string>
+    <string name="file_transfer_retry">Poveži se ponovo</string>
+    <string name="file_transfer_back">Nazad</string>
+    <string name="file_transfer_no_network">Povežite televizor putem Wi-Fi mreže ili Etherneta i pokušajte ponovo.</string>
+    <string name="file_transfer_unavailable">Prijemnik se ne može pokrenuti. Proverite mrežu i skladište.</string>
+    <string name="file_transfer_open_failed">Nema aplikacije za otvaranje ove datoteke.</string>
+    <string name="file_transfer_install_permission">Dozvolite da GenTV instalira aplikacije i zatim ponovo izaberite APK.</string>
+    <string name="file_transfer_row_hint">Izaberite za otvaranje</string>
+    <string name="file_transfer_open_description">Otvori %1$s</string>
+    <string name="file_transfer_clear_confirm">Obrisati sve primljene datoteke iz skladišta TV-a? Ova radnja se ne može opozvati.</string>
+    <string name="file_transfer_cleared">Primljene datoteke su obrisane</string>
+    <string name="file_transfer_delete_description">Obriši %1$s</string>
+    <string name="file_transfer_delete_confirm">Obrisati „%1$s” iz skladišta TV-a? Ova radnja se ne može opozvati.</string>
+    <string name="file_transfer_deleted">Datoteka je obrisana</string>
+    <string name="file_transfer_delete_failed">Datoteka se ne može obrisati. Pokušajte ponovo.</string>
+    <string name="file_transfer_delete_installing">Sačekajte da se instalacija APK-a završi pre brisanja datoteke.</string>
 </resources>

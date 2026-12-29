@@ -1,3 +1,33 @@
 <resources>
     <string name="file_transfer_title">Wyślij pliki do telewizora</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Usuń</string>
+    <string name="file_transfer_open">Otwórz</string>
+    <string name="file_transfer_clear">Wyczyść</string>
+    <string name="file_transfer_subtitle">Telefon lub komputer · ta sama sieć lokalna</string>
+    <string name="file_transfer_connect">Zeskanuj kod lub otwórz ten adres w przeglądarce</string>
+    <string name="file_transfer_waiting">Gotowe do odbioru</string>
+    <string name="file_transfer_receiving">Odbieranie %1$s</string>
+    <string name="file_transfer_received">Odebrano: %1$s</string>
+    <string name="file_transfer_interrupted">Przesyłanie przerwano. Spróbuj ponownie w przeglądarce.</string>
+    <string name="file_transfer_files">Odebrane pliki</string>
+    <string name="file_transfer_empty">Tutaj pojawią się Twoje pliki</string>
+    <string name="file_transfer_empty_hint">Wybierz pliki na telefonie lub komputerze. Wybierz odebrany plik, aby otworzyć go na TV.</string>
+    <string name="file_transfer_location">Zapisano w %1$s</string>
+    <string name="file_transfer_limit">Do %1$s na plik. Pozostaw ten ekran otwarty podczas przesyłania.</string>
+    <string name="file_transfer_retry">Połącz ponownie</string>
+    <string name="file_transfer_back">Wstecz</string>
+    <string name="file_transfer_no_network">Podłącz TV do Wi-Fi lub Ethernetu i spróbuj ponownie.</string>
+    <string name="file_transfer_unavailable">Nie udało się uruchomić odbioru plików. Sprawdź sieć i pamięć urządzenia.</string>
+    <string name="file_transfer_open_failed">Brak aplikacji do otwarcia tego pliku.</string>
+    <string name="file_transfer_install_permission">Zezwól GenTV na instalowanie aplikacji i wybierz ponownie plik APK.</string>
+    <string name="file_transfer_row_hint">Wybierz, aby otworzyć</string>
+    <string name="file_transfer_open_description">Otwórz %1$s</string>
+    <string name="file_transfer_clear_confirm">Usunąć wszystkie odebrane pliki z pamięci TV? Tej operacji nie można cofnąć.</string>
+    <string name="file_transfer_cleared">Usunięto odebrane pliki</string>
+    <string name="file_transfer_delete_description">Usuń %1$s</string>
+    <string name="file_transfer_delete_confirm">Usunąć „%1$s” z pamięci TV? Tej operacji nie można cofnąć.</string>
+    <string name="file_transfer_deleted">Usunięto plik</string>
+    <string name="file_transfer_delete_failed">Nie udało się usunąć pliku. Spróbuj ponownie.</string>
+    <string name="file_transfer_delete_installing">Zaczekaj na zakończenie instalacji tego APK, zanim usuniesz plik.</string>
 </resources>

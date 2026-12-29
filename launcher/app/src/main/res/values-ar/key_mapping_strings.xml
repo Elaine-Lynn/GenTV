@@ -1,4 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">تعيين الأزرار</string>
+    <string name="key_mapping_steps_hint">خصّص أزرار جهاز التحكم في 3 خطوات</string>
+    <string name="key_mapping_device_service">الجهاز والخدمة</string>
+    <string name="key_mapping_rules">قواعد تعيين الأزرار</string>
+    <string name="key_mapping_count">الأزرار المعيّنة: %1$d</string>
+    <string name="key_mapping_profile_label">ملف تعريف الطراز</string>
+    <string name="key_mapping_profile_ready">جاهز</string>
+    <string name="key_mapping_switch_model">تغيير الطراز</string>
+    <string name="key_mapping_access_service">خدمة أزرار تسهيل الاستخدام</string>
+    <string name="key_mapping_status_on">الخدمة مفعّلة</string>
+    <string name="key_mapping_status_off">الخدمة متوقفة</string>
+    <string name="key_mapping_status_setup">تفعيل</string>
+    <string name="settings_key_global_label">اعتراض زر الإعدادات في التطبيقات الأخرى</string>
+    <string name="settings_key_name">زر الإعدادات</string>
+    <string name="key_mapping_add">إضافة تعيين زر</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
+    <string name="key_mapping_button_to_app">%1$s → %2$s</string>
+    <string name="key_mapping_enable_service">فتح إعدادات تسهيل الاستخدام</string>
+
+    <string name="key_mapping_model">هذا التلفاز: %1$s</string>
+    <string name="key_mapping_profile">ملف الطراز: %1$s</string>
+    <string name="key_mapping_choose_model">اختر ملف طراز</string>
+    <string name="key_mapping_detected">الطراز المكتشف (%1$s)</string>
+    <string name="key_mapping_tcl_c655">TCL C655 (إعداد يدوي، غير متحقّق منه)</string>
+    <string name="key_mapping_custom">أدخل طرازًا آخر</string>
+    <string name="key_mapping_custom_hint">اسم الطراز</string>
+    <string name="key_mapping_profile_note">يحتفظ كل ملف بقائمة أزرار مختلفة على هذا التلفاز. اختيار طراز جاهز لا يضمن وصول ضغطات أزرار جهاز التحكم إلى Android.</string>
+    <string name="key_mapping_intro">اختر ملف طراز، واضغط زرًا في جهاز التحكم، ثم اختر التطبيق الذي سيفتحه. يسري التعيين على هذا التلفاز فقط.</string>
+    <string name="key_mapping_service_off">فعّل خدمة أزرار GenTV في إعدادات تسهيل الاستخدام لتشغيل الأزرار المعيّنة خارج GenTV.</string>
+    <string name="key_mapping_service_on">خدمة أزرار GenTV مفعّلة. قد يحتفظ التلفاز ببعض أزرار الشركة المصنّعة.</string>
+    <string name="key_mapping_empty">لا توجد تعيينات مخصّصة للأزرار بعد</string>
+    <string name="key_mapping_capture_title">اضغط زرًا في جهاز التحكم</string>
+    <string name="key_mapping_capture_hint">اضغط الزر المطلوب خلال دقيقة واحدة. أزرار الرجوع والرئيسية والطاقة والصوت والتنقل محمية.</string>
+    <string name="key_mapping_capture_timeout">لم تُرصد أي ضغطة. قد يعترض التلفاز هذا الزر قبل أن يمرّره Android إلى GenTV.</string>
+    <string name="key_mapping_choose_app">اختر التطبيق المطلوب فتحه</string>
+    <string name="key_mapping_no_apps">لم يُعثر على تطبيقات يمكن فتحها.</string>
+    <string name="key_mapping_saved">تم تعيين الزر لفتح %1$s</string>
+    <string name="key_mapping_save_failed">تعذّر حفظ تعيين الزر.</string>
+    <string name="key_mapping_limit">يمكنك حفظ ما يصل إلى 16 زرًا.</string>
+    <string name="key_mapping_change">تغيير التطبيق</string>
+    <string name="key_mapping_delete">إزالة التعيين</string>
+    <string name="key_mapping_removed">أُزيل تعيين الزر</string>
+    <string name="key_mapping_hint">OK للتعديل · رجوع للعودة</string>
+    <string name="key_mapping_step_one">الخطوة 1</string>
+    <string name="key_mapping_step_two">الخطوة 2</string>
+    <string name="key_mapping_step_three">الخطوة 3</string>
+    <string name="key_mapping_service_step">تفعيل خدمة الأزرار</string>
+    <string name="key_mapping_service_enabled">خدمة الأزرار مفعّلة</string>
 </resources>

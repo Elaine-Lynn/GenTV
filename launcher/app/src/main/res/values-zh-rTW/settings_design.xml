@@ -1,1 +1,19 @@
-<resources><string name="settings_design_hint">讓常用應用各就其位，調整效果即時預覽。</string><string name="settings_remote_hint">方向鍵移動 · 確認鍵選擇 · 返回鍵回到桌面</string></resources>
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_detail_with_title">%1$s：%2$s</string>
+    <string name="settings_on">開啟</string>
+    <string name="settings_off">關閉</string>
+    <string name="settings_count">%1$s 個</string>
+    <string name="settings_spacing_level">%1$s 檔</string>
+    <string name="settings_design_hint">讓常用應用各就其位，調整效果即時預覽。</string>
+    <string name="settings_shape_banner">橫幅</string>
+    <string name="settings_shape_square">圓角方形</string>
+    <string name="settings_shape_circle">圓形</string>
+    <string name="settings_animations">動態效果</string>
+    <string name="settings_system_folder">系統應用程式資料夾</string>
+    <string name="settings_other_entries">其他設定</string>
+    <string name="settings_auto_update_prompts">新版本彈窗提示</string>
+    <string name="settings_removed_apps">移除首頁的應用列表</string>
+    <string name="settings_summary_corners">" · 圓角 %1$s"</string>
+    <string name="settings_summary">目前設定：%1$s%2$s · 每列 %3$s · 間距 %4$s · Dock 不透明度 %5$s</string>
+</resources>

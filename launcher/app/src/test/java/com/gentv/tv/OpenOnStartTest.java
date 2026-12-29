@@ -1,10 +1,59 @@
 package com.gentv.tv;
 
+import android.view.KeyEvent;
+
 import org.junit.Test;
+
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class OpenOnStartTest {
+    @Test public void fixedHomeChoiceIsOutsideTheTwoColumnCatalogue() {
+        Map<String, String> apps = new LinkedHashMap<>();
+        apps.put("z.app", "Alpha");
+        apps.put("a.app", "Beta");
+        OpenOnStartDialog.PickerItems choices = new OpenOnStartDialog.PickerItems(apps, "a.app");
+        assertEquals(2, choices.count());
+        assertEquals("", choices.off.pkg);
+        assertFalse(choices.off.chosen);
+        assertEquals("z.app", choices.apps.get(0).pkg);
+        assertEquals("Beta", choices.currentLabel);
+        assertTrue(choices.apps.get(1).chosen);
+        assertEquals(1, choices.initialPosition);
+        assertFalse(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_UP, false));
+        assertTrue(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_DOWN, false));
+        assertTrue(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_LEFT, false));
+        assertTrue(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_RIGHT, true));
+        assertFalse(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_RIGHT, false));
+        assertTrue(choices.atBoundary(1, KeyEvent.KEYCODE_DPAD_RIGHT, false));
+    }
+
+    @Test public void pickerFallsBackToOffWhenTheSavedAppIsMissing() {
+        OpenOnStartDialog.PickerItems missing =
+                new OpenOnStartDialog.PickerItems(Collections.singletonMap("enabled", "Enabled"), "removed");
+        assertEquals(-1, missing.initialPosition);
+        assertNull(missing.currentLabel);
+        assertTrue(missing.off.chosen);
+        assertFalse(missing.apps.get(0).chosen);
+        assertFalse(missing.atBoundary(-1, KeyEvent.KEYCODE_DPAD_UP, false));
+        OpenOnStartDialog.PickerItems off = new OpenOnStartDialog.PickerItems(Collections.emptyMap(), "");
+        assertTrue(off.off.chosen);
+    }
+
+    @Test public void startupSelectionStaysPendingUntilTheCatalogCanValidateIt() {
+        OpenOnStartDialog.PickerItems pending = new OpenOnStartDialog.PickerItems(null, "saved.app");
+        assertTrue(pending.pending);
+        assertFalse(pending.off.chosen);
+        assertNull(pending.currentLabel);
+        assertEquals(-1, pending.initialPosition);
+    }
+
     private static final String SELF = "com.gentv.tv";
     private static final String YOUTUBE = "com.google.android.youtube.tv";
 

@@ -6,6 +6,11 @@
         <item name="android:windowAnimationStyle">@null</item>
     </style>
 
+    <style name="Theme.GenTV.GlassDialog" parent="android:Theme.Holo.Dialog">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+    </style>
+
     <!-- RebuildCurtain: translucent, so Home stays drawn behind it, and with no window animation either way. -->
     <style name="Theme.GenTV.Curtain" parent="android:Theme.Translucent.NoTitleBar.Fullscreen">
         <item name="android:windowAnimationStyle">@null</item>
@@ -68,7 +73,16 @@
         <item name="android:layout_marginEnd">10dp</item>
         <item name="android:gravity">center</item>
     </style>
-<style name="GenSettingsRow" parent="SettingsRow"><item name="android:layout_height">wrap_content</item><item name="android:minHeight">46dp</item><item name="android:paddingTop">10dp</item><item name="android:paddingBottom">10dp</item><item name="android:textSize">15sp</item><item name="android:background">@drawable/gentv_settings_choice</item><item name="android:defaultFocusHighlightEnabled" tools:targetApi="26">false</item></style>
-<style name="GenSettingsChoice" parent="GenSettingsRow"><item name="android:layout_width">0dp</item><item name="android:layout_weight">1</item><item name="android:layout_marginEnd">8dp</item><item name="android:gravity">center</item></style>
+    <style name="LauncherSettingRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:minHeight">46dp</item>
+        <item name="android:paddingStart">21dp</item>
+        <item name="android:paddingEnd">21dp</item>
+        <item name="android:focusable">true</item>
+        <item name="android:background">@drawable/gentv_settings_choice</item>
+        <item name="android:defaultFocusHighlightEnabled" tools:targetApi="26">false</item>
+    </style>
 <style name="GenWeatherColumnTitle"><item name="android:layout_width">match_parent</item><item name="android:layout_height">wrap_content</item><item name="android:paddingStart">8dp</item><item name="android:paddingTop">4dp</item><item name="android:paddingBottom">16dp</item><item name="android:textColor">#F2FFFFFF</item><item name="android:textSize">20sp</item><item name="android:fontFamily">@string/font_medium</item></style>
 </resources>

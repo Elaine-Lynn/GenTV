@@ -1,3 +1,14 @@
 <resources>
     <string name="file_transfer_title">Enviar arquivos para a TV</string>
+    <string name="file_transfer_delete">Excluir</string>
+    <string name="file_transfer_open">Abrir</string>
+    <string name="file_transfer_open_description">Abrir %1$s</string>
+    <string name="file_transfer_clear">Limpar</string>
+    <string name="file_transfer_clear_confirm">Excluir todos os arquivos recebidos da TV? Esta ação é irreversível.</string>
+    <string name="file_transfer_cleared">Arquivos recebidos excluídos</string>
+    <string name="file_transfer_delete_description">Excluir %1$s</string>
+    <string name="file_transfer_delete_confirm">Excluir “%1$s” da TV? Esta ação é irreversível.</string>
+    <string name="file_transfer_deleted">Arquivo excluído</string>
+    <string name="file_transfer_delete_failed">Não foi possível excluir o arquivo. Tente novamente.</string>
+    <string name="file_transfer_delete_installing">Aguarde a instalação deste APK antes de excluir o arquivo.</string>
 </resources>

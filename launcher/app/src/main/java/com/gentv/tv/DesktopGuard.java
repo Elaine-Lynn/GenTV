@@ -102,8 +102,10 @@ final class DesktopGuard {
     }
 
     static boolean homeKeyEnabled(Context context) {
-        return contains(Settings.Secure.getString(context.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
-                new ComponentName(context, HomeKeyService.class));
+        return homeKeyEnabled(context, HomeGuardConflict.enabledServices(context));
+    }
+    static boolean homeKeyEnabled(Context context, String enabledServices) {
+        return contains(enabledServices, new ComponentName(context, HomeKeyService.class));
     }
     static boolean revivalEnabled(Context context) {
         if (android.os.Build.VERSION.SDK_INT < 18) return false;

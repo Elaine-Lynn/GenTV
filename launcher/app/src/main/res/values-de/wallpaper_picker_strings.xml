@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">Statische Hintergründe</string>
+    <string name="wallpaper_motion_title">Animierte Hintergründe</string>
+    <string name="wallpaper_motion_teal">Türkise Gezeiten</string>
+    <string name="wallpaper_motion_indigo">Indigobogen</string>
+    <string name="wallpaper_motion_cat">Neugieriges Kätzchen</string>
+    <string name="wallpaper_motion_aquarium">Aquarium</string>
+</resources>

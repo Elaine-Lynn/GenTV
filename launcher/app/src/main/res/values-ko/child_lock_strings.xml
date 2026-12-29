@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">어린이 모드</string>
+    <string name="child_lock_minutes">%1$d분</string>
+    <string-array name="child_lock_math_scope">
+        <item>20까지의 수, 빈칸 채우기</item>
+        <item>100까지의 수, 구구단</item>
+        <item>큰 수, 괄호</item>
+        <item>여러 자리 수 계산, 소수</item>
+        <item>소수, 분수의 덧셈</item>
+        <item>분수, 백분율</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>그림 단어, 일상 물건</item>
+        <item>그림 단어, 색과 음식</item>
+        <item>시간, 날씨, 행동</item>
+        <item>장소, 일상 표현</item>
+        <item>단어 뜻, 짧은 문맥</item>
+        <item>추상어, 구와 문맥</item>
+    </string-array>
+    <string name="child_lock_rest">휴식 시간 · %1$d초 남음</string>
+    <string name="child_lock_question">계속하려면 답을 고르세요 · %1$d + 1 = ?</string>
+    <string name="child_lock_teacher_line">잠깐, 문제 하나만 풀고 다시 시청해요.</string>
+    <string name="child_lock_choose">정답을 하나 고르세요</string>
+    <string name="child_lock_parent">보호자 인증</string>
+    <string name="child_lock_mode">문제 유형</string>
+    <string name="child_lock_math">수학</string>
+    <string name="child_lock_words">영어 단어</string>
+    <string name="child_lock_mixed">혼합</string>
+    <string name="child_lock_grade">%1$d학년</string>
+    <string name="child_lock_interval">시청 간격</string>
+    <string name="child_lock_player">관리 대상 앱 · %1$s</string>
+    <string name="child_lock_player_none">선택 안 함</string>
+    <string name="child_lock_pick_player">관리할 앱 선택 (여러 개 선택 가능)</string>
+    <string name="child_lock_confirm_apps">선택 저장</string>
+    <string name="child_lock_preview">문제 미리 풀기</string>
+    <string name="child_lock_permission">시청 시간 타이머 서비스</string>
+    <string name="child_lock_disable">어린이 모드 끄기</string>
+    <string name="child_lock_enable">어린이 모드 켜기</string>
+    <string name="child_lock_preview_answer">정답 · %1$s</string>
+    <string name="child_lock_preview_next">다음 문제</string>
+    <string name="child_lock_create_pin">보호자 PIN 만들기</string>
+    <string name="child_lock_pin_length">숫자 4~8자리를 입력하세요</string>
+    <string name="child_lock_pin_incorrect">PIN이 올바르지 않습니다</string>
+    <string name="child_lock_service_description">선택한 앱이 화면에 표시되는 시간을 재고 문제를 표시합니다.</string>
+    <string name="child_lock_picture">그림에 맞는 단어를 고르세요</string>
+    <string name="child_lock_retry_line">거의 맞았어요. 다른 답을 골라 보세요.</string>
+    <string name="child_lock_rest_line">잠깐 쉬어요. 문제는 나중에 풀어도 돼요.</string>
+    <string name="child_lock_difficulty">문제 난이도</string>
+    <string name="child_lock_new_pin">새 보호자 PIN (숫자 4~8자리)</string>
+    <string name="child_lock_enter_pin">보호자 PIN 입력</string>
+    <string name="child_lock_confirm_pin">PIN을 다시 입력하세요</string>
+    <string name="child_lock_pin_mismatch">PIN이 일치하지 않습니다</string>
+    <string name="child_lock_brand">GenTV / 어린이 모드</string>
+    <string name="child_lock_parent_settings">보호자 설정</string>
+    <string name="child_lock_settings_heading">어린이 모드 설정</string>
+    <string name="child_lock_settings_intro">문제 유형, 학년, 시청 간격을 선택한 다음 문제를 풀어 보세요.</string>
+    <string name="child_lock_grade_short">%1$d학년</string>
+    <string name="child_lock_shared_grade_hint">수학과 영어 단어에 같은 학년을 적용합니다.</string>
+    <string name="child_lock_preview_heading">문제 하나를 풀어 보세요.\n그다음 TV로 돌아가요.</string>
+    <string name="child_lock_preview_note">미리 풀기에서는 시청을 차단하지 않습니다.</string>
+    <string name="child_lock_settings_summary">%1$s · %2$d학년 · %3$s마다</string>
+    <string name="child_lock_remote_hint">방향 버튼으로 이동 · OK로 선택 · 뒤로 버튼으로 돌아가기</string>
+    <string name="child_lock_pin_setup_title">보호자 비밀번호 설정</string>
+    <string name="child_lock_pin_setup_hint">어린이 모드 설정을 열 때 이 비밀번호가 필요합니다.</string>
+    <string name="child_lock_pin_verify_hint">어린이 모드 설정을 열려면 비밀번호를 입력하세요.</string>
+    <string name="child_lock_pin_save">비밀번호 저장 후 열기</string>
+    <string name="child_lock_pin_verify">확인 후 열기</string>
+    <string name="child_lock_app_count">앱 %1$d개 선택됨</string>
+    <string name="child_lock_app_uninstalled">%1$s · 삭제됨, 관리 대상에 유지</string>
+    <string name="child_lock_select_app">앱을 하나 이상 선택하세요.</string>
+    <string name="child_lock_service_required">어린이 모드가 켜져 있습니다. 시청 시간을 재려면 GenTV 어린이 모드 접근성 서비스가 필요합니다. 문제가 표시되지 않으면 시스템 설정에서 서비스를 켜세요.</string>
+    <string name="child_lock_draft_preview">검토 전 영어 단어 문제입니다. 미리 풀기에서만 표시됩니다.</string>
+    <string name="child_lock_grade_reference">중국 초등학교 1~6학년은 난이도 기준이며, 교과 과정과 다를 수 있습니다. 필요하면 낮은 학년을 선택하세요.</string>
+    <string name="child_lock_grade_scope">수학: %1$s · 영어: %2$s</string>
+    <string name="child_lock_preview_review">영어 미리 풀기에는 검토 전 문제가 포함됩니다. 시청 중에는 승인된 문제나 기존 문제만 나옵니다.</string>
+    <string name="child_lock_preview_close">설정으로 돌아가기</string>
+    <string name="child_lock_settings_unavailable">시스템 설정을 열 수 없습니다. TV 설정에서 GenTV 어린이 모드 접근성 서비스를 켜세요.</string>
+    <string name="child_service_disconnected">타이머 서비스 연결 끊김 · 문제가 자동으로 표시되지 않음</string>
+    <string name="child_service_active">시청 시간 제한이 적용 중입니다</string>
+    <string name="child_service_ready">타이머 서비스 준비됨 · 시작하려면 어린이 모드를 켜세요</string>
+    <string name="child_service_system">시스템 접근성 설정 열기</string>
+    <string name="child_adb_title">로컬 ADB로 활성화</string>
+    <string name="child_adb_help">먼저 TV 설정에서 네트워크 ADB 디버깅을 켜세요. 이 TV에만 연결해 다른 서비스는 그대로 두고 GenTV 어린이 모드 타이머 접근성 서비스를 켭니다. 시스템에서 포트를 확인하거나 TV에 표시된 실제 네트워크 ADB 포트를 입력하세요. 시스템의 승인 요청을 수락하세요. 이후 디버깅을 꺼도 됩니다. 기존 네트워크 ADB만 지원하며 무선 페어링은 지원하지 않습니다.</string>
+    <string name="child_adb_port">실제 네트워크 ADB 포트 (1~65535)</string>
+    <string name="child_adb_connect">연결하고 타이머 서비스 켜기</string>
+    <string name="child_adb_waiting">로컬 연결 중 · TV에서 디버깅을 허용하세요 (최대 90초)</string>
+    <string name="child_adb_success">어린이 모드 타이머 서비스가 연결되었습니다. 시청 제한을 시험해 볼 수 있습니다.</string>
+    <string name="child_adb_restored">서비스에 연결하지 못했습니다. 이전 접근성 설정을 복원했습니다.</string>
+    <string name="child_adb_failed">로컬 ADB로 서비스를 켜지 못했습니다. 네트워크 디버깅, 실제 포트, 시스템 승인을 확인하거나 시스템 접근성 설정을 이용하세요. 서비스를 연결해야 제한이 적용됩니다.</string>
+    <string name="child_adb_button_enable">타이머 서비스 켜기</string>
+    <string name="child_adb_button_working">켜는 중…</string>
+    <string name="child_adb_button_enabled">타이머 서비스 켜짐</string>
+    <string name="child_adb_inline_help">로컬 ADB로 연결해 어린이 모드 타이머 접근성 서비스를 켭니다. 먼저 네트워크 디버깅을 켜고 시스템 요청을 승인하세요. 이후 디버깅을 꺼도 됩니다.</string>
+    <string name="child_adb_retry">다시 시도</string>
+    <string name="child_adb_port_edit">포트 입력</string>
+</resources>

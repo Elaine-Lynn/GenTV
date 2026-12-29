@@ -254,6 +254,10 @@
     <string name="watchdog_repair_help">系统清理应用后，自动恢复 Home 按键服务需要通过电脑完成以下一次性授权。不会读取通知内容。</string>
     <string name="watchdog_ready">已就绪</string>
     <string name="watchdog_setup">待设置</string>
+    <string name="watchdog_default_set">已设为默认</string>
+    <string name="watchdog_fallback_section">桌面守护备选</string>
+    <string name="watchdog_default_ready">已设为系统默认桌面，无需开启桌面守护。</string>
+    <string name="settings_status_enabled">已开启</string>
     <string name="watchdog_limitations">建议先设为系统桌面。正常打开的应用、系统设置和信号源保留；不同固件的后台限制可能影响恢复。</string>
     <string name="watchdog_back">返回</string>
     <string name="watchdog_starting">守护服务尚未连接，正在等待系统启动；可关闭后重新开启重试。</string>
@@ -283,11 +287,12 @@
     <string name="adb_wait_countdown">请稍候（%1$d 秒）</string>
     <string name="watchdog_guard_off">守护已关闭</string>
     <string name="watchdog_connection_pending">连接中</string>
-    <string name="key_mapping_service_first">请先完成第二步，开启按键服务。</string>
+    <string name="key_mapping_service_first">请先开启按键服务。</string>
     <string name="watchdog_legacy_needs_access">守护尚未运行，请在无障碍设置中开启 GenTV 的 Home 按键服务。</string>
     <string name="watchdog_legacy_basic">基础桌面守护正在运行。</string>
     <string name="watchdog_legacy_recovery">进程恢复需要 Android 4.3 或更高版本。</string>
     <string name="watchdog_legacy_accessibility">打开无障碍设置</string>
     <string name="key_mapping_legacy_unavailable">全局按键映射需要 Android 4.3 或更高版本。</string>
     <string name="home_content_legacy_unavailable">Gen 扩展需要 Android 5.0 或更高版本。</string>
+    <string name="good_forenoon">上午好</string>
 </resources>

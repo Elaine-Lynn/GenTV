@@ -431,11 +431,19 @@ final class Config {
         return theme;
     }
 
+    static ThemeSnapshot currentTheme() { return theme; }
+
     static boolean themeLoading() { return themeLoading; }
 
     static boolean themeNeedsRebuild(Context context, ThemeSnapshot previous, ThemeSnapshot latest) {
         return latest.differsFrom(previous) || latest.resetsChoices(context
                 .getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE).getString(THEME_SIGNATURE_KEY, null));
+    }
+
+    static final String AUTO_UPDATE_PROMPTS_KEY = "auto_update_prompts";
+
+    static boolean autoUpdatePrompts(SharedPreferences choices) {
+        return choices.getBoolean(AUTO_UPDATE_PROMPTS_KEY, true);
     }
 
     static Config load(Context ctx) {
@@ -754,7 +762,7 @@ final class Config {
         return races;
     }
 
-    private static void syncThemeChoices(SharedPreferences choices, ThemeSnapshot theme) {
+    static void syncThemeChoices(SharedPreferences choices, ThemeSnapshot theme) {
         String seen = choices.getString(THEME_SIGNATURE_KEY, null);
         if (theme.signature.equals(seen)) return;
         SharedPreferences.Editor editor = choices.edit();
@@ -800,8 +808,8 @@ final class Config {
         return v instanceof String ? ((String) v).trim() : fallback;
     }
 
-    private static boolean bool(JSONObject o, String key, boolean fallback) {
-        Object v = o.opt(key);
+    static boolean bool(JSONObject o, String key, boolean fallback) {
+        Object v = o == null ? null : o.opt(key);
         return v instanceof Boolean ? (Boolean) v : fallback;
     }
 

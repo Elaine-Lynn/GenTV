@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Mode anak</string>
+    <string-array name="child_lock_math_scope">
+        <item>Hingga 20, angka yang hilang</item>
+        <item>Hingga 100, tabel perkalian</item>
+        <item>Bilangan lebih besar, tanda kurung</item>
+        <item>Operasi beberapa digit, desimal</item>
+        <item>Desimal, penjumlahan pecahan</item>
+        <item>Pecahan, persentase</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Kata bergambar, benda sehari-hari</item>
+        <item>Kata bergambar, warna dan makanan</item>
+        <item>Waktu, cuaca, tindakan</item>
+        <item>Tempat, deskripsi sehari-hari</item>
+        <item>Arti kata, konteks singkat</item>
+        <item>Kata abstrak, frasa dan konteks</item>
+    </string-array>
+    <string name="child_lock_rest">Waktu istirahat · Tersisa %1$d detik</string>
+    <string name="child_lock_question">Jawab untuk lanjut menonton · %1$d + 1 = ?</string>
+    <string name="child_lock_teacher_line">Jawab satu pertanyaan singkat, lalu lanjut menonton, ya.</string>
+    <string name="child_lock_choose">Pilih satu jawaban</string>
+    <string name="child_lock_parent">Akses orang tua</string>
+    <string name="child_lock_mode">Jenis pertanyaan</string>
+    <string name="child_lock_math">Matematika</string>
+    <string name="child_lock_words">Kosakata bahasa Inggris</string>
+    <string name="child_lock_mixed">Campuran</string>
+    <string name="child_lock_grade">Kelas %1$d</string>
+    <string name="child_lock_minutes">%1$d menit</string>
+    <string name="child_lock_interval">Durasi menonton per sesi</string>
+    <string name="child_lock_player">Aplikasi yang dikelola · %1$s</string>
+    <string name="child_lock_player_none">Belum ada pilihan</string>
+    <string name="child_lock_pick_player">Pilih aplikasi yang akan dikelola (bisa lebih dari satu)</string>
+    <string name="child_lock_confirm_apps">Simpan pilihan</string>
+    <string name="child_lock_preview">Lihat contoh pertanyaan</string>
+    <string name="child_lock_permission">Layanan pengatur waktu menonton</string>
+    <string name="child_lock_disable">Nonaktifkan mode anak</string>
+    <string name="child_lock_enable">Aktifkan mode anak</string>
+    <string name="child_lock_preview_answer">Jawaban benar · %1$s</string>
+    <string name="child_lock_preview_next">Pertanyaan berikutnya</string>
+    <string name="child_lock_create_pin">Buat PIN orang tua</string>
+    <string name="child_lock_pin_length">Masukkan 4–8 digit</string>
+    <string name="child_lock_pin_incorrect">PIN salah</string>
+    <string name="child_lock_service_description">Mendeteksi aplikasi terpilih saat tampil di layar untuk menghitung durasi menonton dan menampilkan pertanyaan.</string>
+    <string name="child_lock_picture">Pilih kata yang sesuai dengan gambar</string>
+    <string name="child_lock_retry_line">Hampir benar. Coba satu lagi, ya.</string>
+    <string name="child_lock_rest_line">Istirahat dulu. Pertanyaannya bisa menunggu.</string>
+    <string name="child_lock_difficulty">Tingkat kesulitan soal</string>
+    <string name="child_lock_new_pin">PIN orang tua baru (4–8 digit)</string>
+    <string name="child_lock_enter_pin">Masukkan PIN orang tua</string>
+    <string name="child_lock_confirm_pin">Masukkan ulang PIN</string>
+    <string name="child_lock_pin_mismatch">Kedua PIN tidak cocok</string>
+    <string name="child_lock_brand">GenTV  /  Mode anak</string>
+    <string name="child_lock_parent_settings">Pengaturan orang tua</string>
+    <string name="child_lock_settings_heading">Pengaturan mode anak</string>
+    <string name="child_lock_settings_intro">Pilih jenis soal, kelas, dan durasi menonton. Lalu coba satu soal.</string>
+    <string name="child_lock_grade_short">Kelas %1$d</string>
+    <string name="child_lock_shared_grade_hint">Matematika dan kosakata memakai tingkat kelas yang sama.</string>
+    <string name="child_lock_preview_heading">Coba jawab satu soal.\nLalu lanjut menonton TV.</string>
+    <string name="child_lock_preview_note">Pratinjau tidak mengunci tontonan.</string>
+    <string name="child_lock_settings_summary">%1$s · Kelas %2$d · Setiap %3$s</string>
+    <string name="child_lock_remote_hint">Tombol arah untuk berpindah · OK untuk memilih · Kembali untuk kembali</string>
+    <string name="child_lock_pin_setup_title">Atur sandi orang tua</string>
+    <string name="child_lock_pin_setup_hint">Sandi ini diperlukan untuk membuka pengaturan mode anak.</string>
+    <string name="child_lock_pin_verify_hint">Verifikasi sandi untuk membuka pengaturan mode anak.</string>
+    <string name="child_lock_pin_save">Simpan sandi dan masuk</string>
+    <string name="child_lock_pin_verify">Verifikasi dan masuk</string>
+    <string name="child_lock_app_count">%1$d aplikasi dipilih</string>
+    <string name="child_lock_app_uninstalled">%1$s · Sudah dicopot, tetap dikelola</string>
+    <string name="child_lock_select_app">Pilih setidaknya satu aplikasi.</string>
+    <string name="child_lock_service_required">Mode anak aktif. Pengatur waktu menonton memerlukan layanan aksesibilitas mode anak GenTV. Aktifkan di pengaturan sistem jika soal tidak muncul.</string>
+    <string name="child_lock_draft_preview">Contoh draf kosakata menunggu tinjauan pendidikan dan belum dipakai untuk soal wajib.</string>
+    <string name="child_lock_grade_reference">Kelas 1–6 SD di Tiongkok hanya menjadi acuan tingkat kesulitan. Materi belum tentu sesuai kurikulum. Coba kelas yang lebih rendah bila perlu.</string>
+    <string name="child_lock_grade_scope">Matematika: %1$s · Bahasa Inggris: %2$s</string>
+    <string name="child_lock_preview_review">Pratinjau bahasa Inggris memuat draf yang belum ditinjau. Soal resmi tetap memakai kumpulan soal yang disetujui atau kumpulan awal.</string>
+    <string name="child_lock_preview_close">Kembali ke pengaturan</string>
+    <string name="child_lock_settings_unavailable">Pengaturan sistem tidak dapat dibuka. Gunakan pengaturan TV untuk mengaktifkan layanan aksesibilitas mode anak GenTV.</string>
+    <string name="child_service_disconnected">Layanan pengatur waktu terputus · Soal otomatis tidak tersedia</string>
+    <string name="child_service_active">Pembatasan waktu menonton aktif</string>
+    <string name="child_service_ready">Layanan pengatur waktu siap · Aktifkan mode anak untuk mulai</string>
+    <string name="child_service_system">Buka pengaturan aksesibilitas sistem</string>
+    <string name="child_adb_title">Aktifkan lewat ADB lokal</string>
+    <string name="child_adb_help">Aktifkan dahulu debugging ADB lewat jaringan di pengaturan TV. Cara ini hanya terhubung ke TV ini dan mengaktifkan layanan aksesibilitas pengatur waktu anak GenTV tanpa mengubah layanan lain. Sistem akan menampilkan port, atau masukkan port ADB jaringan yang tertera di TV. Setujui permintaan izin dari sistem. Setelah itu, debugging bisa dimatikan. Cara ini hanya mendukung ADB jaringan lama dan tidak mendukung penyandingan nirkabel.</string>
+    <string name="child_adb_port">Port ADB jaringan yang tertera di TV (1–65535)</string>
+    <string name="child_adb_connect">Hubungkan dan aktifkan pengatur waktu</string>
+    <string name="child_adb_waiting">Menghubungkan secara lokal · Izinkan debugging di TV (maksimal 90 detik)</string>
+    <string name="child_adb_success">Layanan pengatur waktu anak terhubung. Siap diuji saat menonton.</string>
+    <string name="child_adb_restored">Layanan tidak terhubung. Pengaturan aksesibilitas sebelumnya dipulihkan.</string>
+    <string name="child_adb_failed">Aktivasi lewat ADB lokal belum selesai. Periksa debugging jaringan, port yang digunakan, dan izin sistem, atau gunakan pengaturan aksesibilitas sistem. Pembatasan waktu perlu layanan yang terhubung.</string>
+    <string name="child_adb_button_enable">Aktifkan layanan pengatur waktu</string>
+    <string name="child_adb_button_working">Mengaktifkan…</string>
+    <string name="child_adb_button_enabled">Layanan pengatur waktu aktif</string>
+    <string name="child_adb_inline_help">Aktivasi membuat sambungan ADB lokal dan mengaktifkan layanan aksesibilitas pengatur waktu anak. Aktifkan debugging jaringan terlebih dahulu dan konfirmasi permintaan sistem. Setelahnya, debugging bisa dimatikan.</string>
+    <string name="child_adb_retry">Coba lagi</string>
+    <string name="child_adb_port_edit">Masukkan port</string>
+</resources>

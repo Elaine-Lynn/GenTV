@@ -40,12 +40,12 @@ final class ExtensionDetail extends ExtensionScreen {
         }
         addView(background, new LayoutParams(-1, -1));
         View scrim = new View(page);
-        scrim.setBackgroundColor(0xe506101e);
+        QuickSettingsGlass.frostBehind(scrim, R.dimen.glass_panel_corner_radius, wallpaper);
         addView(scrim, new LayoutParams(-1, -1));
         title();
         // A compact masthead keeps the app identity, source and download size in one place.
-        ImageView mark = cover(entry);
-        CompatApi.roundClip(mark, px(19));
+        Cover mark = new Cover(144, 84, 19);
+        mark.bind(entry);
         put(mark, 100, 235, 144, 84);
         String identity = source(entry);
         boolean update = page.updatable(entry);

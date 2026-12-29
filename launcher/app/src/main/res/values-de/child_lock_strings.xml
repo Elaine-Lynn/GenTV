@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Kindermodus</string>
+    <string-array name="child_lock_math_scope">
+        <item>Bis 20, fehlende Zahlen</item>
+        <item>Bis 100, Einmaleins</item>
+        <item>Größere Zahlen, Klammern</item>
+        <item>Mehrstellige Rechnungen, Dezimalzahlen</item>
+        <item>Dezimalzahlen, Brüche addieren</item>
+        <item>Brüche, Prozentrechnen</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Bildwörter, Alltagsgegenstände</item>
+        <item>Bildwörter, Farben und Essen</item>
+        <item>Uhrzeit, Wetter, Tätigkeiten</item>
+        <item>Orte, Beschreibungen aus dem Alltag</item>
+        <item>Wortbedeutung, kurze Kontexte</item>
+        <item>Abstrakte Wörter, Wendungen und Kontexte</item>
+    </string-array>
+
+    <string name="child_lock_rest">Pause · Noch %1$d Sekunden</string>
+    <string name="child_lock_question">Antworte, um weiterzuschauen · %1$d + 1 = ?</string>
+    <string name="child_lock_teacher_line">Eine kurze Frage, dann geht deine Sendung weiter.</string>
+    <string name="child_lock_choose">Wähle eine Antwort</string>
+    <string name="child_lock_parent">Zugang für Eltern</string>
+    <string name="child_lock_mode">Fragetypen</string>
+    <string name="child_lock_math">Mathe</string>
+    <string name="child_lock_words">Englischer Wortschatz</string>
+    <string name="child_lock_mixed">Gemischt</string>
+    <string name="child_lock_grade">Klasse %1$d</string>
+    <string name="child_lock_minutes">%1$d Min.</string>
+    <string name="child_lock_interval">Sehintervall</string>
+    <string name="child_lock_player">Überwachte App · %1$s</string>
+    <string name="child_lock_player_none">Keine ausgewählt</string>
+    <string name="child_lock_pick_player">Apps zur Überwachung auswählen (Mehrfachauswahl)</string>
+    <string name="child_lock_confirm_apps">Auswahl speichern</string>
+    <string name="child_lock_preview">Fragen ausprobieren</string>
+    <string name="child_lock_permission">Dienst zur Erfassung der Sehzeit</string>
+    <string name="child_lock_disable">Kindermodus ausschalten</string>
+    <string name="child_lock_enable">Kindermodus einschalten</string>
+    <string name="child_lock_preview_answer">Richtige Antwort · %1$s</string>
+    <string name="child_lock_preview_next">Nächste Frage</string>
+    <string name="child_lock_create_pin">Eltern-PIN erstellen</string>
+    <string name="child_lock_pin_length">4 bis 8 Ziffern eingeben</string>
+    <string name="child_lock_pin_incorrect">Falsche PIN</string>
+    <string name="child_lock_service_description">Erkennt die ausgewählte App im Vordergrund, misst die Sehzeit und zeigt Fragen an.</string>
+    <string name="child_lock_picture">Wähle das Wort, das zum Bild passt</string>
+    <string name="child_lock_retry_line">Fast! Versuch eine andere Antwort.</string>
+    <string name="child_lock_rest_line">Atme kurz durch. Die Frage kann warten.</string>
+    <string name="child_lock_difficulty">Schwierigkeit der Fragen</string>
+    <string name="child_lock_new_pin">Neue Eltern-PIN (4–8 Ziffern)</string>
+    <string name="child_lock_enter_pin">Eltern-PIN eingeben</string>
+    <string name="child_lock_confirm_pin">PIN erneut eingeben</string>
+    <string name="child_lock_pin_mismatch">Die PINs stimmen nicht überein</string>
+    <string name="child_lock_brand">GenTV  /  Kindermodus</string>
+    <string name="child_lock_parent_settings">Elterneinstellungen</string>
+    <string name="child_lock_settings_heading">Einstellungen für den Kindermodus</string>
+    <string name="child_lock_settings_intro">Fragetyp, Klassenstufe und Intervall auswählen. Anschließend eine Frage ausprobieren.</string>
+    <string name="child_lock_grade_short">Klasse %1$d</string>
+    <string name="child_lock_shared_grade_hint">Für Mathe und Wortschatz gilt dieselbe Klassenstufe.</string>
+    <string name="child_lock_preview_heading">Probier eine Frage aus.\nDann geht es weiter mit Fernsehen.</string>
+    <string name="child_lock_preview_note">Beim Ausprobieren wird das Fernsehen nicht gesperrt.</string>
+    <string name="child_lock_settings_summary">%1$s · Klasse %2$d · Alle %3$s</string>
+    <string name="child_lock_remote_hint">Pfeiltasten zum Navigieren · OK zum Auswählen · Zurück zum Verlassen</string>
+    <string name="child_lock_pin_setup_title">Elternpasswort festlegen</string>
+    <string name="child_lock_pin_setup_hint">Dieses Passwort wird zum Öffnen der Einstellungen für den Kindermodus benötigt.</string>
+    <string name="child_lock_pin_verify_hint">Passwort bestätigen, um die Einstellungen für den Kindermodus zu öffnen.</string>
+    <string name="child_lock_pin_save">Passwort speichern und öffnen</string>
+    <string name="child_lock_pin_verify">Überprüfen und öffnen</string>
+    <string name="child_lock_app_count">Ausgewählte Apps: %1$d</string>
+    <string name="child_lock_app_uninstalled">%1$s · Deinstalliert, bleibt in der Auswahlliste</string>
+    <string name="child_lock_select_app">Mindestens eine App auswählen.</string>
+    <string name="child_lock_service_required">Der Kindermodus ist eingeschaltet. Die Sehzeitmessung benötigt den Bedienungshilfedienst für den GenTV-Kindermodus. Wenn keine Fragen erscheinen, den Dienst in den Systemeinstellungen einschalten.</string>
+    <string name="child_lock_draft_preview">Vorschau auf Wortschatzfragen, deren pädagogische Prüfung noch aussteht. Sie werden nicht als Pflichtfragen gestellt.</string>
+    <string name="child_lock_grade_reference">Die Klassen 1–6 der chinesischen Grundschule dienen als Anhaltspunkt für den Schwierigkeitsgrad. Eine Übereinstimmung mit dem Lehrplan ist nicht garantiert. Bei Bedarf eine niedrigere Stufe wählen.</string>
+    <string name="child_lock_grade_scope">Mathe: %1$s · Englisch: %2$s</string>
+    <string name="child_lock_preview_review">Die Englisch-Vorschau enthält ungeprüfte Fragen. Beim Fernsehen werden nur freigegebene oder ursprüngliche Fragen verwendet.</string>
+    <string name="child_lock_preview_close">Zurück zu den Einstellungen</string>
+    <string name="child_lock_settings_unavailable">Die Systemeinstellungen konnten nicht geöffnet werden. Den Bedienungshilfedienst für den GenTV-Kindermodus in den TV-Einstellungen einschalten.</string>
+    <string name="child_service_disconnected">Sehzeitdienst getrennt · Keine automatischen Fragen</string>
+    <string name="child_service_active">Die Sehzeitkontrolle ist aktiv</string>
+    <string name="child_service_ready">Sehzeitdienst bereit · Zum Start den Kindermodus einschalten</string>
+    <string name="child_service_system">Systemeinstellungen für Bedienungshilfen öffnen</string>
+    <string name="child_adb_title">Über lokales ADB aktivieren</string>
+    <string name="child_adb_help">Zuerst ADB-Debugging über das Netzwerk in den TV-Einstellungen einschalten. Die Verbindung bleibt auf diesen Fernseher beschränkt und aktiviert den Bedienungshilfedienst für die Sehzeitmessung von GenTV. Andere Dienste bleiben aktiv. Den vom System gemeldeten oder den am Fernseher angezeigten ADB-Netzwerkport verwenden. Die Anfrage des Systems bestätigen. Danach kann das Debugging ausgeschaltet werden. Nur klassisches ADB über das Netzwerk, ohne drahtlose Kopplung.</string>
+    <string name="child_adb_port">ADB-Netzwerkport des Fernsehers (1–65535)</string>
+    <string name="child_adb_connect">Verbinden und Sehzeitdienst einschalten</string>
+    <string name="child_adb_waiting">Lokale Verbindung wird hergestellt · Debugging am Fernseher erlauben (bis zu 90 Sekunden)</string>
+    <string name="child_adb_success">Sehzeitdienst verbunden. Die Funktion kann beim Fernsehen getestet werden.</string>
+    <string name="child_adb_restored">Der Dienst wurde nicht verbunden. Die vorherigen Einstellungen für Bedienungshilfen wurden wiederhergestellt.</string>
+    <string name="child_adb_failed">Die Aktivierung über lokales ADB konnte nicht abgeschlossen werden. Netzwerk-Debugging, den tatsächlichen Port und die Systemfreigabe prüfen oder die Einstellungen für Bedienungshilfen nutzen. Der Schutz erfordert einen verbundenen Dienst.</string>
+    <string name="child_adb_button_enable">Sehzeitdienst einschalten</string>
+    <string name="child_adb_button_working">Wird eingeschaltet…</string>
+    <string name="child_adb_button_enabled">Sehzeitdienst eingeschaltet</string>
+    <string name="child_adb_inline_help">Diese Option verbindet sich mit lokalem ADB und aktiviert den Bedienungshilfedienst für die Sehzeitmessung. Zuerst Netzwerk-Debugging einschalten und die Systemanfrage bestätigen. Danach kann das Debugging ausgeschaltet werden.</string>
+    <string name="child_adb_retry">Erneut versuchen</string>
+    <string name="child_adb_port_edit">Port eingeben</string>
+</resources>

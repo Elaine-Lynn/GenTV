@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">Bakgrunnsbilder på nett</string>
+    <string name="wallpaper_online_loading">Laster…</string>
+    <string name="wallpaper_online_unavailable">Ikke tilgjengelig · trykk for å prøve igjen</string>
+    <string name="wallpaper_online_empty">Ingen bakgrunnsbilder · trykk for å oppdatere</string>
+    <string name="wallpaper_online_name">Bakgrunnsbilde %1$d</string>
+    <string name="wallpaper_online_applying">Klargjør bakgrunnsbildet…</string>
+</resources>

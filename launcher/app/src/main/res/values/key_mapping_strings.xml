@@ -1,5 +1,19 @@
 <resources>
     <string name="key_mapping_title">Button mapping</string>
+    <string name="key_mapping_steps_hint">Customize your remote in 3 steps</string>
+    <string name="key_mapping_device_service">Device and service</string>
+    <string name="key_mapping_rules">Manage button mappings</string>
+    <string name="key_mapping_count">Configured: %1$d</string>
+    <string name="key_mapping_profile_label">Model profile</string>
+    <string name="key_mapping_profile_ready">Ready</string>
+    <string name="key_mapping_switch_model">Switch model</string>
+    <string name="key_mapping_access_service">Accessibility button service</string>
+    <string name="key_mapping_status_on">Running</string>
+    <string name="key_mapping_status_off">Pending</string>
+    <string name="key_mapping_status_setup">Turn on</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
+    <string name="settings_key_global_label">Intercept Settings button in other apps</string>
+    <string name="settings_key_name">Settings button</string>
     <string name="key_mapping_model">This TV: %1$s</string>
     <string name="key_mapping_profile">Model profile: %1$s</string>
     <string name="key_mapping_choose_model">Choose a model profile</string>

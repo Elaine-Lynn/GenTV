@@ -1,3 +1,34 @@
 <resources>
     <string name="file_transfer_title">TV’ye dosya gönder</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Sil</string>
+    <string name="file_transfer_open">Aç</string>
+    <string name="file_transfer_clear">Temizle</string>
+
+    <string name="file_transfer_subtitle">Telefon veya bilgisayar · Aynı yerel ağ</string>
+    <string name="file_transfer_connect">Kodu taratın veya bu adresi tarayıcıda açın</string>
+    <string name="file_transfer_waiting">Almaya hazır</string>
+    <string name="file_transfer_receiving">%1$s alınıyor</string>
+    <string name="file_transfer_received">Alındı: %1$s</string>
+    <string name="file_transfer_interrupted">Aktarım kesildi. Tarayıcıdan tekrar deneyin.</string>
+    <string name="file_transfer_files">Alınan dosyalar</string>
+    <string name="file_transfer_empty">Dosyalarınız burada görünecek</string>
+    <string name="file_transfer_empty_hint">Telefonunuzdan veya bilgisayarınızdan dosya seçin. TV’de açmak için alınan dosyayı seçin.</string>
+    <string name="file_transfer_location">Kayıt yeri: %1$s</string>
+    <string name="file_transfer_limit">Dosya başına en çok %1$s. Aktarım sırasında bu ekranı açık tutun.</string>
+    <string name="file_transfer_retry">Yeniden bağlan</string>
+    <string name="file_transfer_back">Geri</string>
+    <string name="file_transfer_no_network">TV’yi Wi-Fi veya Ethernet ağına bağlayıp tekrar deneyin.</string>
+    <string name="file_transfer_unavailable">Dosya alıcısı başlatılamadı. Ağı ve depolamayı kontrol edin.</string>
+    <string name="file_transfer_open_failed">Bu dosyayı açabilecek uygulama yok.</string>
+    <string name="file_transfer_install_permission">GenTV’nin uygulama yüklemesine izin verin, ardından APK’yı tekrar seçin.</string>
+    <string name="file_transfer_row_hint">Açmak için seçin</string>
+    <string name="file_transfer_open_description">Aç: %1$s</string>
+    <string name="file_transfer_clear_confirm">Alınan tüm dosyalar TV’den silinsin mi? Bu işlem geri alınamaz.</string>
+    <string name="file_transfer_cleared">Alınan dosyalar silindi</string>
+    <string name="file_transfer_delete_description">Sil: %1$s</string>
+    <string name="file_transfer_delete_confirm">“%1$s” TV’den silinsin mi? Bu işlem geri alınamaz.</string>
+    <string name="file_transfer_deleted">Dosya silindi</string>
+    <string name="file_transfer_delete_failed">Bu dosya silinemedi. Tekrar deneyin.</string>
+    <string name="file_transfer_delete_installing">Dosyayı silmeden önce APK yüklemesinin bitmesini bekleyin.</string>
 </resources>

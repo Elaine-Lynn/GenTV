@@ -23,10 +23,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.annotation.DimenRes;
 import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -39,6 +41,7 @@ import java.util.Map;
  */
 public final class QuickSettingsActivity extends Activity {
     static final String EXTRA_RESTORE_STATE = "gentv_restore_toolbox";
+    static final String EXTRA_FROM_HOME = "gentv_toolbox_from_home";
     private static final int INK_DARK = 0xFF121418;
     private static final int INK_DARK_MUTED = 0x99121418;
     private static final int INK_LIGHT = 0xFFF5F7FA;
@@ -50,6 +53,8 @@ public final class QuickSettingsActivity extends Activity {
 
     private MemoryCleanupView memoryAnimation;
     private DesktopGuardDialog desktopGuardDialog;
+    private WeakReference<Window> desktopWindow = new WeakReference<>(null);
+    private DialogBackdrop panelBackdrop;
     private final DialogSlot<Dialog> infoDialog = new DialogSlot<>(Dialog::dismiss);
     /** The red dot on Software update while a newer GenTV is known (TvCloud.updateAvailable). */
     private View updateDot;
@@ -76,6 +81,9 @@ public final class QuickSettingsActivity extends Activity {
     protected void onCreate(Bundle state) {
         CompatApi.releaseOrientation(this);
         super.onCreate(state);
+        if (getIntent().getBooleanExtra(EXTRA_FROM_HOME, false)) {
+            desktopWindow = new WeakReference<>(QuickSettingsGlass.homeWindow());
+        }
         final Bundle restoredState = state != null ? state : getIntent().getBundleExtra(EXTRA_RESTORE_STATE);
         wallpaperSelection = BundledWallpapers.selected(this);
         awaitingPage = restoredState != null && restoredState.getBoolean("toolboxAwaitingPage", false);
@@ -97,11 +105,9 @@ public final class QuickSettingsActivity extends Activity {
         View glassPanel = findViewById(R.id.panel);
         glassPanel.setFocusable(false);
         CompatApi.disableDefaultFocusHighlight(glassPanel);
-                final float panelRadius = dpF(30);
-        CompatApi.roundClip(glassPanel, panelRadius);
-
-        // True ~50% translucent Apple smoked glass directly over the live translucent window.
-        glassPanel.setBackground(QuickSettingsGlass.surface(panelRadius, dpF(1), true));
+        CompatApi.roundClip(glassPanel, getResources().getDimension(R.dimen.quick_settings_panel_radius));
+        panelBackdrop = QuickSettingsGlass.frost(glassPanel, R.dimen.quick_settings_panel_radius, desktopWindow(), null);
+        panelBackdrop.onClose(this::releasePanelCapture);
 
         if (getResources().getBoolean(R.bool.rtl_menu_bar)) {
             applyLeftEdgePosition(glassPanel);
@@ -166,8 +172,14 @@ public final class QuickSettingsActivity extends Activity {
         super.onResume();
         if (isFinishing()) return;
         if (SystemSettings.onResume(this)) return;
-        if (desktopGuardDialog != null && desktopGuardDialog.isShowing()) desktopGuardDialog.refresh();
-        if (keyMappingDialog != null) keyMappingDialog.refreshStatus();
+        if (desktopGuardDialog != null && desktopGuardDialog.isShowing()) {
+            desktopGuardDialog.resumeFullscreenBackdrop();
+            desktopGuardDialog.refresh();
+        }
+        if (keyMappingDialog != null && keyMappingDialog.isShowing()) {
+            keyMappingDialog.resumeFullscreenBackdrop();
+            keyMappingDialog.refreshStatus();
+        }
         if (updateDot != null) updateDot.setVisibility(TvCloud.updateAvailable(this) ? View.VISIBLE : View.GONE);
         String current = BundledWallpapers.selected(this);
         if (!awaitingPage && !wallpaperSelection.equals(current)) {
@@ -214,11 +226,6 @@ public final class QuickSettingsActivity extends Activity {
                 && data.getBooleanExtra(LauncherSettingsActivity.EXTRA_REORDER, false)) {
             startActivity(new Intent(this, MainActivity.class)
                     .putExtra(LauncherSettingsActivity.EXTRA_REORDER, true));
-        }
-        if (request == 701 && result == RESULT_OK && data != null
-                && data.getBooleanExtra(LauncherSettingsActivity.EXTRA_MORE_APPS, false)) {
-            startActivity(new Intent(this, MainActivity.class)
-                    .putExtra(LauncherSettingsActivity.EXTRA_MORE_APPS, true));
         }
     }
 
@@ -342,7 +349,7 @@ public final class QuickSettingsActivity extends Activity {
         card.setFocusable(true);
         card.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(card);
-        card.setBackground(pillSurface(0x18FFFFFF, 0x24FFFFFF, 16));
+        card.setBackground(pillSurface(0x18FFFFFF, 0x24FFFFFF, R.dimen.quick_settings_wallpaper_radius));
 
         FrameLayout badge = new FrameLayout(this);
         GradientDrawable badgeIdle = circleShape(0x18FFFFFF, 0x16FFFFFF);
@@ -396,8 +403,8 @@ public final class QuickSettingsActivity extends Activity {
         card.addView(chevron, new LinearLayout.LayoutParams(dp(15), dp(15)));
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(56));
-        params.topMargin = dp(14);
+                ViewGroup.LayoutParams.MATCH_PARENT, QuickSettingsGlass.size(this, R.dimen.quick_settings_wallpaper_height));
+        params.topMargin = QuickSettingsGlass.size(this, R.dimen.quick_settings_wallpaper_margin_top);
         card.setLayoutParams(params);
 
         card.setOnFocusChangeListener((view, focused) -> {
@@ -414,7 +421,6 @@ public final class QuickSettingsActivity extends Activity {
             v.requestFocusFromTouch();
             ProductEvents.send(this, "quick_panel", "item", "wallpaper");
             launch(new Intent(this, WallpaperGalleryActivity.class));
-            if (animateFocus) overridePendingTransition(R.anim.gallery_enter, R.anim.gallery_panel_exit);
         });
         registerNavigation(card, card);
         return card;
@@ -430,7 +436,7 @@ public final class QuickSettingsActivity extends Activity {
         card.setFocusable(true);
         card.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(card);
-        card.setBackground(pillSurface(0x17FFFFFF, 0x1EFFFFFF, 15));
+        card.setBackground(pillSurface(0x17FFFFFF, 0x1EFFFFFF, R.dimen.quick_settings_feature_radius));
 
         ImageView glyph = new ImageView(this);
         glyph.setImageResource(iconRes);
@@ -449,7 +455,8 @@ public final class QuickSettingsActivity extends Activity {
         textParams.setMarginStart(dp(10));
         card.addView(title, textParams);
 
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(45), 1f);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
+                QuickSettingsGlass.size(this, R.dimen.quick_settings_feature_height), 1f);
         if (parent.getChildCount() > 0) params.setMarginStart(dp(9));
         parent.addView(card, params);
         registerNavigation(parent, card);
@@ -481,7 +488,7 @@ public final class QuickSettingsActivity extends Activity {
         // Reading order: share code, file transfer, startup app, default Home, child mode, key mapping, update, about.
         LinearLayout r1 = plateRow(plate);
         utilityItem(r1, R.drawable.ic_qs_share_code, R.string.quick_share_code,
-                () -> launch(new Intent(this, ShareCodeActivity.class)));
+                () -> launch(QuickSettingsGlass.from(this, ShareCodeActivity.class)));
         utilityItem(r1, R.drawable.ic_qs_file_upload, R.string.file_transfer_title,
                 () -> launch(new Intent(this, FileTransferActivity.class)));
 
@@ -503,7 +510,7 @@ public final class QuickSettingsActivity extends Activity {
 
         LinearLayout r4 = plateRow(plate);
         LinearLayout update = utilityItem(r4, R.drawable.ic_qs_update, R.string.cloud_settings,
-                () -> launch(new Intent(this, CloudSettingsActivity.class)));
+                () -> launch(QuickSettingsGlass.from(this, CloudSettingsActivity.class)));
         updateDot = UpdateDot.view(update, getResources().getDisplayMetrics().density);
         updateDot.setVisibility(TvCloud.updateAvailable(this) ? View.VISIBLE : View.GONE);
         utilityItem(r4, R.drawable.ic_qs_info, R.string.quick_about, this::showAbout);
@@ -539,7 +546,7 @@ public final class QuickSettingsActivity extends Activity {
         item.setFocusable(true);
         item.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(item);
-        item.setBackground(pillSurface(0x00000000, 0x00000000, 12));
+        item.setBackground(pillSurface(0x00000000, 0x00000000, R.dimen.quick_settings_tool_radius));
 
         ImageView glyph = new ImageView(this);
         glyph.setImageResource(iconRes);
@@ -558,7 +565,8 @@ public final class QuickSettingsActivity extends Activity {
         textParams.setMarginStart(dp(9));
         item.addView(title, textParams);
 
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(38), 1f);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
+                QuickSettingsGlass.size(this, R.dimen.quick_settings_tool_height), 1f);
         if (row.getChildCount() > 0) params.setMarginStart(dp(4));
         row.addView(item, params);
         registerNavigation(row, item);
@@ -671,9 +679,13 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     private GradientDrawable roundRect(int fillColor, int borderColor, int radiusDp) {
+        return roundedPixels(fillColor, borderColor, dpF(radiusDp));
+    }
+
+    private GradientDrawable roundedPixels(int fillColor, int borderColor, float radius) {
         GradientDrawable shape = new GradientDrawable();
         shape.setColor(fillColor);
-        shape.setCornerRadius(dpF(radiusDp));
+        shape.setCornerRadius(radius);
         if (borderColor != 0) {
             shape.setStroke(Math.max(1, Math.round(dpF(0.75f))), borderColor);
         }
@@ -698,11 +710,12 @@ public final class QuickSettingsActivity extends Activity {
         return shape;
     }
 
-    private StateListDrawable pillSurface(int idleFill, int idleBorder, int radiusDp) {
+    private StateListDrawable pillSurface(int idleFill, int idleBorder, @DimenRes int radiusRes) {
+        float radius = getResources().getDimension(radiusRes);
         StateListDrawable states = new StateListDrawable();
-        states.addState(new int[]{android.R.attr.state_focused}, roundRect(FOCUS_WHITE, 0, radiusDp));
-        states.addState(new int[]{android.R.attr.state_pressed}, roundRect(PRESSED_WHITE, 0, radiusDp));
-        states.addState(new int[]{}, roundRect(idleFill, idleBorder, radiusDp));
+        states.addState(new int[]{android.R.attr.state_focused}, roundedPixels(FOCUS_WHITE, 0, radius));
+        states.addState(new int[]{android.R.attr.state_pressed}, roundedPixels(PRESSED_WHITE, 0, radius));
+        states.addState(new int[]{}, roundedPixels(idleFill, idleBorder, radius));
         return states;
     }
 
@@ -760,7 +773,7 @@ public final class QuickSettingsActivity extends Activity {
         ViewGroup rows = findViewById(R.id.rows);
         pageReturnFocusIndex = rows.getFocusables(View.FOCUS_FORWARD).indexOf(pageReturnFocus);
         try {
-            startActivityForResult(target, request);
+            ActivityTransitions.start(this, target, request);
         } catch (RuntimeException error) {
             awaitingPage = false;
             pageReturnFocus = null;
@@ -821,7 +834,13 @@ public final class QuickSettingsActivity extends Activity {
 
     @Override protected void onPause() {
         displayBacklight.pause();
-        if (keyMappingDialog != null) keyMappingDialog.pauseCapture();
+        infoDialog.dismiss();
+        // Permission results and row focus still belong to the dialogs that opened the pages.
+        if (desktopGuardDialog != null) desktopGuardDialog.pauseFullscreenBackdrop();
+        if (keyMappingDialog != null) {
+            keyMappingDialog.pauseCapture();
+            keyMappingDialog.pauseFullscreenBackdrop();
+        }
         super.onPause();
     }
 
@@ -831,12 +850,26 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        DialogBackdrop.dismissFullscreen(this);
+        releasePanelCapture();
         infoDialog.close();
         if (memoryAnimation != null) memoryAnimation.dispose();
-        if (desktopGuardDialog != null) desktopGuardDialog.dismiss();
-        if (keyMappingDialog != null) keyMappingDialog.dismiss();
         if (isFinishing()) ToolboxBackdrop.visible(this, false);
         super.onDestroy();
+    }
+
+    Window desktopWindow() {
+        Window window = desktopWindow.get();
+        if (DialogBackdrop.validDecor(window) != null) return window;
+        releasePanelCapture();
+        return null;
+    }
+
+    private void releasePanelCapture() {
+        desktopWindow.clear();
+        DialogBackdrop capture = panelBackdrop;
+        panelBackdrop = null;
+        if (capture != null) capture.close();
     }
 
     @Override protected void onStop() {
@@ -852,7 +885,7 @@ public final class QuickSettingsActivity extends Activity {
 
     private void showAbout() {
         View previousFocus = getCurrentFocus();
-        DialogSlot.show(this, infoDialog, AboutSheet.create(this, () -> launch(new Intent(this, CloudSettingsActivity.class))),
+        DialogSlot.show(this, infoDialog, AboutSheet.create(this, () -> launch(QuickSettingsGlass.from(this, CloudSettingsActivity.class))),
                 () -> { if (previousFocus != null) previousFocus.requestFocus(); });
     }
 

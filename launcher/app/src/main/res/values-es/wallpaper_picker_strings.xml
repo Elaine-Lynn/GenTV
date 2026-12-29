@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">Fondos estáticos</string>
+    <string name="wallpaper_motion_title">Fondos animados</string>
+    <string name="wallpaper_motion_teal">Marea turquesa</string>
+    <string name="wallpaper_motion_indigo">Arco índigo</string>
+    <string name="wallpaper_motion_cat">Gatito curioso</string>
+    <string name="wallpaper_motion_aquarium">Acuario</string>
+</resources>

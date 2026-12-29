@@ -2,125 +2,175 @@ package com.gentv.tv;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.content.res.ColorStateList;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.StateListDrawable;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.view.WindowManager;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 
-/** Shared glass sheet for About and launcher-owned information/confirmation prompts. */
+/** Shared glass sheet for launcher-owned information and confirmation prompts. */
 final class GlassInfoDialog {
+    static final float TITLE_SP = 17.5f;
+    static final float BODY_SP = 13.5f;
+    static final float ACTION_SP = 14f;
+
     private GlassInfoDialog() {}
 
-    static Dialog create(Activity activity, int iconRes, int titleRes, CharSequence message,
+    interface Action { void run(Dialog dialog); }
+    enum InitialAction { CONFIRM, CANCEL }
+    enum Size {
+        STANDARD(380, 0, 42), COMPACT(320, 84, 36);
+
+        final int widthDp, actionWidthDp, actionHeightDp;
+
+        Size(int widthDp, int actionWidthDp, int actionHeightDp) {
+            this.widthDp = widthDp;
+            this.actionWidthDp = actionWidthDp;
+            this.actionHeightDp = actionHeightDp;
+        }
+    }
+
+    static Dialog create(Activity activity, int titleRes, CharSequence message,
                          int primaryRes, Runnable primaryAction, int secondaryRes, Runnable secondaryAction) {
-        return create(activity, iconRes, titleRes, message, primaryRes, primaryAction, secondaryRes, secondaryAction, null);
+        return create(activity, titleRes, message, primaryRes, primaryAction, secondaryRes, secondaryAction, null);
     }
 
-    static Dialog create(Activity activity, int iconRes, int titleRes, CharSequence message,
+    static Dialog create(Activity activity, int titleRes, CharSequence message,
                          int primaryRes, Runnable primaryAction, int secondaryRes, Runnable secondaryAction, View input) {
-        return create(activity, iconRes, titleRes, message, primaryRes, primaryAction, secondaryRes, secondaryAction, input, false, false);
+        return create(activity, activity.getText(titleRes), message, primaryRes, dismissThen(primaryAction),
+                secondaryRes, secondaryAction, input, false, false, InitialAction.CONFIRM, input, Size.STANDARD, 1f);
     }
 
-    /** Destructive prompts start on Cancel, including when opened with a mouse or touch input. */
-    static Dialog createConfirmation(Activity activity, int iconRes, int titleRes, CharSequence message,
+    static Dialog createConfirmation(Activity activity, int titleRes, CharSequence message,
                                      int confirmRes, Runnable confirmAction) {
-        return create(activity, iconRes, titleRes, message, confirmRes, confirmAction,
-                android.R.string.cancel, null, null, false, true);
+        return createDestructive(activity, titleRes, message, confirmRes, confirmAction, android.R.string.cancel);
     }
 
-    static Dialog createWaiting(Activity activity, int iconRes, int titleRes, CharSequence message, int cancelRes) {
+    static Dialog createDestructive(Activity activity, int titleRes, CharSequence message,
+                                    int confirmRes, Runnable confirmAction, int cancelRes) {
+        return confirm(activity, activity.getText(titleRes), message, confirmRes, cancelRes, true,
+                InitialAction.CANCEL, dismissThen(confirmAction));
+    }
+
+    static Dialog confirm(Activity activity, CharSequence title, CharSequence message, int confirmRes,
+                          int cancelRes, boolean destructive, InitialAction initialAction, Action confirm) {
+        return create(activity, title, message, confirmRes, confirm, cancelRes, null, null,
+                false, destructive, initialAction, null, Size.STANDARD, 1f);
+    }
+
+    static Dialog confirmCompact(Activity activity, CharSequence title, CharSequence message, int confirmRes,
+                                 int cancelRes, boolean destructive, float scale, Action confirm) {
+        return create(activity, title, message, confirmRes, confirm, cancelRes, null, null,
+                false, destructive, InitialAction.CANCEL, null, Size.COMPACT, scale);
+    }
+
+    static Dialog createWithControl(Activity activity, int titleRes, View control, View initialFocus, int primaryRes,
+                                    int secondaryRes, Runnable secondaryAction) {
+        return create(activity, activity.getText(titleRes), null, primaryRes, dismissThen(null),
+                secondaryRes, secondaryAction, control, false, false, InitialAction.CONFIRM, initialFocus, Size.STANDARD, 1f);
+    }
+
+    static Dialog createWaiting(Activity activity, int titleRes, CharSequence message, int cancelRes) {
         float density = activity.getResources().getDisplayMetrics().density;
         FrameLayout busy = new FrameLayout(activity);
         busy.setMinimumHeight(dp(density, 32));
         ProgressBar spinner = new ProgressBar(activity, null, android.R.attr.progressBarStyleSmall);
         spinner.getIndeterminateDrawable().mutate().setColorFilter(0xff9fcefa, android.graphics.PorterDuff.Mode.SRC_IN);
         busy.addView(spinner, new FrameLayout.LayoutParams(dp(density, 28), dp(density, 28), Gravity.CENTER));
-        return create(activity, iconRes, titleRes, message, cancelRes, null, 0, null, busy, true, false);
+        return create(activity, activity.getText(titleRes), message, cancelRes, dismissThen(null),
+                0, null, busy, true, false, InitialAction.CONFIRM, null, Size.STANDARD, 1f);
     }
 
-    private static Dialog create(Activity activity, int iconRes, int titleRes, CharSequence message,
-                                 int primaryRes, Runnable primaryAction, int secondaryRes, Runnable secondaryAction,
-                                 View input, boolean waitBeforeCancel, boolean focusSecondary) {
-        float density = activity.getResources().getDisplayMetrics().density;
-        Config config = Config.load(activity);
-        boolean motion = config.animations && !config.reducedMotion;
-        Dialog dialog = new TvDialog(activity);
+    static Action dismissThen(Runnable action) {
+        return dialog -> {
+            dialog.dismiss();
+            if (action != null) action.run();
+        };
+    }
+
+    static boolean startsOnCancel(InitialAction initialAction, boolean hasCancel) {
+        return initialAction == InitialAction.CANCEL && hasCancel;
+    }
+
+    private static Dialog create(Activity activity, CharSequence heading, CharSequence message,
+                                 int primaryRes, Action primaryAction, int secondaryRes, Runnable secondaryAction,
+                                 View input, boolean waitBeforeCancel, boolean destructive, InitialAction initialAction,
+                                 View focusControl, Size size, float scale) {
+        float displayDensity = activity.getResources().getDisplayMetrics().density;
+        float density = displayDensity * scale;
+        boolean compact = size == Size.COMPACT;
+        TvDialog dialog = new TvDialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         LinearLayout container = new LinearLayout(activity);
         container.setOrientation(LinearLayout.VERTICAL);
-        container.setGravity(Gravity.CENTER_HORIZONTAL);
         container.setClipChildren(false);
         container.setClipToPadding(false);
         container.setPadding(dp(density, 24), dp(density, 24), dp(density, 24), dp(density, 20));
-        container.setBackground(QuickSettingsGlass.dialogSurface(26 * density, density));
-
-        FrameLayout badge = new FrameLayout(activity);
-        badge.setBackground(shape(density, 21, 0x18FFFFFF, 0x22FFFFFF));
-        ImageView icon = new ImageView(activity);
-        icon.setImageResource(iconRes);
-        CompatApi.imageTint(icon, ColorStateList.valueOf(0xFFF5F7FA));
-        badge.addView(icon, new FrameLayout.LayoutParams(dp(density, 20), dp(density, 20), Gravity.CENTER));
-        container.addView(badge, new LinearLayout.LayoutParams(dp(density, 42), dp(density, 42)));
 
         TextView title = new TextView(activity);
-        title.setText(titleRes);
-        title.setTextColor(0xFFFFFFFF);
-        title.setTextSize(17.5f);
+        title.setText(heading);
+        title.setTextColor(QuickSettingsGlass.WHITE);
+        title.setTextSize(TITLE_SP * scale);
         title.setTypeface(UiFont.get(activity, R.string.font_medium));
-        title.setGravity(Gravity.CENTER);
-        add(container, title, density, 12);
+        title.setGravity(Gravity.START);
+        add(container, title, density, 0);
 
-        TextView body = new TextView(activity);
-        body.setText(message);
-        body.setTextColor(0xBFFFFFFF);
-        body.setTextSize(13.5f);
-        body.setTypeface(UiFont.get(activity, R.string.font_regular));
-        body.setLineSpacing(3 * density, 1f);
-        body.setGravity(Gravity.CENTER);
-        add(container, body, density, 10);
+        if (!TextUtils.isEmpty(message)) {
+            TextView body = new TextView(activity);
+            body.setText(message);
+            body.setTextColor(0xCCFFFFFF);
+            body.setTextSize(BODY_SP * scale);
+            body.setTypeface(UiFont.get(activity, R.string.font_regular));
+            body.setLineSpacing(3 * density, 1f);
+            body.setGravity(Gravity.START);
+            int limit = activity.getResources().getDisplayMetrics().heightPixels / 3;
+            FocusScrollView scroll = new FocusScrollView(activity) {
+                @Override protected void onMeasure(int width, int height) {
+                    super.onMeasure(width, MeasureSpec.makeMeasureSpec(limit, MeasureSpec.AT_MOST));
+                    setFocusable(body.getMeasuredHeight() > getMeasuredHeight());
+                }
+            };
+            scroll.addView(body);
+            add(container, scroll, density, compact ? 8 : 10);
+        }
         if (input != null) add(container, input, density, 14);
 
         LinearLayout actions = new LinearLayout(activity);
         actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         actions.setClipChildren(false);
         actions.setClipToPadding(false);
         add(container, actions, density, 20);
+        if (compact) actions.setGravity(Gravity.END);
+        int actionWidth = dp(density, size.actionWidthDp);
+        int actionHeight = dp(density, size.actionHeightDp);
+        float actionWeight = compact ? 0f : 1f;
 
         TextView secondary = null;
         if (secondaryRes != 0) {
-            secondary = button(activity, secondaryRes, false, density, motion);
-            secondary.setOnClickListener(v -> {
-                dialog.dismiss();
-                if (secondaryAction != null) secondaryAction.run();
-            });
-            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, dp(density, 42), 1f);
-            params.setMarginEnd(dp(density, 10));
+            secondary = button(activity, secondaryRes, false, false, density, scale);
+            secondary.setOnClickListener(v -> dismissThen(secondaryAction).run(dialog));
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(actionWidth, actionHeight, actionWeight);
+            params.rightMargin = dp(density, compact ? 8 : 10);
             actions.addView(secondary, params);
         }
-        TextView primary = button(activity, primaryRes, true, density, motion);
-        primary.setOnClickListener(v -> {
-            dialog.dismiss();
-            if (primaryAction != null) primaryAction.run();
-        });
-        actions.addView(primary, new LinearLayout.LayoutParams(0, dp(density, 42), 1f));
+        TextView primary = button(activity, primaryRes, destructive, true, density, scale);
+        primary.setOnClickListener(v -> primaryAction.run(dialog));
+        actions.addView(primary, new LinearLayout.LayoutParams(actionWidth, actionHeight, actionWeight));
         if (secondary != null) {
             primary.setNextFocusLeftId(secondary.getId());
             secondary.setNextFocusRightId(primary.getId());
         }
-        dialog.setContentView(container);
-        int available = activity.getResources().getDisplayMetrics().widthPixels - dp(density, 48);
-        DialogMotion.configure(dialog, Math.min(available, dp(density, 380)), ViewGroup.LayoutParams.WRAP_CONTENT, .42f);
-        TextView initialFocus = focusSecondary && secondary != null ? secondary : primary;
+        dialog.setGlassContent(container);
+        int available = activity.getResources().getDisplayMetrics().widthPixels - dp(displayDensity, 48);
+        DialogMotion.configure(dialog, Math.min(available, dp(density, size.widthDp)), ViewGroup.LayoutParams.WRAP_CONTENT, .42f);
+        View actionFocus = startsOnCancel(initialAction, secondary != null) ? secondary : primary;
+        View initialFocus = focusControl != null ? focusControl : actionFocus;
         dialog.setOnShowListener(d -> {
             initialFocus.requestFocusFromTouch();
             if (waitBeforeCancel) deferCancel(dialog, container, primary, primaryRes);
@@ -168,42 +218,23 @@ final class GlassInfoDialog {
         parent.addView(child, params);
     }
 
-    private static TextView button(Activity activity, int label, boolean emphasized, float density, boolean motion) {
+    private static TextView button(Activity activity, int label, boolean destructive, boolean emphasized,
+                                   float density, float scale) {
         TextView view = new TextView(activity);
         view.setId(View.generateViewId());
         view.setText(label);
-        view.setTextSize(14f);
+        view.setTextSize(ACTION_SP * scale);
         view.setTypeface(UiFont.get(activity, R.string.font_medium));
         view.setGravity(Gravity.CENTER);
-        view.setSingleLine(true);
+        view.setMaxLines(2);
+        view.setEllipsize(TextUtils.TruncateAt.END);
+        int side = dp(density, 8);
+        view.setPadding(side, 0, side, 0);
         view.setFocusable(true);
         view.setClickable(true);
-        CompatApi.disableDefaultFocusHighlight(view);
-        view.setTextColor(0xFFF5F7FA);
-        StateListDrawable background = new StateListDrawable();
-        background.addState(new int[]{android.R.attr.state_focused}, shape(density, 21, 0xF7FFFFFF, 0));
-        background.addState(new int[]{android.R.attr.state_pressed}, shape(density, 21, 0xDDFFFFFF, 0));
-        background.addState(new int[]{}, shape(density, 21, emphasized ? 0x22FFFFFF : 0x12FFFFFF, 0x1EFFFFFF));
-        view.setBackground(background);
-        view.setOnFocusChangeListener((v, focused) -> {
-            view.setTextColor(focused ? 0xFF121418 : 0xFFF5F7FA);
-            CompatApi.elevation(view, focused ? 6 * density : 0);
-            view.animate().cancel();
-            float scale = focused ? 1.03f : 1f;
-            if (motion) view.animate().scaleX(scale).scaleY(scale).setDuration(160)
-                    .setInterpolator(CompatApi.easeOut()).start();
-            else { view.setScaleX(scale); view.setScaleY(scale); }
-        });
+        QuickSettingsGlass.action(view, destructive, emphasized);
         return view;
     }
 
-    private static GradientDrawable shape(float density, int radius, int fill, int border) {
-        GradientDrawable result = new GradientDrawable();
-        result.setColor(fill);
-        result.setCornerRadius(radius * density);
-        result.setStroke(Math.max(1, dp(density, 1)), border);
-        return result;
-    }
-
-    private static int dp(float density, int value) { return Math.round(density * value); }
+    static int dp(float density, int size) { return Math.round(density * size); }
 }

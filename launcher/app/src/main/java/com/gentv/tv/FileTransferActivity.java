@@ -1,7 +1,6 @@
 package com.gentv.tv;
 
 import android.animation.ValueAnimator;
-import android.app.Activity;
 import android.app.Dialog;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
@@ -60,7 +59,7 @@ import java.util.Set;
 import java.util.concurrent.Executors;
 
 /** Receive files from a phone or computer while this page is visible; opening files stays a user action. */
-public final class FileTransferActivity extends Activity {
+public final class FileTransferActivity extends ActivityTransitions.Page {
     private static final String TAG = "GenTVTransfer";
     private static final int INK = 0xFFF5F7FA, SOFT = 0xD1F5F7FA, MUTED = 0xA6DDE3ED, FAINT = 0x6BDDE3ED, DARK = 0xFF15191F;
     private static final int SIGNAL = 0xFF9CD4FF, DONE = 0xFF86E3B2, ALERT = 0xFFFFC27A;
@@ -637,8 +636,7 @@ public final class FileTransferActivity extends Activity {
             Toast.makeText(this, R.string.file_transfer_delete_installing, Toast.LENGTH_LONG).show();
             return;
         }
-        Dialog dialog = GlassInfoDialog.createConfirmation(this, R.drawable.ic_qs_file_upload,
-                R.string.file_transfer_delete, getString(R.string.file_transfer_delete_confirm, file.getName()),
+        Dialog dialog = GlassInfoDialog.createConfirmation(this, R.string.file_transfer_delete, getString(R.string.file_transfer_delete_confirm, file.getName()),
                 R.string.file_transfer_delete, () -> delete(file));
         showDeletePrompt(dialog);
     }
@@ -693,8 +691,7 @@ public final class FileTransferActivity extends Activity {
             Toast.makeText(this, R.string.file_transfer_delete_installing, Toast.LENGTH_LONG).show();
             return;
         }
-        Dialog dialog = GlassInfoDialog.createConfirmation(this, R.drawable.ic_qs_file_upload,
-                R.string.file_transfer_clear, getString(R.string.file_transfer_clear_confirm),
+        Dialog dialog = GlassInfoDialog.createConfirmation(this, R.string.file_transfer_clear, getString(R.string.file_transfer_clear_confirm),
                 R.string.file_transfer_clear, this::clearFiles);
         showDeletePrompt(dialog);
     }

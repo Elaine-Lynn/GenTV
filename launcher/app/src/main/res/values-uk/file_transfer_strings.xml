@@ -1,3 +1,33 @@
 <resources>
     <string name="file_transfer_title">Надіслати файли на ТБ</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Видалити</string>
+    <string name="file_transfer_open">Відкрити</string>
+    <string name="file_transfer_clear">Очистити</string>
+    <string name="file_transfer_subtitle">Телефон або комп’ютер · та сама локальна мережа</string>
+    <string name="file_transfer_connect">Відскануйте код або відкрийте цю адресу в браузері</string>
+    <string name="file_transfer_waiting">Готово до приймання</string>
+    <string name="file_transfer_receiving">Отримання %1$s</string>
+    <string name="file_transfer_received">Отримано: %1$s</string>
+    <string name="file_transfer_interrupted">Передавання перервано. Спробуйте ще раз у браузері.</string>
+    <string name="file_transfer_files">Отримані файли</string>
+    <string name="file_transfer_empty">Ваші файли з’являться тут</string>
+    <string name="file_transfer_empty_hint">Виберіть файли на телефоні або комп’ютері. Щоб відкрити отриманий файл на телевізорі, виберіть його.</string>
+    <string name="file_transfer_location">Збережено в %1$s</string>
+    <string name="file_transfer_limit">До %1$s на файл. Не закривайте цей екран під час передавання.</string>
+    <string name="file_transfer_retry">Під’єднатися знову</string>
+    <string name="file_transfer_back">Назад</string>
+    <string name="file_transfer_no_network">Під’єднайте телевізор до Wi-Fi або Ethernet і спробуйте ще раз.</string>
+    <string name="file_transfer_unavailable">Не вдалося запустити приймання файлів. Перевірте мережу та сховище.</string>
+    <string name="file_transfer_open_failed">Немає застосунку, який може відкрити цей файл.</string>
+    <string name="file_transfer_install_permission">Дозвольте GenTV встановлювати застосунки й знову виберіть APK.</string>
+    <string name="file_transfer_row_hint">Виберіть, щоб відкрити</string>
+    <string name="file_transfer_open_description">Відкрити %1$s</string>
+    <string name="file_transfer_clear_confirm">Видалити всі отримані файли зі сховища телевізора? Цю дію не можна скасувати.</string>
+    <string name="file_transfer_cleared">Отримані файли видалено</string>
+    <string name="file_transfer_delete_description">Видалити %1$s</string>
+    <string name="file_transfer_delete_confirm">Видалити «%1$s» зі сховища телевізора? Цю дію не можна скасувати.</string>
+    <string name="file_transfer_deleted">Файл видалено</string>
+    <string name="file_transfer_delete_failed">Не вдалося видалити файл. Спробуйте ще раз.</string>
+    <string name="file_transfer_delete_installing">Перш ніж видаляти файл, дочекайтеся завершення встановлення цього APK.</string>
 </resources>

@@ -43,8 +43,8 @@ class ExtensionsTest(unittest.TestCase):
 
     def test_shipped_catalog_lists_only_the_released_extensions(self):
         base = 'https://api.gentv.app/tv'
-        game_apk_name = 'gameontv-v1.0.20-code21.apk'
-        game_apk_size = 8_069_084
+        game_apk_name = 'gameontv-v1.0.23-code24.apk'
+        game_apk_size = 8_096_561
         # The catalogue publishes a pinned APK when the hosted file has the expected size.
         with (self.root / game_apk_name).open('wb') as output:
             output.truncate(game_apk_size)
@@ -82,14 +82,14 @@ class ExtensionsTest(unittest.TestCase):
             'acgtv-novel-reader.webp',
         ])
         game_on_tv = next(e for e in result if e['id'] == 'game-on-tv')
-        self.assertEqual(game_on_tv['versionName'], '1.0.20')
+        self.assertEqual(game_on_tv['versionName'], '1.0.23')
         game_apk = game_on_tv['apk']
-        self.assertEqual(game_apk['versionName'], '1.0.20')
-        self.assertEqual(game_apk['versionCode'], 21)
+        self.assertEqual(game_apk['versionName'], '1.0.23')
+        self.assertEqual(game_apk['versionCode'], 24)
         self.assertEqual(game_apk['fileName'], game_apk_name)
         self.assertEqual(game_apk['size'], game_apk_size)
         self.assertEqual(game_apk['sha256'],
-                         'cecf41c1e7970f22bf45af6ef223e8aa0f266213c24de6194615352901d579ce')
+                         'd66b42751c3f0790a0cdc59fc594c40ae22fc0d9c8d7bebb030ecf9598df3aa2')
         self.assertEqual(game_apk['url'], f'{base}/releases/{game_apk_name}')
         self.assertRegex(game_on_tv['icon'],
                          r'^https://api\.gentv\.app/tv/extensions/gameontv-icon\.webp\?v=[0-9a-f]{16}$')

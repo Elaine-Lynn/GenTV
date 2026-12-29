@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_rename">Alterar nome no ecrã inicial</string>
+    <string name="desktop_volume_down">Baixar volume</string>
+    <string name="desktop_volume_up">Subir volume</string>
+    <string name="desktop_move_folder">Mover para pasta</string>
+    <string name="desktop_folder_new">Nova pasta</string>
+    <string name="desktop_folder_rename">Alterar nome da pasta</string>
+    <string name="desktop_folder_edit">Escolher aplicações</string>
+    <string name="desktop_folder_dissolve">Dissolver pasta</string>
+    <string name="desktop_folder_empty">A pasta está vazia. Escolha «Gerir pasta» para adicionar aplicações.</string>
+    <string name="desktop_original_image">Usar imagem original da aplicação</string>
+    <string name="cloud_statistics">Partilhar estatísticas anónimas de utilização</string>
+    <string name="cloud_statistics_hint">Opcional: apenas número de sessões, duração em primeiro plano e versão do GenTV. Sem identificadores de dispositivo ou listas de aplicações. Desativado por predefinição.</string>
+    <string name="cloud_failed">Serviço indisponível ou falha na verificação. Tente novamente mais tarde.</string>
+    <string name="cloud_install_permission">Permita que a GenTV instale as atualizações e, em seguida, volte e selecione Instalar.</string>
+    <string name="cloud_install_confirm">Confirme a instalação no instalador do Android.</string>
+    <string name="cloud_current_version">%1$s atual</string>
+    <string name="cloud_later">Mais tarde</string>
+    <string name="update_skip_version">Não voltar a lembrar desta versão</string>
+    <string name="cloud_upgrade_now">Atualize agora</string>
+    <string name="cloud_unconfigured">Esta versão não tem nenhum serviço de atualização do GenTV configurado.</string>
+    <string name="cloud_required">Esta versão precisa ser atualizada para continuar.</string>
+    <string name="cloud_stats_on">Estatísticas anónimas de utilização · Ativadas</string>
+    <string name="cloud_stats_off">Estatísticas anónimas de utilização · Desativadas</string>
+    <string name="hdmi_connected">HDMI ligado</string>
+    <string name="update_checking_title">A verificar atualizações…</string>
+    <string name="update_checking_detail">A contactar o serviço de atualização GenTV…</string>
+    <string name="update_latest_title">Já tem a versão mais recente</string>
+    <string name="update_latest_detail">A GenTV %1$s é a versão mais recente.</string>
+    <string name="update_available_title">A GenTV %1$s está disponível</string>
+    <string name="update_available_detail">Após a transferência, o pacote é verificado. Confirme a instalação na TV.</string>
+    <string name="update_new_version">Novo %1$s</string>
+    <string name="update_release_notes">Novidades</string>
+    <string name="update_notes_scroll_hint">Prima → para percorrer</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Percorrer · ← Voltar</string>
+    <string name="update_downloading_title">A transferir %1$s</string>
+    <string name="update_downloading_detail">%1$d%% transferido. O pacote é verificado quando a transferência for concluído.</string>
+    <string name="update_verifying">A verificar o pacote…</string>
+    <string name="update_ready_title">Atualização pronta</string>
+    <string name="update_ready_detail">O pacote foi transferido e verificado. Confirme para instalar.</string>
+    <string name="update_permission_title">Mais um passo...</string>
+    <string name="update_check_failed_title">Não foi possível verificar se há atualizações</string>
+    <string name="update_download_failed_title">A transferência não foi concluído</string>
+    <string name="update_unconfigured_title">Sem serviço de atualização</string>
+    <string name="update_done">Pronto</string>
+    <string name="update_retry">Tente novamente</string>
+    <string name="update_install_now">Instalar</string>
+    <string name="folder_name_subtitle">Nomeie a pasta ou escolha um nome abaixo</string>
+    <string name="folder_name_hint">Nome da pasta</string>
+    <string-array name="folder_name_suggestions">
+        <item>Vídeos</item>
+        <item>Jogos</item>
+        <item>Ferramentas</item>
+        <item>Aprendizado</item>
+        <item>Infantil</item>
+        <item>Favoritos</item>
+    </string-array>
+    <string name="folder_done">Pronto</string>
+    <string name="folder_cancel">Cancelar</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d aplicação</item>
+        <item quantity="other">%d aplicações</item>
+    </plurals>
+    <string name="folder_move_subtitle">Para onde %1$s deve ir?</string>
+    <string name="folder_new_detail">Criar e adicionar</string>
+    <string name="folder_manage">Gerir pasta</string>
+    <string name="folder_dissolve_detail">A pasta %1$s é removida e seus aplicações voltam para o ecrã inicial.</string>
+    <string name="folder_choose_subtitle">Escolha as aplicações para esta pasta</string>
+    <string name="system_folder">Aplicações do sistema</string>
+    <string name="folder_take_out">Remover da pasta</string>
+    <string name="system_folder_added">Adicionado ao ecrã inicial. Mantenha OK pressionado para mover.</string>
+    <string name="system_folder_put_back">Colocar de volta nos aplicações do sistema</string>
+    <string name="system_folder_put_back_done">Colocar de volta em %1$s</string>
+    <string name="system_folder_choose_subtitle">As aplicações marcados ficam na pasta; os outros vão para o ecrã inicial</string>
+    <string name="system_folder_off">Parar de coletar aplicações do sistema</string>
+    <string name="system_folder_off_detail">As aplicações do sistema aparecerão no ecrã inicial. Pode reativar a pasta nas definições do GenTV.</string>
+    <string name="system_folder_state">Pasta de aplicações do sistema: %1$s</string>
+    <string name="system_folder_tip_title">Adicionar %1$s ao ecrã inicial?</string>
+    <string name="system_folder_tip_detail">Aberto com frequência</string>
+    <string name="system_folder_off_confirm">Parar</string>
+    <string name="rename_app_subtitle">Deixe em branco para usar o próprio nome da aplicação</string>
+</resources>

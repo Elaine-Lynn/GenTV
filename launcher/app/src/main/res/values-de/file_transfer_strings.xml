@@ -1,3 +1,34 @@
 <resources>
     <string name="file_transfer_title">Dateien an TV senden</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Löschen</string>
+    <string name="file_transfer_open">Öffnen</string>
+    <string name="file_transfer_clear">Leeren</string>
+
+    <string name="file_transfer_subtitle">Handy oder Computer · Gleiches lokales Netzwerk</string>
+    <string name="file_transfer_connect">Code scannen oder diese Adresse im Browser öffnen</string>
+    <string name="file_transfer_waiting">Empfangsbereit</string>
+    <string name="file_transfer_receiving">%1$s wird empfangen</string>
+    <string name="file_transfer_received">Empfangen: %1$s</string>
+    <string name="file_transfer_interrupted">Übertragung unterbrochen. Im Browser erneut versuchen.</string>
+    <string name="file_transfer_files">Empfangene Dateien</string>
+    <string name="file_transfer_empty">Hier erscheinen die empfangenen Dateien</string>
+    <string name="file_transfer_empty_hint">Dateien am Handy oder Computer auswählen. Zum Öffnen am Fernseher eine empfangene Datei auswählen.</string>
+    <string name="file_transfer_location">Gespeichert in %1$s</string>
+    <string name="file_transfer_limit">Bis zu %1$s pro Datei. Diesen Bildschirm während der Übertragung geöffnet lassen.</string>
+    <string name="file_transfer_retry">Erneut verbinden</string>
+    <string name="file_transfer_back">Zurück</string>
+    <string name="file_transfer_no_network">Den Fernseher per Wi-Fi oder Ethernet verbinden und erneut versuchen.</string>
+    <string name="file_transfer_unavailable">Empfang konnte nicht gestartet werden. Netzwerk und Speicher prüfen.</string>
+    <string name="file_transfer_open_failed">Keine App zum Öffnen dieser Datei verfügbar.</string>
+    <string name="file_transfer_install_permission">GenTV das Installieren von Apps erlauben und die APK erneut auswählen.</string>
+    <string name="file_transfer_row_hint">Zum Öffnen auswählen</string>
+    <string name="file_transfer_open_description">%1$s öffnen</string>
+    <string name="file_transfer_clear_confirm">Alle empfangenen Dateien vom Fernseher löschen? Das lässt sich nicht rückgängig machen.</string>
+    <string name="file_transfer_cleared">Empfangene Dateien gelöscht</string>
+    <string name="file_transfer_delete_description">%1$s löschen</string>
+    <string name="file_transfer_delete_confirm">„%1$s“ vom Fernseher löschen? Das lässt sich nicht rückgängig machen.</string>
+    <string name="file_transfer_deleted">Datei gelöscht</string>
+    <string name="file_transfer_delete_failed">Datei konnte nicht gelöscht werden. Bitte erneut versuchen.</string>
+    <string name="file_transfer_delete_installing">Die APK-Installation muss abgeschlossen sein, bevor die Datei gelöscht werden kann.</string>
 </resources>

@@ -4,24 +4,17 @@
     android:layout_height="wrap_content"
     android:gravity="center_horizontal"
     android:orientation="vertical"
+    android:clipChildren="false"
+    android:clipToPadding="false"
     android:paddingStart="26dp"
     android:paddingTop="28dp"
     android:paddingEnd="26dp"
     android:paddingBottom="24dp">
 
-    <ImageView
-        android:id="@+id/share_download_icon"
-        android:layout_width="56dp"
-        android:layout_height="56dp"
-        android:importantForAccessibility="no"
-        android:scaleType="fitCenter"
-        android:src="@drawable/ic_share_placeholder_app" />
-
     <TextView
         android:id="@+id/share_download_name"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="14dp"
         android:ellipsize="end"
         android:gravity="center"
         android:maxLines="2"
@@ -71,7 +64,6 @@
         android:layout_width="wrap_content"
         android:layout_height="38dp"
         android:layout_marginTop="22dp"
-        android:background="@drawable/share_code_dialog_button"
         android:focusableInTouchMode="true"
         android:minWidth="96dp"
         android:paddingEnd="16dp"

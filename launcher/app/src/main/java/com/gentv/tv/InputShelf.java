@@ -48,6 +48,7 @@ final class InputShelf {
     private final float unit;
     private final int cardWidth;
     private final int shadow;
+    private final LinearLayout surface;
     private HorizontalGridView grid;
     private Cards adapter;
     private TextView connected;
@@ -70,8 +71,8 @@ final class InputShelf {
         frame.setClipToPadding(false);
         frame.setBackground(new RoundedSurface(px(28), Color.TRANSPARENT, shadow, shadow, 0x40000000));
 
-        LinearLayout surface = column();
-        surface.setBackground(QuickSettingsGlass.dialogSurface(px(28), Math.max(1, px(1))));
+        surface = column();
+        surface.setBackground(QuickSettingsGlass.panelSurface(context, R.dimen.glass_panel_corner_radius));
         showCards(surface);
         FrameLayout.LayoutParams panel = new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT);
         panel.setMargins(shadow, shadow, shadow, shadow);
@@ -82,6 +83,7 @@ final class InputShelf {
     }
 
     void show(View home) {
+        window.prepareGlass(surface, home, R.dimen.glass_panel_corner_radius);
         window.showAtLocation(home, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, px(35) - shadow);
         grid.requestFocus();
     }

@@ -253,14 +253,12 @@ final class CompatApi {
 
     /** Clips to the background's outline where the platform can (API 21+); older TVs draw unclipped. */
     static void clipToOutline(View view) {
-        if (Build.VERSION.SDK_INT >= 21) view.setClipToOutline(true);
+        if (Build.VERSION.SDK_INT >= 21) RoundOutline.clip(view);
     }
 
     /** Clips to a rounded rectangle of radius px where the platform can (API 21+). */
     static void roundClip(View view, float radius) {
-        if (Build.VERSION.SDK_INT < 21) return;
-        view.setOutlineProvider(new RoundOutline(radius));
-        view.setClipToOutline(true);
+        if (Build.VERSION.SDK_INT >= 21) RoundOutline.apply(view, radius);
     }
 
     @android.annotation.TargetApi(21)
@@ -268,6 +266,13 @@ final class CompatApi {
         private final float radius;
 
         RoundOutline(float radius) { this.radius = radius; }
+
+        static void clip(View view) { view.setClipToOutline(true); }
+
+        static void apply(View view, float radius) {
+            view.setOutlineProvider(new RoundOutline(radius));
+            clip(view);
+        }
 
         @Override
         public void getOutline(View view, Outline outline) {

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">Fons de pantalla en línia</string>
+    <string name="wallpaper_online_loading">S’està carregant…</string>
+    <string name="wallpaper_online_unavailable">No disponible · prem per tornar-ho a provar</string>
+    <string name="wallpaper_online_empty">Sense fons de pantalla · prem per actualitzar</string>
+    <string name="wallpaper_online_name">Fons de pantalla %1$d</string>
+    <string name="wallpaper_online_applying">S’està preparant el fons de pantalla…</string>
+</resources>

@@ -27,14 +27,18 @@ import org.json.JSONObject;
  * Software update, in the Control Center's glass. Opening it checks for an update straight away.
  */
 public final class CloudSettingsActivity extends Activity {
+    static final String EXTRA_AUTOMATIC_CHECK = "check";
     static final String EXTRA_FOCUS_TEST = "com.gentv.tv.updateFocusTest";
     private static final int BLUE = 0xFF8CC6FF;
-    private static final int GREEN = 0xFF4CD98B;
-    private static final int AMBER = 0xFFF5B85A;
     private static final int NOTES_SURFACE = 0xFF2A3039;
-    /** Checks and downloads the person is waiting on; never queued behind Home's background work on TvCloud.IO. */
+    /** Serializes downloads and installation work. Manifest checks own a separate cancellable task. */
     private static final java.util.concurrent.ExecutorService WORK = java.util.concurrent.Executors.newSingleThreadExecutor();
-    private UpdateBadge badge;
+    private UpdateCheck updateCheck;
+    private FrameLayout cardFrame;
+    private QuickSettingsGlass.GlassSurfaceDrawable cardGlass;
+    private LinearLayout sheet;
+    private UpdateCheckCard checking;
+    private ProgressBar progress;
     private TextView headline;
     private TextView detail;
     private TextView versionPath;
@@ -66,6 +70,8 @@ public final class CloudSettingsActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        cancelCheck();
+        removeCheckingCard();
         installHandoff.close();
         super.onDestroy();
     }
@@ -73,12 +79,24 @@ public final class CloudSettingsActivity extends Activity {
     private void mandatory(boolean required) {
         mandatory = required;
         later.setVisibility(required ? View.GONE : View.VISIBLE);
+        if (checking != null) checking.setCancelVisible(!required);
     }
 
     @Override public void onBackPressed() {
         if (mandatory && !TvCloud.required(this)) mandatory(false);
         if (mandatory) Toast.makeText(this, R.string.cloud_required, Toast.LENGTH_SHORT).show();
-        else super.onBackPressed();
+        else finish();
+    }
+
+    @Override public void finish() {
+        cancelCheck();
+        super.finish();
+    }
+
+    private void cancelCheck() {
+        UpdateCheck request = updateCheck;
+        updateCheck = null;
+        if (request != null) request.cancel();
     }
 
     private int dp(float value) { return Math.round(value * getResources().getDisplayMetrics().density); }
@@ -95,40 +113,8 @@ public final class CloudSettingsActivity extends Activity {
 
     private Button action(boolean emphasized) {
         Button button = ShareCodeEntryView.button(this, UiFont.get(this, R.string.font_medium), "", 14.5f, dp(22), () -> { });
-        int[] focusedState = {android.R.attr.state_focused};
-        int[] pressedState = {android.R.attr.state_pressed};
-        StateListDrawable states = new StateListDrawable();
-        if (emphasized) {
-            int[] haloAlpha = {2, 4, 7, 10, 14, 19};
-            Drawable[] layers = new Drawable[haloAlpha.length + 1];
-            for (int i = 0; i < haloAlpha.length; i++) {
-                int color = (haloAlpha[i] << 24) | (BLUE & 0x00FFFFFF);
-                layers[i] = ShareCodeEntryView.surface(dp(22 + haloAlpha.length - i), color, 0, 0);
-            }
-            layers[haloAlpha.length] = ShareCodeEntryView.surface(dp(22), 0xFFFFFFFF, 0, 0);
-            LayerDrawable glow = new LayerDrawable(layers);
-            for (int i = 0; i < haloAlpha.length; i++) {
-                int inset = -dp(haloAlpha.length - i);
-                glow.setLayerInset(i, inset, inset, inset, inset);
-            }
-            states.addState(pressedState, ShareCodeEntryView.surface(dp(22), 0xFFE0EBF8, 0, 0));
-            states.addState(focusedState, glow);
-            states.addState(new int[]{}, ShareCodeEntryView.surface(dp(22), 0xFFFFFFFF, 0, 0));
-            button.setTextColor(0xFF131A26);
-        } else {
-            states.addState(pressedState, ShareCodeEntryView.surface(dp(22), 0x458CC6FF, dp(1), BLUE));
-            states.addState(focusedState, ShareCodeEntryView.surface(dp(22), 0x298CC6FF, dp(2), 0xFFB9DBFF));
-            states.addState(new int[]{}, ShareCodeEntryView.surface(dp(22), 0x1CFFFFFF, dp(1), 0x30FFFFFF));
-            button.setTextColor(ShareCodeEntryView.INK_LIGHT);
-        }
-        button.setBackground(states);
+        QuickSettingsGlass.action(button, false, emphasized);
         button.setPadding(dp(10), 0, dp(10), 0);
-        button.setOnFocusChangeListener((view, focused) -> {
-            CompatApi.elevation(view, focused ? dp(4) : 0f);
-            float scale = focused ? 1.025f : 1f;
-            if (motion) view.animate().scaleX(scale).scaleY(scale).setDuration(150).setInterpolator(CompatApi.easeOut()).start();
-            else { view.setScaleX(scale); view.setScaleY(scale); }
-        });
         return button;
     }
 
@@ -137,6 +123,11 @@ public final class CloudSettingsActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         CompatApi.releaseOrientation(this);
         super.onCreate(state);
+        if (!TvCloud.mayShowUpdate(this, automaticCheck())) {
+            QuickSettingsGlass.takeUnderlay(this);
+            finish();
+            return;
+        }
         Config appearance = Config.load(this);
         motion = appearance.animations && !appearance.reducedMotion;
         FrameLayout backdrop = new FrameLayout(this);
@@ -149,17 +140,23 @@ public final class CloudSettingsActivity extends Activity {
         int screenHeight = getResources().getDisplayMetrics().heightPixels;
         boolean compactHeight = screenHeight <= dp(480);
         int verticalPadding = dp(compactHeight ? 18 : 26);
-        LinearLayout sheet = new LinearLayout(this);
+        sheet = new LinearLayout(this);
         // The decision buttons always sit to the left of the notes, including in RTL locales.
         sheet.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         sheet.setPadding(dp(compactHeight ? 22 : 30), verticalPadding,
                 dp(compactHeight ? 22 : 30), verticalPadding);
         sheet.setClipChildren(false);
         sheet.setClipToPadding(false);
-        sheet.setBackground(QuickSettingsGlass.lightDialogSurface(dp(28), Math.max(1, dp(1))));
-        CompatApi.elevation(sheet, dp(18));
-        sheet.setOnClickListener(v -> { });
-        sheet.setFocusable(false);
+        cardFrame = new FrameLayout(this);
+        cardFrame.setClipChildren(false);
+        cardFrame.setClipToPadding(false);
+        cardGlass = QuickSettingsGlass.localSurface(cardFrame, R.dimen.glass_panel_corner_radius);
+        cardFrame.setBackground(cardGlass);
+        new DialogBackdrop(cardFrame, cardGlass, QuickSettingsGlass.takeUnderlay(this), null, null);
+        CompatApi.elevation(cardFrame, dp(18));
+        cardFrame.setOnClickListener(v -> { });
+        cardFrame.setFocusable(false);
+        cardFrame.addView(sheet, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
 
         LinearLayout decision = new LinearLayout(this);
         decision.setOrientation(LinearLayout.VERTICAL);
@@ -182,7 +179,8 @@ public final class CloudSettingsActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this) {
             @Override protected void onMeasure(int width, int height) {
-                int preferred = dp(releaseNotesPanel.getVisibility() == View.VISIBLE ? 800 : 460);
+                int preferred = dp(checking != null ? UpdateCheckCard.WIDTH_DP
+                        : releaseNotesPanel.getVisibility() == View.VISIBLE ? 800 : 460);
                 int available = MeasureSpec.getMode(width) == MeasureSpec.UNSPECIFIED
                         ? preferred : Math.min(preferred, MeasureSpec.getSize(width));
                 super.onMeasure(MeasureSpec.makeMeasureSpec(available, MeasureSpec.EXACTLY), height);
@@ -191,20 +189,20 @@ public final class CloudSettingsActivity extends Activity {
         scroll.setFocusable(false);
         scroll.setClipChildren(false);
         scroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
-        scroll.addView(sheet);
+        scroll.addView(cardFrame);
         backdrop.addView(scroll, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT, Gravity.CENTER));
 
         setContentView(backdrop);
         WallpaperBackdrop.applyOverlay(this, findViewById(android.R.id.content));
         mandatory(TvCloud.required(this));
-        if (state == null) DialogMotion.enter(sheet);
+        if (state == null) DialogMotion.enter(cardFrame);
         boolean focusTest = BuildConfig.DEBUG && getIntent().getBooleanExtra(EXTRA_FOCUS_TEST, false);
         if (focusTest || !TvCloud.enabled()) {
-            settle(R.drawable.ic_qs_info, ShareCodeEntryView.INK_SOFT, getString(R.string.update_unconfigured_title),
+            settle(getString(R.string.update_unconfigured_title),
                     getString(R.string.cloud_unconfigured));
             offer(R.string.update_done, this::finish);
         } else if (TvCloud.prefs(this).getLong("pendingVersion", 0) > BuildConfig.VERSION_CODE) {
-            settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_ready_title), getString(R.string.update_ready_detail));
+            settle(getString(R.string.update_ready_title), getString(R.string.update_ready_detail));
             offer(R.string.update_install_now, this::install);
         } else {
             // Opening the page is the request: check straight away.
@@ -213,16 +211,12 @@ public final class CloudSettingsActivity extends Activity {
     }
 
     private void addHeader(LinearLayout decision, boolean compactHeight) {
-        badge = new UpdateBadge(this);
-        int badgeSize = dp(compactHeight ? 48 : 56);
-        decision.addView(badge, new LinearLayout.LayoutParams(badgeSize, badgeSize));
-
         headline = text(23, ShareCodeEntryView.INK_LIGHT, true);
         headline.setGravity(Gravity.CENTER);
         headline.setTypeface(headline.getTypeface(), Typeface.BOLD);
         headline.setLineSpacing(dp(2), 1.08f);
         if (Build.VERSION.SDK_INT >= 29) headline.setBreakStrategy(LineBreaker.BREAK_STRATEGY_BALANCED);
-        decision.addView(headline, spaced(compactHeight ? 8 : 14));
+        decision.addView(headline, spaced(0));
 
         versionPath = text(12, BLUE, true);
         versionPath.setGravity(Gravity.CENTER);
@@ -238,6 +232,13 @@ public final class CloudSettingsActivity extends Activity {
         detail.setGravity(Gravity.CENTER);
         detail.setLineSpacing(dp(2), 1.12f);
         decision.addView(detail, spaced(compactHeight ? 8 : 12));
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setMax(100);
+        progress.setProgressDrawable(getResources().getDrawable(R.drawable.share_code_download_track).mutate());
+        progress.setVisibility(View.GONE);
+        LinearLayout.LayoutParams track = new LinearLayout.LayoutParams(MATCH_PARENT, dp(6));
+        track.topMargin = dp(14);
+        decision.addView(progress, track);
     }
 
     private void addActions(LinearLayout decision, boolean compactHeight) {
@@ -521,12 +522,15 @@ public final class CloudSettingsActivity extends Activity {
         }
     }
 
-    private void settle(int glyph, int accent, String title, String body) {
+    private void settle(String title, String body) {
         if (isFinishing() || isDestroyed()) return;
+        removeCheckingCard();
         clearReleaseNotes();
         versionPath.setVisibility(View.GONE);
         skip.setVisibility(View.GONE);
-        badge.show(glyph, accent);
+        progress.setIndeterminate(false);
+        progress.setProgress(0);
+        progress.setVisibility(View.GONE);
         headline.setText(title);
         detail.setText(body);
     }
@@ -534,13 +538,32 @@ public final class CloudSettingsActivity extends Activity {
     private void working(String title, String body) {
         clearReleaseNotes();
         versionPath.setVisibility(View.GONE);
-        badge.busy(R.drawable.ic_qs_update, BLUE);
+        progress.setIndeterminate(true);
+        progress.setVisibility(View.VISIBLE);
         headline.setText(title);
         detail.setText(body);
         primary.setVisibility(View.GONE);
         skip.setVisibility(View.GONE);
         actions.setVisibility(later.getVisibility() == View.VISIBLE ? View.VISIBLE : View.GONE);
         if (later.getVisibility() == View.VISIBLE) later.requestFocusFromTouch();
+    }
+
+    private void showCheckingCard() {
+        if (checking != null) return;
+        checking = new UpdateCheckCard(this, motion, this::finish);
+        checking.setCancelVisible(!mandatory);
+        sheet.setVisibility(View.GONE);
+        cardGlass.setCornerRadius(dp(UpdateCheckCard.CORNER_DP));
+        cardFrame.addView(checking, new FrameLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT));
+        checking.focusCancel();
+    }
+
+    private void removeCheckingCard() {
+        if (checking == null) return;
+        cardFrame.removeView(checking);
+        checking = null;
+        cardGlass.setCornerRadius(getResources().getDimension(R.dimen.glass_panel_corner_radius));
+        sheet.setVisibility(View.VISIBLE);
     }
 
     /** The state's main action; "later" stays beside it unless the update is required. */
@@ -555,6 +578,10 @@ public final class CloudSettingsActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
+        if (focused && checking != null) {
+            checking.focusCancel();
+            return;
+        }
         if (!focused || primary == null || primary.hasFocus() || later.hasFocus() || skip.hasFocus()
                 || releaseNotesScroll.hasFocus()) return;
         if (primary.getVisibility() == View.VISIBLE) primary.requestFocusFromTouch();
@@ -563,13 +590,14 @@ public final class CloudSettingsActivity extends Activity {
 
     private void failed(boolean downloading, Runnable retry) {
         if (isFinishing() || isDestroyed()) return;
-        settle(R.drawable.ic_update_alert, AMBER,
-                getString(downloading ? R.string.update_download_failed_title : R.string.update_check_failed_title),
+        settle(getString(downloading ? R.string.update_download_failed_title : R.string.update_check_failed_title),
                 getString(R.string.cloud_failed));
         offer(R.string.update_retry, retry);
     }
 
-    private String trigger() { return getIntent().getBooleanExtra("check", false) ? "auto" : "manual"; }
+    private boolean automaticCheck() { return getIntent().getBooleanExtra(EXTRA_AUTOMATIC_CHECK, false); }
+
+    private String trigger() { return automaticCheck() ? "auto" : "manual"; }
 
     /** Update failure kind from the exception, never its text. */
     private static String updateFailure(Exception e) {
@@ -577,21 +605,22 @@ public final class CloudSettingsActivity extends Activity {
     }
 
     private void check() {
-        working(getString(R.string.update_checking_title), getString(R.string.update_checking_detail));
-        WORK.execute(() -> {
+        cancelCheck();
+        showCheckingCard();
+        UpdateCheck request = new UpdateCheck();
+        updateCheck = request;
+        request.start(() -> {
             try {
-                JSONObject update = TvCloud.updateManifest(this);
-                TvCloud.remember(this,update);
+                JSONObject update = TvCloud.updateManifest(this, request);
+                request.throwIfCancelled();
                 long version = update.getLong("versionCode");
                 int level = TvCloud.promptLevel(update);
-                boolean required = level == UpdatePolicy.FORCE;
-                if(version <= BuildConfig.VERSION_CODE) {
-                    ProductEvents.send(this, "update", "step", "check", "result", "current", "trigger", trigger());
-                    TvCloud.prefs(this).edit().putLong("requiredVersion",0).apply();
-                    runOnUiThread(()->{
-                        if(isFinishing() || isDestroyed()) return;
+                if (version <= BuildConfig.VERSION_CODE) {
+                    deliverCheck(request, () -> {
+                        TvCloud.rememberValidated(this, version, level);
+                        ProductEvents.send(this, "update", "step", "check", "result", "current", "trigger", trigger());
                         mandatory(false);
-                        settle(R.drawable.ic_update_latest, GREEN, getString(R.string.update_latest_title),
+                        settle(getString(R.string.update_latest_title),
                                 getString(R.string.update_latest_detail, BuildConfig.VERSION_NAME));
                         later.setVisibility(View.GONE);
                         offer(R.string.update_done, this::finish);
@@ -599,25 +628,36 @@ public final class CloudSettingsActivity extends Activity {
                     return;
                 }
                 String url = update.getString("url"), hash = update.getString("sha256");
-                if(!TvCloud.allowedUpdateUrl(url) || !hash.matches("[a-fA-F0-9]{64}")) throw new IOException("Invalid update");
                 String name = update.optString("versionName", Long.toString(version));
                 String notes = TvCloud.releaseNotes(update, CompatApi.locale(getResources().getConfiguration()));
-                ProductEvents.send(this, "update", "step", "check", "result", "available", "trigger", trigger(), "required", required ? 1 : 0,
-                        "level", UpdatePolicy.name(level));
-                runOnUiThread(()->{
-                    if(isFinishing() || isDestroyed()) return;
-                    TvCloud.prefs(this).edit().putLong("requiredVersion",required?version:0).apply();
+                deliverCheck(request, () -> {
+                    TvCloud.rememberValidated(this, version, level);
+                    ProductEvents.send(this, "update", "step", "check", "result", "available", "trigger", trigger(),
+                            "required", level == UpdatePolicy.FORCE ? 1 : 0, "level", UpdatePolicy.name(level));
                     showAvailable(version, name, level, notes, () -> download(url, hash, version, name));
                 });
-            } catch(Exception e) {
-                android.util.Log.w("GenTV.Update", "Update check failed", e);
-                ProductEvents.send(this, "update", "step", "check", "result", "fail", "trigger", trigger(), "reason", updateFailure(e));
-                runOnUiThread(()->{
-                    if(isFinishing() || isDestroyed()) return;
+            } catch (Exception e) {
+                deliverCheck(request, () -> {
+                    android.util.Log.w("GenTV.Update", "Update check failed", e);
+                    ProductEvents.send(this, "update", "step", "check", "result", "fail", "trigger", trigger(), "reason", updateFailure(e));
                     mandatory(TvCloud.required(this));
                     failed(false, this::check);
                 });
             }
+        });
+    }
+
+    private void deliverCheck(UpdateCheck request, Runnable result) {
+        if (request.isCancelled()) return;
+        runOnUiThread(() -> {
+            // Serialize cache writes and UI callbacks with dismissal on the main thread.
+            if (updateCheck != request || isFinishing() || isDestroyed()) return;
+            updateCheck = null;
+            if (!TvCloud.mayShowUpdate(this, automaticCheck())) {
+                finish();
+                return;
+            }
+            result.run();
         });
     }
 
@@ -626,7 +666,7 @@ public final class CloudSettingsActivity extends Activity {
         mandatory(required);
         boolean hasNotes = !notes.isEmpty();
         boolean splitTitle = hasNotes && "zh".equals(CompatApi.locale(getResources().getConfiguration()).getLanguage());
-        settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_available_title, splitTitle ? "\n" + name : name),
+        settle(getString(R.string.update_available_title, splitTitle ? "\n" + name : name),
                 (required ? getString(R.string.cloud_required) + "\n" : "") + getString(R.string.update_available_detail));
         String current = BuildConfig.VERSION_NAME;
         boolean hasCurrent = current != null && !current.trim().isEmpty();
@@ -647,7 +687,7 @@ public final class CloudSettingsActivity extends Activity {
         }
         offer(R.string.cloud_upgrade_now, upgrade);
         // Only the prompt Home opened offers silencing it, and only at the standard level.
-        boolean skippable = UpdatePolicy.skippable(level) && getIntent().getBooleanExtra("check", false);
+        boolean skippable = UpdatePolicy.skippable(level) && automaticCheck();
         skip.setVisibility(skippable ? View.VISIBLE : View.GONE);
         if (skippable) {
             skip.setOnClickListener(v -> {
@@ -747,7 +787,9 @@ public final class CloudSettingsActivity extends Activity {
     }
     private void showProgress(int percent) {
         if (isFinishing() || isDestroyed()) return;
-        badge.progress(R.drawable.ic_qs_update, BLUE, percent / 100f);
+        progress.setIndeterminate(false);
+        progress.setProgress(percent);
+        progress.setVisibility(View.VISIBLE);
         detail.setText(getString(R.string.update_downloading_detail, percent));
     }
 
@@ -769,7 +811,7 @@ public final class CloudSettingsActivity extends Activity {
         if (isFinishing() || isDestroyed()) return;
         if (ApkInstaller.askPermission(this, "update")) {
             installing = false;
-            settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_permission_title), getString(R.string.cloud_install_permission));
+            settle(getString(R.string.update_permission_title), getString(R.string.cloud_install_permission));
             offer(R.string.update_install_now, this::install);
             ProductEvents.send(this, "update", "step", "install", "result", "needs_permission");
             return;
@@ -794,7 +836,7 @@ public final class CloudSettingsActivity extends Activity {
     private void offerInstallAgain() {
         if (!installing || isFinishing() || isDestroyed()) return;
         installing = false;
-        settle(R.drawable.ic_qs_update, BLUE, getString(R.string.update_ready_title), getString(R.string.cloud_install_confirm));
+        settle(getString(R.string.update_ready_title), getString(R.string.cloud_install_confirm));
         offer(R.string.update_install_now, this::install);
     }
 

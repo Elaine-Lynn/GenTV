@@ -1,7 +1,24 @@
 package com.gentv.tv;
+import android.content.SharedPreferences;
 import org.junit.Test;
+import java.lang.reflect.Proxy;
 import static org.junit.Assert.*;
 public class UpdatePolicyTest {
+    @Test public void updatePromptsDefaultToOnAndManualChecksDoNotReadThePreference() {
+        assertTrue(Config.autoUpdatePrompts(updatePreferences(null)));
+        assertFalse(Config.autoUpdatePrompts(updatePreferences(false)));
+        assertTrue(TvCloud.mayShowUpdate(null, false));
+    }
+
+    private static SharedPreferences updatePreferences(Boolean saved) {
+        return (SharedPreferences) Proxy.newProxyInstance(SharedPreferences.class.getClassLoader(),
+                new Class<?>[]{SharedPreferences.class}, (proxy, method, args) -> {
+                    assertEquals("getBoolean", method.getName());
+                    assertEquals(Config.AUTO_UPDATE_PROMPTS_KEY, args[0]);
+                    return saved == null ? args[1] : saved;
+                });
+    }
+
     @Test public void optionalAndCurrentNeverBlock() { assertFalse(UpdatePolicy.required(15,16,0,false)); assertFalse(UpdatePolicy.required(16,16,16,true)); }
     @Test public void minimumAndForcedReleaseBlockOldVersions() { assertTrue(UpdatePolicy.required(15,16,16,false)); assertTrue(UpdatePolicy.required(15,16,0,true)); assertFalse(UpdatePolicy.required(15,16,15,false)); }
     @Test(expected=IllegalArgumentException.class) public void inconsistentMinimumIsRejected() { UpdatePolicy.required(15,16,17,true); }

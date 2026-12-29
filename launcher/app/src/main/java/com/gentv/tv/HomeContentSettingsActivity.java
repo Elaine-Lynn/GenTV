@@ -1,9 +1,9 @@
 package com.gentv.tv;
 
-import android.app.Activity;
 import android.app.Dialog;
 import android.content.ActivityNotFoundException;
 import android.content.BroadcastReceiver;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
@@ -18,7 +18,8 @@ import android.graphics.drawable.StateListDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.SystemClock;
-import android.util.LruCache;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.TextUtils;
 import android.text.format.Formatter;
 import android.util.Log;
@@ -33,6 +34,7 @@ import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.collection.LruCache;
 import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
@@ -55,7 +57,7 @@ import java.util.concurrent.Future;
  * screenshots come from the server catalogue ({@link ExtensionCatalog}); installed GHCP 1 apps the
  * catalogue does not list are shown with their own banner. Consent stays explicit and reversible.
  */
-public final class HomeContentSettingsActivity extends Activity {
+public final class HomeContentSettingsActivity extends ActivityTransitions.Page {
     private static final int INK_DARK = 0xFF121418;
     private static final int INK_LIGHT = 0xFFF5F7FA;
     private static final int FOCUS_WHITE = 0xF7FFFFFF;
@@ -93,10 +95,11 @@ public final class HomeContentSettingsActivity extends Activity {
 
         StoreEntry(String name, String subtitle, String description, String author, String tags,
                    String versionName, boolean official, boolean listed,
-                   List<ExtensionCatalog.Shot> screenshots, HomeContentRegistry.Extension installed) {
+                   List<ExtensionCatalog.Shot> screenshots, HomeContentRegistry.Extension installed,
+                   ExtensionUpdates.Build build) {
             this(ExtensionCatalog.Presentation.NONE, name, subtitle, description, author, tags, versionName, "", official, listed,
                     screenshots, java.util.Collections.<String>emptyList(), installed,
-                    installed == null ? "" : installed.activity.getPackageName(), null, null, null, false);
+                    installed == null ? "" : installed.activity.getPackageName(), null, null, build, false);
         }
 
         StoreEntry(ExtensionCatalog.Presentation presentation, String name, String subtitle, String description, String author, String tags,
@@ -147,11 +150,20 @@ public final class HomeContentSettingsActivity extends Activity {
     /** Installed APKs already hashed, or being hashed, since the extensions were last looked up. */
     private final Set<String> hashedBuilds = new HashSet<>();
     private final PageWorker imageLoader = new PageWorker(Executors.newFixedThreadPool(2));
+    private final PageWorker localImageLoader = new PageWorker(Executors.newSingleThreadExecutor(
+            PageWorker.daemonThreads("extension-artwork")));
+    private final Handler imageResults = new Handler(Looper.getMainLooper());
     private static final class ScreenshotCache extends LruCache<String, Bitmap> {
         ScreenshotCache() { super(4 * 1024 * 1024); }
         @Override protected int sizeOf(String key, Bitmap value) { return value.getByteCount(); }
     }
     private final LruCache<String, Bitmap> screenshots = new ScreenshotCache();
+    private final ListArtworkRequests<String, Bitmap> covers =
+            new ListArtworkRequests<>(screenshots, imageLoader, imageResults::post);
+    private final ListArtworkRequests<String, InstalledArtwork> installedArtwork = ListArtworkRequests.local(
+            new LruCache<String, InstalledArtwork>(4 * 1024 * 1024) {
+                @Override protected int sizeOf(String key, InstalledArtwork art) { return art.bitmap.getByteCount(); }
+            }, localImageLoader, imageResults::post);
     private final PageCallbacks<HomeContentSettingsActivity> callbacks = new PageCallbacks<>(this);
     private volatile boolean destroyed;
 
@@ -277,7 +289,10 @@ public final class HomeContentSettingsActivity extends Activity {
         destroyed = true;
         installHandoff.close();
         if (catalogSource != null) catalogSource.close();
+        covers.close();
+        installedArtwork.close();
         imageLoader.close();
+        localImageLoader.close();
         closeInstallSession();
         installWorker.close();
         if (installReceiverRegistered) {
@@ -289,7 +304,6 @@ public final class HomeContentSettingsActivity extends Activity {
         detailOverlay.close();
         detailDialog.close();
         callbacks.close();
-        screenshots.evictAll();
     }
 
     @Override protected void onStop() {
@@ -359,18 +373,22 @@ public final class HomeContentSettingsActivity extends Activity {
 
     int activeCount() {
         int count = 0;
+        Set<String> firstRow = firstRowKeys();
         for (HomeContentRegistry.Extension ext : installedExtensions) {
-            if (HomeContentRegistry.allowed(this, ext) && ExtensionSetup.onFirstRow(this, ext.key())) count++;
+            if (firstRow.contains(ext.key()) && HomeContentRegistry.allowed(this, ext)) count++;
         }
         return count;
     }
 
+    Set<String> firstRowKeys() { return new HashSet<>(ExtensionSetup.firstRowKeys(this)); }
+
     /** Each installed extension's consent and first-row place, to redraw only when one of them changed. */
     private String setupSignature() {
         StringBuilder value = new StringBuilder();
+        Set<String> firstRow = firstRowKeys();
         for (HomeContentRegistry.Extension ext : installedExtensions) {
             value.append(ext.key()).append(HomeContentRegistry.allowed(this, ext) ? '+' : '-')
-                    .append(ExtensionSetup.onFirstRow(this, ext.key()) ? '+' : '-').append('\n');
+                    .append(firstRow.contains(ext.key()) ? '+' : '-').append('\n');
         }
         return value.toString();
     }
@@ -476,38 +494,62 @@ public final class HomeContentSettingsActivity extends Activity {
                 if (entry.installed == ext) listed = entry;
             }
             if (listed != null) continue;
-            String version = "";
-            try {
-                String name = getPackageManager().getPackageInfo(ext.activity.getPackageName(), 0).versionName;
-                if (name != null && name.length() <= 32) version = name;
-            } catch (PackageManager.NameNotFoundException gone) { /* keeps no version */ }
+            ExtensionUpdates.Build build = installedBuilds.get(ext.activity.getPackageName());
             list.add(new StoreEntry(ext.label, ext.activity.getPackageName(),
                     getString(R.string.ext_meta_local_desc), "", "",
-                    version, false, false, java.util.Collections.<ExtensionCatalog.Shot>emptyList(), ext));
+                    build == null ? "" : build.versionName, false, false,
+                    java.util.Collections.<ExtensionCatalog.Shot>emptyList(), ext, build));
         }
         return list;
     }
 
 
-    Drawable installedBanner(StoreEntry entry) {
-        if (entry.installed == null || Build.VERSION.SDK_INT < 20) return null;
-        PackageManager pm = getPackageManager();
-        try {
-            Drawable banner = pm.getActivityBanner(entry.installed.activity);
-            return AppIcons.fit(banner != null ? banner
-                    : pm.getApplicationBanner(entry.installed.activity.getPackageName()));
-        } catch (Exception | LinkageError | OutOfMemoryError missing) {
-            return null;
+    static final class InstalledArtwork {
+        final Bitmap bitmap;
+        final boolean banner;
+
+        InstalledArtwork(Bitmap bitmap, boolean banner) {
+            this.bitmap = bitmap;
+            this.banner = banner;
         }
     }
 
-    Drawable installedIcon(StoreEntry entry) {
-        if (entry.installed == null) return null;
-        try {
-            return AppIcons.fit(getPackageManager().getActivityIcon(entry.installed.activity));
-        } catch (Exception | LinkageError | OutOfMemoryError missing) {
-            return null;
+    boolean loadInstalledArtwork(StoreEntry entry, int width, int height,
+                                 ListArtworkRequests.Binding<InstalledArtwork> target) {
+        if (destroyed || entry.installed == null) return false;
+        ComponentName component = entry.installed.activity;
+        String key = installedArtworkKey(entry) + ":" + width + "x" + height;
+        Context app = getApplicationContext();
+        return installedArtwork.load(key, target,
+                valid -> readInstalledArtwork(app.getPackageManager(), component, width, height, valid));
+    }
+
+    static String installedArtworkKey(StoreEntry entry) {
+        if (entry.installed == null) return "";
+        ExtensionUpdates.Build build = entry.build;
+        return entry.installed.key() + ":" + (build == null ? "unknown" : build.versionCode + ":" + build.updatedAt);
+    }
+
+    private static InstalledArtwork readInstalledArtwork(PackageManager pm, ComponentName component,
+                                                         int width, int height, ListArtworkRequests.Validity valid)
+            throws PackageManager.NameNotFoundException {
+        if (Build.VERSION.SDK_INT >= 20) {
+            try {
+                Drawable banner = pm.getActivityBanner(component);
+                if (!valid.current()) return null;
+                if (banner == null) banner = pm.getApplicationBanner(component.getPackageName());
+                if (!valid.current()) return null;
+                Bitmap bitmap = ListArtwork.render(banner, width, height, true);
+                if (bitmap != null) return new InstalledArtwork(bitmap, true);
+            } catch (Exception | LinkageError | OutOfMemoryError missing) {
+                // A missing or unreadable banner still has an app icon as a fallback.
+            }
         }
+        if (!valid.current()) return null;
+        Drawable drawable = pm.getActivityIcon(component);
+        if (!valid.current()) return null;
+        Bitmap icon = ListArtwork.render(drawable, width, height, false);
+        return icon == null ? null : new InstalledArtwork(icon, false);
     }
 
     private void renderGallery() {
@@ -539,11 +581,14 @@ public final class HomeContentSettingsActivity extends Activity {
     }
 
     String status(StoreEntry e) {
-        if (blocked()) return getString(R.string.ext_blocked);
-        if (!displayOn()) return getString(R.string.ext_paused);
-        if (active(e)) return getString(R.string.ext_badge_enabled);
-        return getString(onFirstRow(e) ? R.string.ext_pending_allow
-                : allowed(e) ? R.string.ext_pending_row : R.string.ext_pending_both);
+        return getString(statusLabel(blocked(), displayOn(), allowed(e), onFirstRow(e)));
+    }
+
+    static int statusLabel(boolean blocked, boolean display, boolean allowed, boolean firstRow) {
+        if (blocked) return R.string.ext_blocked;
+        if (!display) return R.string.ext_paused;
+        if (firstRow) return allowed ? R.string.ext_badge_enabled : R.string.ext_pending_allow;
+        return allowed ? R.string.ext_pending_row : R.string.ext_pending_both;
     }
 
     boolean updatable(StoreEntry e) { return e.update && !blocked() && !requiresNewerAndroid(e); }
@@ -568,11 +613,16 @@ public final class HomeContentSettingsActivity extends Activity {
     }
 
     int action(StoreEntry e) {
-        if (blocked()) return R.string.ext_blocked;
-        if (e.installed == null) return e.apk == null ? R.string.ext_unavailable : R.string.ext_action_install;
-        if (!onFirstRow(e)) return allowed(e) ? R.string.ext_row : R.string.ext_both;
-        if (!allowed(e)) return R.string.ext_action_allow;
-        return displayOn() ? R.string.ext_action_view : R.string.ext_restore;
+        if (e.installed == null) return blocked() ? R.string.ext_blocked
+                : e.apk == null ? R.string.ext_unavailable : R.string.ext_action_install;
+        return installedAction(blocked(), displayOn(), allowed(e), onFirstRow(e));
+    }
+
+    static int installedAction(boolean blocked, boolean display, boolean allowed, boolean firstRow) {
+        if (blocked) return R.string.ext_blocked;
+        if (!firstRow) return allowed ? R.string.ext_row : R.string.ext_both;
+        if (!allowed) return R.string.ext_action_allow;
+        return display ? R.string.ext_action_view : R.string.ext_restore;
     }
 
     private void loadWallpaper() {
@@ -619,7 +669,8 @@ public final class HomeContentSettingsActivity extends Activity {
     /** Discard queued work when the remote moves. An in-flight request can still warm the cache. */
     Future<?> loadShot(String url, int width, ImageView image, TextView message) {
         if (destroyed) return null;
-        image.setTag(url);
+        Object binding = new Object();
+        image.setTag(binding);
         Bitmap hit = screenshots.get(url);
         if (hit != null) {
             image.setImageBitmap(hit);
@@ -642,8 +693,12 @@ public final class HomeContentSettingsActivity extends Activity {
                 if (ready != null) page.screenshots.put(url, ready);
                 ImageView v = target.get();
                 TextView label = note.get();
-                if (v == null || label == null || !url.equals(v.getTag())) return;
-                if (ready == null) { label.setText(R.string.ext_preview_failed); return; }
+                if (v == null || label == null || binding != v.getTag()) return;
+                if (ready == null) {
+                    v.setImageDrawable(null);
+                    label.setText(R.string.ext_preview_failed);
+                    return;
+                }
                 label.setText("");
                 v.setImageBitmap(ready);
                 if (page.animateFocus) {
@@ -656,45 +711,10 @@ public final class HomeContentSettingsActivity extends Activity {
 
     boolean cached(String url) { return screenshots.get(url) != null; }
 
-    void loadCover(String url, int width, ImageView image, int padPx) {
+    void loadCover(String url, int width, ListArtworkRequests.Binding<Bitmap> target) {
         if (destroyed || url == null || url.isEmpty()) return;
-        image.setTag(url);
-        Bitmap hit = screenshots.get(url);
-        if (hit != null) {
-            applyCoverBitmap(image, hit, padPx);
-            return;
-        }
         ExtensionCatalog source = catalogSource;
-        if (source == null) return;
-        PageCallbacks<HomeContentSettingsActivity> ui = callbacks;
-        java.lang.ref.WeakReference<ImageView> target = new java.lang.ref.WeakReference<>(image);
-        imageLoader.submit(() -> {
-            Bitmap result;
-            try {
-                result = source.icon(url, width);
-            } catch (Exception | OutOfMemoryError failed) {
-                result = null;
-            }
-            Bitmap ready = result;
-            if (ready == null) return;
-            ui.post(page -> {
-                page.screenshots.put(url, ready);
-                ImageView v = target.get();
-                if (v == null || !url.equals(v.getTag())) return;
-                applyCoverBitmap(v, ready, padPx);
-            });
-        });
-    }
-
-    private static void applyCoverBitmap(ImageView image, Bitmap bitmap, int padPx) {
-        if (bitmap.getWidth() > bitmap.getHeight() * 1.2f) {
-            image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-            image.setPadding(0, 0, 0, 0);
-        } else {
-            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            image.setPadding(0, padPx, 0, padPx);
-        }
-        image.setImageBitmap(bitmap);
+        if (source != null) covers.load(url, target, () -> source.icon(url, width));
     }
 
     void showDetail(StoreEntry entry) {
@@ -789,40 +809,12 @@ public final class HomeContentSettingsActivity extends Activity {
     }
 
     private void prompt(String title, int reason, int action, Runnable confirm) {
-        Dialog prompt = new TvDialog(this);
-        prompt.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(32), dp(30), dp(32), dp(30));
-        body.setBackground(QuickSettingsGlass.dialogSurface(dpF(24), dpF(1)));
-        TextView heading = new TextView(this);
-        heading.setText(title);
-        heading.setTypeface(fontMedium);
-        heading.setTextColor(INK_LIGHT);
-        heading.setTextSize(25);
-        body.addView(heading);
-        TextView note = new TextView(this);
-        note.setText(reason);
-        note.setTextSize(17);
-        note.setTextColor(0xffdae5f3);
-        note.setPadding(0, dp(16), 0, dp(26));
-        body.addView(note);
-        LinearLayout buttons = new LinearLayout(this);
-        TextView yes = dialogPillButton(action, true);
-        TextView back = dialogPillButton(R.string.watchdog_back, false);
-        buttons.setClipChildren(false);
-        buttons.setClipToPadding(false);
-        buttons.setPadding(dp(6), dp(4), dp(6), dp(4));
-        buttons.addView(yes, new LinearLayout.LayoutParams(dp(280), dp(50)));
-        buttons.addView(back, new LinearLayout.LayoutParams(dp(150), dp(50)));
-        ((LinearLayout.LayoutParams) back.getLayoutParams()).leftMargin = dp(16);
-        body.addView(buttons);
-        yes.setOnClickListener(v -> { prompt.dismiss(); confirm.run(); });
-        back.setOnClickListener(v -> prompt.dismiss());
-        prompt.setContentView(body);
-        DialogMotion.configure(prompt, Math.min(getResources().getDisplayMetrics().widthPixels - dp(48), dp(600)),
-                ViewGroup.LayoutParams.WRAP_CONTENT, 0.65f);
-        if (DialogSlot.show(this, detailOverlay, prompt)) yes.requestFocus();
+        boolean revoke = action == R.string.ext_action_revoke;
+        GlassInfoDialog.InitialAction focus = revoke
+                ? GlassInfoDialog.InitialAction.CANCEL : GlassInfoDialog.InitialAction.CONFIRM;
+        Dialog prompt = GlassInfoDialog.confirm(this, title, getText(reason), action, R.string.watchdog_back,
+                revoke, focus, GlassInfoDialog.dismissThen(confirm));
+        DialogSlot.show(this, detailOverlay, prompt);
     }
 
     /** The whole description, on a sheet that scrolls with the remote's arrows; Back closes it. */
@@ -831,12 +823,11 @@ public final class HomeContentSettingsActivity extends Activity {
     }
 
     void showFullText(String title, String text, Runnable stopShowing) {
-        Dialog sheet = new TvDialog(this);
+        TvDialog sheet = new TvDialog(this);
         sheet.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(32), dp(26), dp(32), dp(26));
-        box.setBackground(QuickSettingsGlass.dialogSurface(dpF(24), dpF(1)));
         TextView heading = new TextView(this);
         heading.setText(title);
         heading.setTextColor(0xFFFFFFFF);
@@ -866,15 +857,15 @@ public final class HomeContentSettingsActivity extends Activity {
         });
         ((LinearLayout.LayoutParams) scroll.getLayoutParams()).topMargin = dp(14);
         if (stopShowing != null) {
-            TextView stop = dialogPillButton(R.string.ext_action_revoke, false);
+            TextView stop = dialogPillButton(R.string.ext_action_revoke);
             stop.setPadding(dp(22), 0, dp(22), 0);
             stop.setOnClickListener(v -> { sheet.dismiss(); stopShowing.run(); });
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(46));
+                    ViewGroup.LayoutParams.WRAP_CONTENT, QuickSettingsGlass.size(this, R.dimen.glass_button_height));
             lp.topMargin = dp(16);
             box.addView(stop, lp);
         }
-        sheet.setContentView(box);
+        sheet.setGlassContent(box);
         DialogMotion.configure(sheet, Math.min(getResources().getDisplayMetrics().widthPixels - dp(96), dp(640)),
                 ViewGroup.LayoutParams.WRAP_CONTENT, 0.6f);
         if (DialogSlot.show(this, detailOverlay, sheet)) scroll.requestFocus();
@@ -908,7 +899,8 @@ public final class HomeContentSettingsActivity extends Activity {
         if (!ExtensionSetup.onFirstRow(this, ext.key())) ProductEvents.send(this, "extension", "step", "place");
         try {
             MainActivity.requestExtensionPlacement(ext.key());
-            startActivity(new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_ADD_EXTENSION, ext.key()));
+            ActivityTransitions.start(this,
+                    new Intent(this, MainActivity.class).putExtra(MainActivity.EXTRA_ADD_EXTENSION, ext.key()), -1);
             finish();
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
@@ -989,21 +981,13 @@ public final class HomeContentSettingsActivity extends Activity {
             Toast.makeText(this, R.string.ext_install_failed, Toast.LENGTH_LONG).show();
             return;
         }
-        Dialog dialog = new TvDialog(this);
+        TvDialog dialog = new TvDialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         View content = getLayoutInflater().inflate(R.layout.share_code_download_dialog, null);
-        content.setBackground(QuickSettingsGlass.dialogSurface(dp(26), dp(1)));
-        dialog.setContentView(content);
+        dialog.setGlassContent(content);
         TextView fileName = content.findViewById(R.id.share_download_name);
         fileName.setTypeface(fontMedium);
         fileName.setText(entry.name);
-        ImageView icon = content.findViewById(R.id.share_download_icon);
-        icon.setImageResource(R.drawable.ic_qs_extensions);
-        if (!entry.iconUrl.isEmpty()) {
-            icon.getLayoutParams().width = dp(96);
-            loadCover(entry.iconUrl, 258, icon, 0);
-            CompatApi.roundClip(icon, dp(9));
-        }
         ProgressBar progress = content.findViewById(R.id.share_download_progress);
         TextView status = content.findViewById(R.id.share_download_status);
         status.setText(entry.repository != null
@@ -1015,9 +999,7 @@ public final class HomeContentSettingsActivity extends Activity {
         percentage.setText(percent.format(0));
         TextView cancel = content.findViewById(R.id.share_download_cancel);
         cancel.setTypeface(fontMedium);
-        CompatApi.disableDefaultFocusHighlight(cancel);
-        cancel.setTextColor(new ColorStateList(new int[][]{{android.R.attr.state_focused}, {}},
-                new int[]{INK_DARK, INK_LIGHT}));
+        QuickSettingsGlass.action(cancel, false, true);
         cancel.setOnClickListener(v -> dialog.dismiss());
         dialog.setCanceledOnTouchOutside(false);
         dialog.setOnDismissListener(window -> {
@@ -1037,13 +1019,8 @@ public final class HomeContentSettingsActivity extends Activity {
         dialog.setOnKeyListener((window, key, event) -> (key == android.view.KeyEvent.KEYCODE_DPAD_CENTER
                 || key == android.view.KeyEvent.KEYCODE_ENTER) && event.getDownTime() <= openedAt);
         installDialog = dialog;
-        Window window = dialog.getWindow();
-        if (window != null) {
-            window.setBackgroundDrawableResource(android.R.color.transparent);
-            window.setDimAmount(0.42f);
-            int available = getResources().getDisplayMetrics().widthPixels - dp(48);
-            window.setLayout(Math.min(available, dp(380)), ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        int available = getResources().getDisplayMetrics().widthPixels - dp(48);
+        DialogMotion.configure(dialog, Math.min(available, dp(380)), ViewGroup.LayoutParams.WRAP_CONTENT, .42f);
         dialog.show();
         cancel.requestFocus();
 
@@ -1206,7 +1183,7 @@ public final class HomeContentSettingsActivity extends Activity {
         }
     }
 
-    private TextView dialogPillButton(int labelRes, boolean emphasized) {
+    private TextView dialogPillButton(int labelRes) {
         TextView button = new TextView(this);
         button.setText(labelRes);
         button.setTextSize(13.5f);
@@ -1215,14 +1192,7 @@ public final class HomeContentSettingsActivity extends Activity {
         button.setSingleLine(true);
         button.setFocusable(true);
         button.setClickable(true);
-        CompatApi.disableDefaultFocusHighlight(button);
-        button.setTextColor(INK_LIGHT);
-        button.setBackground(pillSurface(emphasized ? 0x24FFFFFF : 0x12FFFFFF, 0x22FFFFFF, 21));
-        button.setOnFocusChangeListener((v, focused) -> {
-            button.setTextColor(focused ? INK_DARK : INK_LIGHT);
-            CompatApi.elevation(button, focused ? dpF(8) : 0f);
-            animateScale(button, focused ? 1.03f : 1f);
-        });
+        QuickSettingsGlass.action(button, true, false);
         return button;
     }
     void animateScale(View view, float target) {

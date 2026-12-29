@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">Statiske bakgrunnsbilder</string>
+    <string name="wallpaper_motion_title">Animerte bakgrunnsbilder</string>
+    <string name="wallpaper_motion_teal">Turkist tidevann</string>
+    <string name="wallpaper_motion_indigo">Indigobue</string>
+    <string name="wallpaper_motion_cat">Nysgjerrig kattunge</string>
+    <string name="wallpaper_motion_aquarium">Akvarium</string>
+</resources>

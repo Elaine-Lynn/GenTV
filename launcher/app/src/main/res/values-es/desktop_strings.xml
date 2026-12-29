@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Bajar volumen</string>
+    <string name="desktop_volume_up">Subir volumen</string>
+    <string name="update_skip_version">No volver a avisarme de esta versión</string>
+    <string name="update_release_notes">Novedades</string>
+    <string name="update_notes_scroll_hint">Pulsa → para desplazarte</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Desplazar · ← Atrás</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d aplicación</item>
+        <item quantity="many">%d aplicaciones</item>
+        <item quantity="other">%d aplicaciones</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Vídeo</item>
+        <item>Juegos</item>
+        <item>Herramientas</item>
+        <item>Aprendizaje</item>
+        <item>Infantil</item>
+        <item>Favoritos</item>
+    </string-array>
+
+    <string name="desktop_folder_rename">Cambiar nombre de carpeta</string>
+    <string name="desktop_folder_edit">Elegir aplicaciones</string>
+    <string name="desktop_folder_dissolve">Deshacer carpeta</string>
+    <string name="desktop_folder_empty">La carpeta está vacía. Selecciona Gestionar carpeta para añadir aplicaciones.</string>
+    <string name="cloud_statistics">Compartir estadísticas de uso anónimas</string>
+    <string name="cloud_statistics_hint">Opcional. Solo incluye el número de sesiones, el tiempo en primer plano y la versión de GenTV. No incluye identificadores del dispositivo ni listas de aplicaciones. Desactivado de forma predeterminada.</string>
+    <string name="cloud_failed">El servicio no está disponible o la verificación ha fallado. Vuelve a intentarlo más tarde.</string>
+    <string name="cloud_install_permission">Permite que GenTV instale actualizaciones, vuelve aquí y elige Instalar.</string>
+    <string name="cloud_install_confirm">Confirma la instalación en el instalador de Android.</string>
+    <string name="cloud_current_version">Versión instalada: %1$s</string>
+    <string name="cloud_later">Más tarde</string>
+    <string name="cloud_upgrade_now">Actualizar ahora</string>
+    <string name="cloud_unconfigured">Esta compilación no tiene configurado el servicio de actualización de GenTV.</string>
+    <string name="cloud_required">Actualiza esta versión para continuar.</string>
+    <string name="cloud_stats_on">Estadísticas de uso anónimas · Activadas</string>
+    <string name="cloud_stats_off">Estadísticas de uso anónimas · Desactivadas</string>
+    <string name="hdmi_connected">HDMI conectado</string>
+    <string name="update_checking_title">Buscando actualizaciones</string>
+    <string name="update_checking_detail">Conectando con el servicio de actualización de GenTV…</string>
+    <string name="update_latest_title">Ya tienes la última versión</string>
+    <string name="update_latest_detail">GenTV %1$s es la versión más reciente.</string>
+    <string name="update_available_title">GenTV %1$s ya está disponible</string>
+    <string name="update_available_detail">Tras descargar y verificar el paquete, confirma la instalación en el televisor.</string>
+    <string name="update_new_version">Nueva versión: %1$s</string>
+    <string name="update_downloading_title">Descargando %1$s</string>
+    <string name="update_downloading_detail">Se ha descargado el %1$d%%. El paquete se verificará al terminar.</string>
+    <string name="update_verifying">Verificando el paquete…</string>
+    <string name="update_ready_title">Actualización lista</string>
+    <string name="update_ready_detail">Paquete descargado y verificado. Confirma para instalarlo.</string>
+    <string name="update_permission_title">Un último paso</string>
+    <string name="update_check_failed_title">No se han podido buscar actualizaciones</string>
+    <string name="update_download_failed_title">Descarga interrumpida</string>
+    <string name="update_unconfigured_title">Sin servicio de actualización</string>
+    <string name="update_done">Listo</string>
+    <string name="update_retry">Volver a intentar</string>
+    <string name="update_install_now">Instalar</string>
+    <string name="folder_name_subtitle">Escribe un nombre para la carpeta o elige uno de la lista</string>
+    <string name="folder_name_hint">Nombre de la carpeta</string>
+    <string name="folder_done">Listo</string>
+    <string name="folder_cancel">Cancelar</string>
+    <string name="folder_move_subtitle">¿Adónde quieres mover %1$s?</string>
+    <string name="folder_new_detail">Crear y añadir</string>
+    <string name="folder_manage">Gestionar carpeta</string>
+    <string name="folder_dissolve_detail">Se deshará la carpeta %1$s y sus aplicaciones volverán a Inicio.</string>
+    <string name="folder_choose_subtitle">Elige las aplicaciones para esta carpeta</string>
+    <string name="system_folder">Aplicaciones del sistema</string>
+    <string name="folder_take_out">Sacar de la carpeta</string>
+    <string name="system_folder_added">Se ha añadido a Inicio. Mantén pulsado OK sobre el icono para moverlo.</string>
+    <string name="system_folder_put_back">Devolver a Aplicaciones del sistema</string>
+    <string name="system_folder_put_back_done">Se ha devuelto a %1$s</string>
+    <string name="system_folder_choose_subtitle">Las aplicaciones marcadas se quedan en la carpeta. Las demás pasan a Inicio.</string>
+    <string name="system_folder_off">Dejar de agrupar aplicaciones del sistema</string>
+    <string name="system_folder_off_detail">Las aplicaciones del sistema aparecerán en Inicio junto a las demás. Puedes volver a activar la carpeta en los ajustes del lanzador.</string>
+    <string name="system_folder_state">Carpeta de aplicaciones del sistema: %1$s</string>
+    <string name="system_folder_tip_title">¿Añadir %1$s a Inicio?</string>
+    <string name="system_folder_tip_detail">Se abre a menudo</string>
+    <string name="system_folder_off_confirm">Dejar de agrupar</string>
+    <string name="rename_app_subtitle">Déjalo vacío para usar el nombre original de la aplicación</string>
+</resources>

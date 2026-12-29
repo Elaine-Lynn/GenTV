@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">Online achtergronden</string>
+    <string name="wallpaper_online_loading">Laden…</string>
+    <string name="wallpaper_online_unavailable">Niet beschikbaar · druk om opnieuw te proberen</string>
+    <string name="wallpaper_online_empty">Geen achtergronden · druk om te vernieuwen</string>
+    <string name="wallpaper_online_name">Achtergrond %1$d</string>
+    <string name="wallpaper_online_applying">Achtergrond voorbereiden…</string>
+</resources>

@@ -1,3 +1,34 @@
 <resources>
     <string name="file_transfer_title">Fayllarni televizorga yuborish</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">O‘chirish</string>
+    <string name="file_transfer_open">Ochish</string>
+    <string name="file_transfer_clear">Tozalash</string>
+
+    <string name="file_transfer_subtitle">Telefon yoki kompyuter · Bitta mahalliy tarmoq</string>
+    <string name="file_transfer_connect">Kodni skanerlang yoki bu manzilni brauzerda oching</string>
+    <string name="file_transfer_waiting">Qabul qilishga tayyor</string>
+    <string name="file_transfer_receiving">%1$s qabul qilinmoqda</string>
+    <string name="file_transfer_received">Qabul qilindi: %1$s</string>
+    <string name="file_transfer_interrupted">Uzatish uzildi. Brauzerdan qayta urinib koʻring.</string>
+    <string name="file_transfer_files">Qabul qilingan fayllar</string>
+    <string name="file_transfer_empty">Fayllaringiz shu yerda chiqadi</string>
+    <string name="file_transfer_empty_hint">Telefon yoki kompyuterdan fayllarni tanlang. TV’da ochish uchun qabul qilingan faylni tanlang.</string>
+    <string name="file_transfer_location">%1$s jildiga saqlandi</string>
+    <string name="file_transfer_limit">Har bir faylga koʻpi bilan %1$s. Uzatish paytida bu ekranni ochiq qoldiring.</string>
+    <string name="file_transfer_retry">Qayta ulanish</string>
+    <string name="file_transfer_back">Orqaga</string>
+    <string name="file_transfer_no_network">TV’ni Wi-Fi yoki Ethernet tarmogʻiga ulang va qayta urinib koʻring.</string>
+    <string name="file_transfer_unavailable">Fayl qabul qilish boshlanmadi. Tarmoq va xotirani tekshiring.</string>
+    <string name="file_transfer_open_failed">Bu faylni ochadigan ilova yoʻq.</string>
+    <string name="file_transfer_install_permission">GenTV’ga ilova oʻrnatishga ruxsat bering, keyin APK’ni yana tanlang.</string>
+    <string name="file_transfer_row_hint">Ochish uchun tanlang</string>
+    <string name="file_transfer_open_description">Ochish: %1$s</string>
+    <string name="file_transfer_clear_confirm">TV xotirasidagi barcha qabul qilingan fayllar oʻchirilsinmi? Buni ortga qaytarib boʻlmaydi.</string>
+    <string name="file_transfer_cleared">Qabul qilingan fayllar oʻchirildi</string>
+    <string name="file_transfer_delete_description">Oʻchirish: %1$s</string>
+    <string name="file_transfer_delete_confirm">«%1$s» TV xotirasidan oʻchirilsinmi? Buni ortga qaytarib boʻlmaydi.</string>
+    <string name="file_transfer_deleted">Fayl oʻchirildi</string>
+    <string name="file_transfer_delete_failed">Faylni oʻchirib boʻlmadi. Qayta urinib koʻring.</string>
+    <string name="file_transfer_delete_installing">Faylni oʻchirishdan oldin APK oʻrnatilishi tugashini kuting.</string>
 </resources>

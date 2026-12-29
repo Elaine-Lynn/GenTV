@@ -1,5 +1,19 @@
 <resources>
     <string name="key_mapping_title">按键映射</string>
+    <string name="key_mapping_steps_hint">按 3 步完成遥控器自定义按键</string>
+    <string name="key_mapping_device_service">设备与服务</string>
+    <string name="key_mapping_rules">添加与管理按键映射</string>
+    <string name="key_mapping_count">已配置 %1$d 项</string>
+    <string name="key_mapping_profile_label">机型配置档</string>
+    <string name="key_mapping_profile_ready">已就绪</string>
+    <string name="key_mapping_switch_model">切换机型</string>
+    <string name="key_mapping_access_service">无障碍按键服务</string>
+    <string name="key_mapping_status_on">运行中</string>
+    <string name="key_mapping_status_off">待开启</string>
+    <string name="key_mapping_status_setup">去开启</string>
+    <string name="key_mapping_add_action">＋ %1$s</string>
+    <string name="settings_key_global_label">在其他应用中也拦截设置键</string>
+    <string name="settings_key_name">设置键</string>
     <string name="key_mapping_model">当前电视：%1$s</string>
     <string name="key_mapping_profile">机型配置档：%1$s</string>
     <string name="key_mapping_choose_model">选择机型配置档</string>

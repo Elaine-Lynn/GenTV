@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Giảm âm lượng</string>
+    <string name="desktop_volume_up">Tăng âm lượng</string>
+    <string name="update_skip_version">Không nhắc lại phiên bản này</string>
+    <string name="update_release_notes">Có gì mới</string>
+    <string name="update_notes_scroll_hint">Bấm → để cuộn</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Cuộn · ← Quay lại</string>
+    <plurals name="folder_app_count">
+        <item quantity="other">%d ứng dụng</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>Trò chơi</item>
+        <item>Công cụ</item>
+        <item>Học tập</item>
+        <item>Thiếu nhi</item>
+        <item>Yêu thích</item>
+    </string-array>
+    <string name="desktop_folder_rename">Đổi tên thư mục</string>
+    <string name="desktop_folder_edit">Chọn ứng dụng</string>
+    <string name="desktop_folder_dissolve">Giải tán thư mục</string>
+    <string name="desktop_folder_empty">Chưa có ứng dụng. Chọn Quản lý thư mục để thêm.</string>
+    <string name="cloud_statistics">Chia sẻ số liệu sử dụng ẩn danh</string>
+    <string name="cloud_statistics_hint">Tùy chọn này chỉ chia sẻ số phiên, thời gian hiển thị trên màn hình và phiên bản GenTV. Không gửi mã định danh thiết bị hay danh sách ứng dụng. Mặc định tắt.</string>
+    <string name="cloud_failed">Dịch vụ không khả dụng hoặc không xác minh được. Vui lòng thử lại sau.</string>
+    <string name="cloud_install_permission">Cho phép GenTV cài đặt bản cập nhật, rồi quay lại và chọn Cài đặt.</string>
+    <string name="cloud_install_confirm">Xác nhận trong trình cài đặt Android.</string>
+    <string name="cloud_current_version">Hiện tại %1$s</string>
+    <string name="cloud_later">Để sau</string>
+    <string name="cloud_upgrade_now">Nâng cấp ngay</string>
+    <string name="cloud_unconfigured">Bản phát hành này chưa được cấu hình dịch vụ cập nhật GenTV.</string>
+    <string name="cloud_required">Cần cập nhật phiên bản này để tiếp tục.</string>
+    <string name="cloud_stats_on">Số liệu sử dụng ẩn danh · Bật</string>
+    <string name="cloud_stats_off">Số liệu sử dụng ẩn danh · Tắt</string>
+    <string name="hdmi_connected">Đã kết nối HDMI</string>
+    <string name="update_checking_title">Đang kiểm tra bản cập nhật</string>
+    <string name="update_checking_detail">Đang kết nối với dịch vụ cập nhật GenTV…</string>
+    <string name="update_latest_title">Bạn đang dùng phiên bản mới nhất</string>
+    <string name="update_latest_detail">GenTV %1$s là phiên bản mới nhất.</string>
+    <string name="update_available_title">Đã có GenTV %1$s</string>
+    <string name="update_available_detail">Gói sẽ được xác minh sau khi tải xong. Sau đó, hãy xác nhận cài đặt trên TV.</string>
+    <string name="update_new_version">Mới %1$s</string>
+    <string name="update_downloading_title">Đang tải %1$s</string>
+    <string name="update_downloading_detail">Đã tải %1$d%%. Gói sẽ được xác minh khi tải xong.</string>
+    <string name="update_verifying">Đang xác minh gói…</string>
+    <string name="update_ready_title">Bản cập nhật đã sẵn sàng</string>
+    <string name="update_ready_detail">Gói đã được tải và xác minh. Hãy xác nhận để cài đặt.</string>
+    <string name="update_permission_title">Còn một bước nữa</string>
+    <string name="update_check_failed_title">Không kiểm tra được bản cập nhật</string>
+    <string name="update_download_failed_title">Tải xuống chưa hoàn tất</string>
+    <string name="update_unconfigured_title">Không có dịch vụ cập nhật</string>
+    <string name="update_done">Xong</string>
+    <string name="update_retry">Thử lại</string>
+    <string name="update_install_now">Cài đặt</string>
+    <string name="folder_name_subtitle">Đặt tên thư mục hoặc chọn tên bên dưới</string>
+    <string name="folder_name_hint">Tên thư mục</string>
+    <string name="folder_done">Xong</string>
+    <string name="folder_cancel">Hủy</string>
+    <string name="folder_move_subtitle">Bạn muốn chuyển %1$s đến đâu?</string>
+    <string name="folder_new_detail">Tạo và thêm</string>
+    <string name="folder_manage">Quản lý thư mục</string>
+    <string name="folder_dissolve_detail">Thư mục %1$s sẽ bị xóa và các ứng dụng trong đó sẽ trở lại Màn hình chính.</string>
+    <string name="folder_choose_subtitle">Chọn ứng dụng cho thư mục này</string>
+    <string name="system_folder">Ứng dụng hệ thống</string>
+    <string name="folder_take_out">Chuyển ra khỏi thư mục</string>
+    <string name="system_folder_added">Đã thêm vào Màn hình chính. Nhấn giữ OK trên ứng dụng để di chuyển.</string>
+    <string name="system_folder_put_back">Đưa lại vào Ứng dụng hệ thống</string>
+    <string name="system_folder_put_back_done">Đã đưa lại vào %1$s</string>
+    <string name="system_folder_choose_subtitle">Ứng dụng được đánh dấu sẽ ở lại thư mục, các ứng dụng khác sẽ chuyển ra Màn hình chính.</string>
+    <string name="system_folder_off">Ngừng gom ứng dụng hệ thống</string>
+    <string name="system_folder_off_detail">Ứng dụng hệ thống sẽ xuất hiện trên Màn hình chính như các ứng dụng khác. Bạn có thể bật lại thư mục trong cài đặt trình khởi chạy.</string>
+    <string name="system_folder_state">Thư mục ứng dụng hệ thống: %1$s</string>
+    <string name="system_folder_tip_title">Thêm %1$s vào Màn hình chính?</string>
+    <string name="system_folder_tip_detail">Thường mở</string>
+    <string name="system_folder_off_confirm">Dừng</string>
+    <string name="rename_app_subtitle">Để trống để dùng tên gốc của ứng dụng</string>
+</resources>

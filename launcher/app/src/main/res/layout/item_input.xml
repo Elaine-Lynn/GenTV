@@ -6,7 +6,6 @@
     android:gravity="center_vertical"
     android:paddingStart="12dp"
     android:paddingEnd="12dp"
-    android:background="@drawable/input_row_bg"
     android:focusable="true"
     android:clickable="true">
 
@@ -28,7 +27,8 @@
         android:duplicateParentState="true"
         android:textSize="15sp"
         android:fontFamily="@string/font_medium"
-        android:singleLine="true" />
+        android:singleLine="true"
+        android:ellipsize="end" />
 
     <View
         android:id="@+id/dot"

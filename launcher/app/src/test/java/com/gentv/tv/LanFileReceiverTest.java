@@ -66,7 +66,7 @@ public class LanFileReceiverTest {
     private String session(LanFileReceiver receiver) throws Exception {
         HttpURLConnection page = (HttpURLConnection) new URL(receiver.url()).openConnection();
         try {
-            String html = new String(page.getInputStream().readAllBytes(), StandardCharsets.UTF_8);
+            String html = new String(TestSupport.readFully(page.getInputStream()), StandardCharsets.UTF_8);
             java.util.regex.Matcher match = java.util.regex.Pattern.compile("content='([a-f0-9]{32})'").matcher(html);
             assertTrue("Session marker missing", match.find());
             return match.group(1);

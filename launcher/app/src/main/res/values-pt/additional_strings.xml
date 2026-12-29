@@ -280,8 +280,6 @@
     <string name="share_code_download_failed">O download falhou. Selecione o aplicativo para tentar novamente.</string>
     <string name="share_code_install_failed">Não foi possível instalar o APK</string>
     <string name="quick_memory_detail">Memória disponível: %1$s\nO Android gerencia a memória em segundo plano. Abra as configurações para interromper aplicativos que você não usa.</string>
-    <string name="settings_design_hint">Abra espaço para seus favoritos. As alterações aparecem na visualização.</string>
-    <string name="settings_remote_hint">Direcional para mover · OK para selecionar · Voltar para retornar</string>
     <string name="good_forenoon">Bom dia</string>
     <string name="set_default_home_hint">Confirmar nas configurações do sistema</string>
     <string name="tile_shape_label">Formato do bloco</string>
@@ -372,7 +370,7 @@
     <string name="adb_wait_countdown">Aguarde (%1$d s)</string>
     <string name="watchdog_guard_off">Proteção desativada</string>
     <string name="watchdog_connection_pending">Conectando</string>
-    <string name="key_mapping_service_first">Conclua a etapa 2 para ativar o serviço de botões primeiro.</string>
+    <string name="key_mapping_service_first">Ative primeiro o serviço de botões.</string>
     <string name="wallpaper_still_title">Papéis de parede estáticos</string>
     <string name="wallpaper_motion_title">Papéis de parede animados</string>
     <string name="wallpaper_motion_teal">Onda azul-petróleo</string>

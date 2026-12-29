@@ -23,7 +23,7 @@ public class LanWallpaperReceiverTest {
             assertTrue(server.url().endsWith("/" + TOKEN));
             HttpURLConnection page = (HttpURLConnection) new URL(server.url()).openConnection();
             assertEquals(200, page.getResponseCode());
-            String html = new String(page.getInputStream().readAllBytes(), "UTF-8");
+            String html = new String(TestSupport.readFully(page.getInputStream()), "UTF-8");
             assertTrue(html.contains("type='file'"));
             assertTrue(html.contains("class='card'"));
             assertTrue(html.contains("r.upload.onprogress"));

@@ -5,12 +5,26 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:background="@drawable/glass_panel"
-    android:padding="6dp"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:padding="2dp"
     android:elevation="12dp">
 
-    <LinearLayout
-        android:id="@+id/rows"
+    <com.gentv.tv.FocusScrollView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical" />
+        android:clipChildren="false"
+        android:clipToPadding="false"
+        android:focusable="false"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/rows"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:padding="@dimen/glass_focus_clearance"
+            android:orientation="vertical" />
+    </com.gentv.tv.FocusScrollView>
 </LinearLayout>

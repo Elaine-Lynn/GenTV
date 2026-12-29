@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">Imagens de fundo online</string>
+    <string name="wallpaper_online_loading">A carregar...</string>
+    <string name="wallpaper_online_unavailable">Indisponível · prima para tentar novamente</string>
+    <string name="wallpaper_online_empty">Sem imagens de fundo · prima para atualizar</string>
+    <string name="wallpaper_online_name">Imagem de fundo %1$d</string>
+    <string name="wallpaper_online_applying">Preparando o imagem de fundo…</string>
+</resources>

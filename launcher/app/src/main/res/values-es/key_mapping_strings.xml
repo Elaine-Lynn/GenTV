@@ -1,4 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Asignación de botones</string>
+    <string name="key_mapping_steps_hint">Personaliza el mando en 3 pasos</string>
+    <string name="key_mapping_device_service">Dispositivo y servicio</string>
+    <string name="key_mapping_rules">Gestionar asignaciones de botones</string>
+    <string name="key_mapping_count">Configuradas: %1$d</string>
+    <string name="key_mapping_profile_label">Perfil del modelo</string>
+    <string name="key_mapping_profile_ready">Listo</string>
+    <string name="key_mapping_switch_model">Cambiar modelo</string>
+    <string name="key_mapping_access_service">Servicio de botones de accesibilidad</string>
+    <string name="key_mapping_status_on">En ejecución</string>
+    <string name="key_mapping_status_off">Por activar</string>
+    <string name="key_mapping_status_setup">Activar</string>
+    <string name="settings_key_global_label">Interceptar el botón de ajustes en otras aplicaciones</string>
+    <string name="settings_key_name">Botón de ajustes</string>
+    <string name="key_mapping_add">Añadir asignación de botón</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
+    <string name="key_mapping_button_to_app">%1$s → %2$s</string>
+    <string name="key_mapping_enable_service">Abrir ajustes de accesibilidad</string>
+
+    <string name="key_mapping_model">Este televisor: %1$s</string>
+    <string name="key_mapping_profile">Perfil del modelo: %1$s</string>
+    <string name="key_mapping_choose_model">Elige un perfil de modelo</string>
+    <string name="key_mapping_detected">Modelo detectado (%1$s)</string>
+    <string name="key_mapping_tcl_c655">TCL C655 (configuración manual sin verificar)</string>
+    <string name="key_mapping_custom">Introducir otro modelo</string>
+    <string name="key_mapping_custom_hint">Nombre del modelo</string>
+    <string name="key_mapping_profile_note">Cada perfil guarda su propia lista de botones en este televisor. Android puede no recibir las pulsaciones de un mando aunque su modelo figure en la lista.</string>
+    <string name="key_mapping_intro">Elige un perfil, pulsa un botón del mando y elige qué aplicación abrirá. Las asignaciones solo se aplican a este televisor.</string>
+    <string name="key_mapping_service_off">Activa el servicio de botones de GenTV en Accesibilidad para usar las asignaciones fuera de GenTV.</string>
+    <string name="key_mapping_service_on">El servicio de botones de GenTV está activo. El televisor puede reservar algunos botones del fabricante.</string>
+    <string name="key_mapping_empty">Aún no hay botones personalizados</string>
+    <string name="key_mapping_capture_title">Pulsa un botón del mando</string>
+    <string name="key_mapping_capture_hint">Pulsa el botón que quieres asignar en el plazo de 1 minuto. Los botones Atrás, Inicio, encendido, volumen y navegación están protegidos.</string>
+    <string name="key_mapping_capture_timeout">No se ha detectado ningún botón. Es posible que el televisor lo reserve antes de que Android pueda enviarlo a GenTV.</string>
+    <string name="key_mapping_choose_app">Elige qué aplicación abrir</string>
+    <string name="key_mapping_no_apps">No hay aplicaciones que se puedan abrir.</string>
+    <string name="key_mapping_saved">Botón asignado a %1$s</string>
+    <string name="key_mapping_save_failed">No se ha podido guardar la asignación.</string>
+    <string name="key_mapping_limit">Puedes guardar hasta 16 botones.</string>
+    <string name="key_mapping_change">Cambiar aplicación</string>
+    <string name="key_mapping_delete">Quitar asignación</string>
+    <string name="key_mapping_removed">Asignación eliminada</string>
+    <string name="key_mapping_hint">OK para editar · Atrás para volver</string>
+    <string name="key_mapping_step_one">Paso 1</string>
+    <string name="key_mapping_step_two">Paso 2</string>
+    <string name="key_mapping_step_three">Paso 3</string>
+    <string name="key_mapping_service_step">Activar servicio de botones</string>
+    <string name="key_mapping_service_enabled">Servicio de botones activado</string>
 </resources>

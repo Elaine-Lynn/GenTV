@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">Статичные обои</string>
+    <string name="wallpaper_motion_title">Живые обои</string>
+    <string name="wallpaper_motion_teal">Бирюзовая волна</string>
+    <string name="wallpaper_motion_indigo">Дуга индиго</string>
+    <string name="wallpaper_motion_cat">Любопытный котёнок</string>
+    <string name="wallpaper_motion_aquarium">Аквариум</string>
+</resources>

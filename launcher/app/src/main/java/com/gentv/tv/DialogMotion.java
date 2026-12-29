@@ -15,13 +15,16 @@ final class DialogMotion {
     private DialogMotion() { }
 
     static int style(Context context) {
-        Config config = Config.load(context);
-        return config.animations && !config.reducedMotion ? android.R.style.Animation_Dialog : 0;
+        return QuickSettingsGlass.motion(context) ? android.R.style.Animation_Dialog : 0;
     }
 
     static void apply(Dialog dialog) {
+        apply(dialog, true);
+    }
+
+    static void apply(Dialog dialog, boolean animateWindow) {
         Window window = dialog.getWindow();
-        if (window != null) window.setWindowAnimations(style(dialog.getContext()));
+        if (window != null) window.setWindowAnimations(animateWindow ? style(dialog.getContext()) : 0);
     }
 
     static void apply(PopupWindow popup, Context context) {

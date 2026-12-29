@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">Статичні шпалери</string>
+    <string name="wallpaper_motion_title">Динамічні шпалери</string>
+    <string name="wallpaper_motion_teal">Бірюзова хвиля</string>
+    <string name="wallpaper_motion_indigo">Дуга індиго</string>
+    <string name="wallpaper_motion_cat">Допитливе кошеня</string>
+    <string name="wallpaper_motion_aquarium">Акваріум</string>
+</resources>

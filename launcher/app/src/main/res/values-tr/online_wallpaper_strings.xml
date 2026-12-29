@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">Çevrimiçi duvar kâğıtları</string>
+    <string name="wallpaper_online_loading">Yükleniyor…</string>
+    <string name="wallpaper_online_unavailable">Kullanılamıyor · Tekrar denemek için basın</string>
+    <string name="wallpaper_online_empty">Duvar kâğıdı yok · Yenilemek için basın</string>
+    <string name="wallpaper_online_name">Duvar kâğıdı %1$d</string>
+    <string name="wallpaper_online_applying">Duvar kâğıdı hazırlanıyor…</string>
+</resources>

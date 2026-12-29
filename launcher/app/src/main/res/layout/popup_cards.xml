@@ -6,27 +6,33 @@
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:background="@drawable/glass_panel"
-    android:padding="6dp"
+    android:clipChildren="false"
+    android:clipToPadding="false"
+    android:paddingStart="2dp"
+    android:paddingTop="6dp"
+    android:paddingEnd="2dp"
+    android:paddingBottom="2dp"
     android:elevation="12dp">
 
     <TextView
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:paddingStart="12dp"
-        android:paddingEnd="12dp"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
         android:paddingTop="8dp"
-        android:paddingBottom="6dp"
+        android:paddingBottom="2dp"
         android:text="@string/module_cards"
-        android:textColor="#8CFFFFFF"
+        android:textColor="#F5F7FA"
         android:textSize="11sp"
         android:fontFamily="@string/font_medium"
-        android:letterSpacing="0.18"
-        android:textAllCaps="true" />
+        android:letterSpacing="0.01" />
 
-    <ScrollView
+    <com.gentv.tv.FocusScrollView
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:clipChildren="false"
+        android:clipToPadding="false"
         android:scrollbars="none"
         android:overScrollMode="never">
 
@@ -34,6 +40,9 @@
             android:id="@+id/rows"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipChildren="false"
+            android:clipToPadding="false"
+            android:padding="@dimen/glass_focus_clearance"
             android:orientation="vertical" />
-    </ScrollView>
+    </com.gentv.tv.FocusScrollView>
 </LinearLayout>

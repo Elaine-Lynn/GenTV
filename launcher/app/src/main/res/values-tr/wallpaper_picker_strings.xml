@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">Sabit duvar kâğıtları</string>
+    <string name="wallpaper_motion_title">Hareketli duvar kâğıtları</string>
+    <string name="wallpaper_motion_teal">Turkuaz dalga</string>
+    <string name="wallpaper_motion_indigo">Çivit yayı</string>
+    <string name="wallpaper_motion_cat">Meraklı yavru kedi</string>
+    <string name="wallpaper_motion_aquarium">Akvaryum</string>
+</resources>

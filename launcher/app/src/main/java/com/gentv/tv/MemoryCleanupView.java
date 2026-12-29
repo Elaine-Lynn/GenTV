@@ -1,6 +1,7 @@
 package com.gentv.tv;
 
 import android.animation.ValueAnimator;
+import android.app.Activity;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
@@ -48,6 +49,7 @@ final class MemoryCleanupView extends View {
     /** The quick settings panel: the rocket flies along its horizontal centre. */
     private final View anchor;
     private final float density;
+    private final QuickSettingsGlass.GlassSurfaceDrawable noticeGlass;
     private final android.graphics.RectF card = new android.graphics.RectF();
     private long reclaimedMb;
     private final Runnable autoClose = this::close;
@@ -65,6 +67,10 @@ final class MemoryCleanupView extends View {
         this.anchor = anchor;
         this.dismiss = dismiss;
         density = context.getResources().getDisplayMetrics().density;
+        noticeGlass = QuickSettingsGlass.localSurface(this, R.dimen.glass_panel_corner_radius);
+        noticeGlass.setCallback(this);
+        Activity host = DialogBackdrop.activity(context);
+        new DialogBackdrop(this, noticeGlass, host == null ? null : host.getWindow(), null, null);
         setFocusable(true);
         setFocusableInTouchMode(true);
         setClickable(true);
@@ -82,6 +88,10 @@ final class MemoryCleanupView extends View {
         rocket.lineTo(20, 52);
         rocket.addCircle(0, -42, 15, Path.Direction.CW);
         rocket.moveTo(-15, 63); rocket.lineTo(-14, 73); rocket.lineTo(14, 73); rocket.lineTo(15, 63);
+    }
+
+    @Override protected boolean verifyDrawable(android.graphics.drawable.Drawable drawable) {
+        return drawable == noticeGlass || super.verifyDrawable(drawable);
     }
 
     @Override protected void onAttachedToWindow() {
@@ -405,14 +415,8 @@ final class MemoryCleanupView extends View {
 
         CompatApi.saveLayerAlpha(canvas, w, h, alpha);
 
-        float radius = 18f * d;
-        ink.setStyle(Paint.Style.FILL);
-        ink.setColor(0xF0161A23);
-        canvas.drawRoundRect(card, radius, radius, ink);
-        ink.setStyle(Paint.Style.STROKE);
-        ink.setStrokeWidth(Math.max(1f, 0.75f * d));
-        ink.setColor(0x30FFFFFF);
-        canvas.drawRoundRect(card, radius, radius, ink);
+        noticeGlass.setBounds(Math.round(card.left), Math.round(card.top), Math.round(card.right), Math.round(card.bottom));
+        noticeGlass.draw(canvas);
 
         // Medallion circle + crisp checkmark / notice glyph.
         float bx = card.left + padStart + badgeR;

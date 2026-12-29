@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">অনলাইন ওয়ালপেপার</string>
+    <string name="wallpaper_online_loading">লোড হচ্ছে…</string>
+    <string name="wallpaper_online_unavailable">পাওয়া যাচ্ছে না · আবার চেষ্টা করতে চাপুন</string>
+    <string name="wallpaper_online_empty">ওয়ালপেপার নেই · রিফ্রেশ করতে চাপুন</string>
+    <string name="wallpaper_online_name">ওয়ালপেপার %1$d</string>
+    <string name="wallpaper_online_applying">ওয়ালপেপার প্রস্তুত হচ্ছে…</string>
+</resources>

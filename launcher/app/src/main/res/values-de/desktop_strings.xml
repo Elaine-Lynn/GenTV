@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Leiser</string>
+    <string name="desktop_volume_up">Lauter</string>
+    <string name="update_skip_version">An diese Version nicht erinnern</string>
+    <string name="update_release_notes">Neu in dieser Version</string>
+    <string name="update_notes_scroll_hint">Zum Scrollen → drücken</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Scrollen · ← Zurück</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d App</item>
+        <item quantity="other">%d Apps</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>Spiele</item>
+        <item>Werkzeuge</item>
+        <item>Lernen</item>
+        <item>Kinder</item>
+        <item>Favoriten</item>
+    </string-array>
+
+    <string name="desktop_folder_rename">Ordner umbenennen</string>
+    <string name="desktop_folder_edit">Apps auswählen</string>
+    <string name="desktop_folder_dissolve">Ordner auflösen</string>
+    <string name="desktop_folder_empty">Der Ordner ist leer. Unter „Ordner verwalten“ lassen sich Apps hinzufügen.</string>
+    <string name="cloud_statistics">Anonyme Nutzungsstatistiken teilen</string>
+    <string name="cloud_statistics_hint">Optional. Erfasst nur die Anzahl der Sitzungen, die Zeit im Vordergrund und die GenTV-Version. Keine Gerätekennungen oder App-Listen. Standardmäßig ausgeschaltet.</string>
+    <string name="cloud_failed">Dienst nicht verfügbar oder Prüfung fehlgeschlagen. Bitte später erneut versuchen.</string>
+    <string name="cloud_install_permission">GenTV das Installieren von Updates erlauben. Dann zurückkehren und „Installieren“ wählen.</string>
+    <string name="cloud_install_confirm">Die Installation im Android-Installationsdialog bestätigen.</string>
+    <string name="cloud_current_version">Installiert: %1$s</string>
+    <string name="cloud_later">Später</string>
+    <string name="cloud_upgrade_now">Jetzt aktualisieren</string>
+    <string name="cloud_unconfigured">In dieser App-Version ist kein GenTV-Updatedienst eingerichtet.</string>
+    <string name="cloud_required">Zum Fortfahren ist ein Update erforderlich.</string>
+    <string name="cloud_stats_on">Anonyme Nutzungsstatistiken · An</string>
+    <string name="cloud_stats_off">Anonyme Nutzungsstatistiken · Aus</string>
+    <string name="hdmi_connected">HDMI verbunden</string>
+    <string name="update_checking_title">Suche nach Updates</string>
+    <string name="update_checking_detail">Verbindung zum GenTV-Updatedienst wird hergestellt…</string>
+    <string name="update_latest_title">Auf dem neuesten Stand</string>
+    <string name="update_latest_detail">GenTV %1$s ist die neueste Version.</string>
+    <string name="update_available_title">GenTV %1$s ist verfügbar</string>
+    <string name="update_available_detail">Das Paket wird nach dem Download geprüft. Anschließend die Installation am Fernseher bestätigen.</string>
+    <string name="update_new_version">Neu: %1$s</string>
+    <string name="update_downloading_title">%1$s wird heruntergeladen</string>
+    <string name="update_downloading_detail">%1$d%% heruntergeladen. Das Paket wird nach dem Download geprüft.</string>
+    <string name="update_verifying">Paket wird geprüft…</string>
+    <string name="update_ready_title">Update bereit</string>
+    <string name="update_ready_detail">Das Paket wurde heruntergeladen und geprüft. Zum Installieren bestätigen.</string>
+    <string name="update_permission_title">Noch ein Schritt</string>
+    <string name="update_check_failed_title">Suche nach Updates fehlgeschlagen</string>
+    <string name="update_download_failed_title">Download nicht abgeschlossen</string>
+    <string name="update_unconfigured_title">Kein Updatedienst</string>
+    <string name="update_done">Fertig</string>
+    <string name="update_retry">Erneut versuchen</string>
+    <string name="update_install_now">Installieren</string>
+    <string name="folder_name_subtitle">Einen Namen eingeben oder unten auswählen</string>
+    <string name="folder_name_hint">Ordnername</string>
+    <string name="folder_done">Fertig</string>
+    <string name="folder_cancel">Abbrechen</string>
+    <string name="folder_move_subtitle">Wohin soll %1$s verschoben werden?</string>
+    <string name="folder_new_detail">Erstellen und hinzufügen</string>
+    <string name="folder_manage">Ordner verwalten</string>
+    <string name="folder_dissolve_detail">Der Ordner %1$s wird aufgelöst. Seine Apps erscheinen wieder auf der Startseite.</string>
+    <string name="folder_choose_subtitle">Apps für diesen Ordner auswählen</string>
+    <string name="system_folder">System-Apps</string>
+    <string name="folder_take_out">Aus dem Ordner verschieben</string>
+    <string name="system_folder_added">Zur Startseite hinzugefügt. Zum Verschieben auf dem Symbol OK gedrückt halten.</string>
+    <string name="system_folder_put_back">Zurück zu „System-Apps“</string>
+    <string name="system_folder_put_back_done">Zurück in %1$s</string>
+    <string name="system_folder_choose_subtitle">Markierte Apps bleiben im Ordner. Die übrigen kommen auf die Startseite.</string>
+    <string name="system_folder_off">System-Apps nicht mehr gruppieren</string>
+    <string name="system_folder_off_detail">System-Apps erscheinen wie andere Apps auf der Startseite. Der Ordner lässt sich in den Launcher-Einstellungen wieder einschalten.</string>
+    <string name="system_folder_state">Ordner für System-Apps: %1$s</string>
+    <string name="system_folder_tip_title">%1$s zur Startseite hinzufügen?</string>
+    <string name="system_folder_tip_detail">Häufig geöffnet</string>
+    <string name="system_folder_off_confirm">Gruppierung aufheben</string>
+    <string name="rename_app_subtitle">Leer lassen, um den ursprünglichen App-Namen zu verwenden</string>
+</resources>

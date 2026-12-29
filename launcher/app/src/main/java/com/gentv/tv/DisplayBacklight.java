@@ -1,10 +1,12 @@
 package com.gentv.tv;
 
-import android.app.AlertDialog;
+import android.app.Dialog;
 import android.content.Context;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.Build;
+import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
@@ -26,7 +28,7 @@ final class DisplayBacklight {
     private final QuickSettingsActivity activity;
     private final Runnable openSystemPage;
     private Future<?> probe;
-    private AlertDialog dialog;
+    private Dialog dialog;
     private int request;
 
     DisplayBacklight(QuickSettingsActivity activity, Runnable openSystemPage) {
@@ -127,14 +129,28 @@ final class DisplayBacklight {
     private void show(Panel panel) {
         LinearLayout contents = new LinearLayout(activity);
         contents.setOrientation(LinearLayout.VERTICAL);
-        int padding = Math.round(24 * activity.getResources().getDisplayMetrics().density);
-        contents.setPadding(padding, padding / 2, padding, padding / 2);
+        contents.setClipChildren(false);
+        contents.setClipToPadding(false);
         TextView value = new TextView(activity);
         value.setText(panel.level + " / " + panel.max);
-        contents.addView(value);
+        value.setGravity(Gravity.END);
+        value.setTextColor(QuickSettingsGlass.LIGHT);
+        value.setTextSize(18f);
+        value.setTypeface(UiFont.get(activity, R.string.font_medium));
+        contents.addView(value, new LinearLayout.LayoutParams(-1, -2));
         SeekBar slider = new SeekBar(activity);
-        slider.setMax(panel.max - panel.min);
-        slider.setProgress(panel.level - panel.min);
+        slider.setMax(panel.sliderMax());
+        slider.setProgress(panel.sliderProgress());
+        slider.setProgressDrawable(activity.getResources().getDrawable(R.drawable.share_code_download_track).mutate());
+        GradientDrawable thumb = new GradientDrawable();
+        thumb.setShape(GradientDrawable.OVAL);
+        thumb.setColor(QuickSettingsGlass.WHITE);
+        int thumbSize = QuickSettingsGlass.dp(activity, 18);
+        thumb.setSize(thumbSize, thumbSize);
+        slider.setThumb(thumb);
+        slider.setThumbOffset(thumbSize / 2);
+        slider.setMinimumHeight(QuickSettingsGlass.size(activity, R.dimen.glass_button_height));
+        QuickSettingsGlass.input(slider);
         slider.setKeyProgressIncrement(1);
         slider.setContentDescription(activity.getString(R.string.quick_display));
         slider.setFocusableInTouchMode(true);
@@ -144,7 +160,7 @@ final class DisplayBacklight {
         slider.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
                 if (!fromUser) return;
-                int level = progress + panel.min;
+                int level = panel.levelAt(progress);
                 value.setText(level + " / " + panel.max);
                 adjustment.pending = level;
                 main.removeCallbacks(adjustment.apply);
@@ -153,22 +169,20 @@ final class DisplayBacklight {
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) { adjustment.apply.run(); }
         });
-        dialog = new TvAlertDialogBuilder(activity).setTitle(R.string.quick_display)
-                .setView(contents).setPositiveButton(android.R.string.ok, null)
-                .setNeutralButton(R.string.tv_settings, (d, which) -> openSystemPage.run()).create();
-        AlertDialog current = dialog;
+        dialog = GlassInfoDialog.createWithControl(activity, R.string.quick_display, contents, slider,
+                android.R.string.ok, R.string.tv_settings, openSystemPage);
+        Dialog current = dialog;
         adjustment.owner = current;
         current.setOnDismissListener(ignored -> {
             dialog = null;
             adjustment.apply.run();
         });
         current.show();
-        slider.requestFocus();
     }
 
     private final class Adjustment {
         final Panel panel;
-        AlertDialog owner;
+        Dialog owner;
         Integer pending;
         boolean applying;
         final Runnable apply = this::write;
@@ -215,8 +229,14 @@ final class DisplayBacklight {
         Panel(int min, int max, int level, IntPredicate set) {
             this.min = min;
             this.max = max;
-            this.level = level;
+            this.level = Math.max(min, Math.min(max, level));
             this.set = set;
         }
+
+        int sliderMax() { return max - min; }
+
+        int sliderProgress() { return level - min; }
+
+        int levelAt(int progress) { return min + Math.max(0, Math.min(sliderMax(), progress)); }
     }
 }

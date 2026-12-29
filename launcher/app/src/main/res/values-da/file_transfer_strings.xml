@@ -1,3 +1,33 @@
 <resources>
     <string name="file_transfer_title">Send filer til TV</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Slet</string>
+    <string name="file_transfer_open">Åbn</string>
+    <string name="file_transfer_clear">Ryd</string>
+    <string name="file_transfer_subtitle">Telefon eller computer · Samme lokale netværk</string>
+    <string name="file_transfer_connect">Scan koden, eller åbn adressen i en browser</string>
+    <string name="file_transfer_waiting">Klar til at modtage</string>
+    <string name="file_transfer_receiving">Modtager %1$s</string>
+    <string name="file_transfer_received">Modtaget: %1$s</string>
+    <string name="file_transfer_interrupted">Overførslen blev afbrudt. Prøv igen fra browseren.</string>
+    <string name="file_transfer_files">Modtagne filer</string>
+    <string name="file_transfer_empty">Dine filer vises her</string>
+    <string name="file_transfer_empty_hint">Vælg filer på din telefon eller computer. Vælg en modtaget fil for at åbne den på tv’et.</string>
+    <string name="file_transfer_location">Gemt i %1$s</string>
+    <string name="file_transfer_limit">Højst %1$s pr. fil. Hold skærmen åben under overførslen.</string>
+    <string name="file_transfer_retry">Opret forbindelse igen</string>
+    <string name="file_transfer_back">Tilbage</string>
+    <string name="file_transfer_no_network">Forbind tv’et via Wi-Fi eller Ethernet, og prøv igen.</string>
+    <string name="file_transfer_unavailable">Modtageren kunne ikke startes. Kontrollér netværk og lagerplads.</string>
+    <string name="file_transfer_open_failed">Ingen app kan åbne denne fil.</string>
+    <string name="file_transfer_install_permission">Tillad GenTV at installere apps, og vælg APK-filen igen.</string>
+    <string name="file_transfer_row_hint">Vælg for at åbne</string>
+    <string name="file_transfer_open_description">Åbn %1$s</string>
+    <string name="file_transfer_clear_confirm">Slet alle modtagne filer fra tv’ets lager? Det kan ikke fortrydes.</string>
+    <string name="file_transfer_cleared">Modtagne filer slettet</string>
+    <string name="file_transfer_delete_description">Slet %1$s</string>
+    <string name="file_transfer_delete_confirm">Slet “%1$s” fra tv’ets lager? Det kan ikke fortrydes.</string>
+    <string name="file_transfer_deleted">Fil slettet</string>
+    <string name="file_transfer_delete_failed">Filen kunne ikke slettes. Prøv igen.</string>
+    <string name="file_transfer_delete_installing">Vent, til installationen af APK-filen er færdig, før du sletter den.</string>
 </resources>

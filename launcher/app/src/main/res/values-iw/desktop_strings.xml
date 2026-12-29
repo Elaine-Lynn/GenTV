@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">הנמכת עוצמה</string>
+    <string name="desktop_volume_up">הגברת עוצמה</string>
+    <string name="update_skip_version">לא להזכיר לי על הגרסה הזו</string>
+    <string name="update_release_notes">מה חדש</string>
+    <string name="update_notes_scroll_hint">לחצו על → כדי לגלול</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ גלילה · ← חזרה</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d אפליקציה</item>
+        <item quantity="two">%d אפליקציות</item>
+        <item quantity="many">%d אפליקציות</item>
+        <item quantity="other">%d אפליקציות</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>וידאו</item>
+        <item>משחקים</item>
+        <item>כלים</item>
+        <item>למידה</item>
+        <item>ילדים</item>
+        <item>מועדפים</item>
+    </string-array>
+
+    <string name="desktop_folder_rename">שינוי שם התיקייה</string>
+    <string name="desktop_folder_edit">בחירת אפליקציות</string>
+    <string name="desktop_folder_dissolve">פירוק התיקייה</string>
+    <string name="desktop_folder_empty">אין כאן אפליקציות עדיין. אפשר להוסיף אותן דרך ״ניהול תיקייה״.</string>
+    <string name="cloud_statistics">שיתוף נתוני שימוש אנונימיים</string>
+    <string name="cloud_statistics_hint">אופציונלי: מספר ההפעלות, משך השימוש בחזית וגרסת GenTV בלבד. לא נשלחים מזהי מכשירים או רשימות אפליקציות. כבוי כברירת מחדל.</string>
+    <string name="cloud_failed">השירות אינו זמין או שהאימות נכשל. כדאי לנסות שוב מאוחר יותר.</string>
+    <string name="cloud_install_permission">יש לאפשר ל־GenTV להתקין עדכונים, לחזור ולבחור ״התקנה״.</string>
+    <string name="cloud_install_confirm">יש לאשר את ההתקנה בחלון ההתקנה של Android.</string>
+    <string name="cloud_current_version">נוכחית %1$s</string>
+    <string name="cloud_later">מאוחר יותר</string>
+    <string name="cloud_upgrade_now">שדרוג עכשיו</string>
+    <string name="cloud_unconfigured">בגרסה זו לא הוגדר שירות העדכונים של GenTV.</string>
+    <string name="cloud_required">כדי להמשיך יש לעדכן את הגרסה.</string>
+    <string name="cloud_stats_on">נתוני שימוש אנונימיים · פעיל</string>
+    <string name="cloud_stats_off">נתוני שימוש אנונימיים · כבוי</string>
+    <string name="hdmi_connected">HDMI מחובר</string>
+    <string name="update_checking_title">מתבצעת בדיקה לעדכונים</string>
+    <string name="update_checking_detail">מתבצע חיבור לשירות העדכונים של GenTV…</string>
+    <string name="update_latest_title">הגרסה שלך מעודכנת</string>
+    <string name="update_latest_detail">GenTV %1$s היא הגרסה העדכנית.</string>
+    <string name="update_available_title">GenTV %1$s זמין</string>
+    <string name="update_available_detail">החבילה תיבדק לאחר ההורדה. לאחר מכן יש לאשר את ההתקנה בטלוויזיה.</string>
+    <string name="update_new_version">חדשה %1$s</string>
+    <string name="update_downloading_title">מתבצעת הורדה של %1$s</string>
+    <string name="update_downloading_detail">הורדו %1$d%%. החבילה תיבדק בסיום ההורדה.</string>
+    <string name="update_verifying">החבילה בבדיקה…</string>
+    <string name="update_ready_title">העדכון מוכן</string>
+    <string name="update_ready_detail">החבילה הורדה ונבדקה. יש לאשר את ההתקנה.</string>
+    <string name="update_permission_title">נותר עוד שלב אחד</string>
+    <string name="update_check_failed_title">לא ניתן לבדוק אם יש עדכונים</string>
+    <string name="update_download_failed_title">ההורדה לא הושלמה</string>
+    <string name="update_unconfigured_title">אין שירות עדכונים</string>
+    <string name="update_done">סיום</string>
+    <string name="update_retry">לנסות שוב</string>
+    <string name="update_install_now">התקנה</string>
+    <string name="folder_name_subtitle">אפשר להזין שם לתיקייה או לבחור שם מהרשימה</string>
+    <string name="folder_name_hint">שם התיקייה</string>
+    <string name="folder_done">סיום</string>
+    <string name="folder_cancel">ביטול</string>
+    <string name="folder_move_subtitle">לאן להעביר את %1$s?</string>
+    <string name="folder_new_detail">יצירה והוספה</string>
+    <string name="folder_manage">ניהול תיקייה</string>
+    <string name="folder_dissolve_detail">התיקייה %1$s תוסר והאפליקציות שבה יחזרו למסך הבית.</string>
+    <string name="folder_choose_subtitle">בחירת האפליקציות שייכללו בתיקייה</string>
+    <string name="system_folder">אפליקציות מערכת</string>
+    <string name="folder_take_out">הוצאה מהתיקייה</string>
+    <string name="system_folder_added">נוסף למסך הבית. להעברה, יש למקד את הסמל וללחוץ לחיצה ארוכה על OK.</string>
+    <string name="system_folder_put_back">החזרה לתיקיית אפליקציות מערכת</string>
+    <string name="system_folder_put_back_done">הוחזר אל %1$s</string>
+    <string name="system_folder_choose_subtitle">האפליקציות המסומנות נשארות בתיקייה. השאר יופיעו במסך הבית</string>
+    <string name="system_folder_off">הפסקת קיבוץ אפליקציות מערכת</string>
+    <string name="system_folder_off_detail">אפליקציות המערכת יופיעו במסך הבית כמו שאר האפליקציות. אפשר להחזיר את התיקייה בהגדרות מסך הבית.</string>
+    <string name="system_folder_state">תיקיית אפליקציות מערכת: %1$s</string>
+    <string name="system_folder_tip_title">להוסיף את %1$s למסך הבית?</string>
+    <string name="system_folder_tip_detail">נפתחת לעיתים קרובות</string>
+    <string name="system_folder_off_confirm">הפסקה</string>
+    <string name="rename_app_subtitle">אפשר להשאיר ריק כדי להשתמש בשם המקורי של האפליקציה</string>
+</resources>

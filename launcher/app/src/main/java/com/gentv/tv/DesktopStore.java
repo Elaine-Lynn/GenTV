@@ -17,6 +17,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** One atomic authority for owner layout changes, whether made by the remote or phone.
  * Original Order/LibraryApps encodings remain reusable; their text is stored in this transaction.
@@ -27,6 +28,8 @@ final class DesktopStore {
     private static final String[] LEGACY = {"order.txt", "library_apps.txt", "library_home_removed.txt"};
     private static File cachedDir;
     private static JSONObject cached;
+    private static volatile Effects effects;
+    private static Boolean limitedDevice;
     private static boolean editing;
     private static Runnable listener;
     static void listen(Runnable next) { listener = next; }
@@ -74,13 +77,20 @@ final class DesktopStore {
         }
         if (!state.has("pinnedSources")) state.put("pinnedSources", new JSONArray());
         for (String key : new String[]{"sourceNames", "sourceDevices", "sourceTargets", "folders", "images"}) if (!state.has(key)) state.put(key, new JSONObject());
-        cachedDir = dir; cached = copy(state);
+        cache(dir, state);
         return state;
+    }
+
+    private static void cache(File dir, JSONObject state) throws Exception {
+        cached = copy(state);
+        cachedDir = dir;
+        effects = new Effects(dir, state.getInt("revision"), state.getString("effects"));
     }
 
     private static JSONObject copy(JSONObject value) throws Exception { return new JSONObject(value.toString()); }
 
-    private static void commit(File dir, JSONObject before, JSONObject next, boolean undo) throws Exception {
+    static void commit(File dir, JSONObject before, JSONObject next, boolean undo) throws Exception {
+        if (!undo && sameValue(before, next)) return;
         JSONObject previous = copy(before); previous.remove("previous");
         if (undo) next.remove("previous"); else next.put("previous", previous);
         next.put("revision", Math.addExact(before.getInt("revision"), 1));
@@ -91,7 +101,26 @@ final class DesktopStore {
             out.write(next.toString().getBytes(Charset.forName("UTF-8")));
             file.finishWrite(out);
         } catch (Exception e) { if (out != null) file.failWrite(out); throw e; }
-        cachedDir = dir; cached = copy(next);
+        cache(dir, next);
+    }
+
+    private static boolean sameValue(Object before, Object next) {
+        if (before instanceof JSONObject && next instanceof JSONObject) {
+            JSONObject a = (JSONObject) before, b = (JSONObject) next;
+            if (a.length() != b.length()) return false;
+            for (Iterator<String> it = a.keys(); it.hasNext();) {
+                String key = it.next();
+                if (!b.has(key) || !sameValue(a.opt(key), b.opt(key))) return false;
+            }
+            return true;
+        }
+        if (before instanceof JSONArray && next instanceof JSONArray) {
+            JSONArray a = (JSONArray) before, b = (JSONArray) next;
+            if (a.length() != b.length()) return false;
+            for (int i = 0; i < a.length(); i++) if (!sameValue(a.opt(i), b.opt(i))) return false;
+            return true;
+        }
+        return before == null ? next == null : before.equals(next);
     }
 
     static void initialize(Context ctx) {
@@ -122,18 +151,58 @@ final class DesktopStore {
 
     static synchronized boolean library(Context ctx, String pkg, boolean onHome) {
         try {
-            JSONObject before = observed(ctx), next = copy(before), files = next.getJSONObject("files");
-            Set<String> added = LibraryApps.decode(files.optString("library_apps.txt", ""));
-            Set<String> removed = LibraryApps.decode(files.optString("library_home_removed.txt", ""));
-            files.put("library_apps.txt", LibraryApps.encode(LibraryApps.change(added, pkg, onHome)));
-            files.put("library_home_removed.txt", LibraryApps.encode(LibraryApps.change(removed, pkg, !onHome)));
-            Set<String> hidden = strings(next.getJSONArray("hidden"));
-            for (String key : catalog(ctx).keySet()) if (ComponentName.unflattenFromString(key).getPackageName().equals(pkg)) {
-                if (onHome) hidden.remove(key); else hidden.add(key);
-            }
-            next.put("hidden", array(hidden));
+            JSONObject before = observed(ctx), next = copy(before);
+            Map<String, ResolveInfo> installed = catalog(ctx);
+            Set<String> keys = new HashSet<>();
+            for (Map.Entry<String, ResolveInfo> entry : installed.entrySet())
+                if (entry.getValue().activityInfo.packageName.equals(pkg)) keys.add(entry.getKey());
+            changeLibrary(next, pkg, onHome, keys,
+                    key -> SystemFolder.systemApp(installed.get(key).activityInfo.applicationInfo));
             commit(ctx.getFilesDir(), before, next, false); return true;
         } catch (Exception e) { android.util.Log.e("GenTV.Desktop", "Shortcut not saved", e); return false; }
+    }
+
+    static void changeLibrary(JSONObject state, String pkg, boolean onHome, Set<String> keys,
+                              Predicate<String> systemApp) throws Exception {
+        JSONObject files = state.getJSONObject("files");
+        updateLibraryFile(files, "library_apps.txt", pkg, onHome);
+        updateLibraryFile(files, "library_home_removed.txt", pkg, !onHome);
+        Set<String> hidden = strings(state.getJSONArray("hidden"));
+        if (onHome) {
+            if (hidden.removeAll(keys)) state.put("hidden", array(hidden));
+            restoreFromHiddenFolders(state, hidden, keys, systemApp);
+        } else if (hidden.addAll(keys)) {
+            state.put("hidden", array(hidden));
+        }
+    }
+
+    private static void updateLibraryFile(JSONObject files, String file, String pkg, boolean contains) throws Exception {
+        Set<String> before = LibraryApps.decode(files.optString(file, ""));
+        Set<String> after = LibraryApps.change(before, pkg, contains);
+        if (!before.equals(after)) files.put(file, LibraryApps.encode(after));
+    }
+
+    private static void restoreFromHiddenFolders(JSONObject state, Set<String> hidden, Set<String> keys,
+                                                 Predicate<String> systemApp) throws Exception {
+        JSONObject folders = state.getJSONObject("folders");
+        Set<String> restoredSystemApps = new HashSet<>();
+        for (Iterator<String> it = folders.keys(); it.hasNext();) {
+            String id = it.next();
+            if (!hidden.contains(id)) continue;
+            JSONObject folder = folders.getJSONObject(id);
+            JSONArray apps = folder.getJSONArray("apps"), remaining = new JSONArray();
+            for (int i = 0; i < apps.length(); i++) {
+                String key = apps.getString(i);
+                if (!keys.contains(key)) remaining.put(key);
+                else if (systemApp.test(key)) restoredSystemApps.add(key);
+            }
+            if (apps.length() != remaining.length()) folder.put("apps", remaining);
+        }
+        if (!restoredSystemApps.isEmpty()) {
+            SystemFolder.Choices choices = SystemFolder.Choices.of(state);
+            for (String key : restoredSystemApps) choices.showOnHome(key);
+            state.put(SystemFolder.FIELD, choices.json());
+        }
     }
 
     static Map<String, ResolveInfo> catalog(Context ctx) {
@@ -411,19 +480,57 @@ final class DesktopStore {
             return false;
         } catch (Exception e) { return false; }
     }
-    static synchronized int revision(Context ctx) {
-        try { return view(ctx.getFilesDir()).getInt("revision"); } catch (Exception e) { return -1; }
+    static int revision(Context ctx) { return effects(ctx.getFilesDir()).revision; }
+    static final class Effects {
+        final File directory;
+        final int revision;
+        final String mode;
+
+        Effects(File directory, int revision, String mode) {
+            this.directory = directory;
+            this.revision = revision;
+            this.mode = mode;
+        }
+
+        boolean reduced(boolean fallback, boolean limitedDevice) {
+            if ("full".equals(mode)) return false;
+            if ("smooth".equals(mode)) return true;
+            return fallback || limitedDevice;
+        }
     }
-    static boolean reduced(Context ctx, boolean fallback) {
+
+    /** One volatile read after desktop state is loaded. The revision and mode are published together. */
+    static Effects currentEffects() { return effects; }
+
+    static Effects effects(File directory) {
+        Effects current = effects;
+        if (current != null && directory.equals(current.directory)) return current;
         try {
-            String mode = load(ctx.getFilesDir()).getString("effects");
-            if (mode.equals("full")) return false;
-            if (mode.equals("smooth")) return true;
-            android.app.ActivityManager am = (android.app.ActivityManager)ctx.getSystemService(Context.ACTIVITY_SERVICE);
-            android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
-            am.getMemoryInfo(info);
-            return fallback || CompatApi.lowRam(am) || info.totalMem < 1800L*1024*1024 || Runtime.getRuntime().availableProcessors() <= 2;
-        } catch (Exception e) { return fallback; }
+            load(directory);
+            current = effects;
+            if (current != null && directory.equals(current.directory)) return current;
+        } catch (Exception ignored) { }
+        return new Effects(directory, -1, "unavailable");
+    }
+
+    static synchronized boolean limitedDevice(Context ctx) {
+        if (limitedDevice == null) {
+            boolean limited = false;
+            try {
+                android.app.ActivityManager am = (android.app.ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+                android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
+                am.getMemoryInfo(info);
+                limited = CompatApi.lowRam(am) || info.totalMem < 1800L * 1024 * 1024
+                        || Runtime.getRuntime().availableProcessors() <= 2;
+            } catch (RuntimeException ignored) { }
+            limitedDevice = limited;
+        }
+        return limitedDevice;
+    }
+
+    static boolean reduced(Context ctx, boolean fallback) {
+        Effects current = effects(ctx.getFilesDir());
+        return current.reduced(fallback, current.revision >= 0 && limitedDevice(ctx));
     }
     private static Set<String> strings(JSONArray a) throws Exception {
         Set<String> result = new java.util.LinkedHashSet<>();

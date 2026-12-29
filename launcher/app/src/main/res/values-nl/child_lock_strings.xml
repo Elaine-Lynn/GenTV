@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Kindermodus</string>
+    <string-array name="child_lock_math_scope">
+        <item>Tot 20, ontbrekende getallen</item>
+        <item>Tot 100, tafels</item>
+        <item>Grotere getallen, haakjes</item>
+        <item>Bewerkingen met meerdere cijfers, kommagetallen</item>
+        <item>Kommagetallen, breuken optellen</item>
+        <item>Breuken, procenten</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Woorden bij plaatjes, alledaagse voorwerpen</item>
+        <item>Woorden bij plaatjes, kleuren en eten</item>
+        <item>Tijd, weer, handelingen</item>
+        <item>Plaatsen, dagelijkse beschrijvingen</item>
+        <item>Woordbetekenis, korte contexten</item>
+        <item>Abstracte woorden, uitdrukkingen en context</item>
+    </string-array>
+    <string name="child_lock_rest">Pauze · nog %1$d seconden</string>
+    <string name="child_lock_question">Geef antwoord om verder te gaan · %1$d + 1 = ?</string>
+    <string name="child_lock_teacher_line">Even een vraag. Daarna kun je verder kijken.</string>
+    <string name="child_lock_choose">Kies één antwoord</string>
+    <string name="child_lock_parent">Toegang voor ouders</string>
+    <string name="child_lock_mode">Soorten vragen</string>
+    <string name="child_lock_math">Rekenen</string>
+    <string name="child_lock_words">Engelse woordenschat</string>
+    <string name="child_lock_mixed">Gemengd</string>
+    <string name="child_lock_grade">Klas %1$d</string>
+    <string name="child_lock_minutes">%1$d min</string>
+    <string name="child_lock_interval">Tijd tussen vragen</string>
+    <string name="child_lock_player">Beheerde app · %1$s</string>
+    <string name="child_lock_player_none">Geen selectie</string>
+    <string name="child_lock_pick_player">Kies één of meer apps om te beheren</string>
+    <string name="child_lock_confirm_apps">Selectie opslaan</string>
+    <string name="child_lock_preview">Vragen uitproberen</string>
+    <string name="child_lock_permission">Kijktijdservice</string>
+    <string name="child_lock_disable">Kindermodus uitschakelen</string>
+    <string name="child_lock_enable">Kindermodus inschakelen</string>
+    <string name="child_lock_preview_answer">Juiste antwoord · %1$s</string>
+    <string name="child_lock_preview_next">Volgende vraag</string>
+    <string name="child_lock_create_pin">Stel een ouderpincode in</string>
+    <string name="child_lock_pin_length">Voer 4–8 cijfers in</string>
+    <string name="child_lock_pin_incorrect">Onjuiste pincode</string>
+    <string name="child_lock_service_description">Houdt de kijktijd bij zolang een geselecteerde app actief is en toont vragen.</string>
+    <string name="child_lock_picture">Welk woord past bij het plaatje?</string>
+    <string name="child_lock_retry_line">Bijna goed. Probeer een ander antwoord.</string>
+    <string name="child_lock_rest_line">Neem even pauze. De vraag kan wachten.</string>
+    <string name="child_lock_difficulty">Moeilijkheidsgraad</string>
+    <string name="child_lock_new_pin">Nieuwe ouderpincode (4–8 cijfers)</string>
+    <string name="child_lock_enter_pin">Voer de ouderpincode in</string>
+    <string name="child_lock_confirm_pin">Voer de pincode opnieuw in</string>
+    <string name="child_lock_pin_mismatch">De pincodes komen niet overeen</string>
+    <string name="child_lock_brand">GenTV  /  Kindermodus</string>
+    <string name="child_lock_parent_settings">Instellingen voor ouders</string>
+    <string name="child_lock_settings_heading">Instellingen voor kindermodus</string>
+    <string name="child_lock_settings_intro">Kies het soort vragen, de klas en het interval. Probeer daarna een vraag.</string>
+    <string name="child_lock_grade_short">Klas %1$d</string>
+    <string name="child_lock_shared_grade_hint">Rekenen en Engelse woordenschat gebruiken hetzelfde klasniveau.</string>
+    <string name="child_lock_preview_heading">Probeer een vraag.\nDaarna weer tv-kijken.</string>
+    <string name="child_lock_preview_note">Vragen uitproberen blokkeert het kijken niet.</string>
+    <string name="child_lock_settings_summary">%1$s · Klas %2$d · Om de %3$s</string>
+    <string name="child_lock_remote_hint">Pijltjes om te navigeren · OK om te kiezen · Terug om terug te gaan</string>
+    <string name="child_lock_pin_setup_title">Stel een wachtwoord voor ouders in</string>
+    <string name="child_lock_pin_setup_hint">Je hebt dit wachtwoord nodig voor de instellingen van de kindermodus.</string>
+    <string name="child_lock_pin_verify_hint">Bevestig je wachtwoord om de instellingen voor kindermodus te openen.</string>
+    <string name="child_lock_pin_save">Wachtwoord opslaan en doorgaan</string>
+    <string name="child_lock_pin_verify">Bevestigen en doorgaan</string>
+    <string name="child_lock_app_count">%1$d apps geselecteerd</string>
+    <string name="child_lock_app_uninstalled">%1$s · Verwijderd, blijft beheerd</string>
+    <string name="child_lock_select_app">Kies minstens één app.</string>
+    <string name="child_lock_service_required">Kindermodus is ingeschakeld. Voor kijktijd is de toegankelijkheidsservice van GenTV nodig. Schakel die in via de systeeminstellingen als er geen vragen verschijnen.</string>
+    <string name="child_lock_draft_preview">Voorbeeldvragen over woordenschat wachten op onderwijskundige beoordeling. Ze verschijnen alleen bij het uitproberen.</string>
+    <string name="child_lock_grade_reference">Klas 1–6 van de Chinese basisschool geeft een indicatie van de moeilijkheid. De vragen volgen geen vast leerplan. Kies zo nodig een lagere klas.</string>
+    <string name="child_lock_grade_scope">Rekenen: %1$s · Engels: %2$s</string>
+    <string name="child_lock_preview_review">Bij het uitproberen kunnen onbeoordeelde Engelse vragen verschijnen. Tijdens het kijken komen vragen uit de goedgekeurde of originele reeks.</string>
+    <string name="child_lock_preview_close">Terug naar instellingen</string>
+    <string name="child_lock_settings_unavailable">Kan de systeeminstellingen niet openen. Schakel de toegankelijkheidsservice voor GenTV-kindermodus in via de tv-instellingen.</string>
+    <string name="child_service_disconnected">Kijktijdservice niet verbonden · automatische vragen niet beschikbaar</string>
+    <string name="child_service_active">Kijktijdbeveiliging is actief</string>
+    <string name="child_service_ready">Kijktijdservice gereed · schakel kindermodus in</string>
+    <string name="child_service_system">Toegankelijkheidsinstellingen openen</string>
+    <string name="child_adb_title">Inschakelen via lokale ADB</string>
+    <string name="child_adb_help">Schakel in de tv-instellingen eerst ADB-foutopsporing via het netwerk in. Er wordt alleen verbinding gemaakt met deze tv. De toegankelijkheidsservice van GenTV voor kijktijd wordt ingeschakeld en andere services blijven ongewijzigd. Gebruik de door het systeem gemelde poort of voer de netwerkpoort voor ADB in die op de tv staat. Accepteer het systeemverzoek. Daarna kun je foutopsporing uitschakelen. Deze methode werkt met klassieke netwerk-ADB zonder draadloze koppeling.</string>
+    <string name="child_adb_port">Werkelijke netwerkpoort voor ADB (1–65535)</string>
+    <string name="child_adb_connect">Verbinding maken en kijktijdservice inschakelen</string>
+    <string name="child_adb_waiting">Bezig met lokaal verbinden · sta foutopsporing toe op je tv (maximaal 90 seconden)</string>
+    <string name="child_adb_success">Kijktijdservice verbonden. Je kunt de kijktijd testen.</string>
+    <string name="child_adb_restored">Verbinding met de service mislukt. De vorige toegankelijkheidsinstellingen zijn hersteld.</string>
+    <string name="child_adb_failed">Activeren via lokale ADB is mislukt. Controleer netwerkfoutopsporing, de poort en de systeemtoestemming of gebruik de toegankelijkheidsinstellingen. Beveiliging vereist een verbonden service.</string>
+    <string name="child_adb_button_enable">Kijktijdservice inschakelen</string>
+    <string name="child_adb_button_working">Bezig met inschakelen…</string>
+    <string name="child_adb_button_enabled">Kijktijdservice ingeschakeld</string>
+    <string name="child_adb_inline_help">Dit maakt verbinding via lokale ADB en schakelt de toegankelijkheidsservice voor kijktijd in. Schakel eerst netwerkfoutopsporing in en accepteer het systeemverzoek. Daarna kun je foutopsporing uitschakelen.</string>
+    <string name="child_adb_retry">Opnieuw proberen</string>
+    <string name="child_adb_port_edit">Poort invoeren</string>
+</resources>

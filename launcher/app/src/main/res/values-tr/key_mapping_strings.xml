@@ -1,4 +1,51 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="key_mapping_title">Tuş eşleme</string>
+    <string name="key_mapping_steps_hint">Kumanda tuşlarını 3 adımda özelleştirin</string>
+    <string name="key_mapping_device_service">Cihaz ve hizmet</string>
+    <string name="key_mapping_rules">Tuş eşleme kuralları</string>
+    <string name="key_mapping_count">Eşlenen tuş sayısı: %1$d</string>
+    <string name="key_mapping_profile_label">Model profili</string>
+    <string name="key_mapping_profile_ready">Hazır</string>
+    <string name="key_mapping_switch_model">Modeli değiştir</string>
+    <string name="key_mapping_access_service">Erişilebilirlik tuş hizmeti</string>
+    <string name="key_mapping_status_on">Hizmet açık</string>
+    <string name="key_mapping_status_off">Hizmet kapalı</string>
+    <string name="key_mapping_status_setup">Aç</string>
+    <string name="settings_key_global_label">Diğer uygulamalarda Ayarlar tuşunu yakala</string>
+    <string name="settings_key_name">Ayarlar tuşu</string>
+    <string name="key_mapping_add">Tuş eşlemesi ekle</string>
+    <string name="key_mapping_add_action">+ %1$s</string>
+    <string name="key_mapping_button_to_app">%1$s → %2$s</string>
+    <string name="key_mapping_enable_service">Erişilebilirlik ayarlarını aç</string>
+
+    <string name="key_mapping_model">Bu TV: %1$s</string>
+    <string name="key_mapping_profile">Model profili: %1$s</string>
+    <string name="key_mapping_choose_model">Model profili seçin</string>
+    <string name="key_mapping_detected">Algılanan model (%1$s)</string>
+    <string name="key_mapping_tcl_c655">TCL C655 (elle kurulum, doğrulanmadı)</string>
+    <string name="key_mapping_custom">Başka bir model girin</string>
+    <string name="key_mapping_custom_hint">Model adı</string>
+    <string name="key_mapping_profile_note">Her profil bu TV’de ayrı bir tuş listesi tutar. Hazır bir model seçmek, kumanda tuşlarının Android’e ulaşacağını garanti etmez.</string>
+    <string name="key_mapping_intro">Model profilini seçin, kumandada bir tuşa basın ve açacağı uygulamayı belirleyin. Atamalar yalnızca bu TV’de geçerlidir.</string>
+    <string name="key_mapping_service_off">Atanan tuşları GenTV dışında kullanmak için Erişilebilirlik ayarlarında GenTV tuş hizmetini açın.</string>
+    <string name="key_mapping_service_on">GenTV tuş hizmeti açık. TV bazı üretici tuşlarını kendine ayırabilir.</string>
+    <string name="key_mapping_empty">Henüz özel tuş ataması yok</string>
+    <string name="key_mapping_capture_title">Kumanda tuşuna basın</string>
+    <string name="key_mapping_capture_hint">Atamak istediğiniz tuşa 1 dakika içinde basın. Geri, Ana ekran, güç, ses ve gezinme tuşları korumalıdır.</string>
+    <string name="key_mapping_capture_timeout">Tuş algılanmadı. TV bu tuşu Android, GenTV’ye iletemeden yakalıyor olabilir.</string>
+    <string name="key_mapping_choose_app">Açılacak uygulamayı seçin</string>
+    <string name="key_mapping_no_apps">Açılabilir uygulama bulunamadı.</string>
+    <string name="key_mapping_saved">Tuş %1$s uygulamasına atandı</string>
+    <string name="key_mapping_save_failed">Tuş ataması kaydedilemedi.</string>
+    <string name="key_mapping_limit">En fazla 16 tuş kaydedebilirsiniz.</string>
+    <string name="key_mapping_change">Uygulamayı değiştir</string>
+    <string name="key_mapping_delete">Atamayı kaldır</string>
+    <string name="key_mapping_removed">Tuş ataması kaldırıldı</string>
+    <string name="key_mapping_hint">OK: düzenle · Geri: dön</string>
+    <string name="key_mapping_step_one">1. adım</string>
+    <string name="key_mapping_step_two">2. adım</string>
+    <string name="key_mapping_step_three">3. adım</string>
+    <string name="key_mapping_service_step">Tuş hizmetini aç</string>
+    <string name="key_mapping_service_enabled">Tuş hizmeti açık</string>
 </resources>

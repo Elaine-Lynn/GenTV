@@ -1,3 +1,33 @@
 <resources>
     <string name="file_transfer_title">TV로 파일 보내기</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">삭제</string>
+    <string name="file_transfer_open">열기</string>
+    <string name="file_transfer_clear">모두 지우기</string>
+    <string name="file_transfer_subtitle">휴대전화 또는 컴퓨터 · 같은 로컬 네트워크</string>
+    <string name="file_transfer_connect">코드를 스캔하거나 브라우저에서 이 주소를 여세요</string>
+    <string name="file_transfer_waiting">받을 준비 완료</string>
+    <string name="file_transfer_receiving">%1$s 받는 중</string>
+    <string name="file_transfer_received">받음: %1$s</string>
+    <string name="file_transfer_interrupted">전송이 중단되었습니다. 브라우저에서 다시 시도하세요.</string>
+    <string name="file_transfer_files">받은 파일</string>
+    <string name="file_transfer_empty">받은 파일이 여기에 표시됩니다</string>
+    <string name="file_transfer_empty_hint">휴대전화나 컴퓨터에서 파일을 고르세요. 받은 파일을 선택하면 TV에서 열립니다.</string>
+    <string name="file_transfer_location">저장 위치: %1$s</string>
+    <string name="file_transfer_limit">파일당 최대 %1$s입니다. 전송 중에는 이 화면을 닫지 마세요.</string>
+    <string name="file_transfer_retry">다시 연결</string>
+    <string name="file_transfer_back">뒤로</string>
+    <string name="file_transfer_no_network">TV를 Wi-Fi 또는 이더넷에 연결한 뒤 다시 시도하세요.</string>
+    <string name="file_transfer_unavailable">파일 수신을 시작할 수 없습니다. 네트워크와 저장공간을 확인하세요.</string>
+    <string name="file_transfer_open_failed">이 파일을 열 수 있는 앱이 없습니다.</string>
+    <string name="file_transfer_install_permission">GenTV의 앱 설치를 허용한 뒤 APK를 다시 선택하세요.</string>
+    <string name="file_transfer_row_hint">선택하여 열기</string>
+    <string name="file_transfer_open_description">%1$s 열기</string>
+    <string name="file_transfer_clear_confirm">TV 저장공간에서 받은 파일을 모두 삭제할까요? 삭제한 파일은 되돌릴 수 없습니다.</string>
+    <string name="file_transfer_cleared">받은 파일을 모두 삭제했습니다</string>
+    <string name="file_transfer_delete_description">%1$s 삭제</string>
+    <string name="file_transfer_delete_confirm">TV 저장공간에서 ‘%1$s’을(를) 삭제할까요? 삭제한 파일은 되돌릴 수 없습니다.</string>
+    <string name="file_transfer_deleted">파일을 삭제했습니다</string>
+    <string name="file_transfer_delete_failed">파일을 삭제하지 못했습니다. 다시 시도하세요.</string>
+    <string name="file_transfer_delete_installing">이 APK의 설치가 끝난 뒤 파일을 삭제하세요.</string>
 </resources>

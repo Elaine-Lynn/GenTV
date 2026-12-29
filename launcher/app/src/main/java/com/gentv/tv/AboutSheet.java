@@ -14,7 +14,6 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -50,17 +49,15 @@ final class AboutSheet {
     }
 
     private Dialog build(Runnable checkUpdates) {
-        Config config = Config.load(activity);
-        boolean motion = config.animations && !config.reducedMotion;
-        Dialog dialog = new TvDialog(activity);
+        TvDialog dialog = new TvDialog(activity, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen, false);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         LinearLayout sheet = new LinearLayout(activity);
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setClipChildren(false);
         sheet.setClipToPadding(false);
-        sheet.setPadding(px(32), px(28), px(32), px(24));
-        sheet.setBackground(QuickSettingsGlass.dialogSurface(px(30), Math.max(1, px(1))));
+        int padding = dimen(R.dimen.glass_panel_padding);
+        sheet.setPadding(padding, padding, padding, padding);
 
         sheet.addView(header());
         TextView intro = text(R.string.about_intro, 13, ShareCodeEntryView.INK_MUTED, regular);
@@ -73,41 +70,34 @@ final class AboutSheet {
         LinearLayout actions = new LinearLayout(activity);
         actions.setGravity(Gravity.CENTER);
         actions.setClipChildren(false);
-        sheet.addView(actions, margins(-1, px(42), 20));
+        actions.setClipToPadding(false);
+        sheet.addView(actions, margins(-1, dimen(R.dimen.glass_button_height), 20));
         Button update = action(R.string.about_check_updates, () -> {
             dialog.dismiss();
             checkUpdates.run();
-        }, motion);
+        }, false);
         actions.addView(update, new LinearLayout.LayoutParams(px(148), ViewGroup.LayoutParams.MATCH_PARENT));
-        Button done = action(R.string.about_done, dialog::dismiss, motion);
+        Button done = action(R.string.about_done, dialog::dismiss, true);
         LinearLayout.LayoutParams doneParams = new LinearLayout.LayoutParams(px(148), ViewGroup.LayoutParams.MATCH_PARENT);
         doneParams.setMarginStart(px(12));
         actions.addView(done, doneParams);
         update.setNextFocusRightId(done.getId());
         done.setNextFocusLeftId(update.getId());
 
-        dialog.setContentView(sheet);
         int available = activity.getResources().getDisplayMetrics().widthPixels - px(48);
-        DialogMotion.configure(dialog, Math.min(available, px(640)), ViewGroup.LayoutParams.WRAP_CONTENT, .66f);
+        dialog.setFullscreenPanel(sheet, Math.max(1, Math.min(available, px(640))), ViewGroup.LayoutParams.WRAP_CONTENT);
         done.requestFocus();
         return dialog;
     }
 
-    /** App icon, the GenTV wordmark as Home draws it, the version, and the line it stands for. */
+    /** The GenTV wordmark, version, and tagline. */
     private View header() {
         LinearLayout header = new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);
 
-        ImageView icon = new ImageView(activity);
-        icon.setImageResource(R.drawable.ic_gentv);
-        icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        CompatApi.elevation(icon, px(10));
-        header.addView(icon, new LinearLayout.LayoutParams(px(76), px(76)));
-
         LinearLayout texts = new LinearLayout(activity);
         texts.setOrientation(LinearLayout.VERTICAL);
         LinearLayout.LayoutParams textsParams = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
-        textsParams.setMarginStart(px(20));
         header.addView(texts, textsParams);
 
         LinearLayout brandRow = new LinearLayout(activity);
@@ -157,7 +147,7 @@ final class AboutSheet {
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(px(16), px(15), px(16), px(16));
-        card.setBackground(ShareCodeEntryView.surface(px(18), 0x10FFFFFF, 1, 0x17FFFFFF));
+        card.setBackground(ShareCodeEntryView.surface(dimen(R.dimen.glass_control_radius), 0x10FFFFFF, 1, 0x17FFFFFF));
 
         LinearLayout heading = new LinearLayout(activity);
         heading.setGravity(Gravity.CENTER_VERTICAL);
@@ -244,16 +234,10 @@ final class AboutSheet {
         return line;
     }
 
-    private Button action(int label, Runnable run, boolean motion) {
+    private Button action(int label, Runnable run, boolean emphasized) {
         Button button = ShareCodeEntryView.button(activity, medium, activity.getString(label), size(14),
-                px(21), run);
-        button.setOnFocusChangeListener((view, focused) -> {
-            CompatApi.elevation(view, focused ? px(8) : 0f);
-            float scale = focused ? 1.04f : 1f;
-            if (motion) view.animate().scaleX(scale).scaleY(scale).setDuration(150)
-                    .setInterpolator(CompatApi.easeOut()).start();
-            else { view.setScaleX(scale); view.setScaleY(scale); }
-        });
+                dimen(R.dimen.glass_control_radius), run);
+        QuickSettingsGlass.action(button, false, emphasized);
         return button;
     }
 
@@ -277,6 +261,10 @@ final class AboutSheet {
 
     private float size(float sp) {
         return sp * unit / activity.getResources().getDisplayMetrics().density;
+    }
+
+    private int dimen(@androidx.annotation.DimenRes int resource) {
+        return Math.round(size(activity.getResources().getDimension(resource)));
     }
 
     private int px(float dp) {

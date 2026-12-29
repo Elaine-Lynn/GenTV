@@ -1,3 +1,33 @@
 <resources>
     <string name="file_transfer_title">Skicka filer till tv:n</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Ta bort</string>
+    <string name="file_transfer_open">Öppna</string>
+    <string name="file_transfer_clear">Rensa</string>
+    <string name="file_transfer_subtitle">Mobil eller dator · Samma lokala nätverk</string>
+    <string name="file_transfer_connect">Skanna koden eller öppna adressen i en webbläsare</string>
+    <string name="file_transfer_waiting">Redo att ta emot</string>
+    <string name="file_transfer_receiving">Tar emot %1$s</string>
+    <string name="file_transfer_received">Mottaget: %1$s</string>
+    <string name="file_transfer_interrupted">Överföringen avbröts. Försök igen från webbläsaren.</string>
+    <string name="file_transfer_files">Mottagna filer</string>
+    <string name="file_transfer_empty">Dina filer visas här</string>
+    <string name="file_transfer_empty_hint">Välj filer på mobilen eller datorn. Välj en mottagen fil för att öppna den på tv:n.</string>
+    <string name="file_transfer_location">Sparat i %1$s</string>
+    <string name="file_transfer_limit">Högst %1$s per fil. Låt den här skärmen vara öppen under överföringen.</string>
+    <string name="file_transfer_retry">Anslut igen</string>
+    <string name="file_transfer_back">Tillbaka</string>
+    <string name="file_transfer_no_network">Anslut tv:n via Wi-Fi eller Ethernet och försök igen.</string>
+    <string name="file_transfer_unavailable">Mottagaren kunde inte startas. Kontrollera nätverket och lagringsutrymmet.</string>
+    <string name="file_transfer_open_failed">Ingen app kan öppna den här filen.</string>
+    <string name="file_transfer_install_permission">Tillåt GenTV att installera appar och välj APK-filen igen.</string>
+    <string name="file_transfer_row_hint">Välj för att öppna</string>
+    <string name="file_transfer_open_description">Öppna %1$s</string>
+    <string name="file_transfer_clear_confirm">Radera alla mottagna filer från tv:ns lagring? Det går inte att ångra.</string>
+    <string name="file_transfer_cleared">Mottagna filer raderade</string>
+    <string name="file_transfer_delete_description">Radera %1$s</string>
+    <string name="file_transfer_delete_confirm">Radera ”%1$s” från tv:ns lagring? Det går inte att ångra.</string>
+    <string name="file_transfer_deleted">Filen raderades</string>
+    <string name="file_transfer_delete_failed">Filen kunde inte raderas. Försök igen.</string>
+    <string name="file_transfer_delete_installing">Vänta tills APK-filen har installerats innan du raderar den.</string>
 </resources>

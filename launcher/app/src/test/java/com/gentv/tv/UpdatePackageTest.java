@@ -32,9 +32,9 @@ public class UpdatePackageTest {
 
     @Test public void pendingReleasesKeepDistinctFilesAndRejectInvalidCacheKeys() throws Exception {
         File directory = temp.newFolder();
-        String hash = "ab".repeat(32);
+        String hash = TestSupport.repeat("ab", 32);
         assertNotEquals(UpdatePackage.cachedFile(directory, 10, hash), UpdatePackage.cachedFile(directory, 11, hash));
-        assertEquals(UpdatePackage.cachedFile(directory, 10, hash), UpdatePackage.cachedFile(directory, 10, "AB".repeat(32)));
+        assertEquals(UpdatePackage.cachedFile(directory, 10, hash), UpdatePackage.cachedFile(directory, 10, TestSupport.repeat("AB", 32)));
         assertThrows(IOException.class, () -> UpdatePackage.cachedFile(directory, 10, "../gentv.apk"));
     }
 }

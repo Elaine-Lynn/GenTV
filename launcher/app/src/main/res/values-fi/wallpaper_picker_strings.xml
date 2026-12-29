@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="wallpaper_still_title">Staattiset taustakuvat</string>
+  <string name="wallpaper_motion_title">Liikkuvat taustakuvat</string>
+  <string name="wallpaper_motion_teal">Turkoosi vuorovesi</string>
+    <string name="wallpaper_motion_indigo">Indigonsininen kaari</string>
+  <string name="wallpaper_motion_cat">Utelias kissanpentu</string>
+  <string name="wallpaper_motion_aquarium">Akvaario</string>
+</resources>

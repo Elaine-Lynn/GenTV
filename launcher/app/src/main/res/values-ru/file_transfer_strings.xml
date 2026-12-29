@@ -1,3 +1,33 @@
 <resources>
     <string name="file_transfer_title">Отправить файлы на ТВ</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Удалить</string>
+    <string name="file_transfer_open">Открыть</string>
+    <string name="file_transfer_clear">Очистить</string>
+    <string name="file_transfer_subtitle">Телефон или компьютер · та же локальная сеть</string>
+    <string name="file_transfer_connect">Отсканируйте код или откройте этот адрес в браузере</string>
+    <string name="file_transfer_waiting">Готово к приёму</string>
+    <string name="file_transfer_receiving">Получение %1$s</string>
+    <string name="file_transfer_received">Получено: %1$s</string>
+    <string name="file_transfer_interrupted">Передача прервана. Повторите попытку в браузере.</string>
+    <string name="file_transfer_files">Полученные файлы</string>
+    <string name="file_transfer_empty">Ваши файлы появятся здесь</string>
+    <string name="file_transfer_empty_hint">Выберите файлы на телефоне или компьютере. Чтобы открыть полученный файл на телевизоре, выберите его.</string>
+    <string name="file_transfer_location">Сохранено в %1$s</string>
+    <string name="file_transfer_limit">До %1$s на файл. Не закрывайте этот экран во время передачи.</string>
+    <string name="file_transfer_retry">Подключиться снова</string>
+    <string name="file_transfer_back">Назад</string>
+    <string name="file_transfer_no_network">Подключите телевизор к Wi-Fi или Ethernet и повторите попытку.</string>
+    <string name="file_transfer_unavailable">Не удалось запустить приём файлов. Проверьте сеть и хранилище.</string>
+    <string name="file_transfer_open_failed">Нет приложения, которое может открыть этот файл.</string>
+    <string name="file_transfer_install_permission">Разрешите GenTV устанавливать приложения и снова выберите APK.</string>
+    <string name="file_transfer_row_hint">Выберите, чтобы открыть</string>
+    <string name="file_transfer_open_description">Открыть %1$s</string>
+    <string name="file_transfer_clear_confirm">Удалить все полученные файлы из памяти телевизора? Это действие нельзя отменить.</string>
+    <string name="file_transfer_cleared">Полученные файлы удалены</string>
+    <string name="file_transfer_delete_description">Удалить %1$s</string>
+    <string name="file_transfer_delete_confirm">Удалить «%1$s» из памяти телевизора? Это действие нельзя отменить.</string>
+    <string name="file_transfer_deleted">Файл удалён</string>
+    <string name="file_transfer_delete_failed">Не удалось удалить файл. Попробуйте снова.</string>
+    <string name="file_transfer_delete_installing">Дождитесь завершения установки этого APK, прежде чем удалять файл.</string>
 </resources>

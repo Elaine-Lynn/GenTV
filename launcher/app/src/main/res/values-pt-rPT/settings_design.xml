@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">Organize as suas aplicações favoritas. As alterações surgem logo na pré-visualização.</string>
+    <string name="settings_shape_banner">Faixa</string>
+    <string name="settings_shape_square">Quadrado arredondado</string>
+    <string name="settings_shape_circle">Círculo</string>
+    <string name="settings_animations">Animações</string>
+    <string name="settings_system_folder">Pasta de aplicações do sistema</string>
+    <string name="settings_other_entries">Outras definições</string>
+    <string name="settings_auto_update_prompts">Avisos automáticos de atualização</string>
+    <string name="settings_removed_apps">Aplicações removidas do ecrã inicial</string>
+    <string name="settings_summary_corners">" · Cantos %1$s"</string>
+    <string name="settings_summary">Configuração atual: %1$s%2$s · %3$s por linha · Espaçamento %4$s · Opacidade da barra %5$s</string>
+    <string name="settings_detail_with_title">%1$s: %2$s</string>
+    <item type="string" name="settings_on">@string/on</item>
+    <item type="string" name="settings_off">@string/off</item>
+    <string name="settings_count">%1$s</string>
+    <string name="settings_spacing_level">%1$s</string>
+</resources>

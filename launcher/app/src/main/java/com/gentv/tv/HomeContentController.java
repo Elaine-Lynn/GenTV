@@ -216,10 +216,18 @@ final class HomeContentController {
         int height=bottom-top-margin;
         if(!host.allowedNow()||next==null||height<dp(110)){stop(true);return;}
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)content.getLayoutParams();
-        lp.width=Math.max(1,root.getWidth()-dp(112));lp.height=height;lp.leftMargin=dp(56);lp.topMargin=top;
-        content.setLayoutParams(lp);availableHeight=height;
+        int width = Math.max(1, root.getWidth() - dp(112)), left = dp(56);
+        boolean resized = lp.width != width || lp.height != height || lp.leftMargin != left || lp.topMargin != top;
+        if (resized) {
+            lp.width = width;
+            lp.height = height;
+            lp.leftMargin = left;
+            lp.topMargin = top;
+            content.setLayoutParams(lp);
+        }
+        availableHeight = height;
         if(next.equals(key)&&snapshot!=null&&SystemClock.elapsedRealtime()<expiresAt){
-            if(castPanel!=null)castPanel.resize();
+            if(resized&&castPanel!=null)castPanel.resize();
             return;
         }
         if(next.equals(key)&&connection!=null)return;
@@ -505,6 +513,10 @@ final class HomeContentController {
     private void openContent(Intent intent,String id,String activityName,String actionId,HomeContentRegistry.Extension e,HomeContentModel model){
         returnFocus.prepare(key,e.identity(),id,activityName,actionId);
         ProductEvents.send(activity,"home_content_open","template",model.template);
+        ComponentName component = intent.getComponent();
+        if (component != null && ShareCodeActivity.class.getName().equals(component.getClassName())) {
+            QuickSettingsGlass.rememberUnderlay(activity, ShareCodeActivity.class);
+        }
         if(!host.openContent(intent))returnFocus.clear();
     }
     void leftWindow(){returnFocus.leftWindow();}
@@ -884,7 +896,9 @@ final class HomeContentController {
         private static final long FRAME_RETRY_MS = 120;
         private static final long IDLE_FRAME_RETRY_MS = 800;
         private static final float FOCUS_SCALE = 1.015f;
-        private static final int BEZEL_DP = 6;
+        // Keep the rectangular screen inside the frame's rounded corners, including a separate video surface.
+        private static final int BEZEL_DP = 7;
+        private static final int INNER_RADIUS_DP = 16, OUTER_RADIUS_DP = 22;
         private final HomeContentRegistry.Extension source;
         private final LinearLayout split, phoneColumn;
         private final ScrollView actionsScroll;
@@ -1192,7 +1206,7 @@ final class HomeContentController {
             if (state == null || castPhone == null || closed) return;
             int width = previewArea.getWidth(), height = previewArea.getHeight();
             if (width <= 0 || height <= 0) return;
-            int bezel = Math.min(dp(BEZEL_DP),Math.min(width,height)/4);
+            int bezel = Math.min(frameBezelPx(), (Math.min(width, height) - 1) / 2);
             boolean known = state.live && state.screenWidth > 0 && state.screenHeight > 0;
             float aspect = known ? (float)state.screenWidth/state.screenHeight : 9f/16.5f;
             aspect = Math.max(0.3f,Math.min(3f,aspect));
@@ -1211,15 +1225,26 @@ final class HomeContentController {
             idleDetails.setVisibility(detailed ? View.VISIBLE : View.GONE);
             idleIcon.setVisibility(detailed ? View.GONE : View.VISIBLE);
         }
+        private int frameStrokePx() { return Math.max(1, dp(1.5f)); }
+
+        private int frameBezelPx() {
+            // GradientDrawable insets its rounded fill by half the stroke.
+            float outerRadius = dp(OUTER_RADIUS_DP) + frameStrokePx() / 2f;
+            return castBezelPx(BEZEL_DP * density, outerRadius);
+        }
+
         private void buildCastPhone() {
-            float innerRadius = dp(16);
+            float innerRadius = dp(INNER_RADIUS_DP);
+            float outerRadius = dp(OUTER_RADIUS_DP);
+            int bezel = frameBezelPx();
+            int frameColor = 0xFF22252D;
             FrameLayout frame = new FrameLayout(activity);
             GradientDrawable bg = new GradientDrawable();
-            bg.setCornerRadius(dp(22));
-            bg.setColor(0xFF22252D);
-            bg.setStroke(Math.max(1,Math.round(1.5f*density)),0x40FFFFFF);
+            bg.setCornerRadius(outerRadius);
+            bg.setColor(frameColor);
+            bg.setStroke(frameStrokePx(), 0x40FFFFFF);
             frame.setBackground(bg);
-            frame.setPadding(dp(BEZEL_DP),dp(BEZEL_DP),dp(BEZEL_DP),dp(BEZEL_DP));
+            frame.setPadding(bezel, bezel, bezel, bezel);
             // On older hardware-accelerated TVs the texture stays in the view hierarchy and reports real frames.
             texturePreview = Build.VERSION.SDK_INT <= 23 && root.isHardwareAccelerated();
             previewVideo = texturePreview ? createCastTexture() : createCastSurface();
@@ -1251,7 +1276,8 @@ final class HomeContentController {
             idleOverlay.setBackgroundColor(0xFF0B0F18);
             idleOverlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             frame.addView(idleOverlay,new FrameLayout.LayoutParams(-1,-1));
-            frame.addView(new CastCornerMask(activity,innerRadius),new FrameLayout.LayoutParams(-1,-1));
+            frame.addView(new CastCornerMask(activity,innerRadius,frameColor),
+                    new FrameLayout.LayoutParams(-1,-1));
             View notch=new View(activity);GradientDrawable nb=new GradientDrawable();nb.setCornerRadius(dp(3));nb.setColor(0x38FFFFFF);notch.setBackground(nb);
             frame.addView(notch,notchParams(false));
             castPhone=frame;castLiveBadge=liveBadges;castNotch=notch;
@@ -1459,26 +1485,34 @@ final class HomeContentController {
                 && a.screenWidth == b.screenWidth && a.screenHeight == b.screenHeight;
     }
 
+    static int castBezelPx(float preferredPx, float outerRadiusPx) {
+        // The rectangular screen corner must clear the outer arc along its 45° diagonal.
+        // Leave half a physical pixel on the inside of that arc for edge antialiasing.
+        double minimum = outerRadiusPx - Math.max(0f, outerRadiusPx - 0.5f) / Math.sqrt(2);
+        return (int) Math.ceil(Math.max(preferredPx, minimum));
+    }
+
     /** An opaque matte covers the four corners even if a device draws the video in a separate surface layer. */
     private static final class CastCornerMask extends View {
-        private final float radius;
+        private final float innerRadius;
         private final Path corners = new Path();
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
-        CastCornerMask(Context context,float radius) {
+        CastCornerMask(Context context,float innerRadius,int color) {
             super(context);
-            this.radius = radius;
-            paint.setColor(Color.BLACK);
+            this.innerRadius = innerRadius;
+            paint.setColor(color);
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
 
-        @Override protected void onSizeChanged(int width,int height,int oldWidth,int oldHeight) {
-            RectF bounds = new RectF(0,0,width,height);
-            float round = Math.min(radius,Math.min(width,height)/2f);
+        @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
+            RectF bounds = new RectF(0, 0, width, height);
+            float radius = Math.min(innerRadius, Math.min(width, height) / 2f);
             corners.reset();
             corners.setFillType(Path.FillType.EVEN_ODD);
-            corners.addRect(bounds,Path.Direction.CW);
-            corners.addRoundRect(bounds,round,round,Path.Direction.CW);
+            // The bezel already keeps the rectangular surface inside the frame, so cover every corner pixel.
+            corners.addRect(bounds, Path.Direction.CW);
+            corners.addRoundRect(bounds, radius, radius, Path.Direction.CW);
         }
 
         @Override protected void onDraw(Canvas canvas) { canvas.drawPath(corners,paint); }

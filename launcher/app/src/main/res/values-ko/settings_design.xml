@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">자주 쓰는 앱을 정리하세요. 변경 사항이 미리보기에 바로 표시됩니다.</string>
+    <string name="settings_shape_banner">배너</string>
+    <string name="settings_shape_square">둥근 사각형</string>
+    <string name="settings_shape_circle">원형</string>
+    <string name="settings_animations">애니메이션</string>
+    <string name="settings_system_folder">시스템 앱 폴더</string>
+    <string name="settings_other_entries">기타 바로가기</string>
+    <string name="settings_auto_update_prompts">새 버전 알림</string>
+    <string name="settings_removed_apps">홈 화면에서 제거된 앱</string>
+    <string name="settings_summary_corners">" · 모서리 %1$s"</string>
+    <string name="settings_summary">현재 설정: %1$s%2$s · %3$s 개씩 · 간격 %4$s · 독 불투명도 %5$s</string>
+    <string name="settings_detail_with_title">%1$s: %2$s</string>
+    <item type="string" name="settings_on">@string/on</item>
+    <item type="string" name="settings_off">@string/off</item>
+    <string name="settings_count">%1$s</string>
+    <string name="settings_spacing_level">%1$s</string>
+</resources>

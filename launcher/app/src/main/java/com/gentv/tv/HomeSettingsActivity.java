@@ -301,7 +301,7 @@ public class HomeSettingsActivity extends Activity implements HomeSetupFlow.Plat
     private void showFallback() {
         if (isFinishing() || isDestroyed() || fallback != null) return;
         boolean more = flow.nextRoute() < HomeSetupFlow.Route.values().length;
-        fallback = GlassInfoDialog.create(this, R.drawable.ic_qs_home, R.string.set_default_home,
+        fallback = GlassInfoDialog.create(this, R.string.set_default_home,
                 getString(more ? R.string.home_setup_not_changed : R.string.home_setup_unavailable),
                 more ? R.string.home_setup_try_next : android.R.string.ok,
                 () -> { fallback = null; if (more) advance(); else cancelAndFinish(); },

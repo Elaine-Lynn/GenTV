@@ -5,6 +5,7 @@ import org.junit.Test;
 import java.lang.ref.WeakReference;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
@@ -19,7 +20,7 @@ public class WallpaperBackdropTest {
         WallpaperBackdrop.postIfCurrent(main::add, new WeakReference<>(view), target -> true, rendered::add);
         assertTrue(rendered.isEmpty());
         main.remove().run();
-        assertEquals(List.of(view), rendered);
+        assertEquals(Collections.singletonList(view), rendered);
     }
 
     @Test public void dropsSupersededRequestsAndClearedTargetsWhenTheMainQueueDrains() {
@@ -49,6 +50,6 @@ public class WallpaperBackdropTest {
         WallpaperBackdrop.postIfCurrent(main::add, view,
                 current -> WallpaperBackdrop.matchesRequest(token, current, 3, 3, 12, source.get()), rendered::add);
         main.remove().run();
-        assertEquals(List.of(token), rendered);
+        assertEquals(Collections.singletonList(token), rendered);
     }
 }

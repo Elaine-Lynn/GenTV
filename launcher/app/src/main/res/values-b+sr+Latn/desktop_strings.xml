@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Smanji zvuk</string>
+    <string name="desktop_volume_up">Pojačaj zvuk</string>
+    <string name="update_skip_version">Ne podsećaj me na ovu verziju</string>
+    <string name="update_release_notes">Šta je novo</string>
+    <string name="update_notes_scroll_hint">Pritisni → za listanje</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Listaj · ← Nazad</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d aplikacija</item>
+        <item quantity="few">%d aplikacije</item>
+        <item quantity="other">%d aplikacija</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>Igre</item>
+        <item>Alati</item>
+        <item>Učenje</item>
+        <item>Deca</item>
+        <item>Omiljeno</item>
+    </string-array>
+    <string name="desktop_folder_rename">Preimenuj fasciklu</string>
+    <string name="desktop_folder_edit">Izaberi aplikacije</string>
+    <string name="desktop_folder_dissolve">Raspusti fasciklu</string>
+    <string name="desktop_folder_empty">Još nema aplikacija. Za dodavanje izaberite Upravljaj fasciklom.</string>
+    <string name="cloud_statistics">Deli anonimnu statistiku korišćenja</string>
+    <string name="cloud_statistics_hint">Opciono: samo broj sesija, vreme u prvom planu i verzija GenTV-a. Bez identifikatora uređaja i spiskova aplikacija. Podrazumevano isključeno.</string>
+    <string name="cloud_failed">Usluga nije dostupna ili provera nije uspela. Pokušajte ponovo kasnije.</string>
+    <string name="cloud_install_permission">Dozvolite da GenTV instalira ažuriranja, zatim se vratite i izaberite Instaliraj.</string>
+    <string name="cloud_install_confirm">Potvrdite instalaciju u Android programu za instalaciju.</string>
+    <string name="cloud_current_version">Trenutna %1$s</string>
+    <string name="cloud_later">Kasnije</string>
+    <string name="cloud_upgrade_now">Ažuriraj sada</string>
+    <string name="cloud_unconfigured">Ova verzija nema podešenu uslugu ažuriranja za GenTV.</string>
+    <string name="cloud_required">Da biste nastavili, ažurirajte ovu verziju.</string>
+    <string name="cloud_stats_on">Anonimna statistika korišćenja · uključena</string>
+    <string name="cloud_stats_off">Anonimna statistika korišćenja · isključena</string>
+    <string name="hdmi_connected">HDMI je povezan</string>
+    <string name="update_checking_title">Provera ažuriranja</string>
+    <string name="update_checking_detail">Povezivanje s uslugom ažuriranja za GenTV…</string>
+    <string name="update_latest_title">Imate najnoviju verziju</string>
+    <string name="update_latest_detail">GenTV %1$s je najnovija verzija.</string>
+    <string name="update_available_title">GenTV %1$s je dostupan</string>
+    <string name="update_available_detail">Paket se proverava po preuzimanju. Zatim potvrdite instalaciju na TV-u.</string>
+    <string name="update_new_version">Nova %1$s</string>
+    <string name="update_downloading_title">Preuzimanje verzije %1$s</string>
+    <string name="update_downloading_detail">Preuzeto %1$d%%. Paket se proverava po završetku preuzimanja.</string>
+    <string name="update_verifying">Provera paketa…</string>
+    <string name="update_ready_title">Ažuriranje je spremno</string>
+    <string name="update_ready_detail">Paket je preuzet i proveren. Potvrdite instalaciju.</string>
+    <string name="update_permission_title">Još jedan korak</string>
+    <string name="update_check_failed_title">Provera ažuriranja nije uspela</string>
+    <string name="update_download_failed_title">Preuzimanje nije završeno</string>
+    <string name="update_unconfigured_title">Nema usluge ažuriranja</string>
+    <string name="update_done">Gotovo</string>
+    <string name="update_retry">Pokušaj ponovo</string>
+    <string name="update_install_now">Instaliraj</string>
+    <string name="folder_name_subtitle">Unesite ime fascikle ili ga izaberite ispod</string>
+    <string name="folder_name_hint">Ime fascikle</string>
+    <string name="folder_done">Gotovo</string>
+    <string name="folder_cancel">Otkaži</string>
+    <string name="folder_move_subtitle">Gde premestiti %1$s?</string>
+    <string name="folder_new_detail">Napravi i dodaj</string>
+    <string name="folder_manage">Upravljaj fasciklom</string>
+    <string name="folder_dissolve_detail">Fascikla %1$s se uklanja, a njene aplikacije se vraćaju na početni ekran.</string>
+    <string name="folder_choose_subtitle">Izaberite aplikacije za ovu fasciklu</string>
+    <string name="system_folder">Sistemske aplikacije</string>
+    <string name="folder_take_out">Premesti iz fascikle</string>
+    <string name="system_folder_added">Dodato na početni ekran. Držite OK za premeštanje.</string>
+    <string name="system_folder_put_back">Vrati u Sistemske aplikacije</string>
+    <string name="system_folder_put_back_done">Vraćeno u fasciklu %1$s</string>
+    <string name="system_folder_choose_subtitle">Označene aplikacije ostaju u fascikli, ostale idu na početni ekran.</string>
+    <string name="system_folder_off">Prestani da grupišeš sistemske aplikacije</string>
+    <string name="system_folder_off_detail">Sistemske aplikacije se prikazuju na početnom ekranu kao i ostale. Fasciklu možete ponovo uključiti u podešavanjima pokretača.</string>
+    <string name="system_folder_state">Fascikla sistemskih aplikacija: %1$s</string>
+    <string name="system_folder_tip_title">Dodati %1$s na početni ekran?</string>
+    <string name="system_folder_tip_detail">Često se otvara</string>
+    <string name="system_folder_off_confirm">Zaustavi</string>
+    <string name="rename_app_subtitle">Ostavite prazno da biste koristili naziv aplikacije</string>
+</resources>

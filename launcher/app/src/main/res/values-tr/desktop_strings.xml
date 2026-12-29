@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Sesi kıs</string>
+    <string name="desktop_volume_up">Sesi aç</string>
+    <string name="update_skip_version">Bu sürümü tekrar hatırlatma</string>
+    <string name="update_release_notes">Yenilikler</string>
+    <string name="update_notes_scroll_hint">Kaydırmak için → tuşuna basın</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Kaydır · ← Geri</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d uygulama</item>
+        <item quantity="other">%d uygulama</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>Oyunlar</item>
+        <item>Araçlar</item>
+        <item>Öğrenme</item>
+        <item>Çocuklar</item>
+        <item>Favoriler</item>
+    </string-array>
+
+    <string name="desktop_folder_rename">Klasörü yeniden adlandır</string>
+    <string name="desktop_folder_edit">Uygulamaları seç</string>
+    <string name="desktop_folder_dissolve">Klasörü dağıt</string>
+    <string name="desktop_folder_empty">Burada henüz uygulama yok. Eklemek için Klasörü yönet’i seçin.</string>
+    <string name="cloud_statistics">Anonim kullanım istatistiklerini paylaş</string>
+    <string name="cloud_statistics_hint">İsteğe bağlıdır. Yalnızca oturum sayısı, ön planda kalma süresi ve GenTV sürümü paylaşılır. Cihaz kimlikleri ve uygulama listeleri gönderilmez. Varsayılan olarak kapalıdır.</string>
+    <string name="cloud_failed">Hizmet kullanılamıyor veya doğrulama başarısız oldu. Daha sonra tekrar deneyin.</string>
+    <string name="cloud_install_permission">GenTV’nin güncelleme yüklemesine izin verin, ardından geri dönüp Yükle’yi seçin.</string>
+    <string name="cloud_install_confirm">Android yükleyicisinde kurulumu onaylayın.</string>
+    <string name="cloud_current_version">Mevcut %1$s</string>
+    <string name="cloud_later">Daha sonra</string>
+    <string name="cloud_upgrade_now">Şimdi yükselt</string>
+    <string name="cloud_unconfigured">Bu derlemede GenTV güncelleme hizmeti yapılandırılmamış.</string>
+    <string name="cloud_required">Devam etmek için bu sürümü güncelleyin.</string>
+    <string name="cloud_stats_on">Anonim kullanım istatistikleri · Açık</string>
+    <string name="cloud_stats_off">Anonim kullanım istatistikleri · Kapalı</string>
+    <string name="hdmi_connected">HDMI bağlı</string>
+    <string name="update_checking_title">Güncellemeler denetleniyor</string>
+    <string name="update_checking_detail">GenTV güncelleme hizmetine bağlanılıyor…</string>
+    <string name="update_latest_title">En güncel sürüm yüklü</string>
+    <string name="update_latest_detail">GenTV %1$s en güncel sürüm.</string>
+    <string name="update_available_title">GenTV %1$s kullanıma hazır</string>
+    <string name="update_available_detail">Paket indirildikten sonra doğrulanır. Ardından TV’de kurulumu onaylayın.</string>
+    <string name="update_new_version">Yeni %1$s</string>
+    <string name="update_downloading_title">%1$s indiriliyor</string>
+    <string name="update_downloading_detail">%1$d%% indirildi. İndirme tamamlandığında paket doğrulanır.</string>
+    <string name="update_verifying">Paket doğrulanıyor…</string>
+    <string name="update_ready_title">Güncelleme hazır</string>
+    <string name="update_ready_detail">Paket indirildi ve doğrulandı. Kurulumu onaylayın.</string>
+    <string name="update_permission_title">Son bir adım</string>
+    <string name="update_check_failed_title">Güncellemeler denetlenemedi</string>
+    <string name="update_download_failed_title">İndirme tamamlanmadı</string>
+    <string name="update_unconfigured_title">Güncelleme hizmeti yok</string>
+    <string name="update_done">Bitti</string>
+    <string name="update_retry">Tekrar dene</string>
+    <string name="update_install_now">Yükle</string>
+    <string name="folder_name_subtitle">Klasöre ad verin veya aşağıdan bir ad seçin</string>
+    <string name="folder_name_hint">Klasör adı</string>
+    <string name="folder_done">Bitti</string>
+    <string name="folder_cancel">İptal</string>
+    <string name="folder_move_subtitle">%1$s nereye taşınsın?</string>
+    <string name="folder_new_detail">Oluştur ve ekle</string>
+    <string name="folder_manage">Klasörü yönet</string>
+    <string name="folder_dissolve_detail">%1$s klasörü kaldırılır ve uygulamaları ana ekrana döner.</string>
+    <string name="folder_choose_subtitle">Bu klasöre eklenecek uygulamaları seçin</string>
+    <string name="system_folder">Sistem uygulamaları</string>
+    <string name="folder_take_out">Klasörden çıkar</string>
+    <string name="system_folder_added">Ana ekrana eklendi. Taşımak için üzerinde OK tuşunu basılı tutun.</string>
+    <string name="system_folder_put_back">Sistem uygulamalarına geri koy</string>
+    <string name="system_folder_put_back_done">%1$s içine geri kondu</string>
+    <string name="system_folder_choose_subtitle">İşaretli uygulamalar klasörde kalır, diğerleri ana ekrana çıkar</string>
+    <string name="system_folder_off">Sistem uygulamalarını gruplamayı durdur</string>
+    <string name="system_folder_off_detail">Sistem uygulamaları diğer uygulamalar gibi ana ekranda görünür. Klasörü başlatıcı ayarlarından yeniden açabilirsiniz.</string>
+    <string name="system_folder_state">Sistem uygulamaları klasörü: %1$s</string>
+    <string name="system_folder_tip_title">%1$s ana ekrana eklensin mi?</string>
+    <string name="system_folder_tip_detail">Sık açılıyor</string>
+    <string name="system_folder_off_confirm">Durdur</string>
+    <string name="rename_app_subtitle">Uygulamanın kendi adını kullanmak için boş bırakın</string>
+</resources>

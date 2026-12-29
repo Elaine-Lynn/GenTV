@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Дитячий режим</string>
+    <string name="child_lock_minutes">%1$d хв</string>
+    <string-array name="child_lock_math_scope">
+        <item>До 20, пропущені числа</item>
+        <item>До 100, таблиця множення</item>
+        <item>Більші числа, дужки</item>
+        <item>Дії з багатоцифровими числами, десяткові дроби</item>
+        <item>Десяткові дроби, додавання дробів</item>
+        <item>Дроби, відсотки</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Слова з малюнками, повсякденні предмети</item>
+        <item>Слова з малюнками, кольори та їжа</item>
+        <item>Час, погода, дії</item>
+        <item>Місця, повсякденні описи</item>
+        <item>Значення слів, короткі контексти</item>
+        <item>Абстрактні слова, вислови та контексти</item>
+    </string-array>
+    <string name="child_lock_rest">Перерва · залишилося %1$d с</string>
+    <string name="child_lock_question">Дайте відповідь, щоб продовжити · %1$d + 1 = ?</string>
+    <string name="child_lock_teacher_line">Дай відповідь на одне запитання й дивись далі.</string>
+    <string name="child_lock_choose">Оберіть одну відповідь</string>
+    <string name="child_lock_parent">Вхід для батьків</string>
+    <string name="child_lock_mode">Типи запитань</string>
+    <string name="child_lock_math">Математика</string>
+    <string name="child_lock_words">Англійські слова</string>
+    <string name="child_lock_mixed">Змішані</string>
+    <string name="child_lock_grade">%1$d клас</string>
+    <string name="child_lock_interval">Інтервал перегляду</string>
+    <string name="child_lock_player">Контрольований застосунок · %1$s</string>
+    <string name="child_lock_player_none">Нічого не вибрано</string>
+    <string name="child_lock_pick_player">Виберіть застосунки для контролю (можна кілька)</string>
+    <string name="child_lock_confirm_apps">Зберегти вибір</string>
+    <string name="child_lock_preview">Пробні запитання</string>
+    <string name="child_lock_permission">Служба таймера перегляду</string>
+    <string name="child_lock_disable">Вимкнути дитячий режим</string>
+    <string name="child_lock_enable">Увімкнути дитячий режим</string>
+    <string name="child_lock_preview_answer">Правильна відповідь · %1$s</string>
+    <string name="child_lock_preview_next">Наступне запитання</string>
+    <string name="child_lock_create_pin">Створіть PIN-код для батьків</string>
+    <string name="child_lock_pin_length">Введіть від 4 до 8 цифр</string>
+    <string name="child_lock_pin_incorrect">Неправильний PIN-код</string>
+    <string name="child_lock_service_description">Визначає, коли вибраний застосунок відкритий на екрані, щоб відлічувати час і показувати запитання.</string>
+    <string name="child_lock_picture">Виберіть слово, яке відповідає малюнку</string>
+    <string name="child_lock_retry_line">Майже. Спробуй іншу відповідь.</string>
+    <string name="child_lock_rest_line">Трохи відпочинь. Запитання зачекає.</string>
+    <string name="child_lock_difficulty">Складність запитань</string>
+    <string name="child_lock_new_pin">Новий PIN-код для батьків (4–8 цифр)</string>
+    <string name="child_lock_enter_pin">Введіть PIN-код для батьків</string>
+    <string name="child_lock_confirm_pin">Введіть PIN-код ще раз</string>
+    <string name="child_lock_pin_mismatch">PIN-коди не збігаються</string>
+    <string name="child_lock_brand">GenTV / Дитячий режим</string>
+    <string name="child_lock_parent_settings">Налаштування для батьків</string>
+    <string name="child_lock_settings_heading">Налаштування дитячого режиму</string>
+    <string name="child_lock_settings_intro">Виберіть тип запитань, клас та інтервал. Потім спробуйте відповісти на запитання.</string>
+    <string name="child_lock_grade_short">%1$d клас</string>
+    <string name="child_lock_shared_grade_hint">Для математики й англійських слів використовується той самий клас.</string>
+    <string name="child_lock_preview_heading">Спробуй відповісти на запитання.\nПотім знову до перегляду.</string>
+    <string name="child_lock_preview_note">Пробні запитання не блокують перегляд.</string>
+    <string name="child_lock_settings_summary">%1$s · %2$d клас · кожні %3$s</string>
+    <string name="child_lock_remote_hint">Стрілки — переміщення · OK — вибір · «Назад» — повернення</string>
+    <string name="child_lock_pin_setup_title">Встановіть пароль для батьків</string>
+    <string name="child_lock_pin_setup_hint">Цей пароль потрібен для доступу до налаштувань дитячого режиму.</string>
+    <string name="child_lock_pin_verify_hint">Введіть пароль, щоб відкрити налаштування дитячого режиму.</string>
+    <string name="child_lock_pin_save">Зберегти пароль і ввійти</string>
+    <string name="child_lock_pin_verify">Підтвердити й увійти</string>
+    <string name="child_lock_app_count">Вибрано застосунків: %1$d</string>
+    <string name="child_lock_app_uninstalled">%1$s · видалено, але залишається в списку контролю</string>
+    <string name="child_lock_select_app">Виберіть принаймні один застосунок.</string>
+    <string name="child_lock_service_required">Дитячий режим увімкнено. Для таймера перегляду потрібна служба спеціальних можливостей дитячого режиму GenTV. Якщо запитання не з’являються, увімкніть її в системних налаштуваннях.</string>
+    <string name="child_lock_draft_preview">Пробне запитання з англійських слів ще не перевірено. Під час перегляду воно не з’явиться.</string>
+    <string name="child_lock_grade_reference">Класи 1–6 початкової школи Китаю слугують орієнтиром складності. Запитання можуть відрізнятися від програми. За потреби виберіть нижчий клас.</string>
+    <string name="child_lock_grade_scope">Математика: %1$s · Англійська: %2$s</string>
+    <string name="child_lock_preview_review">Серед пробних запитань з англійської є неперевірені. Під час перегляду використовуються лише схвалені або початкові запитання.</string>
+    <string name="child_lock_preview_close">Повернутися до налаштувань</string>
+    <string name="child_lock_settings_unavailable">Не вдалося відкрити системні налаштування. Увімкніть службу спеціальних можливостей дитячого режиму GenTV у налаштуваннях телевізора.</string>
+    <string name="child_service_disconnected">Службу таймера від’єднано · автоматичні запитання недоступні</string>
+    <string name="child_service_active">Обмеження часу перегляду діє</string>
+    <string name="child_service_ready">Служба таймера готова · увімкніть дитячий режим</string>
+    <string name="child_service_system">Відкрити системні налаштування спеціальних можливостей</string>
+    <string name="child_adb_title">Увімкнути через локальний ADB</string>
+    <string name="child_adb_help">Спочатку увімкніть налагодження ADB через мережу в налаштуваннях телевізора. Підключення виконується лише до цього телевізора й вмикає службу спеціальних можливостей таймера GenTV, не зачіпаючи інші служби. Скористайтеся портом, який вказала система, або введіть фактичний порт мережевого ADB, показаний на телевізорі. Підтвердьте системний запит. Потім налагодження можна вимкнути. Підтримується лише класичний ADB через мережу, без бездротового сполучення.</string>
+    <string name="child_adb_port">Фактичний порт мережевого ADB (1–65535)</string>
+    <string name="child_adb_connect">Під’єднатися й увімкнути службу таймера</string>
+    <string name="child_adb_waiting">Локальне підключення · дозвольте налагодження на телевізорі (до 90 секунд)</string>
+    <string name="child_adb_success">Службу дитячого таймера під’єднано. Можна перевірити обмеження під час перегляду.</string>
+    <string name="child_adb_restored">Служба не під’єдналася. Відновлено попередні налаштування спеціальних можливостей.</string>
+    <string name="child_adb_failed">Не вдалося увімкнути службу через локальний ADB. Перевірте мережеве налагодження, фактичний порт і дозвіл системи або скористайтеся налаштуваннями спеціальних можливостей. Обмеження діє лише за під’єднаної служби.</string>
+    <string name="child_adb_button_enable">Увімкнути службу таймера</string>
+    <string name="child_adb_button_working">Увімкнення…</string>
+    <string name="child_adb_button_enabled">Службу таймера увімкнено</string>
+    <string name="child_adb_inline_help">Застосунок під’єднається до локального ADB й увімкне службу спеціальних можливостей дитячого таймера. Спочатку увімкніть мережеве налагодження й підтвердьте системний запит. Потім налагодження можна вимкнути.</string>
+    <string name="child_adb_retry">Повторити</string>
+    <string name="child_adb_port_edit">Ввести порт</string>
+</resources>

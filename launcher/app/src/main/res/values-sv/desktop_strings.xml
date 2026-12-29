@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Sänk volymen</string>
+    <string name="desktop_volume_up">Höj volymen</string>
+    <string name="update_skip_version">Påminn mig inte om den här versionen</string>
+    <string name="update_release_notes">Nyheter</string>
+    <string name="update_notes_scroll_hint">Tryck → för att bläddra</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Bläddra · ← Tillbaka</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d app</item>
+        <item quantity="other">%d appar</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>Spel</item>
+        <item>Verktyg</item>
+        <item>Lärande</item>
+        <item>Barn</item>
+        <item>Favoriter</item>
+    </string-array>
+    <string name="desktop_folder_rename">Byt namn på mappen</string>
+    <string name="desktop_folder_edit">Välj appar</string>
+    <string name="desktop_folder_dissolve">Upplös mappen</string>
+    <string name="desktop_folder_empty">Inga appar än. Välj Hantera mapp för att lägga till appar.</string>
+    <string name="cloud_statistics">Dela anonym användningsstatistik</string>
+    <string name="cloud_statistics_hint">Frivilligt: endast antal sessioner, tid i förgrunden och GenTV-version. Inga enhets-ID:n eller applistor. Av som standard.</string>
+    <string name="cloud_failed">Tjänsten är otillgänglig eller verifieringen misslyckades. Försök igen senare.</string>
+    <string name="cloud_install_permission">Tillåt GenTV att installera uppdateringar. Gå sedan tillbaka och välj Installera.</string>
+    <string name="cloud_install_confirm">Bekräfta installationen i Androids installationsprogram.</string>
+    <string name="cloud_current_version">Nuvarande: %1$s</string>
+    <string name="cloud_later">Senare</string>
+    <string name="cloud_upgrade_now">Uppdatera nu</string>
+    <string name="cloud_unconfigured">Den här versionen har ingen konfigurerad GenTV-uppdateringstjänst.</string>
+    <string name="cloud_required">Uppdatera den här versionen för att fortsätta.</string>
+    <string name="cloud_stats_on">Anonym användningsstatistik · På</string>
+    <string name="cloud_stats_off">Anonym användningsstatistik · Av</string>
+    <string name="hdmi_connected">HDMI ansluten</string>
+    <string name="update_checking_title">Söker efter uppdateringar</string>
+    <string name="update_checking_detail">Ansluter till GenTV:s uppdateringstjänst…</string>
+    <string name="update_latest_title">Du har den senaste versionen</string>
+    <string name="update_latest_detail">GenTV %1$s är den senaste versionen.</string>
+    <string name="update_available_title">GenTV %1$s är tillgängligt</string>
+    <string name="update_available_detail">Paketet verifieras efter hämtningen. Bekräfta sedan installationen på tv:n.</string>
+    <string name="update_new_version">Ny: %1$s</string>
+    <string name="update_downloading_title">Hämtar %1$s</string>
+    <string name="update_downloading_detail">%1$d%% hämtat. Paketet verifieras när hämtningen är klar.</string>
+    <string name="update_verifying">Verifierar paketet…</string>
+    <string name="update_ready_title">Uppdateringen är klar</string>
+    <string name="update_ready_detail">Paketet har hämtats och verifierats. Bekräfta installationen.</string>
+    <string name="update_permission_title">Ett steg kvar</string>
+    <string name="update_check_failed_title">Det gick inte att söka efter uppdateringar</string>
+    <string name="update_download_failed_title">Hämtningen slutfördes inte</string>
+    <string name="update_unconfigured_title">Ingen uppdateringstjänst</string>
+    <string name="update_done">Klart</string>
+    <string name="update_retry">Försök igen</string>
+    <string name="update_install_now">Installera</string>
+    <string name="folder_name_subtitle">Namnge mappen eller välj ett namn nedan</string>
+    <string name="folder_name_hint">Mappnamn</string>
+    <string name="folder_done">Klart</string>
+    <string name="folder_cancel">Avbryt</string>
+    <string name="folder_move_subtitle">Vart ska %1$s flyttas?</string>
+    <string name="folder_new_detail">Skapa och lägg till</string>
+    <string name="folder_manage">Hantera mapp</string>
+    <string name="folder_dissolve_detail">Mappen %1$s tas bort och apparna flyttas tillbaka till startskärmen.</string>
+    <string name="folder_choose_subtitle">Välj appar till den här mappen</string>
+    <string name="system_folder">Systemappar</string>
+    <string name="folder_take_out">Flytta ut ur mappen</string>
+    <string name="system_folder_added">Tillagd på startskärmen. Håll ned OK på appen för att flytta den.</string>
+    <string name="system_folder_put_back">Lägg tillbaka i Systemappar</string>
+    <string name="system_folder_put_back_done">Tillbakalagd i %1$s</string>
+    <string name="system_folder_choose_subtitle">Markerade appar blir kvar i mappen. Övriga visas på startskärmen.</string>
+    <string name="system_folder_off">Sluta samla systemappar</string>
+    <string name="system_folder_off_detail">Systemappar visas på startskärmen som andra appar. Du kan slå på mappen igen i startskärmens inställningar.</string>
+    <string name="system_folder_state">Mappen Systemappar: %1$s</string>
+    <string name="system_folder_tip_title">Lägga till %1$s på startskärmen?</string>
+    <string name="system_folder_tip_detail">Öppnas ofta</string>
+    <string name="system_folder_off_confirm">Sluta</string>
+    <string name="rename_app_subtitle">Lämna tomt för att använda appens eget namn</string>
+</resources>

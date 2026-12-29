@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">วอลเปเปอร์ออนไลน์</string>
+    <string name="wallpaper_online_loading">กำลังโหลด…</string>
+    <string name="wallpaper_online_unavailable">ไม่พร้อมใช้งาน · กดเพื่อลองอีกครั้ง</string>
+    <string name="wallpaper_online_empty">ไม่มีวอลเปเปอร์ · กดเพื่อรีเฟรช</string>
+    <string name="wallpaper_online_name">วอลเปเปอร์ %1$d</string>
+    <string name="wallpaper_online_applying">กำลังเตรียมวอลเปเปอร์…</string>
+</resources>

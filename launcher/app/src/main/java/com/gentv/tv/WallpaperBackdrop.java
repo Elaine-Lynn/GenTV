@@ -39,16 +39,9 @@ final class WallpaperBackdrop {
 
     static void fromHome(Context context, Bitmap frame, String source) {
         if (frame == null || frame.isRecycled() || !source.equals(sourceKey(context))) return;
-        Bitmap copy;
-        try { copy = frame.copy(Bitmap.Config.ARGB_8888, false); }
-        catch (OutOfMemoryError exhausted) { return; }
-        if (copy == null) return;
         synchronized (WallpaperBackdrop.class) {
-            if (!source.equals(sourceKey(context))) {
-                copy.recycle();
-                return;
-            }
-            cached = copy;
+            if (!source.equals(sourceKey(context))) return;
+            cached = frame;
             cachedKey = source;
         }
     }
@@ -127,7 +120,7 @@ final class WallpaperBackdrop {
     private static Bitmap load(Context app, long revision) {
         if (revision != visibleRevision) return null;
         String wanted = sourceKey(app);
-        Bitmap ready = shared(wanted);
+        Bitmap ready = cached(wanted);
         if (ready != null) return ready;
         Bitmap decoded = decode(app);
         if (decoded == null) return null;
@@ -142,7 +135,7 @@ final class WallpaperBackdrop {
         }
     }
 
-    private static synchronized Bitmap shared(String wanted) {
+    static synchronized Bitmap cached(String wanted) {
         return cached != null && wanted.equals(cachedKey) && !cached.isRecycled()
                 ? cached : null;
     }

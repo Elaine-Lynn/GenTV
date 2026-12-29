@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">শব্দ কমান</string>
+    <string name="desktop_volume_up">শব্দ বাড়ান</string>
+    <string name="update_skip_version">এই সংস্করণটি আর মনে করাবেন না</string>
+    <string name="update_release_notes">নতুন কী</string>
+    <string name="update_notes_scroll_hint">স্ক্রল করতে → চাপুন</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ স্ক্রল · ← ফিরুন</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%dটি অ্যাপ</item>
+        <item quantity="other">%dটি অ্যাপ</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>ভিডিও</item>
+        <item>গেম</item>
+        <item>টুল</item>
+        <item>শেখা</item>
+        <item>শিশু</item>
+        <item>প্রিয়</item>
+    </string-array>
+    <string name="desktop_folder_rename">ফোল্ডারের নাম বদলান</string>
+    <string name="desktop_folder_edit">অ্যাপ বেছে নিন</string>
+    <string name="desktop_folder_dissolve">ফোল্ডার ভেঙে দিন</string>
+    <string name="desktop_folder_empty">এখানে এখনও কোনো অ্যাপ নেই। যোগ করতে ‘ফোল্ডার সাজান’ বেছে নিন।</string>
+    <string name="cloud_statistics">ব্যবহারের বেনামি পরিসংখ্যান শেয়ার করুন</string>
+    <string name="cloud_statistics_hint">ঐচ্ছিক। শুধু সেশনের সংখ্যা, স্ক্রিনে খোলা থাকার সময় ও GenTV সংস্করণ শেয়ার হয়। ডিভাইস শনাক্তকারী বা অ্যাপের তালিকা পাঠানো হয় না। ডিফল্টভাবে বন্ধ থাকে।</string>
+    <string name="cloud_failed">পরিষেবা পাওয়া যাচ্ছে না বা যাচাই ব্যর্থ হয়েছে। পরে আবার চেষ্টা করুন।</string>
+    <string name="cloud_install_permission">GenTV-কে আপডেট ইনস্টল করার অনুমতি দিন। তারপর ফিরে এসে ‘ইনস্টল করুন’ বাছুন।</string>
+    <string name="cloud_install_confirm">Android ইনস্টলারে ইনস্টলেশন নিশ্চিত করুন।</string>
+    <string name="cloud_current_version">বর্তমান %1$s</string>
+    <string name="cloud_later">পরে</string>
+    <string name="cloud_upgrade_now">এখনই আপগ্রেড করুন</string>
+    <string name="cloud_unconfigured">এই বিল্ডে GenTV আপডেট পরিষেবা সেট আপ করা নেই।</string>
+    <string name="cloud_required">চালিয়ে যেতে এই সংস্করণটি আপডেট করুন।</string>
+    <string name="cloud_stats_on">ব্যবহারের বেনামি পরিসংখ্যান · চালু</string>
+    <string name="cloud_stats_off">ব্যবহারের বেনামি পরিসংখ্যান · বন্ধ</string>
+    <string name="hdmi_connected">HDMI সংযুক্ত</string>
+    <string name="update_checking_title">আপডেট খোঁজা হচ্ছে</string>
+    <string name="update_checking_detail">GenTV আপডেট পরিষেবায় সংযোগ হচ্ছে…</string>
+    <string name="update_latest_title">আপনি সর্বশেষ সংস্করণ ব্যবহার করছেন</string>
+    <string name="update_latest_detail">GenTV %1$s সর্বশেষ সংস্করণ।</string>
+    <string name="update_available_title">GenTV %1$s পাওয়া যাচ্ছে</string>
+    <string name="update_available_detail">ডাউনলোড শেষ হলে প্যাকেজ যাচাই হবে। তারপর টিভিতে ইনস্টলেশন নিশ্চিত করুন।</string>
+    <string name="update_new_version">নতুন %1$s</string>
+    <string name="update_downloading_title">%1$s ডাউনলোড হচ্ছে</string>
+    <string name="update_downloading_detail">%1$d%% ডাউনলোড হয়েছে। শেষ হলে প্যাকেজ যাচাই হবে।</string>
+    <string name="update_verifying">প্যাকেজ যাচাই হচ্ছে…</string>
+    <string name="update_ready_title">আপডেট প্রস্তুত</string>
+    <string name="update_ready_detail">প্যাকেজ ডাউনলোড ও যাচাই হয়েছে। ইনস্টল করতে নিশ্চিত করুন।</string>
+    <string name="update_permission_title">আর একটি ধাপ</string>
+    <string name="update_check_failed_title">আপডেট খোঁজা যায়নি</string>
+    <string name="update_download_failed_title">ডাউনলোড শেষ হয়নি</string>
+    <string name="update_unconfigured_title">আপডেট পরিষেবা নেই</string>
+    <string name="update_done">হয়ে গেছে</string>
+    <string name="update_retry">আবার চেষ্টা করুন</string>
+    <string name="update_install_now">ইনস্টল করুন</string>
+    <string name="folder_name_subtitle">ফোল্ডারের নাম দিন অথবা নিচ থেকে নাম বেছে নিন</string>
+    <string name="folder_name_hint">ফোল্ডারের নাম</string>
+    <string name="folder_done">হয়ে গেছে</string>
+    <string name="folder_cancel">বাতিল</string>
+    <string name="folder_move_subtitle">%1$s কোথায় যাবে?</string>
+    <string name="folder_new_detail">তৈরি করে যোগ করুন</string>
+    <string name="folder_manage">ফোল্ডার সাজান</string>
+    <string name="folder_dissolve_detail">%1$s ফোল্ডার সরানো হবে এবং এর অ্যাপগুলো হোম স্ক্রিনে ফিরে যাবে।</string>
+    <string name="folder_choose_subtitle">এই ফোল্ডারের জন্য অ্যাপ বেছে নিন</string>
+    <string name="system_folder">সিস্টেম অ্যাপ</string>
+    <string name="folder_take_out">ফোল্ডারের বাইরে সরান</string>
+    <string name="system_folder_added">হোম স্ক্রিনে যোগ হয়েছে। সরাতে অ্যাপটিতে OK চেপে ধরুন।</string>
+    <string name="system_folder_put_back">‘সিস্টেম অ্যাপ’ ফোল্ডারে ফেরান</string>
+    <string name="system_folder_put_back_done">%1$s-এ ফেরানো হয়েছে</string>
+    <string name="system_folder_choose_subtitle">টিক দেওয়া অ্যাপগুলো ফোল্ডারে থাকবে। বাকিগুলো হোম স্ক্রিনে যাবে।</string>
+    <string name="system_folder_off">সিস্টেম অ্যাপ গুছিয়ে রাখা বন্ধ করুন</string>
+    <string name="system_folder_off_detail">সিস্টেম অ্যাপ অন্য অ্যাপের মতো হোম স্ক্রিনে দেখা যাবে। লঞ্চারের সেটিংস থেকে ফোল্ডারটি আবার চালু করতে পারবেন।</string>
+    <string name="system_folder_state">সিস্টেম অ্যাপ ফোল্ডার: %1$s</string>
+    <string name="system_folder_tip_title">%1$s হোম স্ক্রিনে যোগ করবেন?</string>
+    <string name="system_folder_tip_detail">প্রায়ই খোলা হয়</string>
+    <string name="system_folder_off_confirm">বন্ধ করুন</string>
+    <string name="rename_app_subtitle">অ্যাপের আসল নাম রাখতে খালি রাখুন</string>
+</resources>

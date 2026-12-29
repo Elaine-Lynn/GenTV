@@ -1,6 +1,5 @@
 package com.gentv.tv;
 
-import android.app.Activity;
 import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -23,7 +22,7 @@ import java.util.LinkedHashMap;
 import java.util.HashSet;
 import java.util.Set;
 
-public final class ChildSettingsActivity extends Activity {
+public final class ChildSettingsActivity extends ActivityTransitions.Page {
     static final String ENABLED = "enabled";
     static final String MODE = "mode";
     static final String MINUTES = "minutes";

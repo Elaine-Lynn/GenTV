@@ -1,6 +1,7 @@
 package com.gentv.tv;
 
 import com.gentv.tv.ExtensionCatalog.Shot;
+import android.view.KeyEvent;
 import org.json.JSONObject;
 import org.junit.Test;
 
@@ -10,6 +11,37 @@ import java.util.Collections;
 import static org.junit.Assert.*;
 
 public class ExtensionGalleryTest {
+    @Test public void managementStatePreservesSetupStepsAndPause() {
+        for (boolean allowed : new boolean[]{false, true}) {
+            for (boolean firstRow : new boolean[]{false, true}) {
+                assertEquals(R.string.ext_blocked,
+                        HomeContentSettingsActivity.statusLabel(true, false, allowed, firstRow));
+                assertEquals(R.string.ext_blocked,
+                        HomeContentSettingsActivity.installedAction(true, true, allowed, firstRow));
+                assertEquals(R.string.ext_paused,
+                        HomeContentSettingsActivity.statusLabel(false, false, allowed, firstRow));
+            }
+        }
+        assertEquals(R.string.ext_pending_both, HomeContentSettingsActivity.statusLabel(false, true, false, false));
+        assertEquals(R.string.ext_pending_allow, HomeContentSettingsActivity.statusLabel(false, true, false, true));
+        assertEquals(R.string.ext_pending_row, HomeContentSettingsActivity.statusLabel(false, true, true, false));
+        assertEquals(R.string.ext_badge_enabled, HomeContentSettingsActivity.statusLabel(false, true, true, true));
+        assertEquals(R.string.ext_both, HomeContentSettingsActivity.installedAction(false, true, false, false));
+        assertEquals(R.string.ext_action_allow, HomeContentSettingsActivity.installedAction(false, true, false, true));
+        assertEquals(R.string.ext_row, HomeContentSettingsActivity.installedAction(false, false, true, false));
+        assertEquals(R.string.ext_action_view, HomeContentSettingsActivity.installedAction(false, true, true, true));
+        assertEquals(R.string.ext_restore, HomeContentSettingsActivity.installedAction(false, false, true, true));
+    }
+
+    @Test public void singleColumnLeavesFirstAndLastEdgesToTheGallery() {
+        assertFalse(ExtensionGallery.singleColumnHasNeighbor(KeyEvent.KEYCODE_DPAD_UP, 0, 3));
+        assertTrue(ExtensionGallery.singleColumnHasNeighbor(KeyEvent.KEYCODE_DPAD_DOWN, 0, 3));
+        assertTrue(ExtensionGallery.singleColumnHasNeighbor(KeyEvent.KEYCODE_DPAD_UP, 2, 3));
+        assertFalse(ExtensionGallery.singleColumnHasNeighbor(KeyEvent.KEYCODE_DPAD_DOWN, 2, 3));
+        assertFalse(ExtensionGallery.singleColumnHasNeighbor(KeyEvent.KEYCODE_DPAD_DOWN, 0, 1));
+        assertFalse(ExtensionGallery.singleColumnHasNeighbor(KeyEvent.KEYCODE_DPAD_LEFT, 1, 3));
+    }
+
     @Test public void prefersRealHomeOverAppInBothLanguages() throws Exception {
         String base = "https://example.invalid/tv/";
         String data = "{\"extensions\":[{\"id\":\"custom\",\"name\":\"Example\",\"package\":\"app.example\","

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">Favori uygulamalarınızı düzenleyin. Değişiklikleri önizlemede hemen görün.</string>
+    <string name="settings_shape_banner">Afiş</string>
+    <string name="settings_shape_square">Yuvarlatılmış kare</string>
+    <string name="settings_shape_circle">Daire</string>
+    <string name="settings_animations">Animasyonlar</string>
+    <string name="settings_system_folder">Sistem uygulamaları klasörü</string>
+    <string name="settings_other_entries">Diğer kısayollar</string>
+    <string name="settings_auto_update_prompts">Yeni sürüm bildirimleri</string>
+    <string name="settings_removed_apps">Ana ekrandan kaldırılan uygulamalar</string>
+    <string name="settings_summary_corners">" · Köşeler %1$s"</string>
+    <string name="settings_summary">Geçerli ayarlar: %1$s%2$s · %3$s uygulama/satır · Aralık %4$s · Rıhtım opaklığı %5$s</string>
+    <string name="settings_detail_with_title">%1$s: %2$s</string>
+    <item type="string" name="settings_on">@string/on</item>
+    <item type="string" name="settings_off">@string/off</item>
+    <string name="settings_count">%1$s</string>
+    <string name="settings_spacing_level">%1$s</string>
+</resources>

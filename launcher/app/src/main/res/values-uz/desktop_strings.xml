@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Ovozni pasaytirish</string>
+    <string name="desktop_volume_up">Ovozni ko‘tarish</string>
+    <string name="update_skip_version">Bu versiya haqida qayta eslatilmasin</string>
+    <string name="update_release_notes">Yangiliklar</string>
+    <string name="update_notes_scroll_hint">Sahifani surish uchun → ni bosing</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Surish · ← Orqaga</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d ta ilova</item>
+        <item quantity="other">%d ta ilova</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>O‘yinlar</item>
+        <item>Vositalar</item>
+        <item>Ta’lim</item>
+        <item>Bolalar</item>
+        <item>Sevimlilar</item>
+    </string-array>
+
+    <string name="desktop_folder_rename">Jild nomini oʻzgartirish</string>
+    <string name="desktop_folder_edit">Ilovalarni tanlash</string>
+    <string name="desktop_folder_dissolve">Jildni tarqatish</string>
+    <string name="desktop_folder_empty">Bu yerda hali ilova yoʻq. Qoʻshish uchun «Jildni boshqarish»ni tanlang.</string>
+    <string name="cloud_statistics">Anonim foydalanish statistikasini ulashish</string>
+    <string name="cloud_statistics_hint">Ixtiyoriy: faqat seanslar soni, old planda ishlash vaqti va GenTV versiyasi ulashiladi. Qurilma identifikatorlari va ilovalar roʻyxati yuborilmaydi. Odatiy holatda oʻchiq.</string>
+    <string name="cloud_failed">Xizmat ishlamayapti yoki tekshiruvdan oʻtmadi. Keyinroq qayta urinib koʻring.</string>
+    <string name="cloud_install_permission">GenTV uchun yangilanishlarni oʻrnatishga ruxsat bering, keyin qaytib «Oʻrnatish»ni tanlang.</string>
+    <string name="cloud_install_confirm">Android oʻrnatuvchisida oʻrnatishni tasdiqlang.</string>
+    <string name="cloud_current_version">Joriy %1$s</string>
+    <string name="cloud_later">Keyinroq</string>
+    <string name="cloud_upgrade_now">Hozir yangilash</string>
+    <string name="cloud_unconfigured">Bu yigʻilmada GenTV yangilash xizmati sozlanmagan.</string>
+    <string name="cloud_required">Davom etish uchun bu versiyani yangilang.</string>
+    <string name="cloud_stats_on">Anonim foydalanish statistikasi · Yoqilgan</string>
+    <string name="cloud_stats_off">Anonim foydalanish statistikasi · Oʻchiq</string>
+    <string name="hdmi_connected">HDMI ulangan</string>
+    <string name="update_checking_title">Yangilanishlar tekshirilmoqda</string>
+    <string name="update_checking_detail">GenTV yangilash xizmatiga ulanmoqda…</string>
+    <string name="update_latest_title">Eng soʻnggi versiya oʻrnatilgan</string>
+    <string name="update_latest_detail">GenTV %1$s — eng soʻnggi versiya.</string>
+    <string name="update_available_title">GenTV %1$s mavjud</string>
+    <string name="update_available_detail">Paket yuklab olingach tekshiriladi. Keyin TV’da oʻrnatishni tasdiqlang.</string>
+    <string name="update_new_version">Yangi %1$s</string>
+    <string name="update_downloading_title">%1$s yuklab olinmoqda</string>
+    <string name="update_downloading_detail">%1$d%% yuklandi. Yuklash tugagach, paket tekshiriladi.</string>
+    <string name="update_verifying">Paket tekshirilmoqda…</string>
+    <string name="update_ready_title">Yangilanish tayyor</string>
+    <string name="update_ready_detail">Paket yuklab olindi va tekshirildi. Oʻrnatishni tasdiqlang.</string>
+    <string name="update_permission_title">Yana bir qadam</string>
+    <string name="update_check_failed_title">Yangilanishlarni tekshirib boʻlmadi</string>
+    <string name="update_download_failed_title">Yuklash tugamadi</string>
+    <string name="update_unconfigured_title">Yangilash xizmati yoʻq</string>
+    <string name="update_done">Tayyor</string>
+    <string name="update_retry">Qayta urinish</string>
+    <string name="update_install_now">Oʻrnatish</string>
+    <string name="folder_name_subtitle">Jildga nom bering yoki quyidan nom tanlang</string>
+    <string name="folder_name_hint">Jild nomi</string>
+    <string name="folder_done">Tayyor</string>
+    <string name="folder_cancel">Bekor qilish</string>
+    <string name="folder_move_subtitle">%1$s qayerga koʻchirilsin?</string>
+    <string name="folder_new_detail">Yaratish va qoʻshish</string>
+    <string name="folder_manage">Jildni boshqarish</string>
+    <string name="folder_dissolve_detail">%1$s jildi olib tashlanadi va uning ilovalari bosh ekranga qaytadi.</string>
+    <string name="folder_choose_subtitle">Bu jildga qoʻshiladigan ilovalarni tanlang</string>
+    <string name="system_folder">Tizim ilovalari</string>
+    <string name="folder_take_out">Jilddan chiqarish</string>
+    <string name="system_folder_added">Bosh ekranga qoʻshildi. Koʻchirish uchun ilova ustida OK tugmasini bosib turing.</string>
+    <string name="system_folder_put_back">«Tizim ilovalari»ga qaytarish</string>
+    <string name="system_folder_put_back_done">%1$s jildiga qaytarildi</string>
+    <string name="system_folder_choose_subtitle">Belgilangan ilovalar jildda qoladi, qolganlari bosh ekranga chiqadi</string>
+    <string name="system_folder_off">Tizim ilovalarini guruhlashni toʻxtatish</string>
+    <string name="system_folder_off_detail">Tizim ilovalari bosh ekranda boshqa ilovalar bilan birga chiqadi. Jildni launcher sozlamalaridan qayta yoqish mumkin.</string>
+    <string name="system_folder_state">Tizim ilovalari jildi: %1$s</string>
+    <string name="system_folder_tip_title">%1$s bosh ekranga qoʻshilsinmi?</string>
+    <string name="system_folder_tip_detail">Tez-tez ochiladi</string>
+    <string name="system_folder_off_confirm">Toʻxtatish</string>
+    <string name="rename_app_subtitle">Ilovaning asl nomini ishlatish uchun boʻsh qoldiring</string>
+</resources>

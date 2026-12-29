@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">Ordna dina favoritappar. Ändringar visas direkt i förhandsgranskningen.</string>
+    <string name="settings_shape_banner">Banderoll</string>
+    <string name="settings_shape_square">Rundad kvadrat</string>
+    <string name="settings_shape_circle">Cirkel</string>
+    <string name="settings_animations">Animationer</string>
+    <string name="settings_system_folder">Mapp för systemappar</string>
+    <string name="settings_other_entries">Andra genvägar</string>
+    <string name="settings_auto_update_prompts">Aviseringar om nya versioner</string>
+    <string name="settings_removed_apps">Appar som tagits bort från startskärmen</string>
+    <string name="settings_summary_corners">" · Hörn %1$s"</string>
+    <string name="settings_summary">Aktuella inställningar: %1$s%2$s · %3$s per rad · Avstånd %4$s · Dockans opacitet %5$s</string>
+    <string name="settings_detail_with_title">%1$s: %2$s</string>
+    <item type="string" name="settings_on">@string/on</item>
+    <item type="string" name="settings_off">@string/off</item>
+    <string name="settings_count">%1$s</string>
+    <string name="settings_spacing_level">%1$s</string>
+</resources>

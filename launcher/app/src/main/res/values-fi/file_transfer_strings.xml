@@ -1,3 +1,33 @@
 <resources>
     <string name="file_transfer_title">Lähetä tiedostoja televisioon</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Poista</string>
+    <string name="file_transfer_open">Avaa</string>
+    <string name="file_transfer_clear">Tyhjennä</string>
+    <string name="file_transfer_subtitle">Puhelin tai tietokone · Sama lähiverkko</string>
+    <string name="file_transfer_connect">Skannaa koodi tai avaa osoite selaimessa</string>
+    <string name="file_transfer_waiting">Valmis vastaanottamaan</string>
+    <string name="file_transfer_receiving">Vastaanotetaan: %1$s</string>
+    <string name="file_transfer_received">Vastaanotettu: %1$s</string>
+    <string name="file_transfer_interrupted">Siirto keskeytyi. Yritä selaimessa uudelleen.</string>
+    <string name="file_transfer_files">Vastaanotetut tiedostot</string>
+    <string name="file_transfer_empty">Tiedostot näkyvät tässä</string>
+    <string name="file_transfer_empty_hint">Valitse tiedostot puhelimella tai tietokoneella. Avaa vastaanotettu tiedosto TV:ssä valitsemalla se.</string>
+    <string name="file_transfer_location">Tallennettu kohteeseen %1$s</string>
+    <string name="file_transfer_limit">Enintään %1$s tiedostoa kohti. Pidä tämä näyttö auki siirron ajan.</string>
+    <string name="file_transfer_retry">Yhdistä uudelleen</string>
+    <string name="file_transfer_back">Takaisin</string>
+    <string name="file_transfer_no_network">Yhdistä TV Wi-Fi- tai Ethernet-verkkoon ja yritä uudelleen.</string>
+    <string name="file_transfer_unavailable">Vastaanotinta ei voitu käynnistää. Tarkista verkko ja tallennustila.</string>
+    <string name="file_transfer_open_failed">Mikään sovellus ei voi avata tätä tiedostoa.</string>
+    <string name="file_transfer_install_permission">Salli GenTV:n asentaa sovelluksia ja valitse APK uudelleen.</string>
+    <string name="file_transfer_row_hint">Avaa valitsemalla</string>
+    <string name="file_transfer_open_description">Avaa %1$s</string>
+    <string name="file_transfer_clear_confirm">Poistetaanko kaikki vastaanotetut tiedostot TV:n tallennustilasta? Tätä ei voi kumota.</string>
+    <string name="file_transfer_cleared">Vastaanotetut tiedostot poistettu</string>
+    <string name="file_transfer_delete_description">Poista %1$s</string>
+    <string name="file_transfer_delete_confirm">Poistetaanko ”%1$s” TV:n tallennustilasta? Tätä ei voi kumota.</string>
+    <string name="file_transfer_deleted">Tiedosto poistettu</string>
+    <string name="file_transfer_delete_failed">Tiedostoa ei voitu poistaa. Yritä uudelleen.</string>
+    <string name="file_transfer_delete_installing">Odota APK:n asennuksen valmistumista ennen tiedoston poistamista.</string>
 </resources>

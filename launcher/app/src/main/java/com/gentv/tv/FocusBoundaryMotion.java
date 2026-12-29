@@ -6,7 +6,6 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
-import android.content.SharedPreferences;
 import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.os.SystemClock;
@@ -101,7 +100,7 @@ final class FocusBoundaryMotion {
             ((FocusBoundaryWindowCallback) window.getCallback()).clear();
     }
 
-    static void pair(RecyclerView list, GlassView glass) {
+    static void pair(RecyclerView list, View glass) {
         list.setTag(R.id.focus_boundary_glass, glass);
     }
 
@@ -227,20 +226,15 @@ final class FocusBoundaryMotion {
 
     static final class Observer {
         private final View root;
-        private final Context context;
         private final Activity activity;
-        private SharedPreferences settings;
+        private final MotionPreferences motion;
         private final Presses presses = new Presses();
-        private long settingsRevision = Long.MIN_VALUE;
-        private int desktopRevision = Integer.MIN_VALUE;
-        private boolean animations;
-        private boolean reducedMotion;
         private Attempt current;
 
         Observer(View root, Context context) {
             this.root = root;
-            this.context = context;
             activity = activityOf(context);
+            motion = MotionPreferences.get(context);
         }
 
         boolean dispatch(KeyEvent event, Dispatch original) {
@@ -283,17 +277,7 @@ final class FocusBoundaryMotion {
         }
 
         private boolean motionEnabled() {
-            if (settings == null) settings = context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE);
-            long revision = settings.getLong(Config.SETTINGS_REVISION_KEY, 0);
-            int desktop = DesktopStore.revision(context);
-            if (settingsRevision != revision || desktopRevision != desktop) {
-                Config cfg = Config.load(context);
-                animations = cfg.animations;
-                reducedMotion = cfg.reducedMotion;
-                settingsRevision = revision;
-                desktopRevision = desktop;
-            }
-            return enabled(animations, reducedMotion, CompatApi.animatorsEnabled(context));
+            return motion.animateHome() && motion.systemAnimations();
         }
 
         private boolean windowReady() {

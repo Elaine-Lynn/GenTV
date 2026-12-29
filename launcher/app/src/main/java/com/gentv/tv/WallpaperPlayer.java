@@ -181,6 +181,8 @@ final class WallpaperPlayer {
     boolean ownsWallpaper() { return current != null || (loading && !closed); }
     /** A picture is being decoded for the screen (Home just started or the rotation moved on). */
     boolean decoding() { return loading && !closed; }
+    Bitmap displayedBitmap() { return current == null ? null : current.bitmap; }
+
     Bitmap stillFrame() { return current == null ? null : current.frameForBlur(); }
     void setOnImageReady(Runnable listener) { onImageReady = listener; }
     void setOnImageChanged(Runnable listener) { onImageChanged=listener; }
@@ -226,6 +228,8 @@ final class WallpaperPlayer {
         generation++;
         loading = false;
         decoder.shutdownNow();
+        root.removeView(image);
+        if (caption != null) root.removeView(caption);
     }
 
     void update() {

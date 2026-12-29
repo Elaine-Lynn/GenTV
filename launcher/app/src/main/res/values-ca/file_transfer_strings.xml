@@ -1,3 +1,33 @@
 <resources>
     <string name="file_transfer_title">Envia fitxers al televisor</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Suprimeix</string>
+    <string name="file_transfer_open">Obre</string>
+    <string name="file_transfer_clear">Esborra</string>
+    <string name="file_transfer_subtitle">Telèfon o ordinador · Mateixa xarxa local</string>
+    <string name="file_transfer_connect">Escaneja el codi o obre aquesta adreça al navegador</string>
+    <string name="file_transfer_waiting">A punt per rebre fitxers</string>
+    <string name="file_transfer_receiving">S’està rebent %1$s</string>
+    <string name="file_transfer_received">S’ha rebut: %1$s</string>
+    <string name="file_transfer_interrupted">S’ha interromput la transferència. Torna-ho a provar des del navegador.</string>
+    <string name="file_transfer_files">Fitxers rebuts</string>
+    <string name="file_transfer_empty">Els fitxers apareixeran aquí</string>
+    <string name="file_transfer_empty_hint">Tria els fitxers al telèfon o a l’ordinador. Selecciona un fitxer rebut per obrir-lo al televisor.</string>
+    <string name="file_transfer_location">Desat a %1$s</string>
+    <string name="file_transfer_limit">Fins a %1$s per fitxer. Mantén aquesta pantalla oberta durant la transferència.</string>
+    <string name="file_transfer_retry">Torna a connectar</string>
+    <string name="file_transfer_back">Enrere</string>
+    <string name="file_transfer_no_network">Connecta el televisor per Wi-Fi o Ethernet i torna-ho a provar.</string>
+    <string name="file_transfer_unavailable">No s’ha pogut iniciar el receptor. Comprova la xarxa i l’emmagatzematge.</string>
+    <string name="file_transfer_open_failed">No hi ha cap aplicació per obrir aquest fitxer.</string>
+    <string name="file_transfer_install_permission">Permet que GenTV instal·li aplicacions i torna a triar l’APK.</string>
+    <string name="file_transfer_row_hint">Selecciona per obrir</string>
+    <string name="file_transfer_open_description">Obre %1$s</string>
+    <string name="file_transfer_clear_confirm">Vols suprimir tots els fitxers rebuts de l’emmagatzematge del televisor? Aquesta acció no es pot desfer.</string>
+    <string name="file_transfer_cleared">S’han suprimit els fitxers rebuts</string>
+    <string name="file_transfer_delete_description">Suprimeix %1$s</string>
+    <string name="file_transfer_delete_confirm">Vols suprimir «%1$s» de l’emmagatzematge del televisor? Aquesta acció no es pot desfer.</string>
+    <string name="file_transfer_deleted">S’ha suprimit el fitxer</string>
+    <string name="file_transfer_delete_failed">No s’ha pogut suprimir el fitxer. Torna-ho a provar.</string>
+    <string name="file_transfer_delete_installing">Espera que acabi la instal·lació de l’APK abans de suprimir el fitxer.</string>
 </resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">정적 배경화면</string>
+    <string name="wallpaper_motion_title">움직이는 배경화면</string>
+    <string name="wallpaper_motion_teal">청록빛 파도</string>
+    <string name="wallpaper_motion_indigo">남빛 곡선</string>
+    <string name="wallpaper_motion_cat">호기심 많은 고양이</string>
+    <string name="wallpaper_motion_aquarium">수족관</string>
+</resources>

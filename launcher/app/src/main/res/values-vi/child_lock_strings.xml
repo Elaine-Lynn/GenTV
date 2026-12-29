@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Chế độ trẻ em</string>
+    <string name="child_lock_minutes">%1$d phút</string>
+    <string-array name="child_lock_math_scope">
+        <item>Trong phạm vi 20, điền số còn thiếu</item>
+        <item>Trong phạm vi 100, bảng cửu chương</item>
+        <item>Số lớn hơn, dấu ngoặc</item>
+        <item>Tính với số nhiều chữ số, số thập phân</item>
+        <item>Số thập phân, cộng phân số</item>
+        <item>Phân số, phần trăm</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Từ qua tranh, đồ vật hằng ngày</item>
+        <item>Từ qua tranh, màu sắc và thức ăn</item>
+        <item>Thời gian, thời tiết, hành động</item>
+        <item>Địa điểm, mô tả hằng ngày</item>
+        <item>Nghĩa của từ, ngữ cảnh ngắn</item>
+        <item>Từ trừu tượng, cụm từ và ngữ cảnh</item>
+    </string-array>
+    <string name="child_lock_rest">Giờ nghỉ · Còn %1$d giây</string>
+    <string name="child_lock_question">Trả lời để xem tiếp · %1$d + 1 = ?</string>
+    <string name="child_lock_teacher_line">Trả lời nhanh một câu rồi quay lại xem nhé.</string>
+    <string name="child_lock_choose">Chọn một đáp án</string>
+    <string name="child_lock_parent">Dành cho phụ huynh</string>
+    <string name="child_lock_mode">Loại câu hỏi</string>
+    <string name="child_lock_math">Toán</string>
+    <string name="child_lock_words">Từ vựng tiếng Anh</string>
+    <string name="child_lock_mixed">Kết hợp</string>
+    <string name="child_lock_grade">Lớp %1$d</string>
+    <string name="child_lock_interval">Thời lượng mỗi lượt xem</string>
+    <string name="child_lock_player">Ứng dụng được quản lý · %1$s</string>
+    <string name="child_lock_player_none">Chưa chọn</string>
+    <string name="child_lock_pick_player">Chọn ứng dụng cần quản lý (có thể chọn nhiều)</string>
+    <string name="child_lock_confirm_apps">Lưu lựa chọn</string>
+    <string name="child_lock_preview">Xem thử câu hỏi</string>
+    <string name="child_lock_permission">Dịch vụ hẹn giờ xem</string>
+    <string name="child_lock_disable">Tắt chế độ trẻ em</string>
+    <string name="child_lock_enable">Bật chế độ trẻ em</string>
+    <string name="child_lock_preview_answer">Đáp án đúng · %1$s</string>
+    <string name="child_lock_preview_next">Câu hỏi tiếp theo</string>
+    <string name="child_lock_create_pin">Tạo mã PIN phụ huynh</string>
+    <string name="child_lock_pin_length">Nhập 4–8 chữ số</string>
+    <string name="child_lock_pin_incorrect">Sai mã PIN</string>
+    <string name="child_lock_service_description">Phát hiện khi ứng dụng đã chọn đang mở trên màn hình để tính giờ xem và hiện câu hỏi.</string>
+    <string name="child_lock_picture">Chọn từ phù hợp với hình</string>
+    <string name="child_lock_retry_line">Gần đúng rồi. Thử câu khác nhé.</string>
+    <string name="child_lock_rest_line">Nghỉ một chút nhé. Câu hỏi có thể đợi.</string>
+    <string name="child_lock_difficulty">Độ khó của câu hỏi</string>
+    <string name="child_lock_new_pin">Mã PIN phụ huynh mới (4–8 chữ số)</string>
+    <string name="child_lock_enter_pin">Nhập mã PIN phụ huynh</string>
+    <string name="child_lock_confirm_pin">Nhập lại mã PIN</string>
+    <string name="child_lock_pin_mismatch">Hai mã PIN không khớp</string>
+    <string name="child_lock_brand">GenTV  /  Chế độ trẻ em</string>
+    <string name="child_lock_parent_settings">Cài đặt cho phụ huynh</string>
+    <string name="child_lock_settings_heading">Cài đặt chế độ trẻ em</string>
+    <string name="child_lock_settings_intro">Chọn loại câu hỏi, lớp và thời lượng xem, rồi thử trả lời một câu.</string>
+    <string name="child_lock_grade_short">Lớp %1$d</string>
+    <string name="child_lock_shared_grade_hint">Toán và từ vựng dùng chung cấp lớp.</string>
+    <string name="child_lock_preview_heading">Thử trả lời một câu nhé.\nRồi xem TV tiếp.</string>
+    <string name="child_lock_preview_note">Chế độ xem thử không khóa việc xem.</string>
+    <string name="child_lock_settings_summary">%1$s · Lớp %2$d · Mỗi %3$s</string>
+    <string name="child_lock_remote_hint">Phím hướng để di chuyển · OK để chọn · Quay lại để trở về</string>
+    <string name="child_lock_pin_setup_title">Đặt mật khẩu phụ huynh</string>
+    <string name="child_lock_pin_setup_hint">Bạn sẽ cần mật khẩu này để mở cài đặt chế độ trẻ em.</string>
+    <string name="child_lock_pin_verify_hint">Xác minh mật khẩu để mở cài đặt chế độ trẻ em.</string>
+    <string name="child_lock_pin_save">Lưu mật khẩu và vào</string>
+    <string name="child_lock_pin_verify">Xác minh và vào</string>
+    <string name="child_lock_app_count">Đã chọn %1$d ứng dụng</string>
+    <string name="child_lock_app_uninstalled">%1$s · Đã gỡ cài đặt, vẫn trong danh sách quản lý</string>
+    <string name="child_lock_select_app">Chọn ít nhất một ứng dụng.</string>
+    <string name="child_lock_service_required">Chế độ trẻ em đã bật. Hẹn giờ xem cần dịch vụ trợ năng chế độ trẻ em của GenTV. Nếu không thấy câu hỏi, hãy bật dịch vụ trong cài đặt hệ thống.</string>
+    <string name="child_lock_draft_preview">Bản xem thử từ vựng đang chờ thẩm định giáo dục nên chưa dùng cho câu hỏi bắt buộc.</string>
+    <string name="child_lock_grade_reference">Lớp 1–6 bậc tiểu học ở Trung Quốc chỉ dùng để tham chiếu độ khó. Nội dung có thể khác chương trình học. Hãy thử lớp thấp hơn nếu cần.</string>
+    <string name="child_lock_grade_scope">Toán: %1$s · Tiếng Anh: %2$s</string>
+    <string name="child_lock_preview_review">Bản xem thử tiếng Anh có câu hỏi nháp chưa được duyệt. Câu hỏi chính thức vẫn lấy từ bộ đã duyệt hoặc bộ gốc.</string>
+    <string name="child_lock_preview_close">Quay lại cài đặt</string>
+    <string name="child_lock_settings_unavailable">Không mở được cài đặt hệ thống. Dùng cài đặt TV để bật dịch vụ trợ năng chế độ trẻ em của GenTV.</string>
+    <string name="child_service_disconnected">Dịch vụ hẹn giờ đã ngắt kết nối · Không thể hiện câu hỏi tự động</string>
+    <string name="child_service_active">Giới hạn thời gian xem đang hoạt động</string>
+    <string name="child_service_ready">Dịch vụ hẹn giờ đã sẵn sàng · Bật chế độ trẻ em để bắt đầu</string>
+    <string name="child_service_system">Mở cài đặt trợ năng hệ thống</string>
+    <string name="child_adb_title">Bật bằng ADB cục bộ</string>
+    <string name="child_adb_help">Trước tiên, bật gỡ lỗi ADB qua mạng trong cài đặt TV. Phương thức này chỉ kết nối với TV này và bật dịch vụ trợ năng hẹn giờ trẻ em của GenTV, đồng thời giữ nguyên các dịch vụ khác. Hệ thống cung cấp cổng hoặc bạn có thể nhập cổng ADB qua mạng hiển thị trên TV. Chấp nhận yêu cầu cấp quyền của hệ thống. Sau đó bạn có thể tắt gỡ lỗi. Chỉ hỗ trợ ADB qua mạng kiểu cũ, không hỗ trợ ghép nối không dây.</string>
+    <string name="child_adb_port">Cổng ADB qua mạng hiển thị trên TV (1–65535)</string>
+    <string name="child_adb_connect">Kết nối và bật dịch vụ hẹn giờ</string>
+    <string name="child_adb_waiting">Đang kết nối cục bộ · Hãy cho phép gỡ lỗi trên TV (tối đa 90 giây)</string>
+    <string name="child_adb_success">Dịch vụ hẹn giờ trẻ em đã kết nối. Sẵn sàng thử khi xem.</string>
+    <string name="child_adb_restored">Không kết nối được dịch vụ. Đã khôi phục cài đặt trợ năng trước đó.</string>
+    <string name="child_adb_failed">Không thể hoàn tất kích hoạt bằng ADB cục bộ. Kiểm tra gỡ lỗi qua mạng, cổng thực tế và quyền hệ thống, hoặc dùng cài đặt trợ năng hệ thống. Giới hạn thời gian xem cần kết nối với dịch vụ.</string>
+    <string name="child_adb_button_enable">Bật dịch vụ hẹn giờ</string>
+    <string name="child_adb_button_working">Đang bật…</string>
+    <string name="child_adb_button_enabled">Đã bật dịch vụ hẹn giờ</string>
+    <string name="child_adb_inline_help">Khi bật, TV sẽ kết nối ADB cục bộ và bật dịch vụ trợ năng hẹn giờ trẻ em. Hãy bật gỡ lỗi qua mạng trước và chấp nhận yêu cầu hệ thống. Sau đó có thể tắt gỡ lỗi.</string>
+    <string name="child_adb_retry">Thử lại</string>
+    <string name="child_adb_port_edit">Nhập cổng</string>
+</resources>

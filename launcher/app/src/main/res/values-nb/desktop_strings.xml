@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Demp volumet</string>
+    <string name="desktop_volume_up">Øk volumet</string>
+    <string name="update_skip_version">Ikke minn meg på denne versjonen</string>
+    <string name="update_release_notes">Nyheter</string>
+    <string name="update_notes_scroll_hint">Trykk → for å bla</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Bla · ← Tilbake</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d app</item>
+        <item quantity="other">%d apper</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>Spill</item>
+        <item>Verktøy</item>
+        <item>Læring</item>
+        <item>Barn</item>
+        <item>Favoritter</item>
+    </string-array>
+    <string name="desktop_folder_rename">Gi mappen nytt navn</string>
+    <string name="desktop_folder_edit">Velg apper</string>
+    <string name="desktop_folder_dissolve">Løs opp mappen</string>
+    <string name="desktop_folder_empty">Ingen apper ennå. Velg Administrer mappe for å legge til apper.</string>
+    <string name="cloud_statistics">Del anonym bruksstatistikk</string>
+    <string name="cloud_statistics_hint">Valgfritt: bare antall økter, tid i forgrunnen og GenTV-versjon. Ingen enhets-ID-er eller applister. Av som standard.</string>
+    <string name="cloud_failed">Tjenesten er utilgjengelig, eller verifiseringen mislyktes. Prøv igjen senere.</string>
+    <string name="cloud_install_permission">Tillat at GenTV installerer oppdateringer. Gå tilbake og velg Installer.</string>
+    <string name="cloud_install_confirm">Bekreft installasjonen i installasjonsprogrammet for Android.</string>
+    <string name="cloud_current_version">Nåværende: %1$s</string>
+    <string name="cloud_later">Senere</string>
+    <string name="cloud_upgrade_now">Oppdater nå</string>
+    <string name="cloud_unconfigured">Denne utgaven har ingen konfigurert oppdateringstjeneste for GenTV.</string>
+    <string name="cloud_required">Oppdater denne versjonen for å fortsette.</string>
+    <string name="cloud_stats_on">Anonym bruksstatistikk · På</string>
+    <string name="cloud_stats_off">Anonym bruksstatistikk · Av</string>
+    <string name="hdmi_connected">HDMI tilkoblet</string>
+    <string name="update_checking_title">Ser etter oppdateringer</string>
+    <string name="update_checking_detail">Kontakter GenTVs oppdateringstjeneste…</string>
+    <string name="update_latest_title">Du har den nyeste versjonen</string>
+    <string name="update_latest_detail">GenTV %1$s er den nyeste versjonen.</string>
+    <string name="update_available_title">GenTV %1$s er tilgjengelig</string>
+    <string name="update_available_detail">Pakken verifiseres etter nedlasting. Bekreft deretter installasjonen på TV-en.</string>
+    <string name="update_new_version">Ny: %1$s</string>
+    <string name="update_downloading_title">Laster ned %1$s</string>
+    <string name="update_downloading_detail">%1$d%% lastet ned. Pakken verifiseres når nedlastingen er ferdig.</string>
+    <string name="update_verifying">Verifiserer pakken…</string>
+    <string name="update_ready_title">Oppdateringen er klar</string>
+    <string name="update_ready_detail">Pakken er lastet ned og verifisert. Bekreft for å installere.</string>
+    <string name="update_permission_title">Ett trinn igjen</string>
+    <string name="update_check_failed_title">Kunne ikke se etter oppdateringer</string>
+    <string name="update_download_failed_title">Nedlastingen ble ikke fullført</string>
+    <string name="update_unconfigured_title">Ingen oppdateringstjeneste</string>
+    <string name="update_done">Ferdig</string>
+    <string name="update_retry">Prøv igjen</string>
+    <string name="update_install_now">Installer</string>
+    <string name="folder_name_subtitle">Gi mappen et navn eller velg et navn nedenfor</string>
+    <string name="folder_name_hint">Mappenavn</string>
+    <string name="folder_done">Ferdig</string>
+    <string name="folder_cancel">Avbryt</string>
+    <string name="folder_move_subtitle">Hvor skal %1$s flyttes?</string>
+    <string name="folder_new_detail">Opprett og legg til</string>
+    <string name="folder_manage">Administrer mappe</string>
+    <string name="folder_dissolve_detail">Mappen %1$s fjernes, og appene flyttes tilbake til startskjermen.</string>
+    <string name="folder_choose_subtitle">Velg apper til denne mappen</string>
+    <string name="system_folder">Systemapper</string>
+    <string name="folder_take_out">Flytt ut av mappen</string>
+    <string name="system_folder_added">Lagt til på startskjermen. Hold inne OK på appen for å flytte den.</string>
+    <string name="system_folder_put_back">Legg tilbake i Systemapper</string>
+    <string name="system_folder_put_back_done">Lagt tilbake i %1$s</string>
+    <string name="system_folder_choose_subtitle">Valgte apper blir i mappen. Resten vises på startskjermen.</string>
+    <string name="system_folder_off">Slutt å samle systemapper</string>
+    <string name="system_folder_off_detail">Systemapper vises på startskjermen som de andre appene dine. Du kan slå på mappen igjen i innstillingene for startskjermen.</string>
+    <string name="system_folder_state">Mappen Systemapper: %1$s</string>
+    <string name="system_folder_tip_title">Legge til %1$s på startskjermen?</string>
+    <string name="system_folder_tip_detail">Åpnes ofte</string>
+    <string name="system_folder_off_confirm">Stopp</string>
+    <string name="rename_app_subtitle">La feltet stå tomt for å bruke appens eget navn</string>
+</resources>

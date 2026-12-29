@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Modo infantil</string>
+    <string-array name="child_lock_math_scope">
+        <item>Hasta 20, números que faltan</item>
+        <item>Hasta 100, tablas de multiplicar</item>
+        <item>Números mayores, paréntesis</item>
+        <item>Operaciones de varias cifras, decimales</item>
+        <item>Decimales, suma de fracciones</item>
+        <item>Fracciones, porcentajes</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Palabras ilustradas, objetos cotidianos</item>
+        <item>Palabras ilustradas, colores y comida</item>
+        <item>Hora, clima, acciones</item>
+        <item>Lugares, descripciones cotidianas</item>
+        <item>Significado de palabras, contextos breves</item>
+        <item>Palabras abstractas, expresiones y contextos</item>
+    </string-array>
+
+    <string name="child_lock_rest">Pausa · Quedan %1$d segundos</string>
+    <string name="child_lock_question">Responde para continuar · %1$d + 1 = ?</string>
+    <string name="child_lock_teacher_line">Una pregunta rápida y vuelves a ver tu programa.</string>
+    <string name="child_lock_choose">Elige una respuesta</string>
+    <string name="child_lock_parent">Acceso para adultos</string>
+    <string name="child_lock_mode">Tipos de preguntas</string>
+    <string name="child_lock_math">Matemáticas</string>
+    <string name="child_lock_words">Vocabulario en inglés</string>
+    <string name="child_lock_mixed">Mixtas</string>
+    <string name="child_lock_grade">Curso %1$d</string>
+    <string name="child_lock_minutes">%1$d min</string>
+    <string name="child_lock_interval">Intervalo de visionado</string>
+    <string name="child_lock_player">Aplicación supervisada · %1$s</string>
+    <string name="child_lock_player_none">Sin selección</string>
+    <string name="child_lock_pick_player">Elige las aplicaciones que quieres supervisar (selección múltiple)</string>
+    <string name="child_lock_confirm_apps">Guardar selección</string>
+    <string name="child_lock_preview">Probar preguntas</string>
+    <string name="child_lock_permission">Servicio de tiempo de visionado</string>
+    <string name="child_lock_disable">Desactivar modo infantil</string>
+    <string name="child_lock_enable">Activar modo infantil</string>
+    <string name="child_lock_preview_answer">Respuesta correcta · %1$s</string>
+    <string name="child_lock_preview_next">Siguiente pregunta</string>
+    <string name="child_lock_create_pin">Crear un PIN parental</string>
+    <string name="child_lock_pin_length">Introduce entre 4 y 8 dígitos</string>
+    <string name="child_lock_pin_incorrect">PIN incorrecto</string>
+    <string name="child_lock_service_description">Detecta cuándo está en uso la aplicación elegida para medir el tiempo de visionado y mostrar preguntas.</string>
+    <string name="child_lock_picture">Elige la palabra que corresponde a la imagen</string>
+    <string name="child_lock_retry_line">Casi. Prueba con otra respuesta.</string>
+    <string name="child_lock_rest_line">Tómate un respiro. La pregunta puede esperar.</string>
+    <string name="child_lock_difficulty">Dificultad de las preguntas</string>
+    <string name="child_lock_new_pin">Nuevo PIN parental (4–8 dígitos)</string>
+    <string name="child_lock_enter_pin">Introduce el PIN parental</string>
+    <string name="child_lock_confirm_pin">Vuelve a introducir el PIN</string>
+    <string name="child_lock_pin_mismatch">Los PIN no coinciden</string>
+    <string name="child_lock_brand">GenTV  /  Modo infantil</string>
+    <string name="child_lock_parent_settings">Ajustes parentales</string>
+    <string name="child_lock_settings_heading">Ajustes del modo infantil</string>
+    <string name="child_lock_settings_intro">Elige el tipo de pregunta, el curso y el intervalo. Luego prueba una pregunta.</string>
+    <string name="child_lock_grade_short">Curso %1$d</string>
+    <string name="child_lock_shared_grade_hint">Se usa el mismo curso para matemáticas y vocabulario.</string>
+    <string name="child_lock_preview_heading">Prueba una pregunta.\nLuego vuelve a la tele.</string>
+    <string name="child_lock_preview_note">La prueba no bloquea el visionado.</string>
+    <string name="child_lock_settings_summary">%1$s · Curso %2$d · Cada %3$s</string>
+    <string name="child_lock_remote_hint">Flechas para moverte · OK para elegir · Atrás para volver</string>
+    <string name="child_lock_pin_setup_title">Crear una contraseña parental</string>
+    <string name="child_lock_pin_setup_hint">Necesitarás esta contraseña para abrir los ajustes del modo infantil.</string>
+    <string name="child_lock_pin_verify_hint">Confirma tu contraseña para abrir los ajustes del modo infantil.</string>
+    <string name="child_lock_pin_save">Guardar contraseña y entrar</string>
+    <string name="child_lock_pin_verify">Verificar y entrar</string>
+    <string name="child_lock_app_count">Aplicaciones seleccionadas: %1$d</string>
+    <string name="child_lock_app_uninstalled">%1$s · Desinstalada, se mantiene la supervisión</string>
+    <string name="child_lock_select_app">Selecciona al menos una aplicación.</string>
+    <string name="child_lock_service_required">El modo infantil está activado. El temporizador necesita el servicio de accesibilidad de GenTV. Si no aparecen preguntas, actívalo en los ajustes del sistema.</string>
+    <string name="child_lock_draft_preview">Vista previa de vocabulario pendiente de revisión pedagógica. No se usa en las preguntas obligatorias.</string>
+    <string name="child_lock_grade_reference">Los cursos 1–6 de primaria en China sirven de referencia de dificultad. No garantizan la correspondencia con el plan de estudios. Si hace falta, elige un curso inferior.</string>
+    <string name="child_lock_grade_scope">Matemáticas: %1$s · Inglés: %2$s</string>
+    <string name="child_lock_preview_review">La prueba de inglés incluye preguntas sin revisar. Durante el visionado se usan las aprobadas o las originales.</string>
+    <string name="child_lock_preview_close">Volver a los ajustes</string>
+    <string name="child_lock_settings_unavailable">No se han podido abrir los ajustes del sistema. Activa el servicio de accesibilidad del modo infantil de GenTV en los ajustes del televisor.</string>
+    <string name="child_service_disconnected">Servicio del temporizador desconectado · Sin preguntas automáticas</string>
+    <string name="child_service_active">El control del tiempo de visionado está activo</string>
+    <string name="child_service_ready">Temporizador listo · Activa el modo infantil para empezar</string>
+    <string name="child_service_system">Abrir los ajustes de accesibilidad del sistema</string>
+    <string name="child_adb_title">Activar mediante ADB local</string>
+    <string name="child_adb_help">Primero activa la depuración ADB por red en los ajustes del televisor. La conexión se limita a este televisor y activa el servicio de accesibilidad del temporizador infantil de GenTV sin alterar los demás servicios. El sistema indica el puerto. También puedes introducir el puerto ADB de red que muestra el televisor. Acepta la solicitud de autorización. Después puedes desactivar la depuración. Solo funciona con el modo clásico de ADB por red, sin vinculación inalámbrica.</string>
+    <string name="child_adb_port">Puerto ADB de red del televisor (1–65535)</string>
+    <string name="child_adb_connect">Conectar y activar el temporizador</string>
+    <string name="child_adb_waiting">Conectando en local · Autoriza la depuración en el televisor (hasta 90 segundos)</string>
+    <string name="child_adb_success">Temporizador infantil conectado. Ya puedes hacer una prueba de visionado.</string>
+    <string name="child_adb_restored">El servicio no se ha conectado. Se han restaurado los ajustes de accesibilidad anteriores.</string>
+    <string name="child_adb_failed">No se ha completado la activación mediante ADB local. Revisa la depuración por red, el puerto y la autorización del sistema, o usa los ajustes de accesibilidad. La protección requiere que el servicio esté conectado.</string>
+    <string name="child_adb_button_enable">Activar temporizador</string>
+    <string name="child_adb_button_working">Activando…</string>
+    <string name="child_adb_button_enabled">Temporizador activado</string>
+    <string name="child_adb_inline_help">Al activar esta opción, se conecta ADB local y se inicia el servicio de accesibilidad del temporizador infantil. Activa primero la depuración por red y acepta la solicitud del sistema. Después puedes desactivarla.</string>
+    <string name="child_adb_retry">Reintentar</string>
+    <string name="child_adb_port_edit">Introducir puerto</string>
+</resources>

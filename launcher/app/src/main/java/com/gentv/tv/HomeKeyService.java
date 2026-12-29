@@ -25,6 +25,7 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CopyOnWriteArraySet;
 import java.util.function.IntPredicate;
 import java.io.FileDescriptor;
 import java.io.PrintWriter;
@@ -109,6 +110,7 @@ public class HomeKeyService extends AccessibilityService {
     private boolean steppingOut;
     /** The bound helper, so the opt-in broadcast can arm it without waiting for a new connection. */
     private static volatile HomeKeyService running;
+    private static final Set<Runnable> connectionListeners = new CopyOnWriteArraySet<>();
     private DesktopGuardTargets guardTargets = DesktopGuardTargets.NONE;
     /** The last window reported, and the package guardTargets was last looked up for. */
     private ComponentName latestWindow;
@@ -121,6 +123,21 @@ public class HomeKeyService extends AccessibilityService {
     private DesktopGuardUsageProbe usageProbe;
 
     static boolean isRunning() { return running != null; }
+    static void addConnectionListener(Runnable listener) { connectionListeners.add(listener); }
+    static void removeConnectionListener(Runnable listener) { connectionListeners.remove(listener); }
+
+    /** Both accessibility key services publish their binding changes on the main thread. */
+    static void keyServiceConnectionChanged() {
+        for (Runnable listener : connectionListeners) listener.run();
+    }
+
+    private void clearConnection() {
+        if (running == this) {
+            running = null;
+            keyServiceConnectionChanged();
+        }
+    }
+
     static void refreshDesktopGuard() { if (running != null) running.loadConfig(); }
     static void disableOwnedWatchdog() {
         if (running != null && Build.VERSION.SDK_INT >= 24) running.disableSelf();
@@ -129,7 +146,9 @@ public class HomeKeyService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        boolean connected = isRunning();
         running = this;
+        if (!connected) keyServiceConnectionChanged();
         // The service is directBootAware: Android 11 skips a service that is not while the user is still
         // locked at boot, writes accessibility_enabled=0 and, on TCL G03 firmware, never binds it after the
         // unlock. Config.load reads credential-protected storage, so wait for the unlock before reading it.
@@ -171,7 +190,7 @@ public class HomeKeyService extends AccessibilityService {
     public void onDestroy() {
         destroyed = true;
         configReady = false;
-        if (running == this) running = null;
+        clearConnection();
         stopWaitingForUnlock();
         watchHomeDialogs(false);
         if (usageProbe != null) { usageProbe.stop(); usageProbe = null; }
@@ -433,6 +452,7 @@ public class HomeKeyService extends AccessibilityService {
     /** Unbound by Android: the user turned the helper off, so Home doesn't put it back (ServiceRepair). */
     @Override
     public boolean onUnbind(Intent intent) {
+        clearConnection();
         if (repairRecord && !steppingOut) ServiceRepair.disconnected(this, getClass());
         return super.onUnbind(intent);
     }

@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">โหมดเด็ก</string>
+    <string-array name="child_lock_math_scope">
+        <item>ตัวเลขไม่เกิน 20 และตัวเลขที่หายไป</item>
+        <item>ตัวเลขไม่เกิน 100 และตารางสูตรคูณ</item>
+        <item>จำนวนที่มากขึ้นและวงเล็บ</item>
+        <item>การคำนวณหลายหลักและทศนิยม</item>
+        <item>ทศนิยมและการบวกเศษส่วน</item>
+        <item>เศษส่วนและร้อยละ</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>คำศัพท์จากภาพและของใช้ประจำวัน</item>
+        <item>คำศัพท์จากภาพ สี และอาหาร</item>
+        <item>เวลา สภาพอากาศ การกระทำ</item>
+        <item>สถานที่และคำบรรยายในชีวิตประจำวัน</item>
+        <item>ความหมายของคำและบริบทสั้น ๆ</item>
+        <item>คำนามธรรม วลี และบริบท</item>
+    </string-array>
+    <string name="child_lock_rest">เวลาพัก · เหลือ %1$d วินาที</string>
+    <string name="child_lock_question">ตอบเพื่อดูต่อ · %1$d + 1 = ?</string>
+    <string name="child_lock_teacher_line">ตอบคำถามสั้น ๆ ข้อเดียวนะ แล้วค่อยกลับไปดูต่อ</string>
+    <string name="child_lock_choose">เลือกหนึ่งคำตอบ</string>
+    <string name="child_lock_parent">สำหรับผู้ปกครอง</string>
+    <string name="child_lock_mode">ประเภทคำถาม</string>
+    <string name="child_lock_math">คณิตศาสตร์</string>
+    <string name="child_lock_words">คำศัพท์ภาษาอังกฤษ</string>
+    <string name="child_lock_mixed">แบบผสม</string>
+    <string name="child_lock_grade">ชั้น ป.%1$d</string>
+    <string name="child_lock_minutes">%1$d นาที</string>
+    <string name="child_lock_interval">ช่วงเวลาดู</string>
+    <string name="child_lock_player">แอปที่ควบคุม · %1$s</string>
+    <string name="child_lock_player_none">ยังไม่ได้เลือก</string>
+    <string name="child_lock_pick_player">เลือกแอปที่ต้องการควบคุม (เลือกได้หลายแอป)</string>
+    <string name="child_lock_confirm_apps">บันทึกที่เลือก</string>
+    <string name="child_lock_preview">ดูตัวอย่างคำถาม</string>
+    <string name="child_lock_permission">บริการจับเวลาดู</string>
+    <string name="child_lock_disable">ปิดโหมดเด็ก</string>
+    <string name="child_lock_enable">เปิดโหมดเด็ก</string>
+    <string name="child_lock_preview_answer">คำตอบที่ถูกต้อง · %1$s</string>
+    <string name="child_lock_preview_next">คำถามถัดไป</string>
+    <string name="child_lock_create_pin">สร้าง PIN สำหรับผู้ปกครอง</string>
+    <string name="child_lock_pin_length">ป้อนตัวเลข 4–8 หลัก</string>
+    <string name="child_lock_pin_incorrect">PIN ไม่ถูกต้อง</string>
+    <string name="child_lock_service_description">ตรวจจับแอปที่เลือกเมื่อเปิดอยู่บนหน้าจอ เพื่อจับเวลาดูและแสดงคำถาม</string>
+    <string name="child_lock_picture">เลือกคำที่ตรงกับภาพ</string>
+    <string name="child_lock_retry_line">เกือบถูกแล้ว ลองอีกข้อกันนะ</string>
+    <string name="child_lock_rest_line">พักหายใจก่อน คำถามรอได้</string>
+    <string name="child_lock_difficulty">ระดับความยากของคำถาม</string>
+    <string name="child_lock_new_pin">PIN ใหม่สำหรับผู้ปกครอง (4–8 หลัก)</string>
+    <string name="child_lock_enter_pin">ป้อน PIN สำหรับผู้ปกครอง</string>
+    <string name="child_lock_confirm_pin">ป้อน PIN อีกครั้ง</string>
+    <string name="child_lock_pin_mismatch">PIN ทั้งสองครั้งไม่ตรงกัน</string>
+    <string name="child_lock_brand">GenTV  /  โหมดเด็ก</string>
+    <string name="child_lock_parent_settings">การตั้งค่าสำหรับผู้ปกครอง</string>
+    <string name="child_lock_settings_heading">การตั้งค่าโหมดเด็ก</string>
+    <string name="child_lock_settings_intro">เลือกประเภทคำถาม ระดับชั้น และช่วงเวลาดู แล้วลองตอบคำถาม</string>
+    <string name="child_lock_grade_short">ชั้น ป.%1$d</string>
+    <string name="child_lock_shared_grade_hint">คณิตศาสตร์และคำศัพท์ใช้ระดับชั้นเดียวกัน</string>
+    <string name="child_lock_preview_heading">ลองตอบสักข้อ\nแล้วกลับไปดูทีวี</string>
+    <string name="child_lock_preview_note">การดูตัวอย่างจะไม่ล็อกการรับชม</string>
+    <string name="child_lock_settings_summary">%1$s · ชั้น ป.%2$d · ทุก %3$s</string>
+    <string name="child_lock_remote_hint">ปุ่มลูกศรเพื่อเลื่อน · OK เพื่อเลือก · ย้อนกลับเพื่อกลับ</string>
+    <string name="child_lock_pin_setup_title">ตั้งรหัสผ่านสำหรับผู้ปกครอง</string>
+    <string name="child_lock_pin_setup_hint">ต้องใช้รหัสผ่านนี้เพื่อเปิดการตั้งค่าโหมดเด็ก</string>
+    <string name="child_lock_pin_verify_hint">ยืนยันรหัสผ่านเพื่อเปิดการตั้งค่าโหมดเด็ก</string>
+    <string name="child_lock_pin_save">บันทึกรหัสผ่านแล้วเข้า</string>
+    <string name="child_lock_pin_verify">ยืนยันแล้วเข้า</string>
+    <string name="child_lock_app_count">เลือกแล้ว %1$d แอป</string>
+    <string name="child_lock_app_uninstalled">%1$s · ถอนการติดตั้งแล้ว แต่ยังอยู่ในรายการควบคุม</string>
+    <string name="child_lock_select_app">เลือกอย่างน้อยหนึ่งแอป</string>
+    <string name="child_lock_service_required">เปิดโหมดเด็กแล้ว ตัวจับเวลาดูต้องใช้บริการการช่วยเหลือพิเศษของโหมดเด็ก GenTV หากคำถามไม่ปรากฏ ให้เปิดบริการในการตั้งค่าระบบ</string>
+    <string name="child_lock_draft_preview">ตัวอย่างคำศัพท์ฉบับร่างกำลังรอการตรวจด้านการศึกษา จึงยังไม่ใช้เป็นคำถามบังคับ</string>
+    <string name="child_lock_grade_reference">ชั้นประถม 1–6 ของจีนใช้เทียบระดับความยากเท่านั้น เนื้อหาอาจไม่ตรงหลักสูตร ลองลดระดับชั้นได้ตามต้องการ</string>
+    <string name="child_lock_grade_scope">คณิตศาสตร์: %1$s · ภาษาอังกฤษ: %2$s</string>
+    <string name="child_lock_preview_review">ตัวอย่างภาษาอังกฤษมีข้อร่างที่ยังไม่ผ่านการตรวจ ส่วนคำถามจริงใช้ชุดที่อนุมัติแล้วหรือชุดเดิม</string>
+    <string name="child_lock_preview_close">กลับไปที่การตั้งค่า</string>
+    <string name="child_lock_settings_unavailable">เปิดการตั้งค่าระบบไม่ได้ ใช้การตั้งค่าทีวีเพื่อเปิดบริการการช่วยเหลือพิเศษของโหมดเด็ก GenTV</string>
+    <string name="child_service_disconnected">บริการจับเวลาขาดการเชื่อมต่อ · แสดงคำถามอัตโนมัติไม่ได้</string>
+    <string name="child_service_active">การจำกัดเวลาดูกำลังทำงาน</string>
+    <string name="child_service_ready">บริการจับเวลาพร้อมแล้ว · เปิดโหมดเด็กเพื่อเริ่ม</string>
+    <string name="child_service_system">เปิดการตั้งค่าการช่วยเหลือพิเศษของระบบ</string>
+    <string name="child_adb_title">เปิดใช้งานผ่าน ADB ในเครื่อง</string>
+    <string name="child_adb_help">เปิดการดีบักผ่านเครือข่าย ADB ในการตั้งค่าทีวีก่อน ระบบจะเชื่อมต่อกับทีวีเครื่องนี้เท่านั้น และเปิดบริการการช่วยเหลือพิเศษสำหรับจับเวลาดูของ GenTV โดยคงบริการอื่นไว้ ระบบจะแจ้งพอร์ต หรือป้อนพอร์ต ADB ผ่านเครือข่ายตามที่แสดงบนทีวี ยอมรับคำขออนุญาตของระบบ เมื่อเสร็จแล้วปิดการดีบักได้ วิธีนี้ใช้ได้เฉพาะ ADB ผ่านเครือข่ายแบบเดิมและไม่รองรับการจับคู่ไร้สาย</string>
+    <string name="child_adb_port">พอร์ต ADB ผ่านเครือข่ายตามที่แสดงบนทีวี (1–65535)</string>
+    <string name="child_adb_connect">เชื่อมต่อและเปิดบริการจับเวลา</string>
+    <string name="child_adb_waiting">กำลังเชื่อมต่อกับทีวีเครื่องนี้ · อนุญาตการดีบักบนทีวี (สูงสุด 90 วินาที)</string>
+    <string name="child_adb_success">เชื่อมต่อบริการจับเวลาโหมดเด็กแล้ว พร้อมทดสอบการรับชม</string>
+    <string name="child_adb_restored">บริการเชื่อมต่อไม่ได้ กู้คืนการตั้งค่าการช่วยเหลือพิเศษเดิมแล้ว</string>
+    <string name="child_adb_failed">เปิดใช้งานผ่าน ADB ในเครื่องไม่สำเร็จ ตรวจสอบการดีบักผ่านเครือข่าย พอร์ตจริง และการอนุญาตของระบบ หรือใช้การตั้งค่าการช่วยเหลือพิเศษของระบบ ต้องเชื่อมต่อบริการก่อนจึงจะจำกัดเวลาดูได้</string>
+    <string name="child_adb_button_enable">เปิดบริการจับเวลา</string>
+    <string name="child_adb_button_working">กำลังเปิดใช้งาน…</string>
+    <string name="child_adb_button_enabled">เปิดบริการจับเวลาแล้ว</string>
+    <string name="child_adb_inline_help">การเปิดใช้งานจะเชื่อมต่อ ADB ในเครื่องและเปิดบริการการช่วยเหลือพิเศษสำหรับจับเวลาโหมดเด็ก เปิดการดีบักผ่านเครือข่ายก่อนแล้วตอบรับข้อความของระบบ เมื่อเสร็จแล้วปิดการดีบักได้</string>
+    <string name="child_adb_retry">ลองอีกครั้ง</string>
+    <string name="child_adb_port_edit">ป้อนพอร์ต</string>
+</resources>

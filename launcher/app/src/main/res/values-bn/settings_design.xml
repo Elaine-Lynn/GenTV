@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">প্রিয় অ্যাপগুলো সাজান। পরিবর্তন সঙ্গে সঙ্গেই প্রিভিউতে দেখা যাবে।</string>
+    <string name="settings_shape_banner">ব্যানার</string>
+    <string name="settings_shape_square">গোল কোণের বর্গ</string>
+    <string name="settings_shape_circle">বৃত্ত</string>
+    <string name="settings_animations">অ্যানিমেশন</string>
+    <string name="settings_system_folder">সিস্টেম অ্যাপের ফোল্ডার</string>
+    <string name="settings_other_entries">অন্যান্য শর্টকাট</string>
+    <string name="settings_auto_update_prompts">নতুন সংস্করণের বিজ্ঞপ্তি</string>
+    <string name="settings_removed_apps">হোম স্ক্রিন থেকে সরানো অ্যাপ</string>
+    <string name="settings_summary_corners">" · কোণ %1$s"</string>
+    <string name="settings_summary">বর্তমান সেটিংস: %1$s%2$s · %3$s প্রতি সারিতে · ব্যবধান %4$s · ডকের অস্বচ্ছতা %5$s</string>
+    <string name="settings_detail_with_title">%1$s: %2$s</string>
+    <item type="string" name="settings_on">@string/on</item>
+    <item type="string" name="settings_off">@string/off</item>
+    <string name="settings_count">%1$s</string>
+    <string name="settings_spacing_level">%1$s</string>
+</resources>

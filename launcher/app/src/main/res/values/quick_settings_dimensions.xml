@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="quick_settings_panel_radius">30dp</dimen>
+    <dimen name="quick_settings_wallpaper_height">56dp</dimen>
+    <dimen name="quick_settings_wallpaper_margin_top">14dp</dimen>
+    <dimen name="quick_settings_wallpaper_radius">16dp</dimen>
+    <dimen name="quick_settings_feature_height">45dp</dimen>
+    <dimen name="quick_settings_feature_radius">15dp</dimen>
+    <dimen name="quick_settings_tool_height">38dp</dimen>
+    <dimen name="quick_settings_tool_radius">12dp</dimen>
+</resources>

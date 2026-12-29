@@ -1,3 +1,33 @@
 <resources>
     <string name="file_transfer_title">Kirim file ke TV</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Hapus</string>
+    <string name="file_transfer_open">Buka</string>
+    <string name="file_transfer_clear">Hapus semua</string>
+    <string name="file_transfer_subtitle">Ponsel atau komputer · Jaringan lokal yang sama</string>
+    <string name="file_transfer_connect">Pindai kode atau buka alamat ini di browser</string>
+    <string name="file_transfer_waiting">Siap menerima</string>
+    <string name="file_transfer_receiving">Menerima %1$s</string>
+    <string name="file_transfer_received">Diterima: %1$s</string>
+    <string name="file_transfer_interrupted">Transfer terputus. Coba lagi dari browser.</string>
+    <string name="file_transfer_files">File yang diterima</string>
+    <string name="file_transfer_empty">File Anda akan muncul di sini</string>
+    <string name="file_transfer_empty_hint">Pilih file di ponsel atau komputer. Pilih file yang diterima untuk membukanya di TV.</string>
+    <string name="file_transfer_location">Disimpan di %1$s</string>
+    <string name="file_transfer_limit">Maksimal %1$s per file. Biarkan layar ini terbuka selama transfer.</string>
+    <string name="file_transfer_retry">Sambungkan ulang</string>
+    <string name="file_transfer_back">Kembali</string>
+    <string name="file_transfer_no_network">Hubungkan TV ke Wi-Fi atau Ethernet, lalu coba lagi.</string>
+    <string name="file_transfer_unavailable">Penerima file tidak dapat dijalankan. Periksa jaringan dan penyimpanan.</string>
+    <string name="file_transfer_open_failed">Tidak ada aplikasi yang dapat membuka file ini.</string>
+    <string name="file_transfer_install_permission">Izinkan GenTV memasang aplikasi, lalu pilih APK lagi.</string>
+    <string name="file_transfer_row_hint">Pilih untuk membuka</string>
+    <string name="file_transfer_open_description">Buka %1$s</string>
+    <string name="file_transfer_clear_confirm">Hapus semua file yang diterima dari penyimpanan TV? Tindakan ini tidak dapat dibatalkan.</string>
+    <string name="file_transfer_cleared">File yang diterima sudah dihapus</string>
+    <string name="file_transfer_delete_description">Hapus %1$s</string>
+    <string name="file_transfer_delete_confirm">Hapus “%1$s” dari penyimpanan TV? Tindakan ini tidak dapat dibatalkan.</string>
+    <string name="file_transfer_deleted">File dihapus</string>
+    <string name="file_transfer_delete_failed">File ini tidak dapat dihapus. Coba lagi.</string>
+    <string name="file_transfer_delete_installing">Tunggu hingga pemasangan APK ini selesai sebelum menghapus file.</string>
 </resources>

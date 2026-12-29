@@ -1,3 +1,34 @@
 <resources>
     <string name="file_transfer_title">שליחת קבצים לטלוויזיה</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">מחיקה</string>
+    <string name="file_transfer_open">פתיחה</string>
+    <string name="file_transfer_clear">ניקוי</string>
+
+    <string name="file_transfer_subtitle">טלפון או מחשב · אותה רשת מקומית</string>
+    <string name="file_transfer_connect">יש לסרוק את הקוד או לפתוח את הכתובת בדפדפן</string>
+    <string name="file_transfer_waiting">מוכן לקבלת קבצים</string>
+    <string name="file_transfer_receiving">מתקבל: %1$s</string>
+    <string name="file_transfer_received">התקבל: %1$s</string>
+    <string name="file_transfer_interrupted">ההעברה נקטעה. יש לנסות שוב דרך הדפדפן.</string>
+    <string name="file_transfer_files">קבצים שהתקבלו</string>
+    <string name="file_transfer_empty">הקבצים שלך יופיעו כאן</string>
+    <string name="file_transfer_empty_hint">יש לבחור קבצים בטלפון או במחשב. בחירה בקובץ שהתקבל תפתח אותו בטלוויזיה.</string>
+    <string name="file_transfer_location">נשמר ב־%1$s</string>
+    <string name="file_transfer_limit">עד %1$s לקובץ. יש להשאיר את המסך פתוח בזמן ההעברה.</string>
+    <string name="file_transfer_retry">התחברות מחדש</string>
+    <string name="file_transfer_back">חזרה</string>
+    <string name="file_transfer_no_network">יש לחבר את הטלוויזיה ל־Wi-Fi או ל־Ethernet ולנסות שוב.</string>
+    <string name="file_transfer_unavailable">לא ניתן להפעיל את קבלת הקבצים. יש לבדוק את הרשת ואת האחסון.</string>
+    <string name="file_transfer_open_failed">אין אפליקציה שיכולה לפתוח את הקובץ הזה.</string>
+    <string name="file_transfer_install_permission">יש לאפשר ל־GenTV להתקין אפליקציות ולבחור שוב בקובץ ה־APK.</string>
+    <string name="file_transfer_row_hint">יש לבחור כדי לפתוח</string>
+    <string name="file_transfer_open_description">פתיחת %1$s</string>
+    <string name="file_transfer_clear_confirm">למחוק את כל הקבצים שהתקבלו מאחסון הטלוויזיה? אי אפשר לבטל פעולה זו.</string>
+    <string name="file_transfer_cleared">הקבצים שהתקבלו נמחקו</string>
+    <string name="file_transfer_delete_description">מחיקת %1$s</string>
+    <string name="file_transfer_delete_confirm">למחוק את ״%1$s״ מאחסון הטלוויזיה? אי אפשר לבטל פעולה זו.</string>
+    <string name="file_transfer_deleted">הקובץ נמחק</string>
+    <string name="file_transfer_delete_failed">לא ניתן למחוק את הקובץ. כדאי לנסות שוב.</string>
+    <string name="file_transfer_delete_installing">יש להמתין לסיום התקנת ה־APK לפני מחיקת הקובץ.</string>
 </resources>

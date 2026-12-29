@@ -35,7 +35,7 @@ final class ScreensaverPage extends FrameLayout {
         /** Moves focus back to the page tabs. */
         void focusTabs();
         /** Lights the page with the colours of the shown picture; null for none. */
-        void light(Bitmap glow);
+        void light(AmbientBackdropView.Scene scene);
         /** Runs on the page's main thread while the page is open. */
         void post(Runnable action);
     }
@@ -49,8 +49,9 @@ final class ScreensaverPage extends FrameLayout {
     private static final long SETTLE_MS = 90;
 
     private static final class Picture {
-        final Bitmap bitmap, glow;
-        Picture(Bitmap bitmap, Bitmap glow) { this.bitmap = bitmap; this.glow = glow; }
+        final Bitmap bitmap;
+        final AmbientBackdropView.Scene scene;
+        Picture(Bitmap bitmap, AmbientBackdropView.Scene scene) { this.bitmap = bitmap; this.scene = scene; }
     }
 
     private final Activity activity;
@@ -332,7 +333,7 @@ final class ScreensaverPage extends FrameLayout {
         Context app = getContext().getApplicationContext();
         worker.execute(() -> {
             Bitmap bitmap = decode(app, look, 1);
-            Picture picture = bitmap == null ? null : new Picture(bitmap, AmbientBackdropView.glowOf(bitmap));
+            Picture picture = bitmap == null ? null : new Picture(bitmap, AmbientBackdropView.sceneFrom(bitmap));
             host.post(() -> {
                 if (closed) return;
                 if (picture != null) pictures.put(look, picture);
@@ -343,7 +344,7 @@ final class ScreensaverPage extends FrameLayout {
 
     private void show(ScreensaverLook look, Picture picture) {
         stage.show(look, picture == null ? null : picture.bitmap, animate);
-        if (visible) host.light(picture == null ? null : picture.glow);
+        if (visible) host.light(picture == null ? null : picture.scene);
     }
 
     private void loadCards() {

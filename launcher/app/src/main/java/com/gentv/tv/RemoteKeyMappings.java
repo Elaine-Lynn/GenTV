@@ -66,6 +66,14 @@ final class RemoteKeyMappings {
         return parse(preferences(context).getString(KEY + ":" + model, ""), model);
     }
 
+    static int indexOf(List<Entry> entries, int key, int scan) {
+        for (int i = 0; i < entries.size(); i++) {
+            Entry entry = entries.get(i);
+            if (entry.keyCode == key && entry.scanCode == scan) return i;
+        }
+        return -1;
+    }
+
     static List<Entry> parse(String stored, String model) {
         List<Entry> result = new ArrayList<>();
         if (stored == null || stored.isEmpty()) return result;

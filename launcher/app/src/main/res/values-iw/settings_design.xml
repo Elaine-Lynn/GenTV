@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_design_hint">סדרו את האפליקציות המועדפות. השינויים יופיעו מיד בתצוגה המקדימה.</string>
+    <string name="settings_shape_banner">כרזה</string>
+    <string name="settings_shape_square">ריבוע מעוגל</string>
+    <string name="settings_shape_circle">עיגול</string>
+    <string name="settings_animations">הנפשות</string>
+    <string name="settings_system_folder">תיקיית אפליקציות מערכת</string>
+    <string name="settings_other_entries">קיצורי דרך נוספים</string>
+    <string name="settings_auto_update_prompts">התראות על גרסאות חדשות</string>
+    <string name="settings_removed_apps">אפליקציות שהוסרו ממסך הבית</string>
+    <string name="settings_summary_corners">" · פינות %1$s"</string>
+    <string name="settings_summary">הגדרות נוכחיות: %1$s%2$s · %3$s בשורה · מרווח %4$s · אטימות הסרגל %5$s</string>
+    <string name="settings_detail_with_title">%1$s: %2$s</string>
+    <item type="string" name="settings_on">@string/on</item>
+    <item type="string" name="settings_off">@string/off</item>
+    <string name="settings_count">%1$s</string>
+    <string name="settings_spacing_level">%1$s</string>
+</resources>

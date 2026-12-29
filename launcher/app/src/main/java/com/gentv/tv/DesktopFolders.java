@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.content.ComponentName;
 import android.content.pm.PackageManager;
 import android.graphics.drawable.Drawable;
+import android.view.View;
 import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -93,7 +94,11 @@ final class DesktopFolders {
         profile.put("hidden",visible);
     }
 
-    static void edit(Activity ctx,String key) {
+    static void edit(Activity ctx, String key) {
+        edit(ctx, key, null);
+    }
+
+    static void edit(Activity ctx, String key, View anchor) {
         try {
             JSONObject snap=DesktopStore.snapshot(ctx),p=snap.getJSONObject("config"),folder=p.getJSONObject("folders").getJSONObject(key);
             String name=folder.optString("name");int count=folder.getJSONArray("apps").length();
@@ -103,7 +108,7 @@ final class DesktopFolders {
                     ctx.getResources().getQuantityString(R.plurals.folder_app_count,count,count),false));
             rows.add(new FolderSheet.Row(CompatApi.drawable(ctx,R.drawable.ic_folder_move),true,ctx.getString(R.string.tile_move),null,false));
             rows.add(new FolderSheet.Row(CompatApi.drawable(ctx,R.drawable.ic_folder_dissolve),true,ctx.getString(R.string.desktop_folder_dissolve),null,true));
-            FolderSheet.list(ctx,name,ctx.getString(R.string.folder_manage),rows,which->{
+            FolderSheet.list(ctx, name, ctx.getString(R.string.folder_manage), rows, anchor, which -> {
                 if(which==0) FolderSheet.name(ctx,ctx.getString(R.string.desktop_folder_rename),name,value->save(ctx,snap,next->{
                     DesktopExtras.name(value);next.getJSONObject("folders").getJSONObject(key).put("name",value);next.getJSONObject("names").remove(key);
                 }));
@@ -115,11 +120,11 @@ final class DesktopFolders {
                     List<String> members=new ArrayList<>();
                     try { JSONArray apps=folder.getJSONArray("apps");for(int i=0;i<apps.length();i++)members.add(apps.getString(i)); }
                     catch(Exception ignored) { }
-                    GlassInfoDialog.create(ctx,R.drawable.ic_folder_dissolve,R.string.desktop_folder_dissolve,
+                    GlassInfoDialog.createDestructive(ctx, R.string.desktop_folder_dissolve,
                         ctx.getString(R.string.folder_dissolve_detail,name),R.string.desktop_folder_dissolve,()->save(ctx,snap,next->{
                             next.getJSONObject("folders").remove(key);next.getJSONObject("names").remove(key);
                             for(String field:new String[]{"order","hidden"}) {JSONArray a=next.getJSONArray(field),b=new JSONArray();for(int i=0;i<a.length();i++)if(!key.equals(a.getString(i)))b.put(a.getString(i));next.put(field,b);}
-                        },toHome(ctx,members)),R.string.folder_cancel,null).show();
+                        },toHome(ctx,members)),R.string.folder_cancel).show();
                 }
             });
         }catch(Exception e) { Toast.makeText(ctx,R.string.library_save_failed,Toast.LENGTH_LONG).show(); }
@@ -128,16 +133,15 @@ final class DesktopFolders {
     private static void choose(Activity ctx,JSONObject snap,String key) {
         try {
             JSONObject p=snap.getJSONObject("config"),folder=p.getJSONObject("folders").getJSONObject(key);
-            JSONArray apps=snap.getJSONArray("apps");List<String> ids=new ArrayList<>();List<FolderSheet.Row> rows=new ArrayList<>();
+            JSONArray apps=snap.getJSONArray("apps");List<String> ids=new ArrayList<>();List<FolderSheet.AppChoice> rows=new ArrayList<>();
             java.util.Set<String> selected=new java.util.LinkedHashSet<>();JSONArray old=folder.getJSONArray("apps");
             for(int i=0;i<old.length();i++)selected.add(old.getString(i));
             PackageManager pm=ctx.getPackageManager();
             for(int i=0;i<apps.length();i++) {
                 JSONObject app=apps.getJSONObject(i);String id=app.getString("id");
                 if(app.getString("package").equals(ctx.getPackageName()))continue;
-                FolderSheet.Row row=new FolderSheet.Row(icon(pm,id),false,app.getString("label"),null,false);
-                row.checked=selected.contains(id);
-                ids.add(id);rows.add(row);
+                ids.add(id);
+                rows.add(new FolderSheet.AppChoice(app.getString("label"), () -> icon(pm,id), selected.contains(id)));
             }
             FolderSheet.choose(ctx,ctx.getString(R.string.desktop_folder_edit),ctx.getString(R.string.folder_choose_subtitle),rows,()->{
                 List<String> left=new ArrayList<>();

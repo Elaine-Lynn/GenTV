@@ -1,3 +1,34 @@
 <resources>
     <string name="file_transfer_title">Envoyer des fichiers au téléviseur</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Supprimer</string>
+    <string name="file_transfer_open">Ouvrir</string>
+    <string name="file_transfer_clear">Tout effacer</string>
+
+    <string name="file_transfer_subtitle">Téléphone ou ordinateur · Même réseau local</string>
+    <string name="file_transfer_connect">Scannez le code ou ouvrez cette adresse dans un navigateur</string>
+    <string name="file_transfer_waiting">Prêt à recevoir</string>
+    <string name="file_transfer_receiving">Réception de %1$s</string>
+    <string name="file_transfer_received">Reçu : %1$s</string>
+    <string name="file_transfer_interrupted">Transfert interrompu. Réessayez depuis le navigateur.</string>
+    <string name="file_transfer_files">Fichiers reçus</string>
+    <string name="file_transfer_empty">Vos fichiers apparaîtront ici</string>
+    <string name="file_transfer_empty_hint">Choisissez des fichiers sur votre téléphone ou votre ordinateur. Sélectionnez un fichier reçu pour l’ouvrir sur le téléviseur.</string>
+    <string name="file_transfer_location">Enregistré dans %1$s</string>
+    <string name="file_transfer_limit">Jusqu’à %1$s par fichier. Laissez cet écran ouvert pendant le transfert.</string>
+    <string name="file_transfer_retry">Reconnecter</string>
+    <string name="file_transfer_back">Retour</string>
+    <string name="file_transfer_no_network">Connectez le téléviseur en Wi-Fi ou Ethernet, puis réessayez.</string>
+    <string name="file_transfer_unavailable">Impossible de lancer la réception. Vérifiez le réseau et le stockage.</string>
+    <string name="file_transfer_open_failed">Aucune appli ne peut ouvrir ce fichier.</string>
+    <string name="file_transfer_install_permission">Autorisez GenTV à installer des applis, puis sélectionnez à nouveau l’APK.</string>
+    <string name="file_transfer_row_hint">Sélectionner pour ouvrir</string>
+    <string name="file_transfer_open_description">Ouvrir %1$s</string>
+    <string name="file_transfer_clear_confirm">Supprimer du téléviseur tous les fichiers reçus ? Cette action est irréversible.</string>
+    <string name="file_transfer_cleared">Fichiers reçus supprimés</string>
+    <string name="file_transfer_delete_description">Supprimer %1$s</string>
+    <string name="file_transfer_delete_confirm">Supprimer « %1$s » du téléviseur ? Cette action est irréversible.</string>
+    <string name="file_transfer_deleted">Fichier supprimé</string>
+    <string name="file_transfer_delete_failed">Impossible de supprimer ce fichier. Réessayez.</string>
+    <string name="file_transfer_delete_installing">Attendez la fin de l’installation de cet APK avant de supprimer le fichier.</string>
 </resources>

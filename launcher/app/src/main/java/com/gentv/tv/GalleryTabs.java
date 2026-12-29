@@ -124,11 +124,6 @@ final class GalleryTabs extends FrameLayout {
 
     boolean focusSelected() { return row.getChildAt(selected).requestFocus(); }
 
-    /** Holds the tabs out of the way until the first page has something to focus. */
-    void setReady(boolean ready) {
-        for (int i = 0; i < row.getChildCount(); i++) row.getChildAt(i).setFocusable(ready);
-    }
-
     void select(int index) {
         if (index == selected) return;
         selected = index;
