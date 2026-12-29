@@ -38,6 +38,7 @@ import androidx.annotation.NonNull;
 import androidx.dynamicanimation.animation.FloatPropertyCompat;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
+import androidx.leanback.widget.HorizontalGridView;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -518,26 +519,65 @@ final class AppLibraryDialog {
         shelf.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
         shelf.setClipChildren(false);
         shelf.setClipToPadding(false);
-        RecyclerView list = picker ? new PickerShelfList(activity) : new RecyclerView(activity);
+        HorizontalGridView pickerGrid = picker ? new PickerShelfList() : null;
+        RecyclerView list = picker ? pickerGrid : new RecyclerView(activity);
         list.setLayoutDirection(rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR);
         catalog = list;
-        list.setLayoutManager(new LinearLayoutManager(activity, RecyclerView.HORIZONTAL, false) {
-            @Override protected boolean isLayoutRTL() { return rtl; }
-        });
+        if (!picker) {
+            list.setLayoutManager(new LinearLayoutManager(activity, RecyclerView.HORIZONTAL, false) {
+                @Override protected boolean isLayoutRTL() { return rtl; }
+            });
+        }
         list.setItemAnimator(null);
         list.setOverScrollMode(View.OVER_SCROLL_NEVER);
         list.setClipChildren(false);
         list.setClipToPadding(false);
-        // Let outlying cards peek through the fade and keep focus, its halo and the edge nudge inside it.
+        // Leave room for the scaled card and the edge nudge while outlying cards peek through the fade.
         int gutter = dp(picker ? PICKER_FADE_DP + 8 : 10);
         int verticalInset = dp(picker ? 9 : 8);
         list.setPadding(gutter, verticalInset, gutter, verticalInset);
-        if (picker) {
-            list.setHorizontalFadingEdgeEnabled(true);
-            list.setFadingEdgeLength(dp(PICKER_FADE_DP));
+        if (pickerGrid != null) {
+            pickerGrid.setNumRows(1);
+            pickerGrid.setRowHeight(ViewGroup.LayoutParams.WRAP_CONTENT);
+            pickerGrid.setFocusScrollStrategy(HorizontalGridView.FOCUS_SCROLL_ALIGNED);
+            pickerGrid.setWindowAlignment(HorizontalGridView.WINDOW_ALIGN_BOTH_EDGE);
+            pickerGrid.setWindowAlignmentOffset(0);
+            pickerGrid.setWindowAlignmentOffsetPercent(50f);
+            pickerGrid.setItemAlignmentOffset(0);
+            pickerGrid.setItemAlignmentOffsetPercent(50f);
+            int fade = dp(PICKER_FADE_DP);
+            // Anchor Leanback's fades to the viewport edges, outside the first and last cards' padding.
+            pickerGrid.setFadingLeftEdgeLength(fade);
+            pickerGrid.setFadingRightEdgeLength(fade);
+            pickerGrid.setFadingLeftEdgeOffset(gutter - fade);
+            pickerGrid.setFadingRightEdgeOffset(gutter - fade);
+            pickerGrid.setFadingLeftEdge(true);
+            pickerGrid.setFadingRightEdge(true);
         }
         list.setAdapter(new Catalog());
         shelf.addView(list, new FrameLayout.LayoutParams(-1, -1));
+        if (!picker) attachLibraryHighlight(list);
+        panel.addView(shelf, new LinearLayout.LayoutParams(-1, 0, 1));
+        if (picker) {
+            TextView footer = pickerCaption(R.string.open_on_start_remote_hint, 11, 0x80FFFFFF);
+            footer.setGravity(Gravity.CENTER);
+            panel.addView(footer, new LinearLayout.LayoutParams(-1, dp(22)));
+        }
+        int position = Math.min(selectedPosition, apps.size() - 1);
+        for (int i = 0; i < apps.size(); i++) {
+            if (apps.get(i).activityInfo.packageName.equals(selectedPackage)) { position = i; break; }
+        }
+        if (pickerGrid != null) pickerGrid.setSelectedPosition(position);
+        else ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(position, selectedOffset);
+        final int target = position;
+        list.post(() -> {
+            if (catalog != list || !dialog.isShowing()) return;
+            RecyclerView.ViewHolder holder = list.findViewHolderForAdapterPosition(target);
+            if (holder != null) holder.itemView.requestFocus();
+        });
+    }
+
+    private void attachLibraryHighlight(RecyclerView list) {
         highlight = new View(activity);
         highlight.setBackground(surface(0x35FFFFFF,
                 activity.getResources().getDimension(R.dimen.glass_control_radius)));
@@ -559,23 +599,6 @@ final class AppLibraryDialog {
                 FocusBoundaryMotion.setBaseX(highlight, FocusBoundaryMotion.baseX(highlight) - dx);
             }
         });
-        panel.addView(shelf, new LinearLayout.LayoutParams(-1, 0, 1));
-        if (picker) {
-            TextView footer = pickerCaption(R.string.open_on_start_remote_hint, 11, 0x80FFFFFF);
-            footer.setGravity(Gravity.CENTER);
-            panel.addView(footer, new LinearLayout.LayoutParams(-1, dp(22)));
-        }
-        int position = Math.min(selectedPosition, apps.size() - 1);
-        for (int i = 0; i < apps.size(); i++) {
-            if (apps.get(i).activityInfo.packageName.equals(selectedPackage)) { position = i; break; }
-        }
-        ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(position, selectedOffset);
-        final int target = position;
-        list.post(() -> {
-            if (catalog != list || !dialog.isShowing()) return;
-            RecyclerView.ViewHolder holder = list.findViewHolderForAdapterPosition(target);
-            if (holder != null) holder.itemView.requestFocus();
-        });
     }
 
     private TextView pickerCaption(int resource, int size, int color) {
@@ -586,15 +609,18 @@ final class AppLibraryDialog {
         return caption;
     }
 
-    /** Fades the edges of the visible shelf, including the cards that extend into the padding. */
-    private static final class PickerShelfList extends RecyclerView {
-        PickerShelfList(Context context) { super(context); }
+    /** The Hebrew shelf mirrors independently of the application's layout direction. */
+    private final class PickerShelfList extends HorizontalGridView {
+        PickerShelfList() {
+            super(activity);
+            super.onRtlPropertiesChanged(getLayoutDirection());
+        }
 
-        @Override protected boolean isPaddingOffsetRequired() { return true; }
-        @Override protected int getLeftPaddingOffset() { return -getPaddingLeft(); }
-        @Override protected int getRightPaddingOffset() { return getPaddingRight(); }
-        @Override protected int getTopPaddingOffset() { return -getPaddingTop(); }
-        @Override protected int getBottomPaddingOffset() { return getPaddingBottom(); }
+        @Override public int getLayoutDirection() { return rtl ? View.LAYOUT_DIRECTION_RTL : View.LAYOUT_DIRECTION_LTR; }
+
+        @Override public void onRtlPropertiesChanged(int layoutDirection) {
+            super.onRtlPropertiesChanged(getLayoutDirection());
+        }
     }
 
     private void dismissActions() {
@@ -791,7 +817,9 @@ final class AppLibraryDialog {
         @NonNull @Override public Row onCreateViewHolder(@NonNull ViewGroup parent, int type) {
             boolean picker = pick != null;
             FrameLayout row = new FrameLayout(activity);
-            RecyclerView.LayoutParams params = new RecyclerView.LayoutParams(dp(picker ? 120 : 132), dp(picker ? 116 : 170));
+            // Let the layout manager convert these margins to its own layout params.
+            ViewGroup.MarginLayoutParams params = new ViewGroup.MarginLayoutParams(
+                    dp(picker ? 120 : 132), dp(picker ? 116 : 170));
             params.setMargins(dp(6), dp(2), dp(6), dp(2));
             row.setLayoutParams(params);
             row.setPadding(dp(10), dp(picker ? 10 : 12), dp(10), dp(10));
@@ -861,8 +889,10 @@ final class AppLibraryDialog {
                 QuickSettingsGlass.lift(v, focused, animations && !reducedMotion);
                 if (focused) {
                     selectedPackage = pkg;
-                    if (pick == null) updateHint(isOnHome(pkg));
-                    v.post(() -> { if (v.hasFocus() && catalog != null) highlight(v, true); });
+                    if (pick == null) {
+                        updateHint(isOnHome(pkg));
+                        v.post(() -> { if (v.hasFocus() && catalog != null) highlight(v, true); });
+                    }
                     int index = holder.getBindingAdapterPosition();
                     if (index != RecyclerView.NO_POSITION) selectedPosition = index;
                 }
