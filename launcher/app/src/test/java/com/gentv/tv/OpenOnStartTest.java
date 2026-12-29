@@ -10,6 +10,7 @@ import java.util.Map;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class OpenOnStartTest {
@@ -35,12 +36,22 @@ public class OpenOnStartTest {
 
     @Test public void pickerFallsBackToOffWhenTheSavedAppIsMissing() {
         OpenOnStartDialog.PickerItems missing =
-                new OpenOnStartDialog.PickerItems(Collections.emptyMap(), "removed");
+                new OpenOnStartDialog.PickerItems(Collections.singletonMap("enabled", "Enabled"), "removed");
         assertEquals(-1, missing.initialPosition);
-        assertFalse(missing.off.chosen);
+        assertNull(missing.currentLabel);
+        assertTrue(missing.off.chosen);
+        assertFalse(missing.apps.get(0).chosen);
         assertFalse(missing.atBoundary(-1, KeyEvent.KEYCODE_DPAD_UP, false));
         OpenOnStartDialog.PickerItems off = new OpenOnStartDialog.PickerItems(Collections.emptyMap(), "");
         assertTrue(off.off.chosen);
+    }
+
+    @Test public void startupSelectionStaysPendingUntilTheCatalogCanValidateIt() {
+        OpenOnStartDialog.PickerItems pending = new OpenOnStartDialog.PickerItems(null, "saved.app");
+        assertTrue(pending.pending);
+        assertFalse(pending.off.chosen);
+        assertNull(pending.currentLabel);
+        assertEquals(-1, pending.initialPosition);
     }
 
     private static final String SELF = "com.gentv.tv";

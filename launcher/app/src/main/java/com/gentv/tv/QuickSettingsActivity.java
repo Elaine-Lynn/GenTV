@@ -28,6 +28,7 @@ import androidx.dynamicanimation.animation.DynamicAnimation;
 import androidx.dynamicanimation.animation.SpringAnimation;
 import androidx.dynamicanimation.animation.SpringForce;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -52,7 +53,8 @@ public final class QuickSettingsActivity extends Activity {
 
     private MemoryCleanupView memoryAnimation;
     private DesktopGuardDialog desktopGuardDialog;
-    private Window desktopWindow;
+    private WeakReference<Window> desktopWindow = new WeakReference<>(null);
+    private DialogBackdrop panelBackdrop;
     private final DialogSlot<Dialog> infoDialog = new DialogSlot<>(Dialog::dismiss);
     /** The red dot on Software update while a newer GenTV is known (TvCloud.updateAvailable). */
     private View updateDot;
@@ -79,7 +81,9 @@ public final class QuickSettingsActivity extends Activity {
     protected void onCreate(Bundle state) {
         CompatApi.releaseOrientation(this);
         super.onCreate(state);
-        if (getIntent().getBooleanExtra(EXTRA_FROM_HOME, false)) desktopWindow = QuickSettingsGlass.homeWindow();
+        if (getIntent().getBooleanExtra(EXTRA_FROM_HOME, false)) {
+            desktopWindow = new WeakReference<>(QuickSettingsGlass.homeWindow());
+        }
         final Bundle restoredState = state != null ? state : getIntent().getBundleExtra(EXTRA_RESTORE_STATE);
         wallpaperSelection = BundledWallpapers.selected(this);
         awaitingPage = restoredState != null && restoredState.getBoolean("toolboxAwaitingPage", false);
@@ -102,7 +106,8 @@ public final class QuickSettingsActivity extends Activity {
         glassPanel.setFocusable(false);
         CompatApi.disableDefaultFocusHighlight(glassPanel);
         CompatApi.roundClip(glassPanel, getResources().getDimension(R.dimen.quick_settings_panel_radius));
-        QuickSettingsGlass.frost(glassPanel, R.dimen.quick_settings_panel_radius, desktopWindow, null);
+        panelBackdrop = QuickSettingsGlass.frost(glassPanel, R.dimen.quick_settings_panel_radius, desktopWindow(), null);
+        panelBackdrop.onClose(this::releasePanelCapture);
 
         if (getResources().getBoolean(R.bool.rtl_menu_bar)) {
             applyLeftEdgePosition(glassPanel);
@@ -846,13 +851,26 @@ public final class QuickSettingsActivity extends Activity {
 
     @Override protected void onDestroy() {
         DialogBackdrop.dismissFullscreen(this);
+        releasePanelCapture();
         infoDialog.close();
         if (memoryAnimation != null) memoryAnimation.dispose();
         if (isFinishing()) ToolboxBackdrop.visible(this, false);
         super.onDestroy();
     }
 
-    Window desktopWindow() { return desktopWindow; }
+    Window desktopWindow() {
+        Window window = desktopWindow.get();
+        if (DialogBackdrop.validDecor(window) != null) return window;
+        releasePanelCapture();
+        return null;
+    }
+
+    private void releasePanelCapture() {
+        desktopWindow.clear();
+        DialogBackdrop capture = panelBackdrop;
+        panelBackdrop = null;
+        if (capture != null) capture.close();
+    }
 
     @Override protected void onStop() {
         if (!awaitingPage) ToolboxBackdrop.visible(this, false);

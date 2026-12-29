@@ -99,31 +99,47 @@ final class DialogBlur {
     }
 
     static void blur(int[] pixels, int width, int height, int radius) {
-        // Each channel's maximum weighted sum must fit in its 16-bit lane.
-        if (radius < 0 || radius > 15) throw new IllegalArgumentException("StackBlur radius must be 0–15");
-        // Use premultiplied channels so transparent pixels in a translucent host cannot darken the sample.
-        long[] input = new long[pixels.length];
-        long[] scratch = new long[pixels.length];
-        for (int i = 0; i < pixels.length; i++) {
-            int pixel = pixels[i];
-            int a = pixel >>> 24;
-            long r = ((pixel >>> 16) & 255) * a / 255;
-            long g = ((pixel >>> 8) & 255) * a / 255;
-            long b = (pixel & 255) * a / 255;
-            input[i] = ((long) a << 48) | (r << 32) | (g << 16) | b;
+        new Workspace().blur(pixels, width, height, radius);
+    }
+
+    /** One instance per filtering thread. Grows only when a larger thumbnail arrives. */
+    static final class Workspace {
+        private int[] pixels = new int[0];
+        private long[] input = new long[0], scratch = new long[0];
+
+        int[] pixels(int count) {
+            if (pixels.length < count) pixels = new int[count];
+            return pixels;
         }
-        pass(input, scratch, width, height, 1, width, radius);
-        pass(scratch, input, height, width, width, 1, radius);
-        for (int i = 0; i < pixels.length; i++) {
-            long pixel = input[i];
-            int a = (int) (pixel >>> 48);
-            if (a == 0) {
-                pixels[i] = 0;
-            } else {
-                int r = (int) ((pixel >>> 32) & 255) * 255 / a;
-                int g = (int) ((pixel >>> 16) & 255) * 255 / a;
-                int b = (int) (pixel & 255) * 255 / a;
-                pixels[i] = (a << 24) | (r << 16) | (g << 8) | b;
+
+        void blur(int[] pixels, int width, int height, int radius) {
+            // Each channel's maximum weighted sum must fit in its 16-bit lane.
+            if (radius < 0 || radius > 15) throw new IllegalArgumentException("StackBlur radius must be 0–15");
+            // Use premultiplied channels so transparent pixels in a translucent host cannot darken the sample.
+            int count = width * height;
+            if (input.length < count) input = new long[count];
+            if (scratch.length < count) scratch = new long[count];
+            for (int i = 0; i < count; i++) {
+                int pixel = pixels[i];
+                int a = pixel >>> 24;
+                long r = ((pixel >>> 16) & 255) * a / 255;
+                long g = ((pixel >>> 8) & 255) * a / 255;
+                long b = (pixel & 255) * a / 255;
+                input[i] = ((long) a << 48) | (r << 32) | (g << 16) | b;
+            }
+            pass(input, scratch, width, height, 1, width, radius);
+            pass(scratch, input, height, width, width, 1, radius);
+            for (int i = 0; i < count; i++) {
+                long pixel = input[i];
+                int a = (int) (pixel >>> 48);
+                if (a == 0) {
+                    pixels[i] = 0;
+                } else {
+                    int r = (int) ((pixel >>> 32) & 255) * 255 / a;
+                    int g = (int) ((pixel >>> 16) & 255) * 255 / a;
+                    int b = (int) (pixel & 255) * 255 / a;
+                    pixels[i] = (a << 24) | (r << 16) | (g << 8) | b;
+                }
             }
         }
     }

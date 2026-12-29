@@ -28,6 +28,8 @@ final class DesktopStore {
     private static final String[] LEGACY = {"order.txt", "library_apps.txt", "library_home_removed.txt"};
     private static File cachedDir;
     private static JSONObject cached;
+    private static volatile Effects effects;
+    private static Boolean limitedDevice;
     private static boolean editing;
     private static Runnable listener;
     static void listen(Runnable next) { listener = next; }
@@ -75,8 +77,14 @@ final class DesktopStore {
         }
         if (!state.has("pinnedSources")) state.put("pinnedSources", new JSONArray());
         for (String key : new String[]{"sourceNames", "sourceDevices", "sourceTargets", "folders", "images"}) if (!state.has(key)) state.put(key, new JSONObject());
-        cachedDir = dir; cached = copy(state);
+        cache(dir, state);
         return state;
+    }
+
+    private static void cache(File dir, JSONObject state) throws Exception {
+        cached = copy(state);
+        cachedDir = dir;
+        effects = new Effects(dir, state.getInt("revision"), state.getString("effects"));
     }
 
     private static JSONObject copy(JSONObject value) throws Exception { return new JSONObject(value.toString()); }
@@ -93,7 +101,7 @@ final class DesktopStore {
             out.write(next.toString().getBytes(Charset.forName("UTF-8")));
             file.finishWrite(out);
         } catch (Exception e) { if (out != null) file.failWrite(out); throw e; }
-        cachedDir = dir; cached = copy(next);
+        cache(dir, next);
     }
 
     private static boolean sameValue(Object before, Object next) {
@@ -472,19 +480,57 @@ final class DesktopStore {
             return false;
         } catch (Exception e) { return false; }
     }
-    static synchronized int revision(Context ctx) {
-        try { return view(ctx.getFilesDir()).getInt("revision"); } catch (Exception e) { return -1; }
+    static int revision(Context ctx) { return effects(ctx.getFilesDir()).revision; }
+    static final class Effects {
+        final File directory;
+        final int revision;
+        final String mode;
+
+        Effects(File directory, int revision, String mode) {
+            this.directory = directory;
+            this.revision = revision;
+            this.mode = mode;
+        }
+
+        boolean reduced(boolean fallback, boolean limitedDevice) {
+            if ("full".equals(mode)) return false;
+            if ("smooth".equals(mode)) return true;
+            return fallback || limitedDevice;
+        }
     }
-    static boolean reduced(Context ctx, boolean fallback) {
+
+    /** One volatile read after desktop state is loaded. The revision and mode are published together. */
+    static Effects currentEffects() { return effects; }
+
+    static Effects effects(File directory) {
+        Effects current = effects;
+        if (current != null && directory.equals(current.directory)) return current;
         try {
-            String mode = load(ctx.getFilesDir()).getString("effects");
-            if (mode.equals("full")) return false;
-            if (mode.equals("smooth")) return true;
-            android.app.ActivityManager am = (android.app.ActivityManager)ctx.getSystemService(Context.ACTIVITY_SERVICE);
-            android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
-            am.getMemoryInfo(info);
-            return fallback || CompatApi.lowRam(am) || info.totalMem < 1800L*1024*1024 || Runtime.getRuntime().availableProcessors() <= 2;
-        } catch (Exception e) { return fallback; }
+            load(directory);
+            current = effects;
+            if (current != null && directory.equals(current.directory)) return current;
+        } catch (Exception ignored) { }
+        return new Effects(directory, -1, "unavailable");
+    }
+
+    static synchronized boolean limitedDevice(Context ctx) {
+        if (limitedDevice == null) {
+            boolean limited = false;
+            try {
+                android.app.ActivityManager am = (android.app.ActivityManager) ctx.getSystemService(Context.ACTIVITY_SERVICE);
+                android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
+                am.getMemoryInfo(info);
+                limited = CompatApi.lowRam(am) || info.totalMem < 1800L * 1024 * 1024
+                        || Runtime.getRuntime().availableProcessors() <= 2;
+            } catch (RuntimeException ignored) { }
+            limitedDevice = limited;
+        }
+        return limitedDevice;
+    }
+
+    static boolean reduced(Context ctx, boolean fallback) {
+        Effects current = effects(ctx.getFilesDir());
+        return current.reduced(fallback, current.revision >= 0 && limitedDevice(ctx));
     }
     private static Set<String> strings(JSONArray a) throws Exception {
         Set<String> result = new java.util.LinkedHashSet<>();

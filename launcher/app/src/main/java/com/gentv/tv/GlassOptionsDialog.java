@@ -57,76 +57,115 @@ final class GlassOptionsDialog {
 
     private static Dialog build(Activity host, CharSequence title, String[] choices, int checked,
                                 boolean radio, int destructive, Pick selected) {
-        TvDialog dialog = new TvDialog(host);
-        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
-        LinearLayout card = new LinearLayout(host);
-        card.setOrientation(LinearLayout.VERTICAL);
-        int panelInset = dp(host, 22);
-        card.setPadding(panelInset, panelInset, panelInset, dp(host, 18));
-        card.setClipChildren(false);
-        card.setClipToPadding(false);
-        TextView heading = new TextView(host);
-        heading.setText(title);
-        heading.setTextSize(TITLE_SP);
-        heading.setTextColor(QuickSettingsGlass.WHITE);
-        heading.setTypeface(UiFont.get(host, R.string.font_medium));
-        card.addView(heading, new LinearLayout.LayoutParams(-1, -2));
-        VerticalGridView list = new FocusVerticalGrid(host);
-        list.setNumColumns(1);
-        int inset = dp(host, LIST_INSET_DP);
-        list.setPadding(inset, inset, inset, inset);
-        int gap = dp(host, ROW_GAP_DP);
-        list.setVerticalSpacing(gap);
-        list.setItemAnimator(null);
-        boolean motion = QuickSettingsGlass.motion(host);
-        int width = Math.min(dp(host, WIDTH_DP), host.getResources().getDisplayMetrics().widthPixels - dp(host, 48));
-        int available = Math.max(dp(host, 60), host.getResources().getDisplayMetrics().heightPixels - dp(host, 170));
-        int cap = Math.min(available, dp(host, MAX_LIST_HEIGHT_DP));
-        int height = 0;
-        if (choices.length > 0) {
-            // A translated label can wrap. Measure with the same padding and mark as the visible rows.
-            Holder sample = new Holder(host, radio, false, false);
-            int rowWidth = View.MeasureSpec.makeMeasureSpec(Math.max(1, width - 2 * (panelInset + inset)),
+        Options options = new Options(host, title, radio, destructive, selected);
+        options.update(choices, checked, checked);
+        return options.dialog;
+    }
+
+    /** The app catalog can fill the same list after the dialog has opened. */
+    static final class Options {
+        final TvDialog dialog;
+        private final Activity host;
+        private final VerticalGridView list;
+        private final RecyclerView.Adapter<Holder> adapter;
+        private final int inset, gap, cap, rowWidth;
+        private final boolean radio;
+        private String[] choices = new String[0];
+        private int checked = NONE;
+
+        Options(Activity host, CharSequence title, Pick selected) {
+            this(host, title, true, NONE, selected);
+        }
+
+        private Options(Activity host, CharSequence title, boolean radio, int destructive, Pick selected) {
+            this.host = host;
+            this.radio = radio;
+            dialog = new TvDialog(host);
+            dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+            LinearLayout card = new LinearLayout(host);
+            card.setOrientation(LinearLayout.VERTICAL);
+            int panelInset = dp(host, 22);
+            card.setPadding(panelInset, panelInset, panelInset, dp(host, 18));
+            card.setClipChildren(false);
+            card.setClipToPadding(false);
+            TextView heading = new TextView(host);
+            heading.setText(title);
+            heading.setTextSize(TITLE_SP);
+            heading.setTextColor(QuickSettingsGlass.WHITE);
+            heading.setTypeface(UiFont.get(host, R.string.font_medium));
+            card.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+            list = new FocusVerticalGrid(host);
+            list.setNumColumns(1);
+            inset = dp(host, LIST_INSET_DP);
+            list.setPadding(inset, inset, inset, inset);
+            gap = dp(host, ROW_GAP_DP);
+            list.setVerticalSpacing(gap);
+            list.setItemAnimator(null);
+            boolean motion = QuickSettingsGlass.motion(host);
+            int width = Math.min(dp(host, WIDTH_DP), host.getResources().getDisplayMetrics().widthPixels - dp(host, 48));
+            int available = Math.max(dp(host, 60), host.getResources().getDisplayMetrics().heightPixels - dp(host, 170));
+            cap = Math.min(available, dp(host, MAX_LIST_HEIGHT_DP));
+            rowWidth = View.MeasureSpec.makeMeasureSpec(Math.max(1, width - 2 * (panelInset + inset)),
                     View.MeasureSpec.EXACTLY);
-            height = listHeight(choices.length, inset, gap, cap, index -> {
-                sample.label.setText(choices[index]);
-                sample.row.measure(rowWidth, View.MeasureSpec.UNSPECIFIED);
-                return sample.row.getMeasuredHeight();
+            card.addView(list, new LinearLayout.LayoutParams(-1, 0));
+            adapter = new RecyclerView.Adapter<Holder>() {
+                @NonNull @Override public Holder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
+                    Holder holder = new Holder(host, radio, type == 1, motion);
+                    holder.row.setOnClickListener(v -> {
+                        int position = holder.getBindingAdapterPosition();
+                        if (position == RecyclerView.NO_POSITION) return;
+                        dialog.dismiss();
+                        selected.select(position);
+                    });
+                    return holder;
+                }
+
+                @Override public int getItemViewType(int position) { return position == destructive ? 1 : 0; }
+
+                @Override public void onBindViewHolder(@NonNull Holder holder, int position) {
+                    holder.label.setText(choices[position]);
+                    holder.row.setContentDescription(choices[position]);
+                    holder.row.setSelected(position == checked);
+                    if (holder.mark != null) holder.mark.setOn(position == checked);
+                }
+
+                @Override public int getItemCount() { return choices.length; }
+            };
+            list.setAdapter(adapter);
+            dialog.setGlassContent(card);
+            DialogMotion.configure(dialog, width, -2, .58f);
+            dialog.setOnShowListener(ignored -> {
+                if (choices.length > 0) list.requestFocus();
             });
         }
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, height);
-        if (choices.length > 0) params.topMargin = dp(host, LIST_TOP_DP);
-        card.addView(list, params);
-        list.setAdapter(new RecyclerView.Adapter<Holder>() {
-            @NonNull @Override public Holder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
-                return new Holder(host, radio, type == 1, motion);
-            }
 
-            @Override public int getItemViewType(int position) { return position == destructive ? 1 : 0; }
+        int selectedPosition() { return list.getSelectedPosition(); }
 
-            @Override public void onBindViewHolder(@NonNull Holder holder, int position) {
-                holder.label.setText(choices[position]);
-                holder.row.setContentDescription(choices[position]);
-                holder.row.setSelected(position == checked);
-                if (holder.mark != null) holder.mark.setOn(position == checked);
-                holder.row.setOnClickListener(v -> {
-                    dialog.dismiss();
-                    selected.select(position);
+        void update(String[] nextChoices, int nextChecked, int focused) {
+            choices = nextChoices;
+            checked = nextChecked;
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) list.getLayoutParams();
+            if (choices.length > 0) {
+                // A translated label can wrap. Measure with the same padding and mark as the visible rows.
+                Holder sample = new Holder(host, radio, false, false);
+                params.height = listHeight(choices.length, inset, gap, cap, index -> {
+                    sample.label.setText(choices[index]);
+                    sample.row.measure(rowWidth, View.MeasureSpec.UNSPECIFIED);
+                    return sample.row.getMeasuredHeight();
                 });
+                params.topMargin = dp(host, LIST_TOP_DP);
+            } else {
+                params.height = 0;
+                params.topMargin = 0;
             }
-
-            @Override public int getItemCount() { return choices.length; }
-        });
-        dialog.setGlassContent(card);
-        DialogMotion.configure(dialog, width, -2, .58f);
-        dialog.setOnShowListener(ignored -> {
-            int initial = initialPosition(checked, choices.length);
+            list.setLayoutParams(params);
+            adapter.notifyDataSetChanged();
+            int initial = initialPosition(focused, choices.length);
             if (initial != NONE) {
                 list.setSelectedPosition(initial);
-                list.requestFocus();
+                if (dialog.isShowing()) list.requestFocus();
             }
-        });
-        return dialog;
+        }
     }
 
     private static final class Holder extends RecyclerView.ViewHolder {

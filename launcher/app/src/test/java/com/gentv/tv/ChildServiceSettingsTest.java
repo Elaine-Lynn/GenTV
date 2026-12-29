@@ -21,7 +21,7 @@ public class ChildServiceSettingsTest {
                 +"delete:enabled_accessibility_services) services=null;; delete:accessibility_enabled) global=null;; esac; }; "
                 +action+"; printf 'STATE:%s|%s' \"$services\" \"$global\"";
         Process process=new ProcessBuilder("sh","-c",fixture).redirectErrorStream(true).start();
-        String result=new String(process.getInputStream().readAllBytes(),StandardCharsets.UTF_8);
+        String result=new String(TestSupport.readFully(process.getInputStream()),StandardCharsets.UTF_8);
         assertEquals(0,process.waitFor());return result;
     }
     @Test public void guardedEnableAndExactRollbackPreserveOtherServices() throws Exception {

@@ -240,6 +240,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
     /** Packages drawn from their icon when no valid TV banner is available (config.xml icon_tiles). */
     private final Set<String> iconTiles;
     private final List<Entry> items = new ArrayList<>();
+    private final Set<String> homePackages = new HashSet<>();
     /** Packages that got an app tile in the last reload(), folder members included (AppIconMirror). */
     private final Set<String> tilePackages = new HashSet<>();
 
@@ -569,7 +570,9 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                     null, null, null, 0));
         }
         items.clear();
+        homePackages.clear();
         items.addAll(fresh);
+        for (Entry entry : fresh) homePackages.add(entry.pkg);
         notifyDataSetChanged();
     }
 
@@ -644,6 +647,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
         DesktopExtras.clearImages();
         folderMembers.clear();visibleFolderPackages.clear();
         items.clear();
+        homePackages.clear();
         notifyDataSetChanged();
     }
 
@@ -956,8 +960,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
 
     boolean containsPackage(String pkg) {
         if(visibleFolderPackages.contains(pkg))return true;
-        for (Entry entry : items) if (entry.pkg.equals(pkg)) return true;
-        return false;
+        return homePackages.contains(pkg);
     }
 
     @Override
@@ -1396,7 +1399,7 @@ public class AppAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
                     DecelerateInterpolator easeOut = new DecelerateInterpolator(1.5f);
                     animateLift(lift, duration, easeOut);
                     CompatApi.translationZ(view.animate().scaleX(scale).scaleY(scale), elevation)
-                            .setDuration(duration).setInterpolator(easeOut).withLayer().start();
+                            .setDuration(duration).setInterpolator(easeOut).start();
                     if (advancedEffects) {
                         float bannerScale = focused ? Motion.BANNER_SCALE : 1f;
                         banner.animate().scaleX(bannerScale).scaleY(bannerScale)

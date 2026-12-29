@@ -1,21 +1,23 @@
 package com.gentv.tv;
 
+import java.util.Arrays;
+import java.util.Collections;
 import android.os.OperationCanceledException;
 
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import java.io.BufferedInputStream;
+import java.io.ByteArrayInputStream;
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.ByteArrayInputStream;
-import java.io.BufferedInputStream;
-import java.io.InputStream;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.ByteBuffer;
-import java.nio.file.Files;
+import java.io.InputStream;
 import java.net.SocketTimeoutException;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CountDownLatch;
@@ -135,7 +137,7 @@ public class UserWallpaperTest {
         byte[] data = {'B', 'M', 1, 2, 3};
         try (BufferedInputStream input = buffered(data)) {
             assertEquals("image/bmp", UserWallpaper.pickedMime(input, "wallpaper.BMP", "application/octet-stream"));
-            assertArrayEquals(data, input.readAllBytes());
+            assertArrayEquals(data, TestSupport.readFully(input));
         }
     }
 
@@ -201,7 +203,7 @@ public class UserWallpaperTest {
             @Override public String mime(int track) { return "audio/mp4a-latm"; }
             @Override public boolean hasSample(int track) { fail("Audio track was selected"); return false; }
         }));
-        assertEquals(List.of(UserWallpaper.VIDEO_ID), UserWallpaper.ids(temporary.getRoot()));
+        assertEquals(Collections.singletonList(UserWallpaper.VIDEO_ID), UserWallpaper.ids(temporary.getRoot()));
         assertArrayEquals(new byte[]{1}, Files.readAllBytes(original.toPath()));
     }
 
@@ -247,7 +249,7 @@ public class UserWallpaperTest {
         byte[] complete = boxes.putInt(8).putInt(0x736b6970).putInt(8).putInt(0x77696465).put(type).array();
         try (BufferedInputStream input = buffered(complete)) {
             assertEquals("video/mp4", UserWallpaper.pickedMime(input, "document", null));
-            assertArrayEquals(complete, input.readAllBytes());
+            assertArrayEquals(complete, TestSupport.readFully(input));
         }
         File file = temporary.newFile("padded.mp4");
         Files.write(file.toPath(), complete);
@@ -270,7 +272,7 @@ public class UserWallpaperTest {
                             @Override public boolean hasSample(int track) { return track == 1; }
                         }), () -> { }, new UserWallpaper.TempOutput());
         String id = staged.commit(() -> { });
-        assertEquals(List.of(id), UserWallpaper.ids(temporary.getRoot()));
+        assertEquals(Collections.singletonList(id), UserWallpaper.ids(temporary.getRoot()));
     }
 
     @Test public void localVideoCommitsBeforeIndependentCoverAndKeepsPlaceholderOnTimeout() throws Exception {

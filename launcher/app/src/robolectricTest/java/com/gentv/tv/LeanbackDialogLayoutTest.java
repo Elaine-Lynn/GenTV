@@ -11,6 +11,8 @@ import android.app.Dialog;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.pm.PackageManager;
+import android.net.Uri;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.View;
@@ -36,7 +38,9 @@ import org.robolectric.util.ReflectionHelpers;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
 @RunWith(RobolectricTestRunner.class)
@@ -48,6 +52,7 @@ public class LeanbackDialogLayoutTest {
     @Before public void setUp() {
         host = Robolectric.buildActivity(Activity.class).setup();
         activity = host.get();
+        ReflectionHelpers.setStaticField(LaunchableAppCatalog.class, "instance", null);
     }
 
     @After public void tearDown() {
@@ -82,7 +87,7 @@ public class LeanbackDialogLayoutTest {
             assertEquals(585, sheet.getWidth());
             assertEquals("✓", stepNode(sheet, 1));
             assertEquals("2", stepNode(sheet, 2));
-            assertEquals("3", stepNode(sheet, 3));
+            assertEquals("✓", stepNode(sheet, 3));
             ViewGroup profileRail = (ViewGroup) ((ViewGroup) sheet.column.getChildAt(1)).getChildAt(0);
             assertTrue(profileRail.getChildAt(1).getHeight() > 0);
 
@@ -99,7 +104,7 @@ public class LeanbackDialogLayoutTest {
             ReflectionHelpers.setStaticField(InputKeyService.class, "running", new InputKeyService());
             HomeKeyService.keyServiceConnectionChanged();
             assertEquals("✓", stepNode(sheet, 2));
-            assertEquals("3", stepNode(sheet, 3));
+            assertEquals("✓", stepNode(sheet, 3));
             View add = secondRule.focusSearch(View.FOCUS_DOWN);
             List<View> enabledRows = new ArrayList<>(rows);
             enabledRows.add(add);
@@ -116,10 +121,23 @@ public class LeanbackDialogLayoutTest {
             HomeKeyService.keyServiceConnectionChanged();
             assertEquals("2", stepNode(sheet, 2));
             assertEquals(rows, sheet.getFocusables(View.FOCUS_DOWN));
+
+            ReflectionHelpers.setStaticField(InputKeyService.class, "running", new InputKeyService());
+            HomeKeyService.keyServiceConnectionChanged();
+            assertTrue(RemoteKeyMappings.save(activity, Collections.emptyList()));
+            ReflectionHelpers.callInstanceMethod(mapping, "render");
+            assertEquals("3", stepNode(sheet, 3));
         } finally {
             ReflectionHelpers.setStaticField(InputKeyService.class, "running", null);
             mapping.dismiss();
         }
+    }
+
+    private void drainAppCatalog() throws Exception {
+        shadowOf(Looper.getMainLooper()).idle();
+        ExecutorService worker = ReflectionHelpers.getField(LaunchableAppCatalog.get(activity), "worker");
+        worker.submit(() -> { }).get(5, TimeUnit.SECONDS);
+        shadowOf(Looper.getMainLooper()).idle();
     }
 
     private static String stepNode(CompactSettingsSheet sheet, int step) {
@@ -129,7 +147,7 @@ public class LeanbackDialogLayoutTest {
     }
 
     @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    public void startupPickerLaysOutTenAppsInTwoColumnsWithLeanbackParams() {
+    public void startupPickerLaysOutTenAppsInTwoColumnsWithLeanbackParams() throws Exception {
         ShadowPackageManager packages = shadowOf(activity.getPackageManager());
         IntentFilter launch = new IntentFilter(Intent.ACTION_MAIN);
         launch.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
@@ -144,6 +162,9 @@ public class LeanbackDialogLayoutTest {
             dialog.show();
             VerticalGridView grid = findGrid(measureDecor(dialog));
             assertNotNull(grid);
+            assertEquals(0, grid.getAdapter().getItemCount());
+            drainAppCatalog();
+            measureDecor(dialog);
             assertEquals(12, grid.getAdapter().getItemCount());
             RecyclerView.LayoutManager layout = grid.getLayoutManager();
             Class<?> leanbackParams = layout.generateDefaultLayoutParams().getClass();
@@ -167,6 +188,46 @@ public class LeanbackDialogLayoutTest {
             assertTrue(second.requestFocusFromTouch());
             assertTrue(grid.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)));
             assertTrue(home.isFocused());
+        } finally {
+            dialog.dismiss();
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void disablingTheSelectedStartupAppRefreshesTheOpenPickerAndMovesFocusHome() throws Exception {
+        String packageName = "com.example.startup";
+        ComponentName player = new ComponentName(packageName, packageName + ".Player");
+        PackageManager pm = activity.getPackageManager();
+        ShadowPackageManager packages = shadowOf(pm);
+        IntentFilter launch = new IntentFilter(Intent.ACTION_MAIN);
+        launch.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+        packages.addActivityIfNotPresent(player);
+        packages.addIntentFilterForActivity(player, launch);
+        activity.getSharedPreferences(com.gentv.tv.Config.SETTINGS_NAME, Activity.MODE_PRIVATE)
+                .edit().putString(OpenOnStart.KEY, packageName).apply();
+
+        Dialog dialog = OpenOnStartDialog.create(activity);
+        try {
+            dialog.show();
+            VerticalGridView list = findGrid(measureDecor(dialog));
+            drainAppCatalog();
+            measureDecor(dialog);
+            assertNotNull(LaunchableAppCatalog.get(activity).cached(activity));
+            assertTrue(LaunchableAppCatalog.get(activity).cached(activity).containsKey(packageName));
+            assertEquals(1, list.getAdapter().getItemCount());
+            assertTrue(list.hasFocus());
+            pm.setComponentEnabledSetting(player, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
+            activity.sendBroadcast(new Intent(Intent.ACTION_PACKAGE_CHANGED, Uri.fromParts("package", packageName, null)));
+            drainAppCatalog();
+
+            LinearLayout panel = (LinearLayout) list.getParent();
+            LinearLayout home = (LinearLayout) panel.getChildAt(1);
+            assertEquals(0, list.getAdapter().getItemCount());
+            assertTrue(home.isFocused());
+            assertEquals(View.VISIBLE, home.getChildAt(2).getVisibility());
+            ArrayList<View> status = new ArrayList<>();
+            panel.getChildAt(0).findViewsWithText(status, activity.getText(R.string.open_on_start_off_row), View.FIND_VIEWS_WITH_TEXT);
+            assertEquals(1, status.size());
         } finally {
             dialog.dismiss();
         }

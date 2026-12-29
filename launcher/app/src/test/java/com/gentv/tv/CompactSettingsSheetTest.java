@@ -38,10 +38,12 @@ public class CompactSettingsSheetTest {
         assertEquals(CompactSettingsSheet.StepState.COMPLETE, KeyMappingDialog.profileStepState(true));
         assertEquals(CompactSettingsSheet.StepState.CURRENT, KeyMappingDialog.serviceStepState(false));
         assertEquals(CompactSettingsSheet.StepState.COMPLETE, KeyMappingDialog.serviceStepState(true));
-        assertEquals(CompactSettingsSheet.StepState.PENDING, KeyMappingDialog.mappingStepState(false, false));
-        assertEquals(CompactSettingsSheet.StepState.PENDING, KeyMappingDialog.mappingStepState(true, false));
-        assertEquals(CompactSettingsSheet.StepState.PENDING, KeyMappingDialog.mappingStepState(false, true));
-        assertEquals(CompactSettingsSheet.StepState.CURRENT, KeyMappingDialog.mappingStepState(true, true));
+        assertEquals(CompactSettingsSheet.StepState.PENDING, KeyMappingDialog.mappingStepState(false, false, 0));
+        assertEquals(CompactSettingsSheet.StepState.PENDING, KeyMappingDialog.mappingStepState(true, false, 0));
+        assertEquals(CompactSettingsSheet.StepState.PENDING, KeyMappingDialog.mappingStepState(false, true, 0));
+        assertEquals(CompactSettingsSheet.StepState.COMPLETE, KeyMappingDialog.mappingStepState(true, true, 1));
+        assertEquals(CompactSettingsSheet.StepState.COMPLETE, KeyMappingDialog.mappingStepState(true, false, 2));
+        assertEquals(CompactSettingsSheet.StepState.CURRENT, KeyMappingDialog.mappingStepState(true, true, 0));
     }
 
     @Test public void mappingTimelineFollowsTheSingleColumnAndSkipsDisabledAdd() throws Exception {
@@ -51,7 +53,7 @@ public class CompactSettingsSheetTest {
                 "serviceStep.add(globalSettingsKey", "sheet.addStep(3, R.string.key_mapping_rules",
                 "mappingStep.add(mappings", "mappingStep.add(add");
         inOrder(dialog, "boolean connected = keysConnected()", "serviceStep.setState(serviceStepState(connected))",
-                "mappingStep.setState(mappingStepState(hasModelProfile, connected))", "add.setEnabled(connected)",
+                "mappingStep.setState(mappingStepState(hasModelProfile, connected, mappingCount))", "add.setEnabled(connected)",
                 "add.setFocusable(connected)", "linkRows()");
         inOrder(dialog, "rows.add(modelChoice.row)", "rows.add(serviceButton.row)", "rows.add(globalSettingsKey)",
                 "rows.add(mappings.getChildAt(i))", "if (add.isEnabled()) rows.add(add)", "setNextFocusUpId", "setNextFocusDownId");

@@ -45,6 +45,8 @@ import org.robolectric.annotation.Implementation;
 import org.robolectric.annotation.Implements;
 import org.robolectric.annotation.LooperMode;
 
+import java.lang.ref.WeakReference;
+import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -74,7 +76,7 @@ public class FullscreenDialogTest {
 
     @Test public void folderToManageCanDrawImmediatelyWithTheSameRecentFrame() throws Exception {
         Opening folder = open(activity);
-        assertTrue(folder.drawDeferred());
+        assertFalse(folder.drawDeferred());
         WindowCopy.finish(PixelCopy.SUCCESS);
         drainFilter();
         DialogBackdrop.Frame first = folder.frame();
@@ -89,37 +91,54 @@ public class FullscreenDialogTest {
 
         manage.dialog.dismiss();
         shadowOf(Looper.getMainLooper()).idleFor(1, TimeUnit.SECONDS);
-        assertTrue(open(activity).drawDeferred());
+        assertFalse(open(activity).drawDeferred());
         assertEquals(2, WindowCopy.requests);
     }
 
-    @Test public void timedOutOpeningShowsItsScrimThenAppliesAndCachesTheLateFrame() throws Exception {
-        Opening dialog = open(activity);
-        assertTrue(dialog.drawDeferred());
-        reachFirstFrameTimeout();
-        assertTrue(dialog.dialog.isShowing());
-        assertFalse(dialog.drawDeferred());
-        assertNull(dialog.frame());
+    @Test public void android9DrawsScrimImmediatelyThenAppliesAndCachesALateFrame() throws Exception {
+        int sdk = Build.VERSION.SDK_INT;
+        setStaticField(Build.VERSION.class, "SDK_INT", 28);
+        try {
+            Opening dialog = open(activity);
+            assertTrue(dialog.dialog.isShowing());
+            assertFalse(dialog.drawDeferred());
+            assertNull(dialog.frame());
+            assertEquals(FullscreenBackdrop.SCRIM, dialog.drawScrim());
+            shadowOf(Looper.getMainLooper()).idleFor(100, TimeUnit.MILLISECONDS);
 
-        shadowOf(Looper.getMainLooper()).idleFor(75, TimeUnit.MILLISECONDS);
-        Bitmap late = WindowCopy.bitmap;
-        WindowCopy.finish(PixelCopy.SUCCESS);
-        drainFilter();
-        DialogBackdrop.Frame frame = dialog.frame();
-        assertNotNull(frame);
-        assertSame(late, frame.bitmap);
-        assertFalse(late.isRecycled());
-        assertFalse(dialog.drawDeferred());
+            Bitmap late = WindowCopy.bitmap;
+            WindowCopy.finish(PixelCopy.SUCCESS);
+            drainFilter();
+            DialogBackdrop.Frame frame = dialog.frame();
+            assertNotNull(frame);
+            assertSame(late, frame.bitmap);
+            assertFalse(late.isRecycled());
+            assertNotNull(getField(dialog.layer, "fade"));
 
-        dialog.dialog.dismiss();
-        Opening next = open(activity);
-        assertEquals(1, WindowCopy.requests);
-        assertSame(frame, next.frame());
+            dialog.dialog.dismiss();
+            Opening next = open(activity);
+            assertEquals(1, WindowCopy.requests);
+            assertSame(frame, next.frame());
+            assertNull(getField(next.layer, "fade"));
+        } finally {
+            setStaticField(Build.VERSION.class, "SDK_INT", sdk);
+        }
     }
 
-    @Test public void dismissAfterTimeoutDiscardsTheFrameQueuedByTheFilter() throws Exception {
+    @Test public void overlappingDialogsShareACaptureEvenWhenTheFirstCloses() throws Exception {
+        Opening first = open(activity);
+        Opening second = open(activity);
+        assertEquals(1, WindowCopy.requests);
+        first.dialog.dismiss();
+        WindowCopy.finish(PixelCopy.SUCCESS);
+        drainFilter();
+        assertNull(first.frame());
+        assertNotNull(second.frame());
+        assertFalse(second.frame().bitmap.isRecycled());
+    }
+
+    @Test public void dismissDiscardsTheFrameQueuedByTheFilter() throws Exception {
         Opening dialog = open(activity);
-        reachFirstFrameTimeout();
         Bitmap late = WindowCopy.bitmap;
         WindowCopy.finish(PixelCopy.SUCCESS);
         awaitFilterWorker();
@@ -160,7 +179,6 @@ public class FullscreenDialogTest {
 
     @Test public void hostCleanupDismissesTheDialogAndInvalidatesThePendingCapture() {
         Opening pending = open(activity);
-        reachFirstFrameTimeout();
         Bitmap late = WindowCopy.bitmap;
         DialogBackdrop.dismissFullscreen(activity);
         assertFalse(pending.dialog.isShowing());
@@ -168,7 +186,7 @@ public class FullscreenDialogTest {
         assertTrue(late.isRecycled());
         assertNull(pending.frame());
 
-        assertTrue(open(activity).drawDeferred());
+        assertFalse(open(activity).drawDeferred());
         assertEquals(2, WindowCopy.requests);
     }
 
@@ -180,7 +198,7 @@ public class FullscreenDialogTest {
         DialogBackdrop.dismissFullscreen(activity);
         assertNull(first.frame());
 
-        assertTrue(open(activity).drawDeferred());
+        assertFalse(open(activity).drawDeferred());
         assertEquals(2, WindowCopy.requests);
     }
 
@@ -188,17 +206,15 @@ public class FullscreenDialogTest {
     public void compactDialogsCaptureControlCenterOverHomeAndReleaseOnClose() throws Exception {
         try (ActivityController<QuickSettingsActivity> control = openControlCenter()) {
             QuickSettingsActivity center = control.get();
-            setField(center, "desktopWindow", activity.getWindow());
+            setField(center, "desktopWindow", new WeakReference<>(activity.getWindow()));
             for (String entry : new String[]{"desktopGuard", "keyMapping"}) {
                 Opening dialog = openCompact(center, entry);
-                assertTrue(dialog.drawDeferred());
+                assertFalse(dialog.drawDeferred());
                 assertSame(center.getWindow(), WindowCopy.source);
                 Bitmap panel = WindowCopy.bitmap;
                 assertEquals(160, panel.getWidth());
                 assertEquals(90, panel.getHeight());
                 panel.eraseColor(0x80FF0000);
-                reachFirstFrameTimeout();
-                assertFalse(dialog.drawDeferred());
                 WindowCopy.finish(PixelCopy.SUCCESS);
                 assertSame(activity.getWindow(), WindowCopy.source);
                 WindowCopy.bitmap.eraseColor(Color.BLUE);
@@ -213,6 +229,7 @@ public class FullscreenDialogTest {
                 assertFalse(dialog.dialog.isShowing());
                 assertNull(dialog.layer.getWindowToken());
                 assertNull(dialog.frame());
+                DialogBackdrop.dismissFullscreen(center);
             }
             assertEquals(4, WindowCopy.requests);
         }
@@ -245,12 +262,31 @@ public class FullscreenDialogTest {
         }
     }
 
+    @Test public void destroyedHomeReleasesTheControlCenterSourceAndRejectsItsLateFrame() {
+        try (ActivityController<Activity> home = Robolectric.buildActivity(Activity.class).setup();
+             ActivityController<QuickSettingsActivity> control = openControlCenter()) {
+            layoutHost(home.get());
+            QuickSettingsActivity center = control.get();
+            setField(center, "desktopWindow", new WeakReference<>(home.get().getWindow()));
+            Opening dialog = openCompact(center, "keyMapping");
+            WindowCopy.finish(PixelCopy.SUCCESS);
+            assertSame(home.get().getWindow(), WindowCopy.source);
+            Bitmap late = WindowCopy.bitmap;
+
+            home.pause().stop().destroy();
+            assertNull(center.desktopWindow());
+            WindowCopy.finish(PixelCopy.SUCCESS);
+            assertTrue(late.isRecycled());
+            assertNull(dialog.frame());
+        }
+    }
+
     @Test public void controlCenterKeepsTheLiveDesktopWhenVideoCannotBeCopied() {
         activity.setContentView(new TextureView(activity));
         layoutHost(activity);
         try (ActivityController<QuickSettingsActivity> control = openControlCenter()) {
             QuickSettingsActivity center = control.get();
-            setField(center, "desktopWindow", activity.getWindow());
+            setField(center, "desktopWindow", new WeakReference<>(activity.getWindow()));
             Opening dialog = openCompact(center, "keyMapping");
             WindowCopy.finish(PixelCopy.SUCCESS);
             assertSame(activity.getWindow(), WindowCopy.source);
@@ -265,7 +301,7 @@ public class FullscreenDialogTest {
     @Test public void aboutAndStartupPickerUseTheControlCenterCompositeAndCloseOnPause() throws Exception {
         try (ActivityController<QuickSettingsActivity> control = openControlCenter()) {
             QuickSettingsActivity center = control.get();
-            setField(center, "desktopWindow", activity.getWindow());
+            setField(center, "desktopWindow", new WeakReference<>(activity.getWindow()));
             for (String action : new String[]{"showAbout", "showOpenOnStart"}) {
                 callInstanceMethod(center, action);
                 DialogSlot<?> slot = getField(center, "infoDialog");
@@ -281,6 +317,7 @@ public class FullscreenDialogTest {
                 assertFalse(dialog.isShowing());
                 assertNull(opening.layer.getWindowToken());
                 assertNull(opening.frame());
+                DialogBackdrop.dismissFullscreen(center);
                 control.resume();
             }
         }
@@ -341,6 +378,8 @@ public class FullscreenDialogTest {
             }
             setStaticField(Build.VERSION.class, "SDK_INT", 23);
             Opening still = open(activity);
+            still.drawScrim();
+            shadowOf(Looper.getMainLooper()).idle();
             drainFilter();
             assertNotNull(still.frame());
             assertTrue(still.frame().software);
@@ -365,7 +404,7 @@ public class FullscreenDialogTest {
         }
     }
 
-    @Test public void defaultHomeShowsAReadyBannerAndTheGuardDividerSkipsFocus() {
+    @Test public void defaultHomeShowsAReadyBannerAndTheGuardDividerSkipsFocus() throws Exception {
         ComponentName home = new ComponentName(activity, MainActivity.class);
         PackageManager packages = activity.getPackageManager();
         packages.setComponentEnabledSetting(home, PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
@@ -374,12 +413,15 @@ public class FullscreenDialogTest {
         CompactSettingsSheet sheet = getField(dialog, "sheet");
         CompactSettingsSheet.Status summary = getField(dialog, "summary");
         TextView message = getField(summary, "message");
-        dialog.refresh();
+        dialog.show();
+        drainGuardStatus();
         assertFalse(activity.getString(R.string.watchdog_default_ready).contentEquals(message.getText()));
 
         packages.setComponentEnabledSetting(home, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.DONT_KILL_APP);
         assertTrue(HomeSettingsActivity.isDefaultHome(activity));
-        dialog.refresh();
+        dialog.onPageReturned();
+        assertFalse(activity.getString(R.string.watchdog_default_ready).contentEquals(message.getText()));
+        drainGuardStatus();
         assertEquals(activity.getString(R.string.watchdog_default_ready), message.getText().toString());
         assertEquals(CompactSettingsSheet.Tone.GREEN.ink, message.getCurrentTextColor());
         CompactSettingsSheet.Link homeRow = getField(dialog, "home");
@@ -438,8 +480,13 @@ public class FullscreenDialogTest {
         worker.submit(() -> { }).get(5, TimeUnit.SECONDS);
     }
 
-    private static void reachFirstFrameTimeout() {
-        shadowOf(Looper.getMainLooper()).idleFor(FullscreenBackdrop.FIRST_FRAME_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+    private static void drainGuardStatus() throws Exception {
+        ExecutorService worker = getStaticField(DesktopGuardDialog.class, "STATUS_WORK");
+        for (int i = 0; i < 3; i++) {
+            shadowOf(Looper.getMainLooper()).idle();
+            worker.submit(() -> { }).get(5, TimeUnit.SECONDS);
+        }
+        shadowOf(Looper.getMainLooper()).idle();
     }
 
     private static final class Opening {
@@ -454,6 +501,14 @@ public class FullscreenDialogTest {
         DialogBackdrop.Frame frame() { return getField(layer, "frame"); }
 
         boolean drawDeferred() { return layer.getViewTreeObserver().dispatchOnPreDraw(); }
+
+        int drawScrim() {
+            int[] color = {0};
+            layer.onDraw(new Canvas() {
+                @Override public void drawColor(int value) { color[0] = value; }
+            });
+            return color[0];
+        }
     }
 
     @Implements(className = "android.view.WindowManagerImpl", isInAndroidSdk = false, minSdk = 31)

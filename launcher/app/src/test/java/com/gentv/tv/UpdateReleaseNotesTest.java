@@ -46,10 +46,10 @@ public class UpdateReleaseNotesTest {
     }
 
     @Test public void limitsLongNotesWithoutSplittingASurrogatePair() throws Exception {
-        String prefix = "x".repeat(8190);
+        String prefix = TestSupport.repeat("x", 8190);
         String notes = new JSONObject().put("en", "  " + prefix + "📺More  ").toString();
         assertEquals(prefix + "…", select(notes, Locale.ENGLISH));
-        String exact = "x".repeat(8192);
+        String exact = TestSupport.repeat("x", 8192);
         assertTrue(exact.equals(select(new JSONObject().put("en", exact).toString(), Locale.ENGLISH)));
     }
 }

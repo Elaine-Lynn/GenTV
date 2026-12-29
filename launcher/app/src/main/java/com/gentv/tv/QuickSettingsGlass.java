@@ -134,8 +134,7 @@ final class QuickSettingsGlass {
     }
 
     static boolean motion(Context context) {
-        Config config = Config.load(context);
-        return config.animations && !config.reducedMotion;
+        return MotionPreferences.get(context).animateHome();
     }
 
     static ColorStateList ink(boolean destructive) {

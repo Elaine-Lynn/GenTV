@@ -45,6 +45,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
     private CompactSettingsSheet sheet;
     private CompactSettingsSheet.Step profileStep, serviceStep, mappingStep;
     private boolean hasModelProfile;
+    private int mappingCount;
     private CompactSettingsSheet.Link modelChoice, serviceButton;
     private LinearLayout mappings;
     private LinearLayout globalSettingsKey;
@@ -140,7 +141,7 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
             CompactSettingsSheet.Tone tone = connected ? CompactSettingsSheet.Tone.GREEN : CompactSettingsSheet.Tone.AMBER;
             serviceStep.setState(serviceStepState(connected));
             serviceStep.setStatus(getString(connected ? R.string.key_mapping_status_on : R.string.key_mapping_status_off), tone);
-            mappingStep.setState(mappingStepState(hasModelProfile, connected));
+            mappingStep.setState(mappingStepState(hasModelProfile, connected, mappingCount));
             serviceButton.setValue(getString(connected ? R.string.settings_status_enabled : R.string.key_mapping_status_setup), tone);
             boolean intercept = SettingsKey.interceptInOtherApps(host);
             globalSwitch.setChecked(intercept);
@@ -163,7 +164,8 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         return connected ? StepState.COMPLETE : StepState.CURRENT;
     }
 
-    static StepState mappingStepState(boolean hasProfile, boolean connected) {
+    static StepState mappingStepState(boolean hasProfile, boolean connected, int count) {
+        if (count > 0) return StepState.COMPLETE;
         return hasProfile && connected ? StepState.CURRENT : StepState.PENDING;
     }
 
@@ -221,10 +223,11 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
         profileStep.setState(profileStepState(hasModelProfile));
         profileStep.setStatus(hasModelProfile ? getString(R.string.key_mapping_profile_ready) : null,
                 CompactSettingsSheet.Tone.GREEN);
-        mappingStep.setState(mappingStepState(hasModelProfile, keysConnected()));
         mappings.removeAllViews();
         List<RemoteKeyMappings.Entry> entries = RemoteKeyMappings.read(host);
-        mappingStep.setStatus(getString(R.string.key_mapping_count, entries.size()), CompactSettingsSheet.Tone.NEUTRAL);
+        mappingCount = entries.size();
+        mappingStep.setState(mappingStepState(hasModelProfile, keysConnected(), mappingCount));
+        mappingStep.setStatus(getString(R.string.key_mapping_count, mappingCount), CompactSettingsSheet.Tone.NEUTRAL);
         mappings.setVisibility(entries.isEmpty() ? View.GONE : View.VISIBLE);
         for (RemoteKeyMappings.Entry entry : entries) {
             String label = appLabel(entry.packageName);
@@ -342,16 +345,56 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
     }
 
     private void chooseApp() {
-        Map<String, String> apps = OpenOnStart.launchableApps(host);
-        if (apps.isEmpty()) {
-            Toast.makeText(host, R.string.key_mapping_no_apps, Toast.LENGTH_SHORT).show();
-            return;
+        int key = capturedKey, scan = capturedScan;
+        List<RemoteKeyMappings.Entry> entries = RemoteKeyMappings.read(host);
+        int previous = RemoteKeyMappings.indexOf(entries, key, scan);
+        String mapped = previous < 0 ? null : entries.get(previous).packageName;
+        LaunchableAppCatalog catalog = LaunchableAppCatalog.get(host);
+        List<String> packages = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        GlassOptionsDialog.Options options = new GlassOptionsDialog.Options(host, getString(R.string.key_mapping_choose_app),
+                which -> save(key, scan, packages.get(which), labels.get(which)));
+        Map<String, String> cached = catalog.cached(host);
+        if (cached != null) {
+            if (cached.isEmpty()) {
+                noApps();
+                return;
+            }
+            updateAppChoices(options, cached, mapped, packages, labels);
         }
-        List<String> packages = new ArrayList<>(apps.keySet());
-        String[] labels = new String[packages.size()];
-        for (int i = 0; i < packages.size(); i++) labels[i] = apps.get(packages.get(i));
-        showChild(GlassOptionsDialog.create(host, getString(R.string.key_mapping_choose_app), labels,
-                which -> save(capturedKey, capturedScan, packages.get(which), labels[which])));
+        Runnable stop = catalog.observe(host, apps -> {
+            if (apps == cached || !isShowing() || childDialog != options.dialog || !options.dialog.isShowing()
+                    || host.isFinishing() || host.isDestroyed()) return;
+            if (apps.isEmpty()) {
+                options.dialog.dismiss();
+                noApps();
+            } else {
+                updateAppChoices(options, apps, mapped, packages, labels);
+            }
+        });
+        try {
+            showChild(options.dialog, stop);
+        } catch (RuntimeException | Error failure) {
+            stop.run();
+            throw failure;
+        }
+    }
+
+    private void noApps() {
+        Toast.makeText(host, R.string.key_mapping_no_apps, Toast.LENGTH_SHORT).show();
+    }
+
+    private static void updateAppChoices(GlassOptionsDialog.Options options, Map<String, String> apps,
+                                         String mapped, List<String> packages, List<String> labels) {
+        int position = options.selectedPosition();
+        String focused = position >= 0 && position < packages.size() ? packages.get(position) : null;
+        packages.clear();
+        packages.addAll(apps.keySet());
+        labels.clear();
+        labels.addAll(apps.values());
+        int checked = packages.indexOf(mapped);
+        int next = packages.indexOf(focused);
+        options.update(labels.toArray(new String[0]), checked, next >= 0 ? next : checked);
     }
 
     private void save(int key, int scan, String pkg, String label) {
@@ -390,10 +433,15 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
     }
 
     private void showChild(Dialog dialog) {
+        showChild(dialog, () -> { });
+    }
+
+    private void showChild(Dialog dialog, Runnable onDismiss) {
         if (childDialog != null) childDialog.dismiss();
         View previous = getCurrentFocus();
         childDialog = dialog;
         dialog.setOnDismissListener(ignored -> {
+            onDismiss.run();
             if (childDialog != dialog) return;
             childDialog = null;
             if (isShowing() && previous != null && previous.getWindowToken() != null) previous.requestFocus();

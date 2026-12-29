@@ -4,11 +4,14 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import java.io.File;
 import java.io.BufferedReader;
+import java.io.File;
 import java.io.StringReader;
 import java.nio.file.Files;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -38,7 +41,7 @@ public class WallpaperStorageTest {
             loaded.add(256L);
             return new WallpaperStorage.Page(256, 256);
         }));
-        assertEquals(List.of(1L, 256L), loaded);
+        assertEquals(Arrays.asList(1L, 256L), loaded);
     }
 
     @Test public void indexBudgetKeepsRowsReadBeforeTimeExpires() {
@@ -50,7 +53,7 @@ public class WallpaperStorageTest {
             time[0] += 50;
             return new WallpaperStorage.Page(256, after + 256);
         }));
-        assertEquals(List.of(0L, 256L), loaded);
+        assertEquals(Arrays.asList(0L, 256L), loaded);
     }
 
     @Test public void repeatedFullPageWithNoNewIdEndsTheQuery() {
@@ -60,7 +63,7 @@ public class WallpaperStorageTest {
             queriedAfter.add(after);
             return new WallpaperStorage.Page(256, 256);
         }));
-        assertEquals(List.of(-1L, 256L), queriedAfter);
+        assertEquals(Arrays.asList(-1L, 256L), queriedAfter);
     }
 
     @Test public void largeImageCollectionStillAlternatesWithTheVideoCursor() {
@@ -75,7 +78,7 @@ public class WallpaperStorageTest {
             return after == -1 ? new WallpaperStorage.Page(256, 900) : new WallpaperStorage.Page(1, 901);
         };
         assertEquals(WallpaperStorage.State.INDEX_LIMIT, WallpaperStorage.readPages(budget, videos, images));
-        assertEquals(List.of("videos:-1", "images:-1", "videos:900", "images:255", "images:511"), queries);
+        assertEquals(Arrays.asList("videos:-1", "images:-1", "videos:900", "images:255", "images:511"), queries);
     }
 
     @Test public void imageStillGetsItsFirstPageAfterVideoUsesTheSharedTimeBudget() {
@@ -96,7 +99,7 @@ public class WallpaperStorageTest {
             return new WallpaperStorage.Page(256, 256);
         };
         assertEquals(WallpaperStorage.State.INDEX_TIMEOUT, WallpaperStorage.readPages(budget, videos, images));
-        assertEquals(List.of("video", "image"), loaded);
+        assertEquals(Arrays.asList("video", "image"), loaded);
     }
 
     @Test public void symlinkOutsideVolumeCannotBeOpenedAndAnInsideTargetCan() throws Exception {
@@ -134,7 +137,7 @@ public class WallpaperStorageTest {
         temporary.newFolder("mnt", "usb_disk", "usb-backups");
         temporary.newFolder("mnt", "system");
         temporary.newFolder("mnt", "sdcard");
-        assertEquals(Set.of(sda1, sdb2, usb, uDisk, raw), Set.copyOf(WallpaperVolumes.oemMounts(mounts, () -> { })));
+        assertEquals(new HashSet<>(Arrays.asList(sda1, sdb2, usb, uDisk, raw)), new HashSet<>(WallpaperVolumes.oemMounts(mounts, () -> { })));
     }
 
     @Test public void mergesSymlinkAliasesByCanonicalPath() throws Exception {
@@ -158,7 +161,7 @@ public class WallpaperStorageTest {
         WallpaperVolumes.add(volumes, volume(WallpaperVolumes.pathId(raw), raw));
         WallpaperVolumes.add(volumes, volume(WallpaperVolumes.pathId(exposed), exposed));
         assertEquals(1, volumes.size());
-        assertEquals(List.of(exposed, raw), volumes.get(0).paths());
+        assertEquals(Arrays.asList(exposed, raw), volumes.get(0).paths());
     }
 
     @Test public void bridgesFilesystemAndMediaIdentitiesWithoutDuplicatingTheVolume() {
@@ -166,31 +169,31 @@ public class WallpaperStorageTest {
         WallpaperVolumes.add(volumes, volume("/mnt/usb0", "/mnt/usb0"));
         WallpaperVolumes.add(volumes, volume("abcd-1234", "/storage/ABCD-1234"));
         WallpaperVolumes.add(volumes, new WallpaperVolumes.Volume("abcd-1234", "USB", false, "abcd-1234",
-                List.of("/mnt/usb0")));
+                Collections.singletonList("/mnt/usb0")));
         assertEquals(1, volumes.size());
         assertEquals("abcd-1234", volumes.get(0).id());
-        assertEquals("abcd-1234", WallpaperVolumes.indexedName(volumes.get(0), Set.of("abcd-1234")));
+        assertEquals("abcd-1234", WallpaperVolumes.indexedName(volumes.get(0), Collections.singleton("abcd-1234")));
         assertTrue(volumes.get(0).matches("/mnt/usb0"));
     }
 
     @Test public void selectsOnlyTheIndexedVolumeMatchingTheDisk() {
         WallpaperVolumes.Volume disk = new WallpaperVolumes.Volume(
-                "framework-id", "USB", false, "AbCd-1234", List.of("/mnt/usb0"));
-        Set<String> volumes = Set.of("external", "external_primary", "abcd-1234", "abcd-9876");
+                "framework-id", "USB", false, "AbCd-1234", Collections.singletonList("/mnt/usb0"));
+        Set<String> volumes = new HashSet<>(Arrays.asList("external", "external_primary", "abcd-1234", "abcd-9876"));
         assertEquals("abcd-1234", WallpaperVolumes.indexedName(disk, volumes));
-        assertNull(WallpaperVolumes.indexedName(disk, Set.of("external", "external_primary", "abcd-9876")));
+        assertNull(WallpaperVolumes.indexedName(disk, new HashSet<>(Arrays.asList("external", "external_primary", "abcd-9876"))));
         assertEquals("external_primary", WallpaperVolumes.indexedName(
-                new WallpaperVolumes.Volume("external_primary", null, true, "external_primary", List.of()), volumes));
+                new WallpaperVolumes.Volume("external_primary", null, true, "external_primary", Collections.emptyList()), volumes));
     }
 
     @Test public void aRemovalMatchesOnlyTheActualVolumeRootOrOneOfItsAliases() {
         WallpaperVolumes.Volume current = new WallpaperVolumes.Volume("abcd-1234", null, false, "abcd-1234",
-                List.of("/mnt/usb1", "/storage/ABCD-1234"));
-        assertEquals(removed("/storage/ABCD-1234"), WallpaperVolumes.latestEvent(current, List.of(removed("/storage/ABCD-1234"))));
+                Arrays.asList("/mnt/usb1", "/storage/ABCD-1234"));
+        assertEquals(removed("/storage/ABCD-1234"), WallpaperVolumes.latestEvent(current, Arrays.asList(removed("/storage/ABCD-1234"))));
         assertNull(WallpaperVolumes.latestEvent(current,
-                List.of(removed("/mnt/usb10"), removed("/mnt/usb1/sdb1"), removed("/mnt/usb"))));
+                Arrays.asList(removed("/mnt/usb10"), removed("/mnt/usb1/sdb1"), removed("/mnt/usb"))));
         assertNull(WallpaperVolumes.latestEvent(new WallpaperVolumes.Volume("external_primary", null, true,
-                "external_primary", List.of("/mnt/usb1")), List.of(removed("/mnt/usb1"))));
+                "external_primary", Collections.singletonList("/mnt/usb1")), Arrays.asList(removed("/mnt/usb1"))));
     }
 
     @Test public void resolvesASymlinkInTheMountEventOnTheWorker() throws Exception {
@@ -198,13 +201,13 @@ public class WallpaperStorageTest {
         File alias = new File(temporary.getRoot(), "broadcast-alias");
         Files.createSymbolicLink(alias.toPath(), disk.toPath());
         WallpaperVolumes.MountEvent event = removed(alias.getPath());
-        assertEquals(event, WallpaperVolumes.latestEvent(volume("disk", disk.getCanonicalPath()), List.of(event)));
+        assertEquals(event, WallpaperVolumes.latestEvent(volume("disk", disk.getCanonicalPath()), Collections.singletonList(event)));
     }
 
     @Test public void reinsertionThroughADifferentAliasSupersedesAStaleRemoval() {
         WallpaperVolumes.Volume current = volume("abcd-1234", "/storage/ABCD-1234");
         WallpaperVolumes.MountEvent mounted = new WallpaperVolumes.MountEvent("/mnt/media_rw/abcd-1234", true);
-        assertEquals(mounted, WallpaperVolumes.latestEvent(current, List.of(removed("/storage/ABCD-1234"), mounted)));
+        assertEquals(mounted, WallpaperVolumes.latestEvent(current, Arrays.asList(removed("/storage/ABCD-1234"), mounted)));
     }
 
     @Test public void differentiatesDeniedRestrictedAndReadableEmptyFolders() {
@@ -237,7 +240,7 @@ public class WallpaperStorageTest {
         WallpaperStorage.mergeIndexed(entries, "Photos", "Photos/", "beach.JPE", "image/jpeg", WallpaperStorage.Kind.IMAGE, null);
         WallpaperStorage.mergeIndexed(entries, "Photos", "Photos/Kids/", "baby.jpg", "image/jpeg", WallpaperStorage.Kind.IMAGE, null);
         WallpaperStorage.mergeIndexed(entries, "Photos", "Photos2/", "other.jpg", "image/jpeg", WallpaperStorage.Kind.IMAGE, null);
-        assertEquals(Set.of("Photos/Kids", "Photos/view.jpg", "Photos/beach.JPE"), entries.keySet());
+        assertEquals(new HashSet<>(Arrays.asList("Photos/Kids", "Photos/view.jpg", "Photos/beach.JPE")), entries.keySet());
         assertNotNull(entries.get("Photos/Kids").file());
         assertEquals(new File("Photos/view.jpg"), entries.get("Photos/view.jpg").file());
     }
@@ -247,11 +250,11 @@ public class WallpaperStorageTest {
         WallpaperStorage.mergeIndexed(roots, "", "Trips/Japan/", "a.jpg", "image/jpeg", WallpaperStorage.Kind.IMAGE, null);
         WallpaperStorage.mergeIndexed(roots, "", "/", "root.jpg", "image/jpeg", WallpaperStorage.Kind.IMAGE, null);
         WallpaperStorage.mergeIndexed(roots, "", ".hidden/", "b.jpg", "image/jpeg", WallpaperStorage.Kind.IMAGE, null);
-        assertEquals(Set.of("Trips", "root.jpg"), roots.keySet());
+        assertEquals(new HashSet<>(Arrays.asList("Trips", "root.jpg")), roots.keySet());
         assertEquals(WallpaperStorage.Kind.FOLDER, roots.get("Trips").kind());
         Map<String, WallpaperStorage.Entry> nested = new LinkedHashMap<>();
         WallpaperStorage.mergeIndexed(nested, "Trips", "Trips/Japan/", "a.jpg", "image/jpeg", WallpaperStorage.Kind.IMAGE, null);
-        assertEquals(Set.of("Trips/Japan"), nested.keySet());
+        assertEquals(Collections.singleton("Trips/Japan"), nested.keySet());
         assertEquals("Trips\\_100\\%/%", WallpaperStorage.mediaPrefix("Trips_100%"));
     }
 
@@ -259,17 +262,17 @@ public class WallpaperStorageTest {
         WallpaperStorage.Access denied = new WallpaperStorage.Access(false, false, false);
         WallpaperVolumes.Volume previous = volume("abcd-1234", "/mnt/usb0");
         assertEquals(WallpaperStorage.State.DENIED, WallpaperStorage.emptyState(false, denied));
-        assertNull(WallpaperStorage.currentVolume(previous, List.of(), List.of(), disk -> false));
-        assertSame(previous, WallpaperStorage.currentVolume(previous, List.of(), List.of(), disk -> disk == previous));
+        assertNull(WallpaperStorage.currentVolume(previous, Collections.emptyList(), Collections.emptyList(), disk -> false));
+        assertSame(previous, WallpaperStorage.currentVolume(previous, Collections.emptyList(), Collections.emptyList(), disk -> disk == previous));
     }
 
     @Test public void replacementWithDifferentUuidCannotInheritThePreviousDirectory() {
-        WallpaperVolumes.Volume old = new WallpaperVolumes.Volume("first", null, false, null, List.of("/mnt/usb0"), "disk-one");
-        WallpaperVolumes.Volume fresh = new WallpaperVolumes.Volume("second", null, false, null, List.of("/mnt/usb0"), "disk-two");
+        WallpaperVolumes.Volume old = new WallpaperVolumes.Volume("first", null, false, null, Collections.singletonList("/mnt/usb0"), "disk-one");
+        WallpaperVolumes.Volume fresh = new WallpaperVolumes.Volume("second", null, false, null, Collections.singletonList("/mnt/usb0"), "disk-two");
         WallpaperVolumes.Volume alias = volume("/mnt/usb0", "/mnt/usb0");
         assertFalse(WallpaperVolumes.same(old, fresh));
-        assertNull(WallpaperStorage.currentVolume(old, List.of(alias, fresh), List.of(fresh), disk -> true));
-        assertNull(WallpaperStorage.currentVolume(old, List.of(alias, old, fresh), List.of(old, fresh), disk -> true));
+        assertNull(WallpaperStorage.currentVolume(old, Arrays.asList(alias, fresh), Collections.singletonList(fresh), disk -> true));
+        assertNull(WallpaperStorage.currentVolume(old, Arrays.asList(alias, old, fresh), Arrays.asList(old, fresh), disk -> true));
     }
 
     @Test public void parsesKernelMountPathsIncludingEscapedSpaces() {
@@ -283,11 +286,11 @@ public class WallpaperStorageTest {
         String fixture = "22 1 0:1 / / rw - tmpfs rootfs rw\n"
                 + "32 22 8:1 / /mnt/vendor/family\\040drive rw - vfat /dev/sda1 rw\n";
         Set<String> mounts = WallpaperStorage.readMountPaths(new BufferedReader(new StringReader(fixture)), () -> { });
-        assertEquals(Set.of("/", drive), mounts);
+        assertEquals(new HashSet<>(Arrays.asList("/", drive)), mounts);
         WallpaperVolumes.MountEvent broadcast = new WallpaperVolumes.MountEvent(drive, true);
         WallpaperVolumes.Volume disk = volume(drive, broadcast.path());
         assertTrue(WallpaperStorage.kernelMountPresent(disk, mounts));
-        assertFalse(WallpaperStorage.kernelMountPresent(disk, Set.of("/", "/mnt/vendor")));
+        assertFalse(WallpaperStorage.kernelMountPresent(disk, new HashSet<>(Arrays.asList("/", "/mnt/vendor"))));
     }
 
     @Test public void frameworkVolumesUseUuidOrCanonicalPathRatherThanEnumerationPosition() throws Exception {
@@ -326,7 +329,7 @@ public class WallpaperStorageTest {
     }
 
     private static WallpaperVolumes.Volume volume(String id, String path) {
-        return new WallpaperVolumes.Volume(id, null, false, null, List.of(path));
+        return new WallpaperVolumes.Volume(id, null, false, null, Collections.singletonList(path));
     }
 
     private static WallpaperVolumes.MountEvent removed(String path) {

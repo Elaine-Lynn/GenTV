@@ -88,7 +88,7 @@ final class AppLibraryDialog {
     /** Settings computes Home membership from saved layout even when Home's activity is stopped. */
     private final Config settingsConfig;
     private Set<String> settingsHomePackages = Collections.emptySet();
-    private final Predicate<String> onHome;
+    private final Predicate<String> onHome; // Home supplies AppAdapter's package set.
     private final Runnable changed;
     private final LinearLayout panel;
     private final boolean reducedMotion;
@@ -289,7 +289,7 @@ final class AppLibraryDialog {
         if (catalog == null || catalog.getAdapter() == null) return;
         catalog.getAdapter().notifyItemRangeChanged(0, apps.size(), Boolean.TRUE);
         View focused = catalog.getFocusedChild();
-        if (focused != null && selectedPackage != null) instructions.setText(hint(isOnHome(selectedPackage)));
+        if (focused != null && selectedPackage != null) updateHint(isOnHome(selectedPackage));
     }
 
     /**
@@ -450,6 +450,11 @@ final class AppLibraryDialog {
         title.setEllipsize(TextUtils.TruncateAt.END);
         title.setPadding(dp(12), dp(10), dp(12), dp(8));
         panel.addView(title, new LinearLayout.LayoutParams(-1, -2));
+    }
+
+    private void updateHint(boolean home) {
+        String next = hint(home);
+        if (!TextUtils.equals(instructions.getText(), next)) instructions.setText(next);
     }
 
     /** Reuse translated actions instead of shipping another hint in every locale. */
@@ -762,14 +767,17 @@ final class AppLibraryDialog {
             TextView name = text("", 15, Color.WHITE);
             name.setId(R.id.title);
             name.setDuplicateParentStateEnabled(true);
+            name.setTextColor(QuickSettingsGlass.ink(false));
             name.setGravity(Gravity.CENTER);
             name.setMaxLines(2);
+            name.setEllipsize(TextUtils.TruncateAt.END);
             LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(-1, dp(44));
             nameParams.topMargin = dp(10);
             content.addView(name, nameParams);
             TextView status = text("", 11, 0xBBFFFFFF);
             status.setId(R.id.status);
             status.setDuplicateParentStateEnabled(true);
+            status.setTextColor(QuickSettingsGlass.ink(false));
             status.setGravity(Gravity.CENTER);
             status.setMaxLines(2);
             content.addView(status, new LinearLayout.LayoutParams(-1, -2));
@@ -778,17 +786,16 @@ final class AppLibraryDialog {
             FrameLayout.LayoutParams badge = new FrameLayout.LayoutParams(dp(18), dp(18), Gravity.TOP | Gravity.END);
             badge.setMargins(0, dp(2), dp(2), 0);
             row.addView(check, badge);
-            return new Row(row);
+            return new Row(row, icon, name, status, check);
         }
         @Override public void onBindViewHolder(@NonNull Row holder, int position) {
             FocusBoundaryMotion.clear(holder.itemView);
             ResolveInfo app = apps.get(position);
             String pkg = app.activityInfo.packageName;
-            bindIcon(holder.itemView.findViewById(R.id.icon), app);
-            TextView name = holder.itemView.findViewById(R.id.title);
-            name.setText(label(app));
-            name.setEllipsize(TextUtils.TruncateAt.END);
-            bindState(holder.itemView, pkg);
+            bindIcon(holder.icon, app);
+            String name = label(app);
+            if (!TextUtils.equals(holder.name.getText(), name)) holder.name.setText(name);
+            holder.bindState(pkg);
             holder.itemView.setOnClickListener(v -> {
                 if (pendingHomeChanges.contains(pkg)) return;
                 if (pick != null) {
@@ -806,7 +813,7 @@ final class AppLibraryDialog {
                 QuickSettingsGlass.lift(v, focused, animations && !reducedMotion);
                 if (focused) {
                     selectedPackage = pkg;
-                    instructions.setText(hint(isOnHome(pkg)));
+                    updateHint(isOnHome(pkg));
                     v.post(() -> { if (v.hasFocus() && catalog != null) highlight(v, true); });
                     int index = holder.getBindingAdapterPosition();
                     if (index != RecyclerView.NO_POSITION) selectedPosition = index;
@@ -824,32 +831,53 @@ final class AppLibraryDialog {
         /** A payload (homeChanged) only brings the card's state up to date: its icon and focus stay as they are. */
         @Override public void onBindViewHolder(@NonNull Row holder, int position, @NonNull List<Object> payloads) {
             if (payloads.isEmpty()) onBindViewHolder(holder, position);
-            else bindState(holder.itemView, apps.get(position).activityInfo.packageName);
+            else holder.bindState(apps.get(position).activityInfo.packageName);
         }
         @Override public int getItemCount() { return apps.size(); }
     }
 
-    /** Whether the app is on Home now, as the card shows it: its status line, tint and badge. */
-    private void bindState(View card, String pkg) {
-        TextView status = card.findViewById(R.id.status);
-        // The picker shows plain cards: where an app is now makes no difference to choosing it.
-        boolean home = pick == null && isOnHome(pkg);
-        boolean recent = !selectionMode && pick == null && LibraryApps.recent(installTimes.getOrDefault(pkg, 0L), catalogTime);
-        status.setText(home ? R.string.library_on_home : recent ? R.string.library_recent : R.string.library_add_home);
-        status.setVisibility(home || !(okOpens || pick != null) ? View.VISIBLE : View.INVISIBLE);
-        card.setBackground(QuickSettingsGlass.control(activity, false, home));
-        ((TextView) card.findViewById(R.id.title)).setTextColor(QuickSettingsGlass.ink(false));
-        status.setTextColor(QuickSettingsGlass.ink(false));
-        View check = card.findViewById(R.id.dot);
-        check.getLayoutParams().width = dp(home ? 18 : 8);
-        check.getLayoutParams().height = dp(home ? 18 : 8);
-        if (home) check.setBackgroundResource(R.drawable.library_check);
-        else check.setBackground(surface(0xFF70D9A0, dp(8)));
-        check.setVisibility(home || recent ? View.VISIBLE : View.GONE);
-        check.requestLayout();
-    }
+    private final class Row extends RecyclerView.ViewHolder {
+        final ImageView icon;
+        final TextView name, status;
+        final View check;
+        final Drawable homeCard = QuickSettingsGlass.control(activity, false, true);
+        final Drawable plainCard = QuickSettingsGlass.control(activity, false, false);
+        final Drawable homeBadge = CompatApi.drawable(activity, R.drawable.library_check).mutate();
+        final Drawable recentBadge = surface(0xFF70D9A0, dp(8));
+        int statusText;
+        boolean homeStyle;
 
-    private static final class Row extends RecyclerView.ViewHolder {
-        Row(View view) { super(view); }
+        Row(View view, ImageView icon, TextView name, TextView status, View check) {
+            super(view);
+            this.icon = icon;
+            this.name = name;
+            this.status = status;
+            this.check = check;
+            applyHomeStyle(false);
+        }
+
+        void bindState(String pkg) {
+            // The picker shows plain cards: where an app is now makes no difference to choosing it.
+            boolean home = pick == null && isOnHome(pkg);
+            boolean recent = !selectionMode && pick == null && LibraryApps.recent(installTimes.getOrDefault(pkg, 0L), catalogTime);
+            int text = home ? R.string.library_on_home : recent ? R.string.library_recent : R.string.library_add_home;
+            if (statusText != text) {
+                statusText = text;
+                status.setText(text);
+            }
+            status.setVisibility(home || !(okOpens || pick != null) ? View.VISIBLE : View.INVISIBLE);
+            if (homeStyle != home) applyHomeStyle(home);
+            check.setVisibility(home || recent ? View.VISIBLE : View.GONE);
+        }
+
+        private void applyHomeStyle(boolean home) {
+            homeStyle = home;
+            itemView.setBackground(home ? homeCard : plainCard);
+            check.setBackground(home ? homeBadge : recentBadge);
+            int size = dp(home ? 18 : 8);
+            ViewGroup.LayoutParams params = check.getLayoutParams();
+            params.width = params.height = size;
+            check.setLayoutParams(params);
+        }
     }
 }

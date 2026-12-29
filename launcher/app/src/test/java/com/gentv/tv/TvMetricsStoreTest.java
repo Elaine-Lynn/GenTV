@@ -1,5 +1,7 @@
 package com.gentv.tv;
 
+import java.util.Arrays;
+import java.util.Collections;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Rule;
@@ -62,7 +64,7 @@ public class TvMetricsStoreTest {
         append(store, envelope(), 1, "launch_app");
         store.save();
         List<String> valid = Files.readAllLines(file.toPath(), StandardCharsets.UTF_8);
-        String nested = "{\"events\":" + "[".repeat(20_000) + "0" + "]".repeat(20_000) + "}";
+        String nested = "{\"events\":" + TestSupport.repeat("[", 20_000) + "0" + TestSupport.repeat("]", 20_000) + "}";
         write(file, valid.get(0) + "\n{corrupt\n" + nested + "\n" + valid.get(1) + "\n{truncated");
         write(file("queue.tmp"), "{unfinished snapshot");
 
@@ -70,7 +72,7 @@ public class TvMetricsStoreTest {
         recovered.save();
         assertEquals(valid, Files.readAllLines(file.toPath(), StandardCharsets.UTF_8));
         assertFalse(file("queue.tmp").exists());
-        assertEquals(List.of(0, 1), drainSequences(new TvMetricsStore(file)));
+        assertEquals(Arrays.asList(0, 1), drainSequences(new TvMetricsStore(file)));
     }
 
     @Test public void recoversWhenEntireSnapshotIsUnreadableJson() throws Exception {
@@ -80,7 +82,7 @@ public class TvMetricsStoreTest {
         assertTrue(recovered.isEmpty());
         append(recovered, envelope(), 3, "launch_app");
         recovered.save();
-        assertEquals(List.of(3), drainSequences(new TvMetricsStore(file)));
+        assertEquals(Collections.singletonList(3), drainSequences(new TvMetricsStore(file)));
     }
 
     @Test public void recoveryDropsInvalidTypesDurationsAndMissingIdentifiersBeforeBatching() throws Exception {
@@ -90,7 +92,7 @@ public class TvMetricsStoreTest {
         store.save();
         String valid = Files.readAllLines(file.toPath()).get(0);
         List<String> lines = new ArrayList<>();
-        for (Object invalid : List.of(-1, 121, "60", 1.5, true)) {
+        for (Object invalid : Arrays.asList(-1, 121, "60", 1.5, true)) {
             JSONObject row = new JSONObject(valid);
             row.getJSONArray("events").getJSONObject(0).put("foreground_seconds", invalid);
             lines.add(row.toString());
@@ -104,8 +106,8 @@ public class TvMetricsStoreTest {
 
         TvMetricsStore recovered = new TvMetricsStore(file);
         recovered.save();
-        assertEquals(List.of(valid), Files.readAllLines(file.toPath()));
-        assertEquals(List.of(0), drainSequences(recovered));
+        assertEquals(Collections.singletonList(valid), Files.readAllLines(file.toPath()));
+        assertEquals(Collections.singletonList(0), drainSequences(recovered));
     }
 
     @Test public void failedSnapshotWriteRetainsLastCommitAndCanBeRetried() throws Exception {
@@ -118,11 +120,11 @@ public class TvMetricsStoreTest {
         assertTrue(temporary.mkdir());
         append(store, envelope(), 1, "launch_app");
         assertThrows(IOException.class, store::save);
-        assertEquals(List.of(0), drainSequences(new TvMetricsStore(file)));
+        assertEquals(Collections.singletonList(0), drainSequences(new TvMetricsStore(file)));
         assertTrue(temporary.delete());
 
         store.save();
-        assertEquals(List.of(0, 1), drainSequences(new TvMetricsStore(file)));
+        assertEquals(Arrays.asList(0, 1), drainSequences(new TvMetricsStore(file)));
     }
 
     @Test public void evictsOldestRecordAtFiveHundredEvents() throws Exception {
@@ -142,7 +144,7 @@ public class TvMetricsStoreTest {
         File file = file("queue");
         TvMetricsStore store = new TvMetricsStore(file);
         TvMetricsStore.Envelope envelope = envelope();
-        String value = "雪".repeat(12_000);
+        String value = TestSupport.repeat("雪", 12_000);
         for (int i = 0; i < 35; i++) append(store, envelope, i, value);
         store.save();
 
@@ -167,7 +169,7 @@ public class TvMetricsStoreTest {
         assertEquals(0, events.getJSONObject(0).getInt("sequence"));
         assertEquals(49, events.getJSONObject(49).getInt("sequence"));
         store.remove(first);
-        assertEquals(List.of(50), drainSequences(store));
+        assertEquals(Collections.singletonList(50), drainSequences(store));
     }
 
     @Test public void fitsExactlySixtyKiBAndSplitsBeforeServerLimitUsingUtf8Bytes() throws Exception {
@@ -176,27 +178,27 @@ public class TvMetricsStoreTest {
         append(emptyValues, envelope, 0, "");
         append(emptyValues, envelope, 1, "");
         int room = BODY_LIMIT - emptyValues.nextBatch().body.length;
-        String multibyte = "雪".repeat(room / 3) + "x".repeat(room % 3);
+        String multibyte = TestSupport.repeat("雪", room / 3) + TestSupport.repeat("x", room % 3);
 
         TvMetricsStore store = new TvMetricsStore(file("queue"));
         append(store, envelope, 0, multibyte);
         append(store, envelope, 1, "");
-        append(store, envelope, 2, "雪".repeat(2_000));
+        append(store, envelope, 2, TestSupport.repeat("雪", 2_000));
         TvMetricsStore.Batch first = store.nextBatch();
         assertEquals(BODY_LIMIT, first.body.length);
         assertEquals(2, json(first).getJSONArray("events").length());
         assertEquals(multibyte, json(first).getJSONArray("events").getJSONObject(0).getString("value"));
         store.remove(first);
-        assertEquals(List.of(2), drainSequences(store));
+        assertEquals(Collections.singletonList(2), drainSequences(store));
     }
 
     @Test public void skipsIndividuallyOversizedEventAndKeepsDeliverableNeighbours() throws Exception {
         TvMetricsStore store = new TvMetricsStore(file("queue"));
         TvMetricsStore.Envelope envelope = envelope();
         append(store, envelope, 0, "launch_app");
-        append(store, envelope, 1, "雪".repeat(BODY_LIMIT / 3));
+        append(store, envelope, 1, TestSupport.repeat("雪", BODY_LIMIT / 3));
         append(store, envelope, 2, "launch_app");
-        assertEquals(List.of(0, 2), drainSequences(store));
+        assertEquals(Arrays.asList(0, 2), drainSequences(store));
     }
 
     private File file(String name) {

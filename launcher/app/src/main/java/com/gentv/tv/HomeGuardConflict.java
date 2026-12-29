@@ -50,7 +50,19 @@ final class HomeGuardConflict {
         return packages.size();
     }
 
-    static List<Candidate> find(Context context) {
+    static String enabledServices(Context context) {
+        return Settings.Secure.getString(context.getContentResolver(), ACCESSIBILITY_LIST);
+    }
+
+    private static boolean stillEnabled(Context context, Candidate candidate) {
+        for (Candidate current : find(context, enabledServices(context))) {
+            if (current.packageName.equals(candidate.packageName)
+                    && canonical(current.service).equals(canonical(candidate.service))) return true;
+        }
+        return false;
+    }
+
+    static List<Candidate> find(Context context, String enabledServices) {
         if (android.os.Build.VERSION.SDK_INT < 18) return Collections.emptyList();
         PackageManager pm = context.getPackageManager();
         Set<String> homes = new HashSet<>();
@@ -70,7 +82,7 @@ final class HomeGuardConflict {
             ApplicationInfo app = resolve.serviceInfo.applicationInfo;
             if (app == null || (app.flags & ApplicationInfo.FLAG_SYSTEM) != 0) continue;
             String id = service.getId();
-            if (id == null || !containsService(Settings.Secure.getString(context.getContentResolver(), ACCESSIBILITY_LIST), id))
+            if (id == null || !containsService(enabledServices, id))
                 continue;
             conflicts.add(new Candidate(pkg, id, pm.getApplicationLabel(app).toString(),
                     resolve.serviceInfo.loadLabel(pm).toString(),
@@ -84,8 +96,14 @@ final class HomeGuardConflict {
         Context app = context.getApplicationContext();
         Handler main = new Handler(Looper.getMainLooper());
         new Thread(() -> {
-            Result result = disableWithAdb(app, candidate);
-            main.post(() -> callback.finished(result));
+            Result result;
+            try {
+                result = stillEnabled(app, candidate) ? disableWithAdb(app, candidate) : Result.ALREADY_OFF;
+            } catch (RuntimeException unavailable) {
+                result = Result.FAILED;
+            }
+            Result completed = result;
+            main.post(() -> callback.finished(completed));
         }, "GenTVHomeConflict").start();
     }
 

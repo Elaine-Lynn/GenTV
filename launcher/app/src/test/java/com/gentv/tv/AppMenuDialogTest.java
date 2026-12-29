@@ -9,8 +9,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 public class AppMenuDialogTest {
@@ -84,7 +86,7 @@ public class AppMenuDialogTest {
         assertTrue(source("AppMenuDialog").contains("setFullscreenContent(layer)"));
         assertTrue(source("TvDialog").contains(
                 "DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame)"));
-        assertTrue(source("DialogBackdrop").contains("TileSpotlight.blurEnabled(Build.VERSION.SDK_INT, config.animations)"));
+        assertTrue(source("DialogBackdrop").contains("TileSpotlight.blurEnabled(Build.VERSION.SDK_INT, animations)"));
     }
 
     @Test public void spotlightBlurSoftensEdgesWellPastTheRegularDialogRadius() {
@@ -99,6 +101,20 @@ public class AppMenuDialogTest {
         assertEquals(0xFF0B0B0B, edge[109]);
         assertEquals(0xFFF3F3F3, edge[130]);
         assertEquals(0xFFFFFFFF, edge[134]);
+    }
+
+    @Test public void captureWorkspaceReusesArraysAcrossThumbnailSizes() {
+        DialogBlur.Workspace workspace = new DialogBlur.Workspace();
+        int[] large = workspace.pixels(12);
+        Arrays.fill(large, 0xFFFFFFFF);
+        large[0] = large[1] = 0xFF000000;
+        int[] expected = Arrays.copyOf(large, 6);
+        DialogBlur.blur(expected, 3, 2, 4);
+
+        assertSame(large, workspace.pixels(6));
+        workspace.blur(large, 3, 2, 4);
+        assertArrayEquals(expected, Arrays.copyOf(large, 6));
+        assertEquals(0xFFFFFFFF, large[11]);
     }
 
     @Test public void closingReleasesTheDisplayedFrameAndDiscardsAnyLateCapture() {
@@ -144,9 +160,9 @@ public class AppMenuDialogTest {
         int attach = dialog.indexOf("super.show()", show);
         assertTrue(show >= 0 && start > show && attach > start);
         int captureMethod = dialog.indexOf("private void startFullscreenCapture()");
-        int wait = dialog.indexOf("fullscreen.awaitFrame(this::closeBackdrop)", captureMethod);
+        int bind = dialog.indexOf("fullscreen.bindCapture(this::closeBackdrop)", captureMethod);
         int capture = dialog.indexOf("DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame)", captureMethod);
-        assertTrue(captureMethod >= 0 && wait > captureMethod && capture > wait);
+        assertTrue(captureMethod >= 0 && bind > captureMethod && capture > bind);
         assertTrue(dialog.contains("onStop() {\n        releaseBackdrop();"));
         assertTrue(dialog.contains("backdrop.close();\n            backdrop = null;"));
         assertTrue(source("DialogBackdrop").contains("onViewDetachedFromWindow(View view) { close(); }"));

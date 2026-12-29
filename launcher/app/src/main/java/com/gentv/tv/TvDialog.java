@@ -82,7 +82,7 @@ class TvDialog extends Dialog {
         // Capture the activity's window before Dialog.show adds another window above it.
         fullscreen.setWillNotDraw(false);
         if (Build.VERSION.SDK_INT < 21) return;
-        fullscreen.awaitFrame(this::closeBackdrop);
+        fullscreen.bindCapture(this::closeBackdrop);
         if (host instanceof QuickSettingsActivity) {
             Window desktop = ((QuickSettingsActivity) host).desktopWindow();
             backdrop = DialogBackdrop.fullscreenPanel(fullscreen, host.getWindow(), desktop, fullscreen::setFrame);
@@ -97,6 +97,7 @@ class TvDialog extends Dialog {
     void pauseFullscreenBackdrop() {
         if (fullscreen == null) return;
         fullscreen.clearFrame();
+        if (host != null) DialogBackdrop.invalidateRecent(host.getWindow());
         fullscreen.setWillNotDraw(true);
     }
 

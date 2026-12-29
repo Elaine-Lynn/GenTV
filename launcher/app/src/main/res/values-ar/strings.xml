@@ -88,7 +88,7 @@
     <plurals name="library_app_count">
         <item quantity="zero">%1$d تطبيق</item>
         <item quantity="one">%1$d تطبيق</item>
-        <item quantity="two">%1$d تطبيقان</item>
+        <item quantity="two">عدد التطبيقات: %1$d</item>
         <item quantity="few">%1$d تطبيقات</item>
         <item quantity="many">%1$d تطبيقًا</item>
         <item quantity="other">%1$d تطبيق</item>

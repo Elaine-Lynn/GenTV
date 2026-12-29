@@ -1,28 +1,26 @@
 package com.gentv.tv;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.RectF;
-import android.os.Handler;
-import android.os.Looper;
-import android.os.SystemClock;
-import android.view.ViewTreeObserver;
 import android.widget.FrameLayout;
+
+import androidx.core.graphics.ColorUtils;
 
 /** Draws the shared window snapshot and scrim below a dialog's sharp content. */
 class FullscreenBackdrop extends FrameLayout {
     static final int SCRIM = 0x57080A10;
-    static final long FIRST_FRAME_TIMEOUT_MS = 75;
-    private static final Handler MAIN = new Handler(Looper.getMainLooper());
     private final Paint blur = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF bounds = new RectF();
     private final int fallbackScrim;
-    private final Runnable timeout = this::allowFirstDraw;
-    private final ViewTreeObserver.OnPreDrawListener firstDraw = this::canDraw;
     private DialogBackdrop.Frame frame;
-    private long deadline;
+    private boolean drawn;
+    private ValueAnimator fade;
+    private float blurFraction;
     private Runnable releaseCapture;
+    private Runnable firstDrawWork;
 
     FullscreenBackdrop(Context context, int fallbackScrim) {
         super(context);
@@ -32,37 +30,18 @@ class FullscreenBackdrop extends FrameLayout {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
-    void awaitFrame(Runnable releaseCapture) {
+    void bindCapture(Runnable releaseCapture) {
         this.releaseCapture = releaseCapture;
-        deadline = SystemClock.uptimeMillis() + FIRST_FRAME_TIMEOUT_MS;
-        // The floating observer is merged into the dialog's view tree on attach.
-        getViewTreeObserver().addOnPreDrawListener(firstDraw);
-        MAIN.postAtTime(timeout, deadline);
+    }
+
+    void afterFirstDraw(Runnable work) {
+        if (drawn) post(work);
+        else firstDrawWork = work;
     }
 
     @Override protected void onDetachedFromWindow() {
         clearFrame();
         super.onDetachedFromWindow();
-    }
-
-    private boolean canDraw() {
-        if (deadline == 0) return true;
-        if (SystemClock.uptimeMillis() < deadline) return false;
-        stopWaiting();
-        return true;
-    }
-
-    private void allowFirstDraw() {
-        // The deadline limits the first draw. The capture stays active until the dialog closes.
-        stopWaiting();
-        invalidate();
-    }
-
-    private void stopWaiting() {
-        if (deadline == 0) return;
-        deadline = 0;
-        MAIN.removeCallbacks(timeout);
-        getViewTreeObserver().removeOnPreDrawListener(firstDraw);
     }
 
     @Override protected void onSizeChanged(int width, int height, int oldWidth, int oldHeight) {
@@ -71,23 +50,52 @@ class FullscreenBackdrop extends FrameLayout {
     }
 
     @Override protected void onDraw(Canvas canvas) {
-        if (frame != null) frame.draw(this, canvas, bounds, 0, blur);
-        canvas.drawColor(frame == null ? fallbackScrim : SCRIM);
+        drawn = true;
+        if (firstDrawWork != null) {
+            post(firstDrawWork);
+            firstDrawWork = null;
+        }
+        if (frame == null) {
+            canvas.drawColor(fallbackScrim);
+        } else {
+            blur.setAlpha(Math.round(255f * blurFraction));
+            frame.draw(this, canvas, bounds, 0, blur);
+            canvas.drawColor(blurFraction == 1f ? SCRIM : ColorUtils.blendARGB(fallbackScrim, SCRIM, blurFraction));
+        }
     }
 
     void setFrame(DialogBackdrop.Frame frame) {
-        if (releaseCapture == null) return;
+        if (releaseCapture == null || this.frame == frame) return;
+        boolean fadeIn = drawn && this.frame == null && frame != null && MotionPreferences.systemAnimations(getContext());
+        stopFade();
         this.frame = frame;
-        stopWaiting();
+        blurFraction = fadeIn ? 0f : 1f;
+        if (fadeIn) {
+            fade = ValueAnimator.ofFloat(0f, 1f);
+            fade.setDuration(Motion.BLUR_IN_MS);
+            fade.addUpdateListener(animator -> {
+                blurFraction = (float) animator.getAnimatedValue();
+                invalidate();
+            });
+            fade.start();
+        }
         invalidate();
     }
 
     void clearFrame() {
         Runnable release = releaseCapture;
         releaseCapture = null;
-        stopWaiting();
+        firstDrawWork = null;
+        stopFade();
         frame = null;
+        drawn = false;
         if (release != null) release.run();
         invalidate();
+    }
+
+    private void stopFade() {
+        if (fade == null) return;
+        fade.cancel();
+        fade = null;
     }
 }
