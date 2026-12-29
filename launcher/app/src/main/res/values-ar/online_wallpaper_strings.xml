@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">خلفيات عبر الإنترنت</string>
+    <string name="wallpaper_online_loading">جارٍ التحميل…</string>
+    <string name="wallpaper_online_unavailable">غير متاح · اضغط لإعادة المحاولة</string>
+    <string name="wallpaper_online_empty">لا توجد خلفيات · اضغط للتحديث</string>
+    <string name="wallpaper_online_name">خلفية %1$d</string>
+    <string name="wallpaper_online_applying">جارٍ تجهيز الخلفية…</string>
+</resources>

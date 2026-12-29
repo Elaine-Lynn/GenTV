@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">Statik fon rasmlari</string>
+    <string name="wallpaper_motion_title">Harakatli fon rasmlari</string>
+    <string name="wallpaper_motion_teal">Feruza toʻlqin</string>
+    <string name="wallpaper_motion_indigo">Indigo yoyi</string>
+    <string name="wallpaper_motion_cat">Qiziquvchan mushukcha</string>
+    <string name="wallpaper_motion_aquarium">Akvarium</string>
+</resources>

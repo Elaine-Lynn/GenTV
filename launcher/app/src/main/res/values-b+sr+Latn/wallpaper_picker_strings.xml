@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="wallpaper_still_title">Statične pozadine</string>
+  <string name="wallpaper_motion_title">Animirane pozadine</string>
+  <string name="wallpaper_motion_teal">Tirkizna plima</string>
+    <string name="wallpaper_motion_indigo">Luk boje indiga</string>
+  <string name="wallpaper_motion_cat">Radoznalo mače</string>
+  <string name="wallpaper_motion_aquarium">Akvarijum</string>
+</resources>

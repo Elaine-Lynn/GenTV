@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">Tapety online</string>
+    <string name="wallpaper_online_loading">Wczytywanie…</string>
+    <string name="wallpaper_online_unavailable">Niedostępne · naciśnij, aby spróbować ponownie</string>
+    <string name="wallpaper_online_empty">Brak tapet · naciśnij, aby odświeżyć</string>
+    <string name="wallpaper_online_name">Tapeta %1$d</string>
+    <string name="wallpaper_online_applying">Przygotowywanie tapety…</string>
+</resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">Hình nền tĩnh</string>
+    <string name="wallpaper_motion_title">Hình nền động</string>
+    <string name="wallpaper_motion_teal">Sóng xanh ngọc</string>
+    <string name="wallpaper_motion_indigo">Cung chàm</string>
+    <string name="wallpaper_motion_cat">Mèo con tò mò</string>
+    <string name="wallpaper_motion_aquarium">Bể cá</string>
+</resources>

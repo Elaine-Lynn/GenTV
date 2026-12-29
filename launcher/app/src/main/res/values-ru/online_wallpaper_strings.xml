@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">Обои из интернета</string>
+    <string name="wallpaper_online_loading">Загрузка…</string>
+    <string name="wallpaper_online_unavailable">Недоступно · нажмите, чтобы повторить</string>
+    <string name="wallpaper_online_empty">Нет обоев · нажмите, чтобы обновить</string>
+    <string name="wallpaper_online_name">Обои %1$d</string>
+    <string name="wallpaper_online_applying">Подготовка обоев…</string>
+</resources>

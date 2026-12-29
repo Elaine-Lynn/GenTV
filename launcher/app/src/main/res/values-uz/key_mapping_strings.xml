@@ -14,4 +14,34 @@
     <string name="key_mapping_add_action">+ %1$s</string>
     <string name="key_mapping_button_to_app">%1$s → %2$s</string>
     <string name="key_mapping_enable_service">Maxsus imkoniyatlar sozlamalarini ochish</string>
+
+    <string name="key_mapping_model">Ushbu TV: %1$s</string>
+    <string name="key_mapping_profile">Model profili: %1$s</string>
+    <string name="key_mapping_choose_model">Model profilini tanlang</string>
+    <string name="key_mapping_detected">Aniqlangan model (%1$s)</string>
+    <string name="key_mapping_tcl_c655">TCL C655 (qoʻlda sozlanadi, tekshirilmagan)</string>
+    <string name="key_mapping_custom">Boshqa modelni kiriting</string>
+    <string name="key_mapping_custom_hint">Model nomi</string>
+    <string name="key_mapping_profile_note">Har bir profil bu TV’da alohida tugmalar roʻyxatini saqlaydi. Tayyor modelni tanlash pult tugmalari Android’ga uzatilishini kafolatlamaydi.</string>
+    <string name="key_mapping_intro">Model profilini tanlang, pult tugmasini bosing va u ochadigan ilovani belgilang. Tayinlovlar faqat shu TV’da ishlaydi.</string>
+    <string name="key_mapping_service_off">Tayinlangan tugmalar GenTV’dan tashqarida ishlashi uchun maxsus imkoniyatlar sozlamalarida GenTV tugmalar xizmatini yoqing.</string>
+    <string name="key_mapping_service_on">GenTV tugmalar xizmati yoqilgan. TV ishlab chiqaruvchining baʼzi tugmalarini oʻzi uchun saqlashi mumkin.</string>
+    <string name="key_mapping_empty">Hali maxsus tugma tayinlovlari yoʻq</string>
+    <string name="key_mapping_capture_title">Pult tugmasini bosing</string>
+    <string name="key_mapping_capture_hint">Tayinlanadigan tugmani 1 daqiqa ichida bosing. Orqaga, Bosh ekran, quvvat, ovoz va yoʻnalish tugmalari himoyalangan.</string>
+    <string name="key_mapping_capture_timeout">Tugma bosilgani aniqlanmadi. Android buni GenTV’ga uzatishidan oldin TV tugmani band qilishi mumkin.</string>
+    <string name="key_mapping_choose_app">Ochadigan ilovani tanlang</string>
+    <string name="key_mapping_no_apps">Ochish mumkin boʻlgan ilova topilmadi.</string>
+    <string name="key_mapping_saved">Tugma %1$s ilovasiga tayinlandi</string>
+    <string name="key_mapping_save_failed">Tugma tayinlovini saqlab boʻlmadi.</string>
+    <string name="key_mapping_limit">16 tagacha tugmani saqlash mumkin.</string>
+    <string name="key_mapping_change">Ilovani almashtirish</string>
+    <string name="key_mapping_delete">Tayinlovni olib tashlash</string>
+    <string name="key_mapping_removed">Tugma tayinlovi olib tashlandi</string>
+    <string name="key_mapping_hint">OK: tahrirlash · Orqaga: qaytish</string>
+    <string name="key_mapping_step_one">1-qadam</string>
+    <string name="key_mapping_step_two">2-qadam</string>
+    <string name="key_mapping_step_three">3-qadam</string>
+    <string name="key_mapping_service_step">Tugmalar xizmatini yoqish</string>
+    <string name="key_mapping_service_enabled">Tugmalar xizmati yoqilgan</string>
 </resources>

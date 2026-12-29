@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">Tapety statyczne</string>
+    <string name="wallpaper_motion_title">Tapety animowane</string>
+    <string name="wallpaper_motion_teal">Turkusowa fala</string>
+    <string name="wallpaper_motion_indigo">Łuk w kolorze indygo</string>
+    <string name="wallpaper_motion_cat">Ciekawski kotek</string>
+    <string name="wallpaper_motion_aquarium">Akwarium</string>
+</resources>

@@ -22,4 +22,63 @@
         <item>أطفال</item>
         <item>المفضلة</item>
     </string-array>
+
+    <string name="desktop_folder_rename">إعادة تسمية المجلد</string>
+    <string name="desktop_folder_edit">اختيار التطبيقات</string>
+    <string name="desktop_folder_dissolve">تفكيك المجلد</string>
+    <string name="desktop_folder_empty">لا توجد تطبيقات هنا. اختر «إدارة المجلد» لإضافتها.</string>
+    <string name="cloud_statistics">مشاركة إحصاءات الاستخدام المجهولة</string>
+    <string name="cloud_statistics_hint">اختياري: عدد الجلسات ومدة الاستخدام في الواجهة وإصدار GenTV فقط. لا تُرسل معرّفات الأجهزة أو قوائم التطبيقات. متوقف افتراضيًا.</string>
+    <string name="cloud_failed">الخدمة غير متاحة أو تعذّر التحقّق. حاول لاحقًا.</string>
+    <string name="cloud_install_permission">اسمح لـ GenTV بتثبيت التحديثات، ثم عُد واختر «تثبيت».</string>
+    <string name="cloud_install_confirm">أكّد التثبيت في مثبّت Android.</string>
+    <string name="cloud_current_version">الحالي %1$s</string>
+    <string name="cloud_later">لاحقًا</string>
+    <string name="cloud_upgrade_now">الترقية الآن</string>
+    <string name="cloud_unconfigured">خدمة تحديث GenTV غير مهيّأة في هذا الإصدار.</string>
+    <string name="cloud_required">يلزم تحديث هذا الإصدار للمتابعة.</string>
+    <string name="cloud_stats_on">إحصاءات الاستخدام المجهولة · مفعّلة</string>
+    <string name="cloud_stats_off">إحصاءات الاستخدام المجهولة · متوقفة</string>
+    <string name="hdmi_connected">تم توصيل HDMI</string>
+    <string name="update_checking_title">جارٍ البحث عن تحديثات</string>
+    <string name="update_checking_detail">جارٍ الاتصال بخدمة تحديث GenTV…</string>
+    <string name="update_latest_title">لديك أحدث إصدار</string>
+    <string name="update_latest_detail">GenTV %1$s هو أحدث إصدار.</string>
+    <string name="update_available_title">GenTV %1$s متاح</string>
+    <string name="update_available_detail">يُتحقّق من الحزمة بعد تنزيلها، ثم يمكنك تأكيد التثبيت على التلفاز.</string>
+    <string name="update_new_version">الجديد %1$s</string>
+    <string name="update_downloading_title">جارٍ تنزيل %1$s</string>
+    <string name="update_downloading_detail">اكتمل تنزيل %1$d%%. يُتحقّق من الحزمة عند الانتهاء.</string>
+    <string name="update_verifying">جارٍ التحقّق من الحزمة…</string>
+    <string name="update_ready_title">التحديث جاهز</string>
+    <string name="update_ready_detail">نُزّلت الحزمة وتُمّ التحقّق منها. أكّد التثبيت.</string>
+    <string name="update_permission_title">تبقّت خطوة واحدة</string>
+    <string name="update_check_failed_title">تعذّر البحث عن تحديثات</string>
+    <string name="update_download_failed_title">لم يكتمل التنزيل</string>
+    <string name="update_unconfigured_title">لا توجد خدمة تحديث</string>
+    <string name="update_done">تم</string>
+    <string name="update_retry">حاول مجددًا</string>
+    <string name="update_install_now">تثبيت</string>
+    <string name="folder_name_subtitle">أدخل اسم المجلد أو اختر اسمًا أدناه</string>
+    <string name="folder_name_hint">اسم المجلد</string>
+    <string name="folder_done">تم</string>
+    <string name="folder_cancel">إلغاء</string>
+    <string name="folder_move_subtitle">أين تريد وضع %1$s؟</string>
+    <string name="folder_new_detail">إنشاء وإضافة</string>
+    <string name="folder_manage">إدارة المجلد</string>
+    <string name="folder_dissolve_detail">سيُزال المجلد %1$s وتعود تطبيقاته إلى الشاشة الرئيسية.</string>
+    <string name="folder_choose_subtitle">اختر التطبيقات لهذا المجلد</string>
+    <string name="system_folder">تطبيقات النظام</string>
+    <string name="folder_take_out">إخراج من المجلد</string>
+    <string name="system_folder_added">أُضيف إلى الشاشة الرئيسية. اضغط عليه مطولًا بزر OK لنقله.</string>
+    <string name="system_folder_put_back">إعادة إلى تطبيقات النظام</string>
+    <string name="system_folder_put_back_done">أُعيد إلى %1$s</string>
+    <string name="system_folder_choose_subtitle">تبقى التطبيقات المحددة في المجلد، وتظهر البقية على الشاشة الرئيسية</string>
+    <string name="system_folder_off">إيقاف تجميع تطبيقات النظام</string>
+    <string name="system_folder_off_detail">تظهر تطبيقات النظام على الشاشة الرئيسية كبقية التطبيقات. يمكنك إعادة تفعيل المجلد من إعدادات المشغّل.</string>
+    <string name="system_folder_state">مجلد تطبيقات النظام: %1$s</string>
+    <string name="system_folder_tip_title">هل تريد إضافة %1$s إلى الشاشة الرئيسية؟</string>
+    <string name="system_folder_tip_detail">يُفتح كثيرًا</string>
+    <string name="system_folder_off_confirm">إيقاف</string>
+    <string name="rename_app_subtitle">اترك الحقل فارغًا لاستخدام اسم التطبيق الأصلي</string>
 </resources>

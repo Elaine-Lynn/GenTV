@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">온라인 배경화면</string>
+    <string name="wallpaper_online_loading">불러오는 중…</string>
+    <string name="wallpaper_online_unavailable">사용할 수 없음 · 눌러서 다시 시도</string>
+    <string name="wallpaper_online_empty">배경화면 없음 · 눌러서 새로고침</string>
+    <string name="wallpaper_online_name">배경화면 %1$d</string>
+    <string name="wallpaper_online_applying">배경화면 준비 중…</string>
+</resources>

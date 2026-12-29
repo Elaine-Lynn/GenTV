@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">טפטים סטטיים</string>
+    <string name="wallpaper_motion_title">טפטים מונפשים</string>
+    <string name="wallpaper_motion_teal">גאות בגוון טורקיז</string>
+    <string name="wallpaper_motion_indigo">קשת אינדיגו</string>
+    <string name="wallpaper_motion_cat">חתלתול סקרן</string>
+    <string name="wallpaper_motion_aquarium">אקווריום</string>
+</resources>

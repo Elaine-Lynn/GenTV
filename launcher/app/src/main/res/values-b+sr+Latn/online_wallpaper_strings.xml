@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">Pozadine na mreži</string>
+    <string name="wallpaper_online_loading">Učitavanje…</string>
+    <string name="wallpaper_online_unavailable">Nedostupno · pritisnite za novi pokušaj</string>
+    <string name="wallpaper_online_empty">Nema pozadina · pritisnite za osvežavanje</string>
+    <string name="wallpaper_online_name">Pozadina %1$d</string>
+    <string name="wallpaper_online_applying">Priprema pozadine…</string>
+</resources>

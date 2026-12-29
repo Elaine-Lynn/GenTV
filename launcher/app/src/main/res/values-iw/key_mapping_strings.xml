@@ -14,4 +14,34 @@
     <string name="key_mapping_add_action">+ %1$s</string>
     <string name="key_mapping_button_to_app">%1$s → %2$s</string>
     <string name="key_mapping_enable_service">פתיחת הגדרות הנגישות</string>
+
+    <string name="key_mapping_model">הטלוויזיה הזו: %1$s</string>
+    <string name="key_mapping_profile">פרופיל דגם: %1$s</string>
+    <string name="key_mapping_choose_model">בחירת פרופיל דגם</string>
+    <string name="key_mapping_detected">דגם שזוהה (%1$s)</string>
+    <string name="key_mapping_tcl_c655">TCL C655 (הגדרה ידנית, טרם אומת)</string>
+    <string name="key_mapping_custom">הזנת דגם אחר</string>
+    <string name="key_mapping_custom_hint">שם הדגם</string>
+    <string name="key_mapping_profile_note">לכל פרופיל רשימת כפתורים נפרדת בטלוויזיה הזו. בחירה בדגם מוגדר מראש אינה מבטיחה ש־Android יקבל את הלחיצות מהשלט.</string>
+    <string name="key_mapping_intro">יש לבחור פרופיל דגם, ללחוץ על כפתור בשלט ולבחור איזו אפליקציה הוא יפתח. שיוך הכפתורים חל רק בטלוויזיה הזו.</string>
+    <string name="key_mapping_service_off">כדי להשתמש בכפתורים המשויכים מחוץ ל־GenTV, יש להפעיל את שירות הכפתורים של GenTV בהגדרות הנגישות.</string>
+    <string name="key_mapping_service_on">שירות הכפתורים של GenTV מופעל. ייתכן שכפתורים מסוימים יישארו שמורים לשימוש הטלוויזיה.</string>
+    <string name="key_mapping_empty">עדיין אין שיוכי כפתורים מותאמים</string>
+    <string name="key_mapping_capture_title">יש ללחוץ על הכפתור בשלט</string>
+    <string name="key_mapping_capture_hint">יש ללחוץ על הכפתור הרצוי תוך דקה. כפתורי החזרה, הבית, ההפעלה, עוצמת הקול והניווט מוגנים.</string>
+    <string name="key_mapping_capture_timeout">לא התקבלה לחיצה. ייתכן שהטלוויזיה שומרת את הכפתור לעצמה לפני ש־Android יכול להעביר אותו ל־GenTV.</string>
+    <string name="key_mapping_choose_app">בחירת האפליקציה שתיפתח</string>
+    <string name="key_mapping_no_apps">לא נמצאו אפליקציות שניתן לפתוח.</string>
+    <string name="key_mapping_saved">הכפתור שויך אל %1$s</string>
+    <string name="key_mapping_save_failed">לא ניתן לשמור את שיוך הכפתור.</string>
+    <string name="key_mapping_limit">אפשר לשמור עד 16 כפתורים.</string>
+    <string name="key_mapping_change">החלפת אפליקציה</string>
+    <string name="key_mapping_delete">הסרת שיוך</string>
+    <string name="key_mapping_removed">שיוך הכפתור הוסר</string>
+    <string name="key_mapping_hint">OK לעריכה · חזרה ליציאה</string>
+    <string name="key_mapping_step_one">שלב 1</string>
+    <string name="key_mapping_step_two">שלב 2</string>
+    <string name="key_mapping_step_three">שלב 3</string>
+    <string name="key_mapping_service_step">הפעלת שירות הכפתורים</string>
+    <string name="key_mapping_service_enabled">שירות הכפתורים מופעל</string>
 </resources>

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">خلفيات ثابتة</string>
+    <string name="wallpaper_motion_title">خلفيات متحرّكة</string>
+    <string name="wallpaper_motion_teal">مدّ فيروزي</string>
+    <string name="wallpaper_motion_indigo">قوس نيلي</string>
+    <string name="wallpaper_motion_cat">قطّ فضولي</string>
+    <string name="wallpaper_motion_aquarium">حوض أسماك</string>
+</resources>

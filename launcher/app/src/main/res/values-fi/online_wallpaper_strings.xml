@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">Taustakuvat verkosta</string>
+    <string name="wallpaper_online_loading">Ladataan…</string>
+    <string name="wallpaper_online_unavailable">Ei saatavilla · yritä uudelleen painamalla</string>
+    <string name="wallpaper_online_empty">Ei taustakuvia · päivitä painamalla</string>
+    <string name="wallpaper_online_name">Taustakuva %1$d</string>
+    <string name="wallpaper_online_applying">Valmistellaan taustakuvaa…</string>
+</resources>

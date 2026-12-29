@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">วอลเปเปอร์ภาพนิ่ง</string>
+    <string name="wallpaper_motion_title">วอลเปเปอร์เคลื่อนไหว</string>
+    <string name="wallpaper_motion_teal">คลื่นสีเขียวน้ำทะเล</string>
+    <string name="wallpaper_motion_indigo">เส้นโค้งสีคราม</string>
+    <string name="wallpaper_motion_cat">ลูกแมวขี้สงสัย</string>
+    <string name="wallpaper_motion_aquarium">ตู้ปลา</string>
+</resources>
