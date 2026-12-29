@@ -539,7 +539,6 @@ final class AppLibraryDialog {
         if (pickerGrid != null) {
             pickerGrid.setNumRows(1);
             pickerGrid.setRowHeight(ViewGroup.LayoutParams.WRAP_CONTENT);
-            pickerGrid.setFocusScrollStrategy(HorizontalGridView.FOCUS_SCROLL_ALIGNED);
             pickerGrid.setWindowAlignment(HorizontalGridView.WINDOW_ALIGN_BOTH_EDGE);
             pickerGrid.setWindowAlignmentOffset(0);
             pickerGrid.setWindowAlignmentOffsetPercent(50f);
