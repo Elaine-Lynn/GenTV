@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">Wallpaper online</string>
+    <string name="wallpaper_online_loading">Memuat…</string>
+    <string name="wallpaper_online_unavailable">Tidak tersedia · Tekan untuk mencoba lagi</string>
+    <string name="wallpaper_online_empty">Tidak ada wallpaper · Tekan untuk memuat ulang</string>
+    <string name="wallpaper_online_name">Wallpaper %1$d</string>
+    <string name="wallpaper_online_applying">Menyiapkan wallpaper…</string>
+</resources>

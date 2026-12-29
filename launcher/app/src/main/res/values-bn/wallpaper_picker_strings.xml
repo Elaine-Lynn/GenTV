@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">স্থির ওয়ালপেপার</string>
+    <string name="wallpaper_motion_title">চলমান ওয়ালপেপার</string>
+    <string name="wallpaper_motion_teal">সবুজাভ নীল ঢেউ</string>
+    <string name="wallpaper_motion_indigo">ঘন নীল বাঁক</string>
+    <string name="wallpaper_motion_cat">কৌতূহলী বিড়ালছানা</string>
+    <string name="wallpaper_motion_aquarium">অ্যাকোয়ারিয়াম</string>
+</resources>

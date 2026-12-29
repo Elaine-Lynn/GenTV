@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_still_title">Wallpaper statis</string>
+    <string name="wallpaper_motion_title">Wallpaper bergerak</string>
+    <string name="wallpaper_motion_teal">Ombak biru kehijauan</string>
+    <string name="wallpaper_motion_indigo">Lengkung nila</string>
+    <string name="wallpaper_motion_cat">Anak kucing penasaran</string>
+    <string name="wallpaper_motion_aquarium">Akuarium</string>
+</resources>

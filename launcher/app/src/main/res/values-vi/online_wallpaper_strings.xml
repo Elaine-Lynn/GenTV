@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="wallpaper_online_title">Hình nền trực tuyến</string>
+    <string name="wallpaper_online_loading">Đang tải…</string>
+    <string name="wallpaper_online_unavailable">Không khả dụng · Nhấn để thử lại</string>
+    <string name="wallpaper_online_empty">Không có hình nền · Nhấn để làm mới</string>
+    <string name="wallpaper_online_name">Hình nền %1$d</string>
+    <string name="wallpaper_online_applying">Đang chuẩn bị hình nền…</string>
+</resources>
