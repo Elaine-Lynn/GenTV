@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Abaixa el volum</string>
+    <string name="desktop_volume_up">Apuja el volum</string>
+    <string name="update_skip_version">No em recordis aquesta versió</string>
+    <string name="update_release_notes">Novetats</string>
+    <string name="update_notes_scroll_hint">Prem → per desplaçar-te</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Desplaça · ← Enrere</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d aplicació</item>
+        <item quantity="many">%d aplicacions</item>
+        <item quantity="other">%d aplicacions</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Vídeo</item>
+        <item>Jocs</item>
+        <item>Eines</item>
+        <item>Aprenentatge</item>
+        <item>Infantil</item>
+        <item>Preferits</item>
+    </string-array>
+</resources>

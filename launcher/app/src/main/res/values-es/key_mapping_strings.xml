@@ -12,4 +12,6 @@
     <string name="settings_key_name">Botón de ajustes</string>
     <string name="key_mapping_add">Añadir asignación de botón</string>
     <string name="key_mapping_add_action">+ %1$s</string>
+    <string name="key_mapping_button_to_app">%1$s → %2$s</string>
+    <string name="key_mapping_enable_service">Abrir ajustes de accesibilidad</string>
 </resources>

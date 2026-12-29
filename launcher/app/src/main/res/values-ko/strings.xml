@@ -154,4 +154,14 @@
     <string name="watchdog_default_set">기본으로 설정됨</string>
     <string name="settings_status_enabled">@string/on</string>
     <string name="settings_key_global_state">다른 앱에서 설정 버튼 입력 가로채기 (%1$s)</string>
+    <string name="native_source_panel">TV 입력 메뉴</string>
+    <string name="source_analog_tv">아날로그 TV</string>
+    <string name="source_digital_tv">디지털 TV</string>
+    <string name="input_shelf_disconnected">연결 끊김</string>
+    <string name="input_shelf_av">AV 입력</string>
+    <string name="wallpaper_picker_refresh">새로고침</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="other">%d개 연결됨</item>
+    </plurals>
+    <string name="watchdog_connected">연결됨</string>
 </resources>

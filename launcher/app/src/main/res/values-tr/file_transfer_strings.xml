@@ -1,3 +1,7 @@
 <resources>
     <string name="file_transfer_title">TV’ye dosya gönder</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Sil</string>
+    <string name="file_transfer_open">Aç</string>
+    <string name="file_transfer_clear">Temizle</string>
 </resources>

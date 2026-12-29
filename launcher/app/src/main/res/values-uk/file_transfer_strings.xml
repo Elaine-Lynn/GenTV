@@ -1,3 +1,7 @@
 <resources>
     <string name="file_transfer_title">Надіслати файли на ТБ</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Видалити</string>
+    <string name="file_transfer_open">Відкрити</string>
+    <string name="file_transfer_clear">Очистити</string>
 </resources>

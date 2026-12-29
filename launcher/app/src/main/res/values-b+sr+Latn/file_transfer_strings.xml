@@ -1,3 +1,7 @@
 <resources>
     <string name="file_transfer_title">Slanje datoteka na TV</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Izbriši</string>
+    <string name="file_transfer_open">Otvori</string>
+    <string name="file_transfer_clear">Obriši sve</string>
 </resources>

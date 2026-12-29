@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Barnläge</string>
+    <string-array name="child_lock_math_scope">
+        <item>Upp till 20, tal som saknas</item>
+        <item>Upp till 100, multiplikationstabeller</item>
+        <item>Större tal, parenteser</item>
+        <item>Räkning med flersiffriga tal, decimaltal</item>
+        <item>Decimaltal, addition av bråk</item>
+        <item>Bråk, procent</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Ord med bilder, vardagsföremål</item>
+        <item>Ord med bilder, färger och mat</item>
+        <item>Tid, väder, handlingar</item>
+        <item>Platser, vardagliga beskrivningar</item>
+        <item>Ordens betydelse, korta sammanhang</item>
+        <item>Abstrakta ord, uttryck och sammanhang</item>
+    </string-array>
+</resources>

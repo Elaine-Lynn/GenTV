@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Çocuk modu</string>
+    <string-array name="child_lock_math_scope">
+        <item>20’ye kadar, eksik sayılar</item>
+        <item>100’e kadar, çarpım tablosu</item>
+        <item>Büyük sayılar, parantezler</item>
+        <item>Çok basamaklı işlemler, ondalık sayılar</item>
+        <item>Ondalık sayılar, kesirleri toplama</item>
+        <item>Kesirler, yüzdeler</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Resimli kelimeler, günlük eşyalar</item>
+        <item>Resimli kelimeler, renkler ve yiyecekler</item>
+        <item>Zaman, hava durumu, eylemler</item>
+        <item>Yerler, günlük betimlemeler</item>
+        <item>Kelime anlamı, kısa bağlamlar</item>
+        <item>Soyut kelimeler, ifadeler ve bağlamlar</item>
+    </string-array>
+</resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_code_delete_detail">%1$s · %2$s</string>
+    <string name="share_code_download_progress">%1$s / %2$s</string>
+    <plurals name="share_code_app_count">
+        <item quantity="one">%d ta ilova</item>
+        <item quantity="other">%d ta ilova</item>
+    </plurals>
+    <string name="share_code_clear">Tozalash</string>
+    <string name="share_code_open">Ochish</string>
+    <string name="share_code_remove">O‘chirish</string>
+</resources>

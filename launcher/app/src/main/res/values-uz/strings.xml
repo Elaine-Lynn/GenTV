@@ -118,4 +118,15 @@
     <string name="watchdog_default_set">Standart qilib belgilangan</string>
     <string name="settings_status_enabled">@string/on</string>
     <string name="settings_key_global_state">Boshqa ilovalarda Sozlamalar tugmasi bosilishini ushlab qolish (%1$s)</string>
+    <string name="native_source_panel">TV kirishlari menyusi</string>
+    <string name="source_analog_tv">Analog TV</string>
+    <string name="source_digital_tv">Raqamli TV</string>
+    <string name="input_shelf_disconnected">Uzilgan</string>
+    <string name="input_shelf_av">AV kirishi</string>
+    <string name="wallpaper_picker_refresh">Yangilash</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Ulangan: %d ta</item>
+        <item quantity="other">Ulangan: %d ta</item>
+    </plurals>
+    <string name="watchdog_connected">Ulangan</string>
 </resources>

@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lunar_date_format">Księżycowy %1$d/%2$s · %3$s</string>
+    <string name="lunar_month_leap">%1$d (przestępny)</string>
+    <string name="lunar_year">Rok: %2$s (%1$s)</string>
+    <string-array name="lunar_stems">
+        <item>Jia</item>
+        <item>Yi</item>
+        <item>Bing</item>
+        <item>Ding</item>
+        <item>Wu</item>
+        <item>Ji</item>
+        <item>Geng</item>
+        <item>Xin</item>
+        <item>Ren</item>
+        <item>Gui</item>
+    </string-array>
+    <string-array name="lunar_branches">
+        <item>Szczur</item>
+        <item>Bawół</item>
+        <item>Tygrys</item>
+        <item>Królik</item>
+        <item>Smok</item>
+        <item>Wąż</item>
+        <item>Koń</item>
+        <item>Koza</item>
+        <item>Małpa</item>
+        <item>Kogut</item>
+        <item>Pies</item>
+        <item>Świnia</item>
+    </string-array>
+</resources>

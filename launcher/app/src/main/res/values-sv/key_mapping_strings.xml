@@ -12,4 +12,6 @@
     <string name="settings_key_name">Inställningsknapp</string>
     <string name="key_mapping_add">Lägg till knapptilldelning</string>
     <string name="key_mapping_add_action">+ %1$s</string>
+    <string name="key_mapping_button_to_app">%1$s → %2$s</string>
+    <string name="key_mapping_enable_service">Öppna tillgänglighetsinställningarna</string>
 </resources>

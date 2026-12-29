@@ -1,3 +1,7 @@
 <resources>
     <string name="file_transfer_title">Invia file alla TV</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Elimina</string>
+    <string name="file_transfer_open">Apri</string>
+    <string name="file_transfer_clear">Svuota</string>
 </resources>

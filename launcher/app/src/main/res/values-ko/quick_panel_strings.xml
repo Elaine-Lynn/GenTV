@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_code_delete_detail">%1$s · %2$s</string>
+    <string name="share_code_download_progress">%1$s / %2$s</string>
+    <plurals name="share_code_app_count">
+        <item quantity="other">앱 %d개</item>
+    </plurals>
+    <string name="share_code_clear">모두 지우기</string>
+    <string name="share_code_open">열기</string>
+    <string name="share_code_remove">삭제</string>
+</resources>

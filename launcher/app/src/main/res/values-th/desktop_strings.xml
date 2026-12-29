@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">ลดเสียง</string>
+    <string name="desktop_volume_up">เพิ่มเสียง</string>
+    <string name="update_skip_version">ไม่ต้องเตือนเกี่ยวกับเวอร์ชันนี้</string>
+    <string name="update_release_notes">มีอะไรใหม่</string>
+    <string name="update_notes_scroll_hint">กด → เพื่อเลื่อน</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ เลื่อน · ← กลับ</string>
+    <plurals name="folder_app_count">
+        <item quantity="other">%d แอป</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>วิดีโอ</item>
+        <item>เกม</item>
+        <item>เครื่องมือ</item>
+        <item>การเรียนรู้</item>
+        <item>สำหรับเด็ก</item>
+        <item>รายการโปรด</item>
+    </string-array>
+</resources>

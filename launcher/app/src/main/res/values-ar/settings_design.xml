@@ -10,4 +10,9 @@
     <string name="settings_removed_apps">التطبيقات المُزالة من الشاشة الرئيسية</string>
     <string name="settings_summary_corners">" · الزوايا %1$s"</string>
     <string name="settings_summary">الإعدادات الحالية: %1$s%2$s · %3$s لكل صف · التباعد %4$s · شفافية الشريط %5$s</string>
+    <string name="settings_detail_with_title">%1$s: %2$s</string>
+    <item type="string" name="settings_on">@string/on</item>
+    <item type="string" name="settings_off">@string/off</item>
+    <string name="settings_count">%1$s</string>
+    <string name="settings_spacing_level">%1$s</string>
 </resources>

@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">শিশু মোড</string>
+    <string-array name="child_lock_math_scope">
+        <item>২০-এর মধ্যে, অনুপস্থিত সংখ্যা</item>
+        <item>১০০-এর মধ্যে, নামতা</item>
+        <item>বড় সংখ্যা, বন্ধনী</item>
+        <item>একাধিক অঙ্কের হিসাব, দশমিক</item>
+        <item>দশমিক, ভগ্নাংশের যোগ</item>
+        <item>ভগ্নাংশ, শতকরা</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>ছবির শব্দ, দৈনন্দিন জিনিস</item>
+        <item>ছবির শব্দ, রং ও খাবার</item>
+        <item>সময়, আবহাওয়া, কাজ</item>
+        <item>জায়গা, দৈনন্দিন বর্ণনা</item>
+        <item>শব্দের অর্থ, ছোট প্রসঙ্গ</item>
+        <item>বিমূর্ত শব্দ, বাক্যাংশ ও প্রসঙ্গ</item>
+    </string-array>
+</resources>

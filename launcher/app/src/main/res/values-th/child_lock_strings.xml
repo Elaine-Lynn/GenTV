@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">โหมดเด็ก</string>
+    <string-array name="child_lock_math_scope">
+        <item>ตัวเลขไม่เกิน 20 และตัวเลขที่หายไป</item>
+        <item>ตัวเลขไม่เกิน 100 และตารางสูตรคูณ</item>
+        <item>จำนวนที่มากขึ้นและวงเล็บ</item>
+        <item>การคำนวณหลายหลักและทศนิยม</item>
+        <item>ทศนิยมและการบวกเศษส่วน</item>
+        <item>เศษส่วนและร้อยละ</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>คำศัพท์จากภาพและของใช้ประจำวัน</item>
+        <item>คำศัพท์จากภาพ สี และอาหาร</item>
+        <item>เวลา สภาพอากาศ การกระทำ</item>
+        <item>สถานที่และคำบรรยายในชีวิตประจำวัน</item>
+        <item>ความหมายของคำและบริบทสั้น ๆ</item>
+        <item>คำนามธรรม วลี และบริบท</item>
+    </string-array>
+</resources>

@@ -102,4 +102,15 @@
     <string name="watchdog_default_set">Varsayılan olarak ayarlandı</string>
     <string name="settings_status_enabled">Etkin</string>
     <string name="settings_key_global_state">Diğer uygulamalarda Ayarlar tuşunu yakala (%1$s)</string>
+    <string name="native_source_panel">TV giriş menüsü</string>
+    <string name="source_analog_tv">Analog TV</string>
+    <string name="source_digital_tv">Dijital TV</string>
+    <string name="input_shelf_disconnected">Bağlantı kesildi</string>
+    <string name="input_shelf_av">AV girişi</string>
+    <string name="wallpaper_picker_refresh">Yenile</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Bağlı: %d</item>
+        <item quantity="other">Bağlı: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Bağlı</string>
 </resources>

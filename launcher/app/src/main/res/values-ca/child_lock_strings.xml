@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Mode infantil</string>
+    <string-array name="child_lock_math_scope">
+        <item>Fins a 20, nombres que falten</item>
+        <item>Fins a 100, taules de multiplicar</item>
+        <item>Nombres més grans, parèntesis</item>
+        <item>Operacions de diverses xifres, decimals</item>
+        <item>Decimals, suma de fraccions</item>
+        <item>Fraccions, percentatges</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Paraules amb imatges, objectes quotidians</item>
+        <item>Paraules amb imatges, colors i aliments</item>
+        <item>Hora, temps, accions</item>
+        <item>Llocs, descripcions quotidianes</item>
+        <item>Significat de paraules, contextos breus</item>
+        <item>Paraules abstractes, expressions i contextos</item>
+    </string-array>
+</resources>

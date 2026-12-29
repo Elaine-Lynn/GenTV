@@ -10,4 +10,9 @@
     <string name="settings_removed_apps">হোম স্ক্রিন থেকে সরানো অ্যাপ</string>
     <string name="settings_summary_corners">" · কোণ %1$s"</string>
     <string name="settings_summary">বর্তমান সেটিংস: %1$s%2$s · %3$s প্রতি সারিতে · ব্যবধান %4$s · ডকের অস্বচ্ছতা %5$s</string>
+    <string name="settings_detail_with_title">%1$s: %2$s</string>
+    <item type="string" name="settings_on">@string/on</item>
+    <item type="string" name="settings_off">@string/off</item>
+    <string name="settings_count">%1$s</string>
+    <string name="settings_spacing_level">%1$s</string>
 </resources>

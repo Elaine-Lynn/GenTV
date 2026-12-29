@@ -1,3 +1,7 @@
 <resources>
     <string name="file_transfer_title">Отправить файлы на ТВ</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Удалить</string>
+    <string name="file_transfer_open">Открыть</string>
+    <string name="file_transfer_clear">Очистить</string>
 </resources>

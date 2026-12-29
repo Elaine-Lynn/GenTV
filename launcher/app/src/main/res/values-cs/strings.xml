@@ -116,4 +116,17 @@
     <string name="watchdog_default_set">Nastaveno jako výchozí</string>
     <string name="settings_status_enabled">@string/on</string>
     <string name="settings_key_global_state">Zachytávat tlačítko Nastavení v jiných aplikacích (%1$s)</string>
+    <string name="native_source_panel">Nabídka vstupů TV</string>
+    <string name="source_analog_tv">Analogová TV</string>
+    <string name="source_digital_tv">Digitální TV</string>
+    <string name="input_shelf_disconnected">Odpojeno</string>
+    <string name="input_shelf_av">Vstup AV</string>
+    <string name="wallpaper_picker_refresh">Obnovit</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Připojeno: %d</item>
+        <item quantity="few">Připojeno: %d</item>
+        <item quantity="many">Připojeno: %d</item>
+        <item quantity="other">Připojeno: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Připojeno</string>
 </resources>

@@ -12,4 +12,6 @@
     <string name="settings_key_name">Botó de configuració</string>
     <string name="key_mapping_add">Afegeix una assignació de botó</string>
     <string name="key_mapping_add_action">+ %1$s</string>
+    <string name="key_mapping_button_to_app">%1$s → %2$s</string>
+    <string name="key_mapping_enable_service">Obre la configuració d’accessibilitat</string>
 </resources>

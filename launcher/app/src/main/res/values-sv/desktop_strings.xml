@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Sänk volymen</string>
+    <string name="desktop_volume_up">Höj volymen</string>
+    <string name="update_skip_version">Påminn mig inte om den här versionen</string>
+    <string name="update_release_notes">Nyheter</string>
+    <string name="update_notes_scroll_hint">Tryck → för att bläddra</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Bläddra · ← Tillbaka</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d app</item>
+        <item quantity="other">%d appar</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>Spel</item>
+        <item>Verktyg</item>
+        <item>Lärande</item>
+        <item>Barn</item>
+        <item>Favoriter</item>
+    </string-array>
+</resources>

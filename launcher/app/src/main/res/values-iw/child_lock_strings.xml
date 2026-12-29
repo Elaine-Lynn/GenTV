@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">מצב ילדים</string>
+    <string name="child_lock_minutes">%1$d דק׳</string>
+    <string-array name="child_lock_math_scope">
+        <item>עד 20, מספרים חסרים</item>
+        <item>עד 100, לוח הכפל</item>
+        <item>מספרים גדולים יותר, סוגריים</item>
+        <item>חישוב במספרים רב־ספרתיים, מספרים עשרוניים</item>
+        <item>עשרוניים, חיבור שברים</item>
+        <item>שברים, אחוזים</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>מילים עם תמונות, חפצים יומיומיים</item>
+        <item>מילים עם תמונות, צבעים ומזון</item>
+        <item>זמן, מזג אוויר, פעולות</item>
+        <item>מקומות, תיאורים יומיומיים</item>
+        <item>משמעות מילים, הקשרים קצרים</item>
+        <item>מילים מופשטות, ביטויים והקשרים</item>
+    </string-array>
+</resources>

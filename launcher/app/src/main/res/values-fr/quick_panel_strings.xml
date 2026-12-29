@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_code_delete_detail">%1$s · %2$s</string>
+    <string name="share_code_download_progress">%1$s / %2$s</string>
+    <plurals name="share_code_app_count">
+        <item quantity="one">%d appli</item>
+        <item quantity="many">%d applis</item>
+        <item quantity="other">%d applis</item>
+    </plurals>
+    <string name="share_code_clear">Tout effacer</string>
+    <string name="share_code_open">Ouvrir</string>
+    <string name="share_code_remove">Supprimer</string>
+</resources>

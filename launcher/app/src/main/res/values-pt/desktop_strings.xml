@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="update_skip_version">Não lembrar desta versão</string>
+    <string name="update_release_notes">Novidades</string>
+    <string name="update_notes_scroll_hint">Pressione → para rolar</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Rolar · ← Voltar</string>
+</resources>

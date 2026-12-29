@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">خفض الصوت</string>
+    <string name="desktop_volume_up">رفع الصوت</string>
+    <string name="update_skip_version">عدم تذكيري بهذا الإصدار</string>
+    <string name="update_release_notes">ما الجديد</string>
+    <string name="update_notes_scroll_hint">اضغط → للتمرير</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ تمرير · ← رجوع</string>
+    <plurals name="folder_app_count">
+        <item quantity="zero">التطبيقات: %d</item>
+        <item quantity="one">التطبيقات: %d</item>
+        <item quantity="two">التطبيقات: %d</item>
+        <item quantity="few">%d تطبيقات</item>
+        <item quantity="many">%d تطبيقًا</item>
+        <item quantity="other">التطبيقات: %d</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>فيديو</item>
+        <item>ألعاب</item>
+        <item>أدوات</item>
+        <item>تعلّم</item>
+        <item>أطفال</item>
+        <item>المفضلة</item>
+    </string-array>
+</resources>

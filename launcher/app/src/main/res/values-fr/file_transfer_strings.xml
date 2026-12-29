@@ -1,3 +1,7 @@
 <resources>
     <string name="file_transfer_title">Envoyer des fichiers au téléviseur</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Supprimer</string>
+    <string name="file_transfer_open">Ouvrir</string>
+    <string name="file_transfer_clear">Tout effacer</string>
 </resources>

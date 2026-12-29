@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">降低音量</string>
+    <string name="desktop_volume_up">提高音量</string>
+    <string name="desktop_folder_rename">重新命名資料夾</string>
+    <string name="desktop_folder_edit">選擇應用程式</string>
+    <string name="desktop_folder_dissolve">解散資料夾</string>
+    <string name="desktop_folder_empty">資料夾是空的。選擇「管理資料夾」即可加入應用程式。</string>
+    <string name="cloud_statistics">分享匿名使用統計</string>
+    <string name="cloud_statistics_hint">選用功能。僅統計使用次數、前景時長與 GenTV 版本。不包含裝置識別碼或應用程式清單，預設關閉。</string>
+    <string name="cloud_failed">服務暫不可用或驗證失敗，請稍後重試。</string>
+    <string name="cloud_install_permission">請允許 GenTV 安裝更新，返回後選擇安裝。</string>
+    <string name="cloud_install_confirm">請在 Android 安裝器中確認安裝。</string>
+    <string name="cloud_current_version">目前版本 %1$s</string>
+    <string name="cloud_later">稍後</string>
+    <string name="cloud_upgrade_now">立即升級</string>
+    <string name="cloud_unconfigured">此版本沒有設定 GenTV 更新服務。</string>
+    <string name="cloud_required">目前版本需要更新後才能繼續使用。</string>
+    <string name="cloud_stats_on">匿名使用統計 · 已開啟</string>
+    <string name="cloud_stats_off">匿名使用統計 · 已關閉</string>
+    <string name="hdmi_connected">HDMI 已連線</string>
+    <string name="update_checking_title">正在檢查更新</string>
+    <string name="update_checking_detail">正在連線 GenTV 更新服務…</string>
+    <string name="update_latest_title">已是最新版本</string>
+    <string name="update_latest_detail">GenTV %1$s 就是目前最新的版本。</string>
+    <string name="update_available_title">發現新版本 %1$s</string>
+    <string name="update_available_detail">下載後先驗證安裝套件，再在電視上確認安裝。</string>
+    <string name="update_new_version">新版本 %1$s</string>
+    <string name="update_downloading_title">正在下載 %1$s</string>
+    <string name="update_downloading_detail">已下載 %1$d%%，完成後自動驗證安裝套件。</string>
+    <string name="update_verifying">正在驗證安裝套件…</string>
+    <string name="update_ready_title">更新已就緒</string>
+    <string name="update_ready_detail">安裝套件已下載並驗證通過，確認安裝即可。</string>
+    <string name="update_permission_title">還差一步</string>
+    <string name="update_check_failed_title">暫時無法檢查更新</string>
+    <string name="update_download_failed_title">下載未完成</string>
+    <string name="update_unconfigured_title">未接入更新服務</string>
+    <string name="update_done">完成</string>
+    <string name="update_retry">重試</string>
+    <string name="update_install_now">立即安裝</string>
+    <string name="folder_name_subtitle">給資料夾起個名字，或直接選一個</string>
+    <string name="folder_name_hint">資料夾名稱</string>
+    <string-array name="folder_name_suggestions">
+        <item>影音</item>
+        <item>遊戲</item>
+        <item>工具</item>
+        <item>學習</item>
+        <item>兒童</item>
+        <item>常用</item>
+    </string-array>
+    <string name="folder_done">完成</string>
+    <string name="folder_cancel">取消</string>
+    <plurals name="folder_app_count">
+        <item quantity="other">%d 個應用程式</item>
+    </plurals>
+    <string name="folder_move_subtitle">把「%1$s」放進哪個資料夾？</string>
+    <string name="folder_new_detail">新建並放入</string>
+    <string name="folder_manage">管理資料夾</string>
+    <string name="folder_dissolve_detail">資料夾「%1$s」會被移除，裡面的應用程式回到主畫面。</string>
+    <string name="folder_choose_subtitle">勾選要放進資料夾的應用程式</string>
+</resources>

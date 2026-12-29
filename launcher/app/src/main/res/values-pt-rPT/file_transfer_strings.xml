@@ -1,3 +1,33 @@
 <resources>
     <string name="file_transfer_title">Enviar ficheiros para a TV</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_subtitle">telemóvel ou computador · Mesma rede local</string>
+    <string name="file_transfer_connect">Leia o código ou abra este endereço em um navegador</string>
+    <string name="file_transfer_waiting">Pronto para receber</string>
+    <string name="file_transfer_receiving">Recebendo %1$s</string>
+    <string name="file_transfer_received">Recebido: %1$s</string>
+    <string name="file_transfer_interrupted">Transferência interrompida. Tente novamente no seu navegador.</string>
+    <string name="file_transfer_files">Ficheiros recebidos</string>
+    <string name="file_transfer_empty">Seus ficheiros aparecerão aqui</string>
+    <string name="file_transfer_empty_hint">Escolha ficheiros no telemóvel ou computador. Selecione um ficheiro recebido para o abrir na TV.</string>
+    <string name="file_transfer_location">Guardado em %1$s</string>
+    <string name="file_transfer_limit">Até %1$s por ficheiro. Mantenha esta ecrã aberta durante a transferência.</string>
+    <string name="file_transfer_retry">Reconectar</string>
+    <string name="file_transfer_back">Voltar</string>
+    <string name="file_transfer_no_network">Ligue a TV ao Wi-Fi ou à Ethernet e tente novamente.</string>
+    <string name="file_transfer_unavailable">Não foi possível iniciar o receptor. Verifique a rede e o armazenamento.</string>
+    <string name="file_transfer_open_failed">Nenhum aplicação está disponível para abrir este ficheiro.</string>
+    <string name="file_transfer_install_permission">Permita que a GenTV instale aplicações e selecione o APK novamente.</string>
+    <string name="file_transfer_row_hint">Selecione para abrir</string>
+    <string name="file_transfer_delete">Apagar</string>
+    <string name="file_transfer_open">Abrir</string>
+    <string name="file_transfer_open_description">Abrir %1$s</string>
+    <string name="file_transfer_clear">Limpar</string>
+    <string name="file_transfer_clear_confirm">Apagar todos os ficheiros recebidos da TV? Esta ação é irreversível.</string>
+    <string name="file_transfer_cleared">Ficheiros recebidos apagados</string>
+    <string name="file_transfer_delete_description">Apagar %1$s</string>
+    <string name="file_transfer_delete_confirm">Apagar “%1$s” da TV? Esta ação é irreversível.</string>
+    <string name="file_transfer_deleted">Ficheiro apagado</string>
+    <string name="file_transfer_delete_failed">Não foi possível apagar o ficheiro. Tente novamente.</string>
+    <string name="file_transfer_delete_installing">Aguarde a instalação deste APK antes de apagar o ficheiro.</string>
 </resources>

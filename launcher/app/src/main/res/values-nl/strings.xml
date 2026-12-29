@@ -119,4 +119,15 @@
     <string name="watchdog_default_set">Ingesteld als standaard</string>
     <string name="settings_status_enabled">Ingeschakeld</string>
     <string name="settings_key_global_state">Instellingenknop onderscheppen in andere apps (%1$s)</string>
+    <string name="native_source_panel">Menu tv-ingangen</string>
+    <string name="source_analog_tv">Analoge tv</string>
+    <string name="source_digital_tv">Digitale tv</string>
+    <string name="input_shelf_disconnected">Niet verbonden</string>
+    <string name="input_shelf_av">AV-ingang</string>
+    <string name="wallpaper_picker_refresh">Vernieuwen</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Verbonden: %d</item>
+        <item quantity="other">Verbonden: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Verbonden</string>
 </resources>

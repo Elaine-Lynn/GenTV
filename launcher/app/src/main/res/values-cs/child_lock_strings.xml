@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Dětský režim</string>
+    <string-array name="child_lock_math_scope">
+        <item>Do 20, chybějící čísla</item>
+        <item>Do 100, násobilka</item>
+        <item>Větší čísla, závorky</item>
+        <item>Víceciferná čísla, desetinná čísla</item>
+        <item>Desetinná čísla, sčítání zlomků</item>
+        <item>Zlomky, procenta</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Slova s obrázky, běžné předměty</item>
+        <item>Slova s obrázky, barvy a jídlo</item>
+        <item>Čas, počasí, činnosti</item>
+        <item>Místa, běžné popisy</item>
+        <item>Význam slov, krátké kontexty</item>
+        <item>Abstraktní slova, fráze a kontext</item>
+    </string-array>
+</resources>

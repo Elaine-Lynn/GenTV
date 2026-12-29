@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Dečji režim</string>
+    <string-array name="child_lock_math_scope">
+        <item>Do 20, brojevi koji nedostaju</item>
+        <item>Do 100, tablica množenja</item>
+        <item>Veći brojevi, zagrade</item>
+        <item>Višecifreni račun, decimale</item>
+        <item>Decimale, sabiranje razlomaka</item>
+        <item>Razlomci, procenti</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Reči uz slike, svakodnevni predmeti</item>
+        <item>Reči uz slike, boje i hrana</item>
+        <item>Vreme, vremenske prilike, radnje</item>
+        <item>Mesta, opisi svakodnevice</item>
+        <item>Značenje reči, kratki konteksti</item>
+        <item>Apstraktne reči, izrazi i konteksti</item>
+    </string-array>
+</resources>

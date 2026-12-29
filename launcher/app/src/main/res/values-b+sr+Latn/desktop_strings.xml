@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Smanji zvuk</string>
+    <string name="desktop_volume_up">Pojačaj zvuk</string>
+    <string name="update_skip_version">Ne podsećaj me na ovu verziju</string>
+    <string name="update_release_notes">Šta je novo</string>
+    <string name="update_notes_scroll_hint">Pritisni → za listanje</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Listaj · ← Nazad</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d aplikacija</item>
+        <item quantity="few">%d aplikacije</item>
+        <item quantity="other">%d aplikacija</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>Igre</item>
+        <item>Alati</item>
+        <item>Učenje</item>
+        <item>Deca</item>
+        <item>Omiljeno</item>
+    </string-array>
+</resources>

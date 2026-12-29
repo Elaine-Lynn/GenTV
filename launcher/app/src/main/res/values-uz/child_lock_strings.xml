@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Bolalar rejimi</string>
+    <string-array name="child_lock_math_scope">
+        <item>20 gacha, yetishmayotgan sonlar</item>
+        <item>100 gacha, ko‘paytirish jadvali</item>
+        <item>Katta sonlar, qavslar</item>
+        <item>Ko‘p xonali sonlar, o‘nli kasrlar</item>
+        <item>O‘nli kasrlar, kasrlarni qo‘shish</item>
+        <item>Kasrlar, foizlar</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Rasmli so‘zlar, kundalik buyumlar</item>
+        <item>Rasmli so‘zlar, ranglar va taomlar</item>
+        <item>Vaqt, ob-havo, harakatlar</item>
+        <item>Joylar, kundalik tasvirlar</item>
+        <item>So‘z ma’nosi, qisqa kontekstlar</item>
+        <item>Mavhum so‘zlar, iboralar va kontekstlar</item>
+    </string-array>
+</resources>

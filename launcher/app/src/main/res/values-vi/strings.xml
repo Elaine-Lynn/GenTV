@@ -129,4 +129,14 @@
     <string name="watchdog_default_set">Đã đặt làm mặc định</string>
     <string name="settings_status_enabled">Đã bật</string>
     <string name="settings_key_global_state">Chặn nút Cài đặt trong ứng dụng khác (%1$s)</string>
+    <string name="native_source_panel">Menu nguồn vào TV</string>
+    <string name="source_analog_tv">TV tương tự</string>
+    <string name="source_digital_tv">TV kỹ thuật số</string>
+    <string name="input_shelf_disconnected">Đã ngắt kết nối</string>
+    <string name="input_shelf_av">Nguồn AV</string>
+    <string name="wallpaper_picker_refresh">Làm mới</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="other">Đã kết nối: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Đã kết nối</string>
 </resources>

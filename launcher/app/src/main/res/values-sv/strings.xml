@@ -128,4 +128,15 @@
     <string name="watchdog_default_set">Angiven som standard</string>
     <string name="settings_status_enabled">Aktiverad</string>
     <string name="settings_key_global_state">Fånga upp inställningsknappen i andra appar (%1$s)</string>
+    <string name="native_source_panel">Meny för TV-ingångar</string>
+    <string name="source_analog_tv">Analog-TV</string>
+    <string name="source_digital_tv">Digital-TV</string>
+    <string name="input_shelf_disconnected">Frånkopplad</string>
+    <string name="input_shelf_av">AV-ingång</string>
+    <string name="wallpaper_picker_refresh">Uppdatera</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Anslutna: %d</item>
+        <item quantity="other">Anslutna: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Ansluten</string>
 </resources>

@@ -1,3 +1,7 @@
 <resources>
     <string name="file_transfer_title">TV로 파일 보내기</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">삭제</string>
+    <string name="file_transfer_open">열기</string>
+    <string name="file_transfer_clear">모두 지우기</string>
 </resources>

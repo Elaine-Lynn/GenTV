@@ -157,4 +157,17 @@
     <string name="watchdog_default_set">Установлено за умовчанням</string>
     <string name="settings_status_enabled">Увімкнено</string>
     <string name="settings_key_global_state">Перехоплювати кнопку налаштувань в інших програмах (%1$s)</string>
+    <string name="native_source_panel">Меню джерел ТБ</string>
+    <string name="source_analog_tv">Аналогове ТБ</string>
+    <string name="source_digital_tv">Цифрове ТБ</string>
+    <string name="input_shelf_disconnected">Від’єднано</string>
+    <string name="input_shelf_av">Вхід AV</string>
+    <string name="wallpaper_picker_refresh">Оновити</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Під’єднано: %d</item>
+        <item quantity="few">Під’єднано: %d</item>
+        <item quantity="many">Під’єднано: %d</item>
+        <item quantity="other">Під’єднано: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Під’єднано</string>
 </resources>

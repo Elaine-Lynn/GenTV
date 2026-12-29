@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lunar_date_format">চান্দ্র %1$d/%2$s · %3$s</string>
+    <string name="lunar_month_leap">%1$d (অধিমাস)</string>
+    <string name="lunar_year">%2$s-এর বছর (%1$s)</string>
+    <string-array name="lunar_stems">
+        <item>Jia</item>
+        <item>Yi</item>
+        <item>Bing</item>
+        <item>Ding</item>
+        <item>Wu</item>
+        <item>Ji</item>
+        <item>Geng</item>
+        <item>Xin</item>
+        <item>Ren</item>
+        <item>Gui</item>
+    </string-array>
+    <string-array name="lunar_branches">
+        <item>ইঁদুর</item>
+        <item>বলদ</item>
+        <item>বাঘ</item>
+        <item>খরগোশ</item>
+        <item>ড্রাগন</item>
+        <item>সাপ</item>
+        <item>ঘোড়া</item>
+        <item>ছাগল</item>
+        <item>বানর</item>
+        <item>মোরগ</item>
+        <item>কুকুর</item>
+        <item>শূকর</item>
+    </string-array>
+</resources>

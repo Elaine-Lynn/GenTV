@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Baisser le volume</string>
+    <string name="desktop_volume_up">Monter le volume</string>
+    <string name="update_skip_version">Ne plus me rappeler cette version</string>
+    <string name="update_release_notes">Nouveautés</string>
+    <string name="update_notes_scroll_hint">Appuyez sur → pour défiler</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Défiler · ← Retour</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d appli</item>
+        <item quantity="many">%d applis</item>
+        <item quantity="other">%d applis</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Vidéo</item>
+        <item>Jeux</item>
+        <item>Outils</item>
+        <item>Apprentissage</item>
+        <item>Enfants</item>
+        <item>Favoris</item>
+    </string-array>
+</resources>

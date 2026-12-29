@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Тихіше</string>
+    <string name="desktop_volume_up">Гучніше</string>
+    <string name="update_skip_version">Не нагадувати про цю версію</string>
+    <string name="update_release_notes">Що нового</string>
+    <string name="update_notes_scroll_hint">Натисніть → для прокручування</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Прокрутка · ← Назад</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d застосунок</item>
+        <item quantity="few">%d застосунки</item>
+        <item quantity="many">%d застосунків</item>
+        <item quantity="other">%d застосунку</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Відео</item>
+        <item>Ігри</item>
+        <item>Інструменти</item>
+        <item>Навчання</item>
+        <item>Дітям</item>
+        <item>Обране</item>
+    </string-array>
+</resources>

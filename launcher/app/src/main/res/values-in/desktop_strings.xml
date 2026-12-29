@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Kecilkan volume</string>
+    <string name="desktop_volume_up">Besarkan volume</string>
+    <string name="update_skip_version">Jangan ingatkan lagi tentang versi ini</string>
+    <string name="update_release_notes">Yang baru</string>
+    <string name="update_notes_scroll_hint">Tekan → untuk menggulir</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Gulir · ← Kembali</string>
+    <plurals name="folder_app_count">
+        <item quantity="other">%d aplikasi</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>Game</item>
+        <item>Alat</item>
+        <item>Belajar</item>
+        <item>Anak</item>
+        <item>Favorit</item>
+    </string-array>
+</resources>

@@ -12,4 +12,6 @@
     <string name="settings_key_name">Knappen Indstillinger</string>
     <string name="key_mapping_add">Tilføj knaptilknytning</string>
     <string name="key_mapping_add_action">+ %1$s</string>
+    <string name="key_mapping_button_to_app">%1$s → %2$s</string>
+    <string name="key_mapping_enable_service">Åbn tilgængelighedsindstillinger</string>
 </resources>

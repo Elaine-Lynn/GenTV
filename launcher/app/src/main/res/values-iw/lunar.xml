@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lunar_date_format">ירחי %1$d/%2$s · %3$s</string>
+    <string name="lunar_month_leap">%1$d (חודש מעובר)</string>
+    <string name="lunar_year">שנת %2$s (%1$s)</string>
+    <string-array name="lunar_stems">
+        <item>Jia</item>
+        <item>Yi</item>
+        <item>Bing</item>
+        <item>Ding</item>
+        <item>Wu</item>
+        <item>Ji</item>
+        <item>Geng</item>
+        <item>Xin</item>
+        <item>Ren</item>
+        <item>Gui</item>
+    </string-array>
+    <string-array name="lunar_branches">
+        <item>חולדה</item>
+        <item>שור</item>
+        <item>נמר</item>
+        <item>ארנב</item>
+        <item>דרקון</item>
+        <item>נחש</item>
+        <item>סוס</item>
+        <item>עז</item>
+        <item>קוף</item>
+        <item>תרנגול</item>
+        <item>כלב</item>
+        <item>חזיר</item>
+    </string-array>
+</resources>

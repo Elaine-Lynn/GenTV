@@ -107,4 +107,15 @@
     <string name="watchdog_default_set">Angivet som standard</string>
     <string name="settings_status_enabled">Aktiveret</string>
     <string name="settings_key_global_state">Opfang knappen Indstillinger i andre apps (%1$s)</string>
+    <string name="native_source_panel">Menu for tv-indgange</string>
+    <string name="source_analog_tv">Analogt tv</string>
+    <string name="source_digital_tv">Digitalt tv</string>
+    <string name="input_shelf_disconnected">Afbrudt</string>
+    <string name="input_shelf_av">AV-indgang</string>
+    <string name="wallpaper_picker_refresh">Opdater</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Tilsluttet: %d</item>
+        <item quantity="other">Tilsluttet: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Tilsluttet</string>
 </resources>

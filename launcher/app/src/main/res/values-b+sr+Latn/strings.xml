@@ -84,4 +84,16 @@
     <string name="watchdog_default_set">Postavljeno kao podrazumevano</string>
     <string name="settings_status_enabled">Uključeno</string>
     <string name="settings_key_global_state">Presretanje dugmeta za podešavanja u drugim aplikacijama (%1$s)</string>
+    <string name="native_source_panel">Meni TV ulaza</string>
+    <string name="source_analog_tv">Analogna TV</string>
+    <string name="source_digital_tv">Digitalna TV</string>
+    <string name="input_shelf_disconnected">Nije povezano</string>
+    <string name="input_shelf_av">AV ulaz</string>
+    <string name="wallpaper_picker_refresh">Osveži</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Povezano: %d</item>
+        <item quantity="few">Povezano: %d</item>
+        <item quantity="other">Povezano: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Povezano</string>
 </resources>

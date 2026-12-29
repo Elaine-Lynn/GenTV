@@ -98,4 +98,6 @@
     <string name="memory_cleanup_return">按确认键返回</string>
     <string name="memory_cleanup_failed">未能执行后台清理</string>
     <string name="memory_cleanup_retry">请开启电视网络调试，并允许本机连接</string>
+    <string name="share_code_delete_detail">%1$s · %2$s</string>
+    <string name="share_code_download_progress">%1$s / %2$s</string>
 </resources>

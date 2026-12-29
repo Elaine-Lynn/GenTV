@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Тише</string>
+    <string name="desktop_volume_up">Громче</string>
+    <string name="update_skip_version">Не напоминать об этой версии</string>
+    <string name="update_release_notes">Что нового</string>
+    <string name="update_notes_scroll_hint">Нажмите → для прокрутки</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Прокрутка · ← Назад</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d приложение</item>
+        <item quantity="few">%d приложения</item>
+        <item quantity="many">%d приложений</item>
+        <item quantity="other">%d приложения</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Видео</item>
+        <item>Игры</item>
+        <item>Инструменты</item>
+        <item>Учёба</item>
+        <item>Детям</item>
+        <item>Избранное</item>
+    </string-array>
+</resources>

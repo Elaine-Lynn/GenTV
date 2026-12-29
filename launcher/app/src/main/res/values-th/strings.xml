@@ -77,4 +77,15 @@
     <string name="watchdog_default_set">ตั้งเป็นค่าเริ่มต้นแล้ว</string>
     <string name="settings_status_enabled">เปิดใช้งานแล้ว</string>
     <string name="settings_key_global_state">ดักการกดปุ่มการตั้งค่าในแอปอื่น (%1$s)</string>
+    <string name="vpn">VPN</string>
+    <string name="native_source_panel">เมนูอินพุตทีวี</string>
+    <string name="source_analog_tv">ทีวีแอนะล็อก</string>
+    <string name="source_digital_tv">ทีวีดิจิทัล</string>
+    <string name="input_shelf_disconnected">ตัดการเชื่อมต่อแล้ว</string>
+    <string name="input_shelf_av">อินพุต AV</string>
+    <string name="wallpaper_picker_refresh">รีเฟรช</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="other">เชื่อมต่อแล้ว %d รายการ</item>
+    </plurals>
+    <string name="watchdog_connected">เชื่อมต่อแล้ว</string>
 </resources>

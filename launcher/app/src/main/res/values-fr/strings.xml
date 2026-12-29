@@ -102,4 +102,16 @@
     <string name="watchdog_default_set">Défini par défaut</string>
     <string name="settings_status_enabled">@string/on</string>
     <string name="settings_key_global_state">Intercepter la touche Paramètres dans les autres applications (%1$s)</string>
+    <string name="native_source_panel">Menu des entrées TV</string>
+    <string name="source_analog_tv">TV analogique</string>
+    <string name="source_digital_tv">TV numérique</string>
+    <string name="input_shelf_disconnected">Déconnecté</string>
+    <string name="input_shelf_av">Entrée AV</string>
+    <string name="wallpaper_picker_refresh">Actualiser</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Connectés : %d</item>
+        <item quantity="many">Connectés : %d</item>
+        <item quantity="other">Connectés : %d</item>
+    </plurals>
+    <string name="watchdog_connected">Connecté</string>
 </resources>

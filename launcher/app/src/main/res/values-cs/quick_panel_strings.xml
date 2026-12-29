@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="share_code_delete_detail">%1$s · %2$s</string>
+    <string name="share_code_download_progress">%1$s / %2$s</string>
+    <plurals name="share_code_app_count">
+        <item quantity="one">%d aplikace</item>
+        <item quantity="few">%d aplikace</item>
+        <item quantity="many">%d aplikace</item>
+        <item quantity="other">%d aplikací</item>
+    </plurals>
+    <string name="share_code_clear">Vymazat vše</string>
+    <string name="share_code_open">Otevřít</string>
+    <string name="share_code_remove">Smazat</string>
+</resources>

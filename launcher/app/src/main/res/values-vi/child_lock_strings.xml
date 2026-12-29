@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Chế độ trẻ em</string>
+    <string name="child_lock_minutes">%1$d phút</string>
+    <string-array name="child_lock_math_scope">
+        <item>Trong phạm vi 20, điền số còn thiếu</item>
+        <item>Trong phạm vi 100, bảng cửu chương</item>
+        <item>Số lớn hơn, dấu ngoặc</item>
+        <item>Tính với số nhiều chữ số, số thập phân</item>
+        <item>Số thập phân, cộng phân số</item>
+        <item>Phân số, phần trăm</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Từ qua tranh, đồ vật hằng ngày</item>
+        <item>Từ qua tranh, màu sắc và thức ăn</item>
+        <item>Thời gian, thời tiết, hành động</item>
+        <item>Địa điểm, mô tả hằng ngày</item>
+        <item>Nghĩa của từ, ngữ cảnh ngắn</item>
+        <item>Từ trừu tượng, cụm từ và ngữ cảnh</item>
+    </string-array>
+</resources>

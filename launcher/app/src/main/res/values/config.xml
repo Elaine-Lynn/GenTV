@@ -16,7 +16,7 @@
     </string-array>
 
     <!-- Apps pinned to the dock row at the bottom, in this order. Missing apps are skipped. -->
-    <string-array name="dock_apps">
+    <string-array name="dock_apps" translatable="false">
         <item>com.netflix.ninja</item>
         <item>com.amazon.amazonvideo.livingroom</item>
         <item>com.google.android.youtube.tv</item>
@@ -28,7 +28,7 @@
     <bool name="fill_dock">true</bool>
 
     <!-- Apps never shown as tiles (e.g. the Live TV app, which the Inputs menu already covers). -->
-    <string-array name="hidden_apps">
+    <string-array name="hidden_apps" translatable="false">
         <item>com.mediatek.wwtv.tvcenter</item>
         <item>com.mitv.gallery</item>
     </string-array>
@@ -83,15 +83,15 @@
     <!-- Tiles that open a screen of the app instead of its start screen: "package=action", sent to that package.
          A tile whose action no longer resolves opens the app normally. MagentaTV's program guide:
          com.telekom.onetv.tv.pl=com.telekom.onetv.tv.pl.action.PROGRAM_GUIDE. -->
-    <string-array name="launch_actions">
+    <string-array name="launch_actions" translatable="false">
     </string-array>
 
     <!-- A tile's name instead of the app's own: "package=Name". It also shows above the dock. -->
-    <string-array name="app_labels">
+    <string-array name="app_labels" translatable="false">
     </string-array>
     <!-- A tile's artwork when the app has no TV banner: "package=drawable", a banner_* drawable bundled with the
          launcher (res/drawable). banner_tv is a magenta field with the Live TV glyph. -->
-    <string-array name="app_banners">
+    <string-array name="app_banners" translatable="false">
     </string-array>
 
     <!-- TVs with no TvInputManager have no HDMI list to read, but their own source-selection panel

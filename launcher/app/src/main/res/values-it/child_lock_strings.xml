@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Modalità bambini</string>
+    <string-array name="child_lock_math_scope">
+        <item>Fino a 20, numeri mancanti</item>
+        <item>Fino a 100, tabelline</item>
+        <item>Numeri più grandi, parentesi</item>
+        <item>Operazioni a più cifre, decimali</item>
+        <item>Decimali, addizione di frazioni</item>
+        <item>Frazioni, percentuali</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Parole illustrate, oggetti di tutti i giorni</item>
+        <item>Parole illustrate, colori e cibo</item>
+        <item>Ora, meteo, azioni</item>
+        <item>Luoghi, descrizioni di tutti i giorni</item>
+        <item>Significato delle parole, contesti brevi</item>
+        <item>Parole astratte, espressioni e contesti</item>
+    </string-array>
+</resources>

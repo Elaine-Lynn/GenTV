@@ -2,7 +2,7 @@
 <resources>
     <string name="lunar_date_format">Calendário lunar %1$d/%2$s · %3$s</string>
     <string name="lunar_month_leap">%1$d (intercalar)</string>
-    <string name="lunar_year">Ano de %2$s</string>
+    <string name="lunar_year">Ano lunar: %2$s (%1$s)</string>
     <string-array name="lunar_stems">
         <item>Jia</item><item>Yi</item><item>Bing</item><item>Ding</item><item>Wu</item>
         <item>Ji</item><item>Geng</item><item>Xin</item><item>Ren</item><item>Gui</item>

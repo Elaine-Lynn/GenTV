@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">وضع الأطفال</string>
+    <string-array name="child_lock_math_scope">
+        <item>حتى 20، أعداد ناقصة</item>
+        <item>حتى 100، جداول الضرب</item>
+        <item>أعداد أكبر، أقواس</item>
+        <item>حساب بأعداد متعددة الخانات، أعداد عشرية</item>
+        <item>أعداد عشرية، جمع الكسور</item>
+        <item>كسور، نسب مئوية</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>كلمات مصوّرة، أشياء يومية</item>
+        <item>كلمات مصوّرة، ألوان وطعام</item>
+        <item>الوقت، الطقس، الأفعال</item>
+        <item>أماكن، أوصاف يومية</item>
+        <item>معاني الكلمات، سياقات قصيرة</item>
+        <item>كلمات مجردة، عبارات وسياقات</item>
+    </string-array>
+</resources>

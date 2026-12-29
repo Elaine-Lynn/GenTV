@@ -80,4 +80,16 @@
     <string name="watchdog_default_set">Als Standard festgelegt</string>
     <string name="settings_status_enabled">Aktiviert</string>
     <string name="settings_key_global_state">Einstellungstaste in anderen Apps abfangen (%1$s)</string>
+    <string name="vpn">VPN</string>
+    <string name="native_source_panel">TV-Eingangsmenü</string>
+    <string name="source_analog_tv">Analog-TV</string>
+    <string name="source_digital_tv">Digital-TV</string>
+    <string name="input_shelf_disconnected">Getrennt</string>
+    <string name="input_shelf_av">AV-Eingang</string>
+    <string name="wallpaper_picker_refresh">Aktualisieren</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Verbunden: %d</item>
+        <item quantity="other">Verbunden: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Verbunden</string>
 </resources>

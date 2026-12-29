@@ -1,3 +1,7 @@
 <resources>
     <string name="file_transfer_title">ส่งไฟล์ไปยังทีวี</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">ลบ</string>
+    <string name="file_transfer_open">เปิด</string>
+    <string name="file_transfer_clear">ล้างทั้งหมด</string>
 </resources>

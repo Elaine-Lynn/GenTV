@@ -12,4 +12,6 @@
     <string name="settings_key_name">설정 버튼</string>
     <string name="key_mapping_add">버튼 매핑 추가</string>
     <string name="key_mapping_add_action">+ %1$s</string>
+    <string name="key_mapping_button_to_app">%1$s → %2$s</string>
+    <string name="key_mapping_enable_service">접근성 설정 열기</string>
 </resources>

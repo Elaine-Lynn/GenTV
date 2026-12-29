@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Lasten tila</string>
+    <string-array name="child_lock_math_scope">
+        <item>Luvut 20:een asti, puuttuvat luvut</item>
+        <item>Luvut 100:aan asti, kertotaulut</item>
+        <item>Suuremmat luvut, sulkeet</item>
+        <item>Moninumeroiset laskut, desimaaliluvut</item>
+        <item>Desimaaliluvut, murtolukujen yhteenlasku</item>
+        <item>Murtoluvut, prosentit</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Kuvasanat, arjen esineet</item>
+        <item>Kuvasanat, värit ja ruoka</item>
+        <item>Aika, sää, tekeminen</item>
+        <item>Paikat, arkiset kuvaukset</item>
+        <item>Sanojen merkitykset, lyhyet kontekstit</item>
+        <item>Abstraktit sanat, ilmaukset ja kontekstit</item>
+    </string-array>
+</resources>

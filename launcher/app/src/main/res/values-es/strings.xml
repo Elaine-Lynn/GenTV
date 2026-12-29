@@ -152,4 +152,16 @@
     <string name="watchdog_default_set">Establecida como predeterminada</string>
     <string name="settings_status_enabled">Activado</string>
     <string name="settings_key_global_state">Interceptar el botón de ajustes en otras aplicaciones (%1$s)</string>
+    <string name="native_source_panel">Menú de entradas del TV</string>
+    <string name="source_analog_tv">TV analógica</string>
+    <string name="source_digital_tv">TV digital</string>
+    <string name="input_shelf_disconnected">Desconectado</string>
+    <string name="input_shelf_av">Entrada AV</string>
+    <string name="wallpaper_picker_refresh">Actualizar</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Conectados: %d</item>
+        <item quantity="many">Conectados: %d</item>
+        <item quantity="other">Conectados: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Conectado</string>
 </resources>

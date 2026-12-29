@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Giảm âm lượng</string>
+    <string name="desktop_volume_up">Tăng âm lượng</string>
+    <string name="update_skip_version">Không nhắc lại phiên bản này</string>
+    <string name="update_release_notes">Có gì mới</string>
+    <string name="update_notes_scroll_hint">Bấm → để cuộn</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Cuộn · ← Quay lại</string>
+    <plurals name="folder_app_count">
+        <item quantity="other">%d ứng dụng</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>Trò chơi</item>
+        <item>Công cụ</item>
+        <item>Học tập</item>
+        <item>Thiếu nhi</item>
+        <item>Yêu thích</item>
+    </string-array>
+</resources>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">볼륨 낮추기</string>
+    <string name="desktop_volume_up">볼륨 높이기</string>
+    <string name="update_skip_version">이 버전 다시 알리지 않기</string>
+    <string name="update_release_notes">새로운 기능</string>
+    <string name="update_notes_scroll_hint">→를 눌러 스크롤</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ 스크롤 · ← 뒤로</string>
+    <plurals name="folder_app_count">
+        <item quantity="other">앱 %d개</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>동영상</item>
+        <item>게임</item>
+        <item>도구</item>
+        <item>학습</item>
+        <item>어린이</item>
+        <item>즐겨찾기</item>
+    </string-array>
+</resources>

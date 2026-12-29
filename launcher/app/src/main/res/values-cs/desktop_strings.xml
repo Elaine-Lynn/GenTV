@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Ztlumit</string>
+    <string name="desktop_volume_up">Zesílit</string>
+    <string name="update_skip_version">Tuto verzi už nepřipomínat</string>
+    <string name="update_release_notes">Co je nového</string>
+    <string name="update_notes_scroll_hint">Stiskněte → pro posun</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Posun · ← Zpět</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d aplikace</item>
+        <item quantity="few">%d aplikace</item>
+        <item quantity="many">%d aplikace</item>
+        <item quantity="other">%d aplikací</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>Hry</item>
+        <item>Nástroje</item>
+        <item>Výuka</item>
+        <item>Děti</item>
+        <item>Oblíbené</item>
+    </string-array>
+</resources>

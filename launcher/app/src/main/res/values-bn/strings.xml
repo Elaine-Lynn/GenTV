@@ -107,4 +107,15 @@
     <string name="watchdog_default_set">ডিফল্ট হিসেবে সেট করা হয়েছে</string>
     <string name="settings_status_enabled">@string/on</string>
     <string name="settings_key_global_state">অন্য অ্যাপে সেটিংস বোতাম আটকান (%1$s)</string>
+    <string name="native_source_panel">টিভির ইনপুট মেনু</string>
+    <string name="source_analog_tv">অ্যানালগ টিভি</string>
+    <string name="source_digital_tv">ডিজিটাল টিভি</string>
+    <string name="input_shelf_disconnected">সংযোগ নেই</string>
+    <string name="input_shelf_av">AV ইনপুট</string>
+    <string name="wallpaper_picker_refresh">রিফ্রেশ করুন</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">সংযুক্ত: %d</item>
+        <item quantity="other">সংযুক্ত: %d</item>
+    </plurals>
+    <string name="watchdog_connected">কানেক্টেড</string>
 </resources>

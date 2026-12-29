@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lunar_date_format">Lunarni %1$d/%2$s · %3$s</string>
+    <string name="lunar_month_leap">%1$d (prestupni)</string>
+    <string name="lunar_year">Godina: %2$s (%1$s)</string>
+    <string-array name="lunar_stems">
+        <item>Jia</item>
+        <item>Yi</item>
+        <item>Bing</item>
+        <item>Ding</item>
+        <item>Wu</item>
+        <item>Ji</item>
+        <item>Geng</item>
+        <item>Xin</item>
+        <item>Ren</item>
+        <item>Gui</item>
+    </string-array>
+    <string-array name="lunar_branches">
+        <item>Pacov</item>
+        <item>Vo</item>
+        <item>Tigar</item>
+        <item>Zec</item>
+        <item>Zmaj</item>
+        <item>Zmija</item>
+        <item>Konj</item>
+        <item>Koza</item>
+        <item>Majmun</item>
+        <item>Petao</item>
+        <item>Pas</item>
+        <item>Svinja</item>
+    </string-array>
+</resources>

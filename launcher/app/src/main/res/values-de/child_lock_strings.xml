@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Kindermodus</string>
+    <string-array name="child_lock_math_scope">
+        <item>Bis 20, fehlende Zahlen</item>
+        <item>Bis 100, Einmaleins</item>
+        <item>Größere Zahlen, Klammern</item>
+        <item>Mehrstellige Rechnungen, Dezimalzahlen</item>
+        <item>Dezimalzahlen, Brüche addieren</item>
+        <item>Brüche, Prozentrechnen</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Bildwörter, Alltagsgegenstände</item>
+        <item>Bildwörter, Farben und Essen</item>
+        <item>Uhrzeit, Wetter, Tätigkeiten</item>
+        <item>Orte, Beschreibungen aus dem Alltag</item>
+        <item>Wortbedeutung, kurze Kontexte</item>
+        <item>Abstrakte Wörter, Wendungen und Kontexte</item>
+    </string-array>
+</resources>

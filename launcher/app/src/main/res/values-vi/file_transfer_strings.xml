@@ -1,3 +1,7 @@
 <resources>
     <string name="file_transfer_title">Gửi tệp đến TV</string>
+    <string name="file_transfer_progress">%1$s / %2$s</string>
+    <string name="file_transfer_delete">Xóa</string>
+    <string name="file_transfer_open">Mở</string>
+    <string name="file_transfer_clear">Xóa hết</string>
 </resources>

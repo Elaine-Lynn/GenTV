@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lunar_date_format">Kuukalenteri %1$d/%2$s · %3$s</string>
+    <string name="lunar_month_leap">%1$d (karkauskuukausi)</string>
+    <string name="lunar_year">Eläinvuosi: %2$s (%1$s)</string>
+    <string-array name="lunar_stems">
+        <item>Jia</item>
+        <item>Yi</item>
+        <item>Bing</item>
+        <item>Ding</item>
+        <item>Wu</item>
+        <item>Ji</item>
+        <item>Geng</item>
+        <item>Xin</item>
+        <item>Ren</item>
+        <item>Gui</item>
+    </string-array>
+    <string-array name="lunar_branches">
+        <item>Rotta</item>
+        <item>Härkä</item>
+        <item>Tiikeri</item>
+        <item>Jänis</item>
+        <item>Lohikäärme</item>
+        <item>Käärme</item>
+        <item>Hevonen</item>
+        <item>Vuohi</item>
+        <item>Apina</item>
+        <item>Kukko</item>
+        <item>Koira</item>
+        <item>Sika</item>
+    </string-array>
+</resources>

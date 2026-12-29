@@ -152,4 +152,16 @@
     <string name="watchdog_default_set">Impostata come predefinita</string>
     <string name="settings_status_enabled">Attivo</string>
     <string name="settings_key_global_state">Intercetta il tasto Impostazioni nelle altre app (%1$s)</string>
+    <string name="native_source_panel">Menu ingressi TV</string>
+    <string name="source_analog_tv">TV analogica</string>
+    <string name="source_digital_tv">TV digitale</string>
+    <string name="input_shelf_disconnected">Disconnesso</string>
+    <string name="input_shelf_av">Ingresso AV</string>
+    <string name="wallpaper_picker_refresh">Aggiorna</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Connessi: %d</item>
+        <item quantity="many">Connessi: %d</item>
+        <item quantity="other">Connessi: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Collegato</string>
 </resources>

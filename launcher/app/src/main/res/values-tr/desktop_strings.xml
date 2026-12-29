@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Sesi kıs</string>
+    <string name="desktop_volume_up">Sesi aç</string>
+    <string name="update_skip_version">Bu sürümü tekrar hatırlatma</string>
+    <string name="update_release_notes">Yenilikler</string>
+    <string name="update_notes_scroll_hint">Kaydırmak için → tuşuna basın</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Kaydır · ← Geri</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d uygulama</item>
+        <item quantity="other">%d uygulama</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>Oyunlar</item>
+        <item>Araçlar</item>
+        <item>Öğrenme</item>
+        <item>Çocuklar</item>
+        <item>Favoriler</item>
+    </string-array>
+</resources>

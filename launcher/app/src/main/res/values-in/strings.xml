@@ -117,4 +117,14 @@
     <string name="watchdog_default_set">Ditetapkan sebagai default</string>
     <string name="settings_status_enabled">@string/on</string>
     <string name="settings_key_global_state">Cegat tombol Setelan di aplikasi lain (%1$s)</string>
+    <string name="native_source_panel">Menu input TV</string>
+    <string name="source_analog_tv">TV analog</string>
+    <string name="source_digital_tv">TV digital</string>
+    <string name="input_shelf_disconnected">Terputus</string>
+    <string name="input_shelf_av">Input AV</string>
+    <string name="wallpaper_picker_refresh">Muat ulang</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="other">Terhubung: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Terhubung</string>
 </resources>

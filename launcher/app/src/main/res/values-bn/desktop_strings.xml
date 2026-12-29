@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">শব্দ কমান</string>
+    <string name="desktop_volume_up">শব্দ বাড়ান</string>
+    <string name="update_skip_version">এই সংস্করণটি আর মনে করাবেন না</string>
+    <string name="update_release_notes">নতুন কী</string>
+    <string name="update_notes_scroll_hint">স্ক্রল করতে → চাপুন</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ স্ক্রল · ← ফিরুন</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%dটি অ্যাপ</item>
+        <item quantity="other">%dটি অ্যাপ</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>ভিডিও</item>
+        <item>গেম</item>
+        <item>টুল</item>
+        <item>শেখা</item>
+        <item>শিশু</item>
+        <item>প্রিয়</item>
+    </string-array>
+</resources>

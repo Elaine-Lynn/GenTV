@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Ovozni pasaytirish</string>
+    <string name="desktop_volume_up">Ovozni ko‘tarish</string>
+    <string name="update_skip_version">Bu versiya haqida qayta eslatilmasin</string>
+    <string name="update_release_notes">Yangiliklar</string>
+    <string name="update_notes_scroll_hint">Sahifani surish uchun → ni bosing</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Surish · ← Orqaga</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d ta ilova</item>
+        <item quantity="other">%d ta ilova</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>O‘yinlar</item>
+        <item>Vositalar</item>
+        <item>Ta’lim</item>
+        <item>Bolalar</item>
+        <item>Sevimlilar</item>
+    </string-array>
+</resources>

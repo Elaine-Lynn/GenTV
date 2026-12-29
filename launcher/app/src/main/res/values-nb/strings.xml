@@ -118,4 +118,15 @@
     <string name="watchdog_default_set">Angitt som standard</string>
     <string name="settings_status_enabled">Aktivert</string>
     <string name="settings_key_global_state">Fang opp innstillingsknappen i andre apper (%1$s)</string>
+    <string name="native_source_panel">Meny for TV-innganger</string>
+    <string name="source_analog_tv">Analog-TV</string>
+    <string name="source_digital_tv">Digital-TV</string>
+    <string name="input_shelf_disconnected">Frakoblet</string>
+    <string name="input_shelf_av">AV-inngang</string>
+    <string name="wallpaper_picker_refresh">Oppdater</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Tilkoblet: %d</item>
+        <item quantity="other">Tilkoblet: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Tilkoblet</string>
 </resources>

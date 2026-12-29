@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Kindermodus</string>
+    <string-array name="child_lock_math_scope">
+        <item>Tot 20, ontbrekende getallen</item>
+        <item>Tot 100, tafels</item>
+        <item>Grotere getallen, haakjes</item>
+        <item>Bewerkingen met meerdere cijfers, kommagetallen</item>
+        <item>Kommagetallen, breuken optellen</item>
+        <item>Breuken, procenten</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Woorden bij plaatjes, alledaagse voorwerpen</item>
+        <item>Woorden bij plaatjes, kleuren en eten</item>
+        <item>Tijd, weer, handelingen</item>
+        <item>Plaatsen, dagelijkse beschrijvingen</item>
+        <item>Woordbetekenis, korte contexten</item>
+        <item>Abstracte woorden, uitdrukkingen en context</item>
+    </string-array>
+</resources>

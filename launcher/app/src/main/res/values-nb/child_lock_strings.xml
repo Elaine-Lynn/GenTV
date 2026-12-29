@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Barnemodus</string>
+    <string-array name="child_lock_math_scope">
+        <item>Opptil 20, tall som mangler</item>
+        <item>Opptil 100, gangetabellen</item>
+        <item>Større tall, parenteser</item>
+        <item>Regning med flere sifre, desimaltall</item>
+        <item>Desimaltall, addisjon av brøker</item>
+        <item>Brøker, prosent</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Ord med bilder, hverdagsting</item>
+        <item>Ord med bilder, farger og mat</item>
+        <item>Tid, vær, handlinger</item>
+        <item>Steder, hverdagsbeskrivelser</item>
+        <item>Ordbetydning, korte sammenhenger</item>
+        <item>Abstrakte ord, uttrykk og sammenhenger</item>
+    </string-array>
+</resources>

@@ -104,4 +104,17 @@
     <string name="watchdog_default_set">Ustawiono jako domyślny</string>
     <string name="settings_status_enabled">Włączono</string>
     <string name="settings_key_global_state">Przechwytuj przycisk ustawień w innych aplikacjach (%1$s)</string>
+    <string name="native_source_panel">Menu wejść TV</string>
+    <string name="source_analog_tv">Telewizja analogowa</string>
+    <string name="source_digital_tv">Telewizja cyfrowa</string>
+    <string name="input_shelf_disconnected">Odłączono</string>
+    <string name="input_shelf_av">Wejście AV</string>
+    <string name="wallpaper_picker_refresh">Odśwież</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Połączono: %d</item>
+        <item quantity="few">Połączono: %d</item>
+        <item quantity="many">Połączono: %d</item>
+        <item quantity="other">Połączono: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Podłączone</string>
 </resources>

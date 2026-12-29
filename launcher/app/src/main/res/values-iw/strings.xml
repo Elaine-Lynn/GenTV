@@ -107,8 +107,8 @@
     <string name="library_hint_add">לחיצה להוספה למסך הבית · לחיצה ארוכה לאפשרויות</string>
     <string name="library_hint_open">לחיצה לפתיחה · לחיצה ארוכה לאפשרויות</string>
     <plurals name="library_app_count">
-        <item quantity="one">אפליקציה אחת</item>
-        <item quantity="two">שתי אפליקציות</item>
+        <item quantity="one">%1$d אפליקציה</item>
+        <item quantity="two">%1$d אפליקציות</item>
         <item quantity="many">%1$d אפליקציות</item>
         <item quantity="other">%1$d אפליקציות</item>
     </plurals>
@@ -156,4 +156,17 @@
     <string name="watchdog_default_set">הוגדר כברירת מחדל</string>
     <string name="settings_status_enabled">@string/on</string>
     <string name="settings_key_global_state">לכידת לחצן ההגדרות באפליקציות אחרות (%1$s)</string>
+    <string name="native_source_panel">תפריט מקורות הטלוויזיה</string>
+    <string name="source_analog_tv">טלוויזיה אנלוגית</string>
+    <string name="source_digital_tv">טלוויזיה דיגיטלית</string>
+    <string name="input_shelf_disconnected">מנותק</string>
+    <string name="input_shelf_av">כניסת AV</string>
+    <string name="wallpaper_picker_refresh">רענון</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">מחוברים: %d</item>
+        <item quantity="two">מחוברים: %d</item>
+        <item quantity="many">מחוברים: %d</item>
+        <item quantity="other">מחוברים: %d</item>
+    </plurals>
+    <string name="watchdog_connected">מחובר</string>
 </resources>

@@ -158,4 +158,17 @@
     <string name="watchdog_default_set">Установлен по умолчанию</string>
     <string name="settings_status_enabled">Включено</string>
     <string name="settings_key_global_state">Перехватывать кнопку настроек в других приложениях (%1$s)</string>
+    <string name="native_source_panel">Меню входов ТВ</string>
+    <string name="source_analog_tv">Аналоговое ТВ</string>
+    <string name="source_digital_tv">Цифровое ТВ</string>
+    <string name="input_shelf_disconnected">Отключено</string>
+    <string name="input_shelf_av">Вход AV</string>
+    <string name="wallpaper_picker_refresh">Обновить</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Подключено: %d</item>
+        <item quantity="few">Подключено: %d</item>
+        <item quantity="many">Подключено: %d</item>
+        <item quantity="other">Подключено: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Подключено</string>
 </resources>

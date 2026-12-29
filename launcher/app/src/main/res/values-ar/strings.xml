@@ -106,4 +106,19 @@
     <string name="watchdog_default_set">تم التعيين كافتراضي</string>
     <string name="settings_status_enabled">مفعّل</string>
     <string name="settings_key_global_state">اعتراض زر الإعدادات في التطبيقات الأخرى (%1$s)</string>
+    <string name="native_source_panel">قائمة مداخل التلفاز</string>
+    <string name="source_analog_tv">تلفاز تناظري</string>
+    <string name="source_digital_tv">تلفاز رقمي</string>
+    <string name="input_shelf_disconnected">غير متصل</string>
+    <string name="input_shelf_av">مدخل AV</string>
+    <string name="wallpaper_picker_refresh">تحديث</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="zero">متصل: %d</item>
+        <item quantity="one">متصل: %d</item>
+        <item quantity="two">متصل: %d</item>
+        <item quantity="few">متصل: %d</item>
+        <item quantity="many">متصل: %d</item>
+        <item quantity="other">متصل: %d</item>
+    </plurals>
+    <string name="watchdog_connected">متصل</string>
 </resources>

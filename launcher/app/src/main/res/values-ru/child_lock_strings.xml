@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Детский режим</string>
+    <string name="child_lock_minutes">%1$d мин</string>
+    <string-array name="child_lock_math_scope">
+        <item>До 20, пропущенные числа</item>
+        <item>До 100, таблица умножения</item>
+        <item>Большие числа, скобки</item>
+        <item>Действия с многозначными числами, десятичные дроби</item>
+        <item>Десятичные дроби, сложение дробей</item>
+        <item>Дроби, проценты</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Слова с картинками, бытовые предметы</item>
+        <item>Слова с картинками, цвета и еда</item>
+        <item>Время, погода, действия</item>
+        <item>Места, описания повседневных ситуаций</item>
+        <item>Значения слов, короткие контексты</item>
+        <item>Абстрактные слова, выражения и контексты</item>
+    </string-array>
+</resources>

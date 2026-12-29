@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="desktop_volume_down">Demp volumet</string>
+    <string name="desktop_volume_up">Øk volumet</string>
+    <string name="update_skip_version">Ikke minn meg på denne versjonen</string>
+    <string name="update_release_notes">Nyheter</string>
+    <string name="update_notes_scroll_hint">Trykk → for å bla</string>
+    <string name="update_notes_scroll_focused_hint">↑↓ Bla · ← Tilbake</string>
+    <plurals name="folder_app_count">
+        <item quantity="one">%d app</item>
+        <item quantity="other">%d apper</item>
+    </plurals>
+    <string-array name="folder_name_suggestions">
+        <item>Video</item>
+        <item>Spill</item>
+        <item>Verktøy</item>
+        <item>Læring</item>
+        <item>Barn</item>
+        <item>Favoritter</item>
+    </string-array>
+</resources>

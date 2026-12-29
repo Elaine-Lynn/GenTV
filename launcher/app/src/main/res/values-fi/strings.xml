@@ -119,4 +119,15 @@
     <string name="watchdog_default_set">Asetettu oletukseksi</string>
     <string name="settings_status_enabled">Käytössä</string>
     <string name="settings_key_global_state">Sieppaa asetuspainike muissa sovelluksissa (%1$s)</string>
+    <string name="native_source_panel">TV-tulojen valikko</string>
+    <string name="source_analog_tv">Analoginen TV</string>
+    <string name="source_digital_tv">Digitaalinen TV</string>
+    <string name="input_shelf_disconnected">Yhteys katkaistu</string>
+    <string name="input_shelf_av">AV-tulo</string>
+    <string name="wallpaper_picker_refresh">Päivitä</string>
+    <plurals name="input_shelf_connected">
+        <item quantity="one">Yhdistetty: %d</item>
+        <item quantity="other">Yhdistetty: %d</item>
+    </plurals>
+    <string name="watchdog_connected">Yhdistetty</string>
 </resources>

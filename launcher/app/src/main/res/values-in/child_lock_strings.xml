@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="child_lock_category">%1$s · %2$s</string>
+    <string name="child_lock_settings">Mode anak</string>
+    <string-array name="child_lock_math_scope">
+        <item>Hingga 20, angka yang hilang</item>
+        <item>Hingga 100, tabel perkalian</item>
+        <item>Bilangan lebih besar, tanda kurung</item>
+        <item>Operasi beberapa digit, desimal</item>
+        <item>Desimal, penjumlahan pecahan</item>
+        <item>Pecahan, persentase</item>
+    </string-array>
+    <string-array name="child_lock_words_scope">
+        <item>Kata bergambar, benda sehari-hari</item>
+        <item>Kata bergambar, warna dan makanan</item>
+        <item>Waktu, cuaca, tindakan</item>
+        <item>Tempat, deskripsi sehari-hari</item>
+        <item>Arti kata, konteks singkat</item>
+        <item>Kata abstrak, frasa dan konteks</item>
+    </string-array>
+</resources>

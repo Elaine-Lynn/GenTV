@@ -12,4 +12,6 @@
     <string name="settings_key_name">ปุ่มการตั้งค่า</string>
     <string name="key_mapping_add">เพิ่มการกำหนดปุ่ม</string>
     <string name="key_mapping_add_action">+ %1$s</string>
+    <string name="key_mapping_button_to_app">%1$s → %2$s</string>
+    <string name="key_mapping_enable_service">เปิดการตั้งค่าการช่วยเหลือพิเศษ</string>
 </resources>
