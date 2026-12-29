@@ -2,6 +2,7 @@ package com.gentv.tv;
 
 import android.content.Context;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
@@ -10,34 +11,45 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.PluralsRes;
+import androidx.core.content.ContextCompat;
 
 /** A trailing NEW image or a localized catalog subtitle with a coral dot. */
 final class NewBadgeView extends LinearLayout {
+    private final ImageView image;
     private final TextView label;
     private final int countLabel;
 
-    NewBadgeView(Context context) {
-        this(context, 0);
+    NewBadgeView(Context context, boolean compact) {
+        this(context, 0, compact);
     }
 
     NewBadgeView(Context context, @PluralsRes int countLabel) {
+        this(context, countLabel, false);
+    }
+
+    private NewBadgeView(Context context, @PluralsRes int countLabel, boolean compact) {
         super(context);
         this.countLabel = countLabel;
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER_VERTICAL);
         setVisibility(GONE);
 
-        if (!isSubtitle()) {
+        if (countLabel == 0) {
             label = null;
-            ImageView image = new ImageView(context);
-            image.setImageResource(R.drawable.ic_badge_new);
+            image = new ImageView(context);
+            StateListDrawable art = new StateListDrawable();
+            art.addState(new int[]{android.R.attr.state_selected},
+                    ContextCompat.getDrawable(context, R.drawable.ic_badge_new_focused));
+            art.addState(new int[0], ContextCompat.getDrawable(context, R.drawable.ic_badge_new));
+            image.setImageDrawable(art);
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
             image.setContentDescription("NEW");
-            addView(image, new LayoutParams(QuickSettingsGlass.dp(context, 42),
-                    QuickSettingsGlass.dp(context, 18)));
+            addView(image, new LayoutParams(QuickSettingsGlass.dp(context, compact ? 34 : 42),
+                    QuickSettingsGlass.dp(context, compact ? 15 : 18)));
             return;
         }
 
+        image = null;
         GradientDrawable coral = new GradientDrawable();
         coral.setShape(GradientDrawable.OVAL);
         coral.setColor(0xFFFF5E57);
@@ -58,12 +70,9 @@ final class NewBadgeView extends LinearLayout {
         addView(label, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
     }
 
-    boolean isSubtitle() {
-        return countLabel != 0;
-    }
-
     void setCardFocused(boolean focused) {
-        if (label != null) label.setTextColor(focused ? 0xFF4B5563 : 0x9EFFFFFF);
+        if (image != null) image.setSelected(focused);
+        else label.setTextColor(focused ? 0xFF4B5563 : 0x9EFFFFFF);
     }
 
     void showNew(boolean show) {

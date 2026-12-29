@@ -286,7 +286,9 @@ public class GlassDialogTest {
         String library = source("AppLibraryDialog");
         allowsFocusOverflow(library, "list");
         allowsFocusOverflow(library, "shelf");
-        assertTrue(library.contains("list.setPadding(dp(10), dp(8), dp(10), dp(8))"));
+        assertTrue(library.contains("int gutter = dp(picker ? PICKER_FADE_DP + 8 : 10)"));
+        assertTrue(library.contains("int verticalInset = dp(picker ? 9 : 8)"));
+        assertTrue(library.contains("list.setPadding(gutter, verticalInset, gutter, verticalInset)"));
     }
 
     @Test public void glassOptionsRowsLetLeanbackCreateCompatibleLayoutParams() throws Exception {

@@ -51,8 +51,6 @@ public final class QuickSettingsActivity extends Activity {
     private static final int INK_LIGHT_CAPTION = 0x70FFFFFF;
     private static final int FOCUS_WHITE = 0xF7FFFFFF;
     private static final int PRESSED_WHITE = 0xDDFFFFFF;
-    private static final String SETTINGS_FEATURE = "gentv_settings";
-    private static final int SETTINGS_REVISION = 1;
 
     private MemoryCleanupView memoryAnimation;
     private DesktopGuardDialog desktopGuardDialog;
@@ -62,7 +60,8 @@ public final class QuickSettingsActivity extends Activity {
     /** The red dot on Software update while a newer GenTV is known (TvCloud.updateAvailable). */
     private View updateDot;
     private NewBadges newBadges;
-    private NewBadgeView settingsBadge, wallpapersBadge, extensionsBadge;
+    private NewBadgeView wallpapersBadge, extensionsBadge;
+    private final Map<String, NewBadgeView> featureBadges = new LinkedHashMap<>();
     private final SharedPreferences.OnSharedPreferenceChangeListener badgeChanges =
             (prefs, key) -> updateNewBadges();
     private KeyMappingDialog keyMappingDialog;
@@ -102,7 +101,6 @@ public final class QuickSettingsActivity extends Activity {
         fontMedium = UiFont.get(this, R.string.font_medium);
         fontRegular = UiFont.get(this, R.string.font_regular);
         newBadges = NewBadges.get(this);
-        settingsBadge = new NewBadgeView(this);
         wallpapersBadge = new NewBadgeView(this, R.plurals.quick_new_wallpapers);
         extensionsBadge = new NewBadgeView(this, R.plurals.quick_new_extensions);
 
@@ -146,7 +144,7 @@ public final class QuickSettingsActivity extends Activity {
         // Zone 3: 2x2 core bento control tiles
         // Gen extensions take the wide top tile; GenTV settings sits beside TV settings below it.
         LinearLayout coreRow1 = horizontalRow(rows, 10);
-        bentoTile(coreRow1, R.drawable.ic_qs_extensions, R.string.quick_extensions, extensionsBadge, () -> {
+        bentoTile(coreRow1, R.drawable.ic_qs_extensions, R.string.quick_extensions, null, extensionsBadge, () -> {
             if (HomeContentRegistry.requireSupport(this)
                     && launch(new Intent(this, HomeContentSettingsActivity.class))) {
                 newBadges.extensions.markSeen();
@@ -154,12 +152,12 @@ public final class QuickSettingsActivity extends Activity {
         });
 
         LinearLayout coreRow2 = horizontalRow(rows, 8);
-        bentoTile(coreRow2, R.drawable.ic_qs_sliders, R.string.quick_gentv_settings, settingsBadge,
+        bentoTile(coreRow2, R.drawable.ic_qs_sliders, R.string.quick_gentv_settings, "gentv_settings", null,
                 this::openLauncher);
-        bentoTile(coreRow2, R.drawable.ic_qs_system, R.string.tv_settings, null,
+        bentoTile(coreRow2, R.drawable.ic_qs_system, R.string.tv_settings, "tv_system_settings", null,
                 () -> SystemSettings.open(this, Settings.ACTION_SETTINGS, this::startTarget));
 
-        // Zone 4: Unified frosted utility plate (3x2 borderless grouped actions)
+        // Zone 4: Unified frosted utility plate (four rows of two actions)
         rows.addView(buildUtilityPlate());
         updateNewBadges();
 
@@ -222,7 +220,9 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     private void updateNewBadges() {
-        settingsBadge.showNew(newBadges.isNew(SETTINGS_FEATURE, SETTINGS_REVISION));
+        for (Map.Entry<String, NewBadgeView> entry : featureBadges.entrySet()) {
+            entry.getValue().showNew(newBadges.isNew(entry.getKey()));
+        }
         wallpapersBadge.showCount(newBadges.wallpapers.newCount());
         extensionsBadge.showCount(HomeContentRegistry.supported() ? newBadges.extensions.newCount() : 0);
     }
@@ -453,9 +453,9 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     /** 2-column core bento glass module (clean, chevron-free Apple Control Center style). */
-    private void bentoTile(LinearLayout parent, int iconRes, int labelRes, NewBadgeView badge, Runnable action) {
-        boolean hasSubtitle = badge != null && badge.isSubtitle();
-        int verticalPadding = hasSubtitle ? 0 : dp(8);
+    private void bentoTile(LinearLayout parent, int iconRes, int labelRes, String featureKey,
+                           NewBadgeView subtitle, Runnable action) {
+        int verticalPadding = subtitle == null ? dp(8) : 0;
         LinearLayout card = new LinearLayout(this);
         card.setId(View.generateViewId());
         card.setOrientation(LinearLayout.HORIZONTAL);
@@ -481,16 +481,13 @@ public final class QuickSettingsActivity extends Activity {
         LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         textParams.setMarginStart(dp(10));
-        if (hasSubtitle) {
-            addTitleWithSubtitle(card, title, badge, textParams);
+        NewBadgeView badge;
+        if (subtitle != null) {
+            addTitleWithSubtitle(card, title, subtitle, textParams);
+            badge = subtitle;
         } else {
             card.addView(title, textParams);
-            if (badge != null) {
-                LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                badgeParams.setMarginStart(dp(8));
-                card.addView(badge, badgeParams);
-            }
+            badge = addFeatureBadge(card, featureKey, false);
         }
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
@@ -504,10 +501,32 @@ public final class QuickSettingsActivity extends Activity {
             CompatApi.elevation(view, focused ? dpF(8) : 0f);
             CompatApi.imageTint(glyph, ColorStateList.valueOf(focused ? INK_DARK : INK_LIGHT));
             title.setTextColor(focused ? INK_DARK : INK_LIGHT);
-            if (badge != null) badge.setCardFocused(focused);
+            badge.setCardFocused(focused);
             animateScale(view, focused ? 1.028f : 1f);
         });
-        card.setOnClickListener(v -> { v.requestFocusFromTouch(); quick(labelRes); action.run(); });
+        bindTileAction(card, labelRes, featureKey, action);
+    }
+
+    private NewBadgeView addFeatureBadge(LinearLayout tile, String featureKey, boolean compact) {
+        NewBadgeView badge = new NewBadgeView(this, compact);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.setMarginStart(dp(compact ? 4 : 8));
+        tile.addView(badge, params);
+        featureBadges.put(featureKey, badge);
+        return badge;
+    }
+
+    private void bindTileAction(View tile, int labelRes, String featureKey, Runnable action) {
+        tile.setOnClickListener(view -> {
+            view.requestFocusFromTouch();
+            if (featureKey != null) {
+                newBadges.markRead(featureKey);
+                featureBadges.get(featureKey).showNew(false);
+            }
+            quick(labelRes);
+            action.run();
+        });
     }
 
     private void addTitleWithSubtitle(LinearLayout card, TextView title, NewBadgeView subtitle,
@@ -540,33 +559,31 @@ public final class QuickSettingsActivity extends Activity {
 
         // Reading order: share code, file transfer, startup app, default Home, child mode, key mapping, update, about.
         LinearLayout r1 = plateRow(plate);
-        utilityItem(r1, R.drawable.ic_qs_share_code, R.string.quick_share_code,
+        utilityItem(r1, R.drawable.ic_qs_share_code, R.string.quick_share_code, "share_code",
                 () -> launch(QuickSettingsGlass.from(this, ShareCodeActivity.class)));
-        utilityItem(r1, R.drawable.ic_qs_file_upload, R.string.file_transfer_title,
+        utilityItem(r1, R.drawable.ic_qs_file_upload, R.string.file_transfer_title, "file_transfer",
                 () -> launch(new Intent(this, FileTransferActivity.class)));
 
         addHairlineDivider(plate);
 
         LinearLayout r2 = plateRow(plate);
-        utilityItem(r2, R.drawable.ic_qs_startup, R.string.quick_start_app,
+        utilityItem(r2, R.drawable.ic_qs_startup, R.string.quick_start_app, "open_on_start",
                 this::showOpenOnStart);
-        utilityItem(r2, R.drawable.ic_qs_home, R.string.watchdog_title, this::showDesktopGuard);
+        utilityItem(r2, R.drawable.ic_qs_home, R.string.watchdog_title, "desktop_guard", this::showDesktopGuard);
 
         addHairlineDivider(plate);
 
         LinearLayout r3 = plateRow(plate);
-        utilityItem(r3, R.drawable.ic_qs_shield, R.string.quick_child,
+        utilityItem(r3, R.drawable.ic_qs_shield, R.string.quick_child, "child_lock",
                 () -> launch(new Intent(this, ChildSettingsActivity.class)));
-        utilityItem(r3, R.drawable.ic_qs_remote, R.string.key_mapping_title, this::showKeyMapping);
+        utilityItem(r3, R.drawable.ic_qs_remote, R.string.key_mapping_title, "key_mapping", this::showKeyMapping);
 
         addHairlineDivider(plate);
 
         LinearLayout r4 = plateRow(plate);
-        LinearLayout update = utilityItem(r4, R.drawable.ic_qs_update, R.string.cloud_settings,
+        utilityItem(r4, R.drawable.ic_qs_update, R.string.cloud_settings, "software_update",
                 () -> launch(QuickSettingsGlass.from(this, CloudSettingsActivity.class)));
-        updateDot = UpdateDot.view(update, getResources().getDisplayMetrics().density);
-        updateDot.setVisibility(TvCloud.updateAvailable(this) ? View.VISIBLE : View.GONE);
-        utilityItem(r4, R.drawable.ic_qs_info, R.string.quick_about, this::showAbout);
+        utilityItem(r4, R.drawable.ic_qs_info, R.string.quick_about, "about_gentv", this::showAbout);
 
         return plate;
     }
@@ -590,7 +607,7 @@ public final class QuickSettingsActivity extends Activity {
         plate.addView(divider, params);
     }
 
-    private LinearLayout utilityItem(LinearLayout row, int iconRes, int labelRes, Runnable action) {
+    private void utilityItem(LinearLayout row, int iconRes, int labelRes, String featureKey, Runnable action) {
         LinearLayout item = new LinearLayout(this);
         item.setId(View.generateViewId());
         item.setOrientation(LinearLayout.HORIZONTAL);
@@ -617,6 +634,11 @@ public final class QuickSettingsActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         textParams.setMarginStart(dp(9));
         item.addView(title, textParams);
+        if (labelRes == R.string.cloud_settings) {
+            updateDot = UpdateDot.view(item, getResources().getDisplayMetrics().density);
+            updateDot.setVisibility(TvCloud.updateAvailable(this) ? View.VISIBLE : View.GONE);
+        }
+        NewBadgeView badge = addFeatureBadge(item, featureKey, true);
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
                 QuickSettingsGlass.size(this, R.dimen.quick_settings_tool_height), 1f);
@@ -630,10 +652,10 @@ public final class QuickSettingsActivity extends Activity {
             CompatApi.imageTint(glyph, ColorStateList.valueOf(focused ? INK_DARK : 0xCCFFFFFF));
             title.setTextColor(focused ? INK_DARK : INK_LIGHT_SOFT);
             title.setTypeface(focused ? fontMedium : fontRegular);
+            badge.setCardFocused(focused);
             animateScale(view, focused ? 1.024f : 1f);
         });
-        item.setOnClickListener(v -> { v.requestFocusFromTouch(); quick(labelRes); action.run(); });
-        return item;
+        bindTileAction(item, labelRes, featureKey, action);
     }
 
     private static void marqueeWhileFocused(TextView label, boolean focused) {
@@ -807,9 +829,7 @@ public final class QuickSettingsActivity extends Activity {
     }
 
     private void openLauncher() {
-        if (openPage(new Intent(this, LauncherSettingsActivity.class), 701)) {
-            newBadges.markRead(SETTINGS_FEATURE, SETTINGS_REVISION);
-        }
+        openPage(new Intent(this, LauncherSettingsActivity.class), 701);
     }
 
     private boolean openPage(Intent target, int request) {

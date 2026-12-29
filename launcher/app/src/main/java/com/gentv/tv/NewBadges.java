@@ -7,17 +7,25 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.IOException;
+import java.nio.charset.Charset;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Local state for versioned features and additions to remote catalogs. */
 final class NewBadges {
+    private static final String FEATURE_CONFIG = "feature_new_badges.json";
+    private static final String FEATURE_PREF_PREFIX = "feature:";
     private static final long REFRESH_INTERVAL_MS = 4 * 60 * 60 * 1000L;
     private static NewBadges instance;
     private final AtomicBoolean refreshQueued = new AtomicBoolean();
+    private final Map<String, Integer> featureVersions;
 
     final SharedPreferences prefs;
     final Catalog wallpapers;
@@ -25,24 +33,64 @@ final class NewBadges {
 
     static synchronized NewBadges get(Context context) {
         if (instance == null) {
-            instance = new NewBadges(context.getApplicationContext()
-                    .getSharedPreferences("gentv-new-badges", Context.MODE_PRIVATE), TvCloud.BASE);
+            Context app = context.getApplicationContext();
+            instance = new NewBadges(app.getSharedPreferences("gentv-new-badges", Context.MODE_PRIVATE),
+                    TvCloud.BASE, loadFeatureVersions(app));
         }
         return instance;
     }
 
-    NewBadges(SharedPreferences prefs, String endpoint) {
+    NewBadges(SharedPreferences prefs, String endpoint, Map<String, Integer> featureVersions) {
         this.prefs = prefs;
+        this.featureVersions = new HashMap<>(featureVersions);
         wallpapers = new Catalog("wallpapers:" + endpoint);
         extensions = new Catalog("extensions:" + endpoint);
     }
 
-    boolean isNew(String featureKey, int revision) {
-        return prefs.getInt("feature:" + featureKey, 0) < revision;
+    private static Map<String, Integer> loadFeatureVersions(Context context) {
+        try {
+            byte[] config = TvCloud.read(context.getAssets().open(FEATURE_CONFIG), 64 * 1024);
+            return parseFeatureVersions(new String(config, Charset.forName("UTF-8")));
+        } catch (IOException unreadable) {
+            return Collections.emptyMap();
+        }
     }
 
-    synchronized void markRead(String featureKey, int revision) {
-        if (isNew(featureKey, revision)) prefs.edit().putInt("feature:" + featureKey, revision).apply();
+    /** Disabled or invalid entries have no active version. */
+    static Map<String, Integer> parseFeatureVersions(String json) {
+        try {
+            JSONObject config = new JSONObject(json);
+            if (!Integer.valueOf(1).equals(config.opt("schema_version"))) return Collections.emptyMap();
+            JSONObject items = config.getJSONObject("items");
+            Map<String, Integer> versions = new HashMap<>();
+            for (Iterator<String> keys = items.keys(); keys.hasNext(); ) {
+                String key = keys.next();
+                JSONObject item = items.optJSONObject(key);
+                if (item == null) continue;
+                Object version = item.opt("version");
+                int activeVersion = Boolean.TRUE.equals(item.opt("enabled")) && version instanceof Integer
+                        ? Math.max(0, (Integer) version) : 0;
+                versions.put(key, activeVersion);
+            }
+            return versions;
+        } catch (JSONException invalid) {
+            return Collections.emptyMap();
+        }
+    }
+
+    boolean isNew(String featureKey) {
+        Integer version = featureVersions.get(featureKey);
+        return version != null && version > 0 && seenVersion(featureKey) < version;
+    }
+
+    synchronized void markRead(String featureKey) {
+        if (isNew(featureKey)) {
+            prefs.edit().putInt(FEATURE_PREF_PREFIX + featureKey, featureVersions.get(featureKey)).apply();
+        }
+    }
+
+    private int seenVersion(String featureKey) {
+        return prefs.getInt(FEATURE_PREF_PREFIX + featureKey, 0);
     }
 
     void refreshInBackground(boolean includeExtensions) {

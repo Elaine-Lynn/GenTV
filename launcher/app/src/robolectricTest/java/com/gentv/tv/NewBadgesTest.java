@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.content.pm.ApplicationInfo;
 import android.content.res.Configuration;
 import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
@@ -14,6 +15,8 @@ import android.widget.TextView;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.junit.After;
+import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -35,7 +38,10 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.TimeUnit;
@@ -52,64 +58,205 @@ import static org.robolectric.Shadows.shadowOf;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, qualifiers = "en-rUS-w1280dp-h720dp-land-mdpi", application = Application.class)
 public class NewBadgesTest {
-    @Test public void settingsImageClearsOnClickAndStaysHiddenUntilNextRevision() throws Exception {
+    private static final String SETTINGS = "gentv_settings";
+    private static final String KEY_MAPPING = "key_mapping";
+
+    @Before @After public void resetBadgeSingleton() {
+        ReflectionHelpers.setStaticField(NewBadges.class, "instance", null);
+    }
+
+    @Test public void allTenConfiguredEntriesAreWiredWithOnlyGentvSettingsVisibleByDefault() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        Map<String, Integer> expected = new LinkedHashMap<>();
+        expected.put(SETTINGS, 1);
+        for (String key : new String[]{"tv_system_settings", "share_code", "file_transfer", "open_on_start",
+                "desktop_guard", "child_lock", KEY_MAPPING, "software_update", "about_gentv"}) {
+            expected.put(key, 0);
+        }
+        assertEquals(expected, NewBadges.parseFeatureVersions(featureConfig(app).toString()));
+
+        try (ActivityController<QuickSettingsActivity> controller =
+                     Robolectric.buildActivity(QuickSettingsActivity.class).setup()) {
+            Map<String, NewBadgeView> badges = featureBadges(controller.get());
+            assertEquals(expected.keySet(), badges.keySet());
+            assertVisibleFeatures(badges, SETTINGS);
+        }
+    }
+
+    @Test public void malformedOrUnsupportedConfigSafelyDisablesBadges() {
+        assertTrue(NewBadges.parseFeatureVersions("{").isEmpty());
+        assertTrue(NewBadges.parseFeatureVersions("{\"schema_version\":2,\"items\":{}}").isEmpty());
+        assertTrue(NewBadges.parseFeatureVersions("{\"schema_version\":1,\"items\":[]}").isEmpty());
+        Map<String, Integer> versions = NewBadges.parseFeatureVersions("{\"schema_version\":1,\"items\":{"
+                + "\"disabled\":{\"enabled\":false,\"version\":2},"
+                + "\"invalid\":{\"enabled\":\"true\",\"version\":2},"
+                + "\"negative\":{\"enabled\":true,\"version\":-2},"
+                + "\"string_version\":{\"enabled\":true,\"version\":\"2\"}}}");
+        assertEquals(4, versions.size());
+        for (int version : versions.values()) assertEquals(0, version);
+    }
+
+    @Test public void settingsImageFollowsFocusAndClearsOnClickAcrossRestarts() throws Exception {
         Application app = RuntimeEnvironment.getApplication();
         app.getApplicationInfo().flags |= ApplicationInfo.FLAG_SUPPORTS_RTL;
         NewBadges state = NewBadges.get(app);
-        int revision = ReflectionHelpers.getStaticField(QuickSettingsActivity.class, "SETTINGS_REVISION");
         try (ActivityController<QuickSettingsActivity> controller =
                      Robolectric.buildActivity(QuickSettingsActivity.class).setup()) {
             QuickSettingsActivity panel = controller.get();
-            NewBadgeView badge = ReflectionHelpers.getField(panel, "settingsBadge");
+            Map<String, NewBadgeView> badges = featureBadges(panel);
+            NewBadgeView badge = badges.get(SETTINGS);
             LinearLayout card = (LinearLayout) badge.getParent();
             View title = card.getChildAt(1);
             layoutPanel(panel);
             assertEquals(badge, card.getChildAt(2));
             assertTrue(title.getRight() < badge.getLeft());
-            assertSettingsImage(badge);
+            assertBadgeImage(badge, R.drawable.ic_badge_new, 42, 18);
+            int left = badge.getLeft();
+            int top = badge.getTop();
+            assertTrue(card.requestFocusFromTouch());
+            layoutPanel(panel);
+            assertBadgeImage(badge, R.drawable.ic_badge_new_focused, 42, 18);
+            assertEquals(left, badge.getLeft());
+            assertEquals(top, badge.getTop());
+            View otherCard = (View) badges.get("tv_system_settings").getParent();
+            assertTrue(otherCard.requestFocusFromTouch());
+            assertBadgeImage(badge, R.drawable.ic_badge_new, 42, 18);
 
             card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
             layoutPanel(panel);
             assertTrue(badge.getRight() < title.getLeft());
-            assertTrue(card.requestFocusFromTouch());
-            assertSettingsImage(badge);
             assertTrue(card.performClick());
             assertEquals(LauncherSettingsActivity.class.getName(),
                     shadowOf(panel).getNextStartedActivityForResult().intent.getComponent().getClassName());
             assertEquals(View.GONE, badge.getVisibility());
         }
 
-        // Flush apply() and clear both caches to simulate a process restart from disk.
-        ReflectionHelpers.callStaticMethod(Class.forName("android.app.QueuedWork"), "waitToFinish");
+        // Wait for apply() to reach disk before clearing the process caches.
+        assertEquals(1, state.prefs.getInt("feature:" + SETTINGS, 0));
+        assertTrue(state.prefs.edit().commit());
         ShadowContextImpl.reset();
-        ReflectionHelpers.setStaticField(NewBadges.class, "instance", null);
+        resetBadgeSingleton();
         NewBadges restarted = NewBadges.get(app);
         assertNotSame(state.prefs, restarted.prefs);
-        assertFalse(restarted.isNew("gentv_settings", revision));
+        assertEquals(1, restarted.prefs.getInt("feature:" + SETTINGS, 0));
+        assertFalse(restarted.isNew(SETTINGS));
         try (ActivityController<QuickSettingsActivity> controller =
                      Robolectric.buildActivity(QuickSettingsActivity.class).setup()) {
-            QuickSettingsActivity panel = controller.get();
-            NewBadgeView badge = ReflectionHelpers.getField(panel, "settingsBadge");
-            assertEquals(View.GONE, badge.getVisibility());
-            badge.showNew(restarted.isNew("gentv_settings", revision + 1));
-            layoutPanel(panel);
-            assertSettingsImage(badge);
+            assertVisibleFeatures(featureBadges(controller.get()));
         }
     }
 
-    private static void assertSettingsImage(NewBadgeView badge) {
+    @Test public void compactBadgeClearsOnlyItsOwnVersionAndReturnsForTheNextVersion() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        NewBadges state = withFeatureVersions(app, KEY_MAPPING, 2);
+        state.wallpapers.loaded(state.wallpapers.beginRequest(), ids(true, 1), false);
+        state.wallpapers.loaded(state.wallpapers.beginRequest(), ids(true, 2), false);
+        state.extensions.loaded(state.extensions.beginRequest(), ids(false, 1), false);
+        state.extensions.loaded(state.extensions.beginRequest(), ids(false, 2), false);
+        try (ActivityController<QuickSettingsActivity> controller =
+                     Robolectric.buildActivity(QuickSettingsActivity.class).setup()) {
+            QuickSettingsActivity panel = controller.get();
+            Map<String, NewBadgeView> badges = featureBadges(panel);
+            NewBadgeView badge = badges.get(KEY_MAPPING);
+            LinearLayout item = (LinearLayout) badge.getParent();
+            layoutPanel(panel);
+            assertVisibleFeatures(badges, SETTINGS, KEY_MAPPING);
+            assertBadgeImage(badge, R.drawable.ic_badge_new, 34, 15);
+            assertTrue(item.requestFocusFromTouch());
+            assertBadgeImage(badge, R.drawable.ic_badge_new_focused, 34, 15);
+            assertTrue(item.performClick());
+            assertTrue(((KeyMappingDialog) ReflectionHelpers.getField(panel, "keyMappingDialog")).isShowing());
+            assertVisibleFeatures(badges, SETTINGS);
+            assertEquals(2, state.prefs.getInt("feature:" + KEY_MAPPING, 0));
+            assertEquals(1, state.wallpapers.newCount());
+            assertEquals(1, state.extensions.newCount());
+        }
+
+        assertFalse(withFeatureVersions(app, KEY_MAPPING, 2).isNew(KEY_MAPPING));
+        assertTrue(withFeatureVersions(app, KEY_MAPPING, 3).isNew(KEY_MAPPING));
+        try (ActivityController<QuickSettingsActivity> controller =
+                     Robolectric.buildActivity(QuickSettingsActivity.class).setup()) {
+            QuickSettingsActivity panel = controller.get();
+            layoutPanel(panel);
+            Map<String, NewBadgeView> badges = featureBadges(panel);
+            assertVisibleFeatures(badges, SETTINGS, KEY_MAPPING);
+            assertBadgeImage(badges.get(KEY_MAPPING), R.drawable.ic_badge_new, 34, 15);
+        }
+    }
+
+    @Test public void compactUpdateBadgeFitsBesideTheRedDotWithoutChangingTheColumns() throws Exception {
+        Application app = RuntimeEnvironment.getApplication();
+        withFeatureVersions(app, "software_update", 1);
+        try (ActivityController<QuickSettingsActivity> controller =
+                     Robolectric.buildActivity(QuickSettingsActivity.class).setup()) {
+            QuickSettingsActivity panel = controller.get();
+            NewBadgeView badge = featureBadges(panel).get("software_update");
+            LinearLayout item = (LinearLayout) badge.getParent();
+            View title = item.getChildAt(1);
+            View dot = ReflectionHelpers.getField(panel, "updateDot");
+            dot.setVisibility(View.VISIBLE);
+            layoutPanel(panel);
+            LinearLayout row = (LinearLayout) item.getParent();
+            int columnWidth = item.getWidth();
+            assertEquals(2, row.getChildCount());
+            assertTrue(Math.abs(columnWidth - row.getChildAt(1).getWidth()) <= 1);
+            assertEquals(16, item.getChildAt(0).getWidth());
+            assertTrue(title.getWidth() > 0);
+            assertTrue(title.getRight() < dot.getLeft());
+            assertTrue(dot.getRight() < badge.getLeft());
+            assertEquals(item.getWidth() - item.getPaddingRight(), badge.getRight());
+            assertBadgeImage(badge, R.drawable.ic_badge_new, 34, 15);
+
+            assertTrue(item.performClick());
+            assertEquals(View.GONE, badge.getVisibility());
+            assertEquals(View.VISIBLE, dot.getVisibility());
+            layoutPanel(panel);
+            assertEquals(columnWidth, item.getWidth());
+            assertEquals(item.getWidth() - item.getPaddingRight(), dot.getRight());
+        }
+    }
+
+    private static JSONObject featureConfig(Context context) throws Exception {
+        byte[] bytes = TvCloud.read(context.getAssets().open("feature_new_badges.json"), 64 * 1024);
+        return new JSONObject(new String(bytes, StandardCharsets.UTF_8));
+    }
+
+    private static NewBadges withFeatureVersions(Context app, String key, int version) throws Exception {
+        JSONObject config = featureConfig(app);
+        config.getJSONObject("items").getJSONObject(key).put("enabled", true).put("version", version);
+        NewBadges state = new NewBadges(NewBadges.get(app).prefs, TvCloud.BASE,
+                NewBadges.parseFeatureVersions(config.toString()));
+        ReflectionHelpers.setStaticField(NewBadges.class, "instance", state);
+        return state;
+    }
+
+    private static Map<String, NewBadgeView> featureBadges(QuickSettingsActivity panel) {
+        return ReflectionHelpers.getField(panel, "featureBadges");
+    }
+
+    private static void assertVisibleFeatures(Map<String, NewBadgeView> badges, String... visibleKeys) {
+        Set<String> visible = new HashSet<>();
+        Collections.addAll(visible, visibleKeys);
+        for (Map.Entry<String, NewBadgeView> entry : badges.entrySet()) {
+            assertEquals(entry.getKey(), visible.contains(entry.getKey()) ? View.VISIBLE : View.GONE,
+                    entry.getValue().getVisibility());
+        }
+    }
+
+    private static void assertBadgeImage(NewBadgeView badge, int resId, int width, int height) {
         assertEquals(View.VISIBLE, badge.getVisibility());
         assertEquals(1, badge.getChildCount());
         assertNull(badge.getBackground());
         ImageView image = (ImageView) badge.getChildAt(0);
         assertEquals(ImageView.ScaleType.FIT_CENTER, image.getScaleType());
-        assertEquals(42, image.getWidth());
-        assertEquals(18, image.getHeight());
+        assertEquals(width, image.getWidth());
+        assertEquals(height, image.getHeight());
         assertEquals("NEW", image.getContentDescription());
         assertNull(image.getBackground());
         assertNull(image.getImageTintList());
-        assertNotNull(image.getDrawable());
-        assertEquals(R.drawable.ic_badge_new, shadowOf(image.getDrawable()).getCreatedFromResId());
+        StateListDrawable art = (StateListDrawable) image.getDrawable();
+        assertNotNull(art.getCurrent());
+        assertEquals(resId, shadowOf(art.getCurrent()).getCreatedFromResId());
         assertFalse(image.getDrawable().isAutoMirrored());
     }
 
@@ -117,7 +264,7 @@ public class NewBadgesTest {
         NewBadges state = testState();
         verifyAdditions(state.wallpapers, true);
         verifyAdditions(state.extensions, false);
-        NewBadges restarted = new NewBadges(state.prefs, "test-endpoint");
+        NewBadges restarted = new NewBadges(state.prefs, "test-endpoint", Collections.emptyMap());
         assertEquals(1, restarted.wallpapers.newCount());
         assertEquals(1, restarted.extensions.newCount());
     }
@@ -371,7 +518,7 @@ public class NewBadgesTest {
     private static NewBadges testState() {
         Context app = RuntimeEnvironment.getApplication();
         SharedPreferences prefs = app.getSharedPreferences("test-new-badges", Context.MODE_PRIVATE);
-        return new NewBadges(prefs, "test-endpoint");
+        return new NewBadges(prefs, "test-endpoint", Collections.emptyMap());
     }
 
     private static Set<String> ids(boolean wallpapers, int count) throws Exception {

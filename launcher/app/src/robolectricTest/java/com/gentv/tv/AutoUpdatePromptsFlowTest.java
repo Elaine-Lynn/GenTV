@@ -238,6 +238,8 @@ public class AutoUpdatePromptsFlowTest {
             home.windowFocusChanged(true);
             finishHomeCheck();
             assertEquals(NEW_VERSION, TvCloud.prefs(app).getLong("availableVersion", 0));
+            // The prompt can defer once if its first focus check runs before Home settles.
+            main.idleFor(500, TimeUnit.MILLISECONDS);
             assertUpgrade(takeUpdateIntent(home.get(), true), true);
         }
     }

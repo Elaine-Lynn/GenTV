@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "items": {
+    "gentv_settings":     { "enabled": true,  "version": 1 },
+    "tv_system_settings": { "enabled": false, "version": 0 },
+    "share_code":         { "enabled": false, "version": 0 },
+    "file_transfer":      { "enabled": false, "version": 0 },
+    "open_on_start":      { "enabled": false, "version": 0 },
+    "desktop_guard":      { "enabled": false, "version": 0 },
+    "child_lock":         { "enabled": false, "version": 0 },
+    "key_mapping":        { "enabled": false, "version": 0 },
+    "software_update":    { "enabled": false, "version": 0 },
+    "about_gentv":        { "enabled": false, "version": 0 }
+  }
+}
