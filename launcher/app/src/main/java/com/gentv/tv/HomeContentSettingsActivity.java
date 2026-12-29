@@ -404,11 +404,12 @@ public final class HomeContentSettingsActivity extends ActivityTransitions.Page 
     private void loadCatalog() {
         ExtensionCatalog source = catalogSource;
         PageCallbacks<HomeContentSettingsActivity> ui = callbacks;
+        NewBadges.Catalog badges = NewBadges.get(this).extensions;
         imageLoader.execute(() -> {
             List<ExtensionCatalog.Entry> saved = source.saved();
             if (saved != null) ui.post(page -> page.applyCatalog(saved, CatalogState.READY));
             try {
-                List<ExtensionCatalog.Entry> fresh = source.refresh();
+                List<ExtensionCatalog.Entry> fresh = source.refresh(badges);
                 ui.post(page -> page.applyCatalog(fresh, CatalogState.READY));
             } catch (Exception unavailable) {
                 android.util.Log.w("GenTV.Extensions", "Catalogue refresh failed", unavailable);

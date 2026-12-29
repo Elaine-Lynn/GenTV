@@ -3,13 +3,42 @@ package com.gentv.tv;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import java.io.IOException;
+import java.net.HttpURLConnection;
 import java.nio.charset.Charset;
+import java.util.HashSet;
+import java.util.Set;
 
 /** Validated catalog snapshots; never mix successful responses from different API servers. */
 final class WallpaperCatalogSnapshot {
     static final int MAX_BYTES = 96 * 1024;
 
     private WallpaperCatalogSnapshot() { }
+
+    static JSONObject fetch(PageConnections requests) throws Exception {
+        HttpURLConnection connection = requests.open(TvCloud.BASE + "wallpaper?view=catalog");
+        try (HttpResponse response = new HttpResponse(connection)) {
+            int status = response.status();
+            if (status != 200) throw new IOException("HTTP " + status);
+            return new JSONObject(new String(TvCloud.read(response.takeBody(), 65536), Charset.forName("UTF-8")));
+        } finally { requests.release(connection); }
+    }
+
+    static Set<String> fetchIds() throws Exception {
+        return ids(categories(fetch(new PageConnections(TvCloud::open))));
+    }
+
+    static Set<String> ids(JSONArray groups) throws Exception {
+        Set<String> ids = new HashSet<>();
+        for (int i = 0; i < groups.length(); i++) {
+            JSONArray items = groups.getJSONObject(i).getJSONArray("items");
+            for (int j = 0; j < items.length(); j++) {
+                JSONObject item = items.getJSONObject(j);
+                String kind = item.getString("kind");
+                if ("image".equals(kind) || "video".equals(kind)) ids.add(item.getString("id"));
+            }
+        }
+        return ids;
+    }
 
     static JSONArray categories(JSONObject response) throws Exception {
         JSONArray groups = response.getJSONArray("categories");

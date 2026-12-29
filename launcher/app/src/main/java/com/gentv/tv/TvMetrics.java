@@ -64,8 +64,9 @@ public final class TvMetrics extends Application implements Application.Activity
         TvHttp.initialize(this);
         UmengMetrics.prepare(this);
         registerActivityLifecycleCallbacks(this);
-        if (queue != null && CompatApi.userUnlocked(CompatApi.service(this, android.os.UserManager.class))) {
-            queue.check();
+        if (CompatApi.userUnlocked(CompatApi.service(this, android.os.UserManager.class))) {
+            NewBadges.get(this);   // Start loading the local badge preferences before opening Control Center.
+            if (queue != null) queue.check();
         }
         startAerialCleanup();
     }

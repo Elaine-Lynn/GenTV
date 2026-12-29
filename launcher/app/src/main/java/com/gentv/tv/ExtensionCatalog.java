@@ -160,19 +160,44 @@ final class ExtensionCatalog {
     }
 
     /** Fetches the current catalogue and saves it for offline use. */
-    List<Entry> refresh() throws Exception {
+    List<Entry> refresh(NewBadges.Catalog badges) throws Exception {
+        long request = badges.beginRequest();
+        byte[] bytes = fetch(requests, base);
+        JSONArray array = catalogItems(bytes);
+        List<Entry> entries = parse(array, base, chinese, BuildConfig.VERSION_NAME);
+        badges.loaded(request, ids(array), true);
+        write(new AtomicFile(cacheFile), bytes);
+        return entries;
+    }
+
+    static Set<String> fetchIds() throws Exception {
+        return ids(catalogItems(fetch(new PageConnections(TvCloud::open), TvCloud.BASE)));
+    }
+
+    private static JSONArray catalogItems(byte[] bytes) throws Exception {
+        return new JSONObject(new String(bytes, UTF8)).getJSONArray("extensions");
+    }
+
+    static Set<String> ids(JSONArray array) {
+        Set<String> ids = new HashSet<>();
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject item = array.optJSONObject(i);
+            if (item == null) continue;
+            String id = item.optString("id", "");
+            if (!id.isEmpty()) ids.add(id);
+        }
+        return ids;
+    }
+
+    private static byte[] fetch(PageConnections requests, String base) throws Exception {
         if (!TvCloud.enabled()) throw new IOException("GenTV API is not configured");
         HttpURLConnection c = requests.open(base + "extensions");
         c.setRequestProperty("Accept-Encoding", "identity");
-        byte[] bytes;
         try (HttpResponse response = new HttpResponse(c)) {
             int status = response.status();
             if (status != 200) throw new IOException("Extensions HTTP " + status);
-            bytes = TvCloud.read(response.takeBody(), MAX_CATALOG);
+            return TvCloud.read(response.takeBody(), MAX_CATALOG);
         } finally { requests.release(c); }
-        List<Entry> entries = parse(new String(bytes, UTF8), base, chinese);
-        write(new AtomicFile(cacheFile), bytes);
-        return entries;
     }
 
     static List<Entry> parse(String json, String base, boolean chinese) throws Exception {
@@ -181,7 +206,10 @@ final class ExtensionCatalog {
 
     /** Both network responses and saved catalogues must respect the installed host version. */
     static List<Entry> parse(String json, String base, boolean chinese, String hostVersion) throws Exception {
-        JSONArray array = new JSONObject(json).getJSONArray("extensions");
+        return parse(new JSONObject(json).getJSONArray("extensions"), base, chinese, hostVersion);
+    }
+
+    private static List<Entry> parse(JSONArray array, String base, boolean chinese, String hostVersion) {
         List<Entry> entries = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         for (int i = 0; i < array.length() && entries.size() < 100; i++) {

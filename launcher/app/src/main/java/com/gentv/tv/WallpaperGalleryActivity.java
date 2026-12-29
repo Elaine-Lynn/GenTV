@@ -397,6 +397,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         ExecutorService jobs = worker;
         PageConnections requests = previewRequests;
         PageCallbacks<WallpaperGalleryActivity> ui = callbacks;
+        NewBadges.Catalog badges = NewBadges.get(this).wallpapers;
         jobs.execute(() -> {
             AtomicFile cache = new AtomicFile(new File(files, "wallpaper-gallery-catalog.json"));
             JSONArray saved = null;
@@ -411,8 +412,10 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
             });
             try {
                 if (jobs.isShutdown()) return;
-                JSONObject response = loadCatalog(requests);
+                long request = badges.beginRequest();
+                JSONObject response = WallpaperCatalogSnapshot.fetch(requests);
                 JSONArray groups = WallpaperCatalogSnapshot.categories(response);
+                badges.loaded(request, WallpaperCatalogSnapshot.ids(groups), true);
                 try {
                     byte[] bytes = WallpaperCatalogSnapshot.encode(TvCloud.BASE, response,
                             System.currentTimeMillis()).getBytes(Charset.forName("UTF-8"));
@@ -441,15 +444,6 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                 });
             }
         });
-    }
-
-    private static JSONObject loadCatalog(PageConnections requests) throws Exception {
-        HttpURLConnection connection = requests.open(TvCloud.BASE + "wallpaper?view=catalog");
-        try (HttpResponse response = new HttpResponse(connection)) {
-            int status = response.status();
-            if (status != 200) throw new IOException("HTTP " + status);
-            return new JSONObject(new String(TvCloud.read(response.takeBody(), 65536), Charset.forName("UTF-8")));
-        } finally { requests.release(connection); }
     }
 
     private void renderOfflineFallback() {

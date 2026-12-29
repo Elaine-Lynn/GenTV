@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.Dialog;
 import android.content.Intent;
+import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -50,6 +51,8 @@ public final class QuickSettingsActivity extends Activity {
     private static final int INK_LIGHT_CAPTION = 0x70FFFFFF;
     private static final int FOCUS_WHITE = 0xF7FFFFFF;
     private static final int PRESSED_WHITE = 0xDDFFFFFF;
+    private static final String SETTINGS_FEATURE = "gentv_settings";
+    private static final int SETTINGS_REVISION = 1;
 
     private MemoryCleanupView memoryAnimation;
     private DesktopGuardDialog desktopGuardDialog;
@@ -58,6 +61,10 @@ public final class QuickSettingsActivity extends Activity {
     private final DialogSlot<Dialog> infoDialog = new DialogSlot<>(Dialog::dismiss);
     /** The red dot on Software update while a newer GenTV is known (TvCloud.updateAvailable). */
     private View updateDot;
+    private NewBadges newBadges;
+    private NewBadgeView settingsBadge, wallpapersBadge, extensionsBadge;
+    private final SharedPreferences.OnSharedPreferenceChangeListener badgeChanges =
+            (prefs, key) -> updateNewBadges();
     private KeyMappingDialog keyMappingDialog;
     /** Keep the panel alive while one of its own child pages is open. */
     private boolean awaitingPage;
@@ -94,6 +101,10 @@ public final class QuickSettingsActivity extends Activity {
         animateFocus = appearance.animations && !appearance.reducedMotion;
         fontMedium = UiFont.get(this, R.string.font_medium);
         fontRegular = UiFont.get(this, R.string.font_regular);
+        newBadges = NewBadges.get(this);
+        settingsBadge = new NewBadgeView(this);
+        wallpapersBadge = new NewBadgeView(this);
+        extensionsBadge = new NewBadgeView(this);
 
         View scrim = findViewById(R.id.scrim);
         scrim.setOnClickListener(v -> {
@@ -135,17 +146,22 @@ public final class QuickSettingsActivity extends Activity {
         // Zone 3: 2x2 core bento control tiles
         // Gen extensions take the wide top tile; GenTV settings sits beside TV settings below it.
         LinearLayout coreRow1 = horizontalRow(rows, 10);
-        bentoTile(coreRow1, R.drawable.ic_qs_extensions, R.string.quick_extensions, () -> {
-            if (HomeContentRegistry.requireSupport(this)) launch(new Intent(this, HomeContentSettingsActivity.class));
+        bentoTile(coreRow1, R.drawable.ic_qs_extensions, R.string.quick_extensions, extensionsBadge, () -> {
+            if (HomeContentRegistry.requireSupport(this)
+                    && launch(new Intent(this, HomeContentSettingsActivity.class))) {
+                newBadges.extensions.markSeen();
+            }
         });
 
         LinearLayout coreRow2 = horizontalRow(rows, 8);
-        bentoTile(coreRow2, R.drawable.ic_qs_sliders, R.string.quick_gentv_settings, () -> openLauncher(null));
-        bentoTile(coreRow2, R.drawable.ic_qs_system, R.string.tv_settings,
+        bentoTile(coreRow2, R.drawable.ic_qs_sliders, R.string.quick_gentv_settings, settingsBadge,
+                this::openLauncher);
+        bentoTile(coreRow2, R.drawable.ic_qs_system, R.string.tv_settings, null,
                 () -> SystemSettings.open(this, Settings.ACTION_SETTINGS, this::startTarget));
 
         // Zone 4: Unified frosted utility plate (3x2 borderless grouped actions)
         rows.addView(buildUtilityPlate());
+        updateNewBadges();
 
         // Wait for attachment so a touch-opened panel can leave touch mode and establish focus.
         if (restoredState == null) firstFocus.post(firstFocus::requestFocusFromTouch);
@@ -200,6 +216,18 @@ public final class QuickSettingsActivity extends Activity {
         // Home supplies the blurred live backdrop; keep this panel's smoked-glass surface.
         ToolboxBackdrop.visible(this, true);
         if (wallpaperThumbnail != null) WallpaperThumbnail.load(this, wallpaperThumbnail::setImageBitmap);
+        newBadges.prefs.registerOnSharedPreferenceChangeListener(badgeChanges);
+        updateNewBadges();
+        if (TvCloud.enabled()) {
+            newBadges.wallpapers.refreshInBackground(WallpaperCatalogSnapshot::fetchIds);
+            if (HomeContentRegistry.supported()) newBadges.extensions.refreshInBackground(ExtensionCatalog::fetchIds);
+        }
+    }
+
+    private void updateNewBadges() {
+        settingsBadge.showNew(newBadges.isNew(SETTINGS_FEATURE, SETTINGS_REVISION));
+        wallpapersBadge.showCount(newBadges.wallpapers.newCount());
+        extensionsBadge.showCount(HomeContentRegistry.supported() ? newBadges.extensions.newCount() : 0);
     }
 
     /** Settings pressed again while the panel is up. */
@@ -374,6 +402,7 @@ public final class QuickSettingsActivity extends Activity {
         titleParams.setMarginStart(dp(12));
         titleParams.setMarginEnd(dp(10));
         card.addView(title, titleParams);
+        appendBadge(card, wallpapersBadge, 0, 8);
 
         // Miniature framed wallpaper thumbnail, rendered from the wallpaper's source and kept on disk
         FrameLayout thumbFrame = new FrameLayout(this);
@@ -413,6 +442,7 @@ public final class QuickSettingsActivity extends Activity {
             badge.setBackground(focused ? badgeFocused : badgeIdle);
             CompatApi.imageTint(glyph, ColorStateList.valueOf(focused ? INK_DARK : INK_LIGHT));
             title.setTextColor(focused ? INK_DARK : INK_LIGHT);
+            wallpapersBadge.setCardFocused(focused);
             CompatApi.imageTint(chevron, ColorStateList.valueOf(focused ? INK_DARK_MUTED : 0x70FFFFFF));
             thumbBorder.setBackground(focused ? thumbBorderFocused : thumbBorderIdle);
             animateScale(view, focused ? 1.022f : 1f);
@@ -420,14 +450,14 @@ public final class QuickSettingsActivity extends Activity {
         card.setOnClickListener(v -> {
             v.requestFocusFromTouch();
             ProductEvents.send(this, "quick_panel", "item", "wallpaper");
-            launch(new Intent(this, WallpaperGalleryActivity.class));
+            if (launch(new Intent(this, WallpaperGalleryActivity.class))) newBadges.wallpapers.markSeen();
         });
         registerNavigation(card, card);
         return card;
     }
 
     /** 2-column core bento glass module (clean, chevron-free Apple Control Center style). */
-    private void bentoTile(LinearLayout parent, int iconRes, int labelRes, Runnable action) {
+    private void bentoTile(LinearLayout parent, int iconRes, int labelRes, NewBadgeView badge, Runnable action) {
         LinearLayout card = new LinearLayout(this);
         card.setId(View.generateViewId());
         card.setOrientation(LinearLayout.HORIZONTAL);
@@ -454,6 +484,7 @@ public final class QuickSettingsActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         textParams.setMarginStart(dp(10));
         card.addView(title, textParams);
+        if (badge != null) appendBadge(card, badge, 8, 0);
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
                 QuickSettingsGlass.size(this, R.dimen.quick_settings_feature_height), 1f);
@@ -466,9 +497,18 @@ public final class QuickSettingsActivity extends Activity {
             CompatApi.elevation(view, focused ? dpF(8) : 0f);
             CompatApi.imageTint(glyph, ColorStateList.valueOf(focused ? INK_DARK : INK_LIGHT));
             title.setTextColor(focused ? INK_DARK : INK_LIGHT);
+            if (badge != null) badge.setCardFocused(focused);
             animateScale(view, focused ? 1.028f : 1f);
         });
         card.setOnClickListener(v -> { v.requestFocusFromTouch(); quick(labelRes); action.run(); });
+    }
+
+    private void appendBadge(LinearLayout card, NewBadgeView badge, int startGap, int endGap) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.setMarginStart(dp(startGap));
+        params.setMarginEnd(dp(endGap));
+        card.addView(badge, params);
     }
 
     /** Unified translucent grouped plate holding the 8 secondary system & utility actions. */
@@ -741,10 +781,10 @@ public final class QuickSettingsActivity extends Activity {
         if (!isFinishing()) finish();
     }
 
-    private void launch(Intent target) {
-        if (!SystemSettings.tryLaunch(this, target, this::startTarget)) {
-            Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
-        }
+    private boolean launch(Intent target) {
+        if (SystemSettings.tryLaunch(this, target, this::startTarget)) return true;
+        Toast.makeText(this, R.string.not_available, Toast.LENGTH_SHORT).show();
+        return false;
     }
 
     private void startTarget(Intent target) {
@@ -753,9 +793,10 @@ public final class QuickSettingsActivity extends Activity {
         } else startActivity(target);
     }
 
-    private void openLauncher(String focus) {
-        openPage(new Intent(this, LauncherSettingsActivity.class)
-                .putExtra("quick_settings_focus", focus), 701);
+    private void openLauncher() {
+        if (openPage(new Intent(this, LauncherSettingsActivity.class), 701)) {
+            newBadges.markRead(SETTINGS_FEATURE, SETTINGS_REVISION);
+        }
     }
 
     private boolean openPage(Intent target, int request) {
@@ -833,6 +874,7 @@ public final class QuickSettingsActivity extends Activity {
             () -> SystemSettings.open(this, Settings.ACTION_DISPLAY_SETTINGS, this::startTarget));
 
     @Override protected void onPause() {
+        newBadges.prefs.unregisterOnSharedPreferenceChangeListener(badgeChanges);
         displayBacklight.pause();
         infoDialog.dismiss();
         // Permission results and row focus still belong to the dialogs that opened the pages.
