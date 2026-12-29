@@ -216,10 +216,18 @@ final class HomeContentController {
         int height=bottom-top-margin;
         if(!host.allowedNow()||next==null||height<dp(110)){stop(true);return;}
         FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)content.getLayoutParams();
-        lp.width=Math.max(1,root.getWidth()-dp(112));lp.height=height;lp.leftMargin=dp(56);lp.topMargin=top;
-        content.setLayoutParams(lp);availableHeight=height;
+        int width = Math.max(1, root.getWidth() - dp(112)), left = dp(56);
+        boolean resized = lp.width != width || lp.height != height || lp.leftMargin != left || lp.topMargin != top;
+        if (resized) {
+            lp.width = width;
+            lp.height = height;
+            lp.leftMargin = left;
+            lp.topMargin = top;
+            content.setLayoutParams(lp);
+        }
+        availableHeight = height;
         if(next.equals(key)&&snapshot!=null&&SystemClock.elapsedRealtime()<expiresAt){
-            if(castPanel!=null)castPanel.resize();
+            if(resized&&castPanel!=null)castPanel.resize();
             return;
         }
         if(next.equals(key)&&connection!=null)return;

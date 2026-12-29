@@ -58,15 +58,15 @@ final class WallpaperThumbnail {
     /**
      * Stores a frame of the video wallpaper Home is playing as the current thumbnail. Many TV decoders hand
      * MediaMetadataRetriever an empty (green or black) frame, so the still saved when the video was imported
-     * may be blank, while the frame on screen is always the real picture. Takes ownership of {@code frame}.
+     * may be blank, while the frame on screen is always the real picture. The cached {@code frame} is read-only.
      */
-    static void fromVideoFrame(Context context, Bitmap frame) {
+    static void fromVideoFrame(Context context, Bitmap frame, String sourceKey) {
         if (frame == null) return;
         Context app = context.getApplicationContext();
         WORKER.execute(() -> {
             try {
                 Source source = Source.current(app);
-                if (!source.video) return;
+                if (!source.video || !source.key().equals(sourceKey)) return;
                 Bitmap thumbnail = fit(frame, WIDTH, HEIGHT);
                 if (thumbnail == null) return;
                 String key = source.key();
@@ -75,8 +75,6 @@ final class WallpaperThumbnail {
                 remember(key, thumbnail);
             } catch (RuntimeException | OutOfMemoryError failure) {
                 Log.w(TAG, "Cannot keep the video wallpaper frame", failure);
-            } finally {
-                frame.recycle();
             }
         });
     }

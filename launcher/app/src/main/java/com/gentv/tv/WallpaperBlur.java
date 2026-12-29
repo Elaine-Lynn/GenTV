@@ -81,6 +81,11 @@ final class WallpaperBlur {
         return blurDecoded(frame);
     }
 
+    /** The cached video sample can also be on screen or in use by the thumbnail worker. */
+    static Bitmap fromSharedFrame(Bitmap frame) {
+        return blurDecoded(frame, WIDTH, HEIGHT, RADIUS, DIM, false);
+    }
+
     /** A gentler blur for other app tiles while their long-press menu is open. */
     static Bitmap menuFrame(Bitmap frame) {
         return blurDecoded(frame, frame.getWidth(), frame.getHeight(), 2, 1.0);
@@ -98,9 +103,14 @@ final class WallpaperBlur {
     }
 
     private static Bitmap blurDecoded(Bitmap source, int width, int height, int radius, double dim) {
+        return blurDecoded(source, width, height, radius, dim, true);
+    }
+
+    private static Bitmap blurDecoded(Bitmap source, int width, int height, int radius, double dim,
+                                      boolean takeOwnership) {
         if (source == null) return null;
         Bitmap small = Bitmap.createScaledBitmap(source, width, height, true);
-        if (small != source) source.recycle();
+        if (takeOwnership && small != source) source.recycle();
         int[] input = new int[width * height];
         int[] temp = new int[input.length];
         int[] output = new int[input.length];
@@ -114,9 +124,10 @@ final class WallpaperBlur {
         for (int i = 0; i <= radius; i++) weights[i] /= sum;
         pass(input, temp, width, height, weights, true, dim);
         pass(temp, output, width, height, weights, false, dim);
-        Bitmap result = small.isMutable() ? small : small.copy(Bitmap.Config.ARGB_8888, true);
+        boolean shared = !takeOwnership && small == source;
+        Bitmap result = !shared && small.isMutable() ? small : small.copy(Bitmap.Config.ARGB_8888, true);
         if (result == null) throw new OutOfMemoryError("No memory for the blurred wallpaper");
-        if (result != small) small.recycle();
+        if (result != small && !shared) small.recycle();
         result.setPixels(output, 0, width, 0, 0, width, height);
         return result;
     }

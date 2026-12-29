@@ -43,11 +43,15 @@ class ExtensionScreen extends FrameLayout {
     String str(int res) { return page.getString(res); }
 
     <T extends View> T put(T view, int x, int y, int w, int h) {
+        addView(view, screenPosition(x, y, w, h));
+        return view;
+    }
+
+    LayoutParams screenPosition(int x, int y, int w, int h) {
         LayoutParams lp = new LayoutParams(px(w), px(h), Gravity.CENTER);
         lp.leftMargin = px(x + w / 2 - 960);
         lp.topMargin = px(y + h / 2 - 540);
-        addView(view, lp);
-        return view;
+        return lp;
     }
 
     TextView text(String value, int size, int color, int lines) {
@@ -221,6 +225,7 @@ class ExtensionScreen extends FrameLayout {
         private final ListArtworkRequests.Binding<InstalledArtwork> local;
         private Runnable pending;
         private java.util.concurrent.Future<?> task;
+        private String shownRequest;
 
         Preview() {
             super(page);
@@ -239,25 +244,33 @@ class ExtensionScreen extends FrameLayout {
         }
 
         void display(StoreEntry e, int index, int width, boolean defer) {
+            ExtensionCatalog.Shot shot = e.screenshots.isEmpty() ? null : e.screenshots.get(index);
+            String request = shot == null ? "local:" + HomeContentSettingsActivity.installedArtworkKey(e)
+                    : shot.url + '\n' + shot.caption;
+            if (defer && request.equals(shownRequest)) return;
             cancel();
-            image.setImageDrawable(null);
-            image.setContentDescription(null);
+            shownRequest = request;
+            if (!defer || shot == null && e.installed == null) image.setImageDrawable(null);
+            image.setContentDescription(shot == null ? null : shot.caption);
             image.setAlpha(1f);
             message.setText("");
-            if (e.screenshots.isEmpty()) {
+            if (shot == null) {
                 page.loadInstalledArtwork(e, Math.max(1, px(width)), Math.max(1, px(width * 9 / 16)), local);
                 return;
             }
-            ExtensionCatalog.Shot shot = e.screenshots.get(index);
-            image.setContentDescription(shot.caption);
-            message.setText(e.name);
-            pending = () -> task = page.loadShot(shot.url, width, image, message);
+            if (image.getDrawable() == null) message.setText(e.name);
+            pending = () -> {
+                pending = null;
+                task = page.loadShot(shot.url, width, image, message);
+            };
             if (defer && !page.cached(shot.url)) postDelayed(pending, 145);
             else pending.run();
         }
 
         void cancel() {
             if (pending != null) removeCallbacks(pending);
+            pending = null;
+            shownRequest = null;
             if (task != null) task.cancel(false);
             task = null;
             local.reset();

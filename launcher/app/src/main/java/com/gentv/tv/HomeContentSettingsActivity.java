@@ -518,12 +518,16 @@ public final class HomeContentSettingsActivity extends ActivityTransitions.Page 
                                  ListArtworkRequests.Binding<InstalledArtwork> target) {
         if (destroyed || entry.installed == null) return false;
         ComponentName component = entry.installed.activity;
-        ExtensionUpdates.Build build = entry.build;
-        String version = build == null ? "unknown" : build.versionCode + ":" + build.updatedAt;
-        String key = entry.installed.key() + ":" + version + ":" + width + "x" + height;
+        String key = installedArtworkKey(entry) + ":" + width + "x" + height;
         Context app = getApplicationContext();
         return installedArtwork.load(key, target,
                 valid -> readInstalledArtwork(app.getPackageManager(), component, width, height, valid));
+    }
+
+    static String installedArtworkKey(StoreEntry entry) {
+        if (entry.installed == null) return "";
+        ExtensionUpdates.Build build = entry.build;
+        return entry.installed.key() + ":" + (build == null ? "unknown" : build.versionCode + ":" + build.updatedAt);
     }
 
     private static InstalledArtwork readInstalledArtwork(PackageManager pm, ComponentName component,
@@ -665,7 +669,8 @@ public final class HomeContentSettingsActivity extends ActivityTransitions.Page 
     /** Discard queued work when the remote moves. An in-flight request can still warm the cache. */
     Future<?> loadShot(String url, int width, ImageView image, TextView message) {
         if (destroyed) return null;
-        image.setTag(url);
+        Object binding = new Object();
+        image.setTag(binding);
         Bitmap hit = screenshots.get(url);
         if (hit != null) {
             image.setImageBitmap(hit);
@@ -688,8 +693,12 @@ public final class HomeContentSettingsActivity extends ActivityTransitions.Page 
                 if (ready != null) page.screenshots.put(url, ready);
                 ImageView v = target.get();
                 TextView label = note.get();
-                if (v == null || label == null || !url.equals(v.getTag())) return;
-                if (ready == null) { label.setText(R.string.ext_preview_failed); return; }
+                if (v == null || label == null || binding != v.getTag()) return;
+                if (ready == null) {
+                    v.setImageDrawable(null);
+                    label.setText(R.string.ext_preview_failed);
+                    return;
+                }
                 label.setText("");
                 v.setImageBitmap(ready);
                 if (page.animateFocus) {

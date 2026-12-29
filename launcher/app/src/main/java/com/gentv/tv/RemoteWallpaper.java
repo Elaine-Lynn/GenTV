@@ -95,46 +95,39 @@ final class RemoteWallpaper {
         showingFallback=true;
         finishTransition();
         if(chosenResource==0 && localWallpaperPresent.getAsBoolean()) { setStill(null); return; }
-        if (UserWallpaper.isVideo(selectedWallpaper)) {
-            // A missing or blank still (some TV decoders save a flat green frame) would flash before the video's
-            // first frame, as would another picture: show nothing until the still is known to be usable.
-            if (stillPending) return;   // Asked for already, and the frame is empty until it arrives.
-            setStill(null);
-            if (closed) return;
-            // The still only covers the moment before the video draws, so Home does not wait for it: decoding it
-            // here held onCreate for seconds on TVs with slow storage or a slow JPEG decoder (ANR reports).
-            stillPending = true;
-            int request = stillRequest;
-            worker.execute(() -> {
-                WallpaperBlur.Still decoded = null;
-                try { decoded = videoStill(); }
-                finally {
-                    WallpaperBlur.Still still = decoded;
-                    main.post(() -> {
-                        stillPending = false;
-                        // Replaced or released while it was decoding: that newer state stands.
-                        if (closed || request != stillRequest || !showingFallback) {
-                            if (still != null) still.recycle();
-                            return;
-                        }
-                        if (still == null) return;
-                        setStill(still);
-                        if (onImageChanged != null) onImageChanged.run();
-                    });
+        if (stillPending || closed) return;
+        // A missing or blank video still leaves the background clear until the video renders.
+        stillPending = true;
+        int request = stillRequest;
+        worker.execute(() -> {
+            WallpaperBlur.Still decoded = UserWallpaper.isVideo(selectedWallpaper) ? videoStill() : bundledStill();
+            main.post(() -> {
+                stillPending = false;
+                if (closed || request != stillRequest || !showingFallback || localWallpaperPresent.getAsBoolean()) {
+                    if (decoded != null) decoded.recycle();
+                    if (!closed && request != stillRequest && showingFallback && current == null
+                            && !localWallpaperPresent.getAsBoolean() && image.getWindowToken() != null) showFallback();
+                    return;
                 }
+                if (decoded != null) setStill(decoded);
+                if (onImageChanged != null) onImageChanged.run();
             });
-            return;
-        }
+        });
+    }
+
+    private WallpaperBlur.Still bundledStill() {
         try {
-            Bitmap bitmap=decode(TvCloud.read(resources.openRawResource(
-                    chosenResource==0?R.raw.wallpaper_default:chosenResource),MAX_IMAGE));
-            if(bitmap!=null) setStill(new WallpaperBlur.Still(bitmap, bitmapConfig==Bitmap.Config.ARGB_8888));
-        } catch(java.io.IOException failure) {
-            android.util.Log.e("GenTV.Wallpaper","Bundled wallpaper unavailable",failure);
-        } catch (OutOfMemoryError exhausted) {
-            android.util.Log.w("GenTV.Wallpaper","Not enough heap for fallback wallpaper");
+            Bitmap bitmap = decode(TvCloud.read(resources.openRawResource(
+                    chosenResource == 0 ? R.raw.wallpaper_default : chosenResource), MAX_IMAGE));
+            return bitmap == null ? null : new WallpaperBlur.Still(bitmap, bitmapConfig == Bitmap.Config.ARGB_8888);
+        } catch (java.io.IOException | RuntimeException | OutOfMemoryError failure) {
+            android.util.Log.w("GenTV.Wallpaper", "Bundled wallpaper unavailable", failure);
+            return null;
         }
     }
+
+    boolean decoding() { return stillPending && !closed && current == null; }
+
     void localWallpaperReady() {
         if(chosenResource==0 && showingFallback && localWallpaperPresent.getAsBoolean()) {
             finishTransition();setStill(null);
@@ -176,6 +169,7 @@ final class RemoteWallpaper {
         if (still == null) image.setImageDrawable(null);
         else image.setImageBitmap(still.bitmap);
     }
+    Bitmap displayedBitmap() { return current == null ? null : current.bitmap; }
     Bitmap stillFrame() { return current == null ? null : current.frameForBlur(); }
     void setOnImageChanged(Runnable listener) { onImageChanged = listener; }
     void start() {
@@ -190,7 +184,16 @@ final class RemoteWallpaper {
         finishTransition();
         ConnectionAbort.abort(connection);
     }
-    void close() { stop();closed=true;worker.shutdownNow(); }
+    void close() {
+        stop();
+        closed=true;
+        worker.shutdownNow();
+        if (image.getParent() instanceof FrameLayout) {
+            FrameLayout root = (FrameLayout) image.getParent();
+            root.removeView(image);
+            root.removeView(previousImage);
+        }
+    }
     private void finishTransition() {
         image.animate().cancel(); image.setAlpha(1f); previousImage.setImageDrawable(null);
     }

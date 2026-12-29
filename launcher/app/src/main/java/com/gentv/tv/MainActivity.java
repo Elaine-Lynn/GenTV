@@ -171,9 +171,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     private static final long TIME_VALID_AFTER_MS = 1_735_689_600_000L;
     private String liveTvPkg;
-    /** Launcher settings' change count this Home was built with (see onResume). */
+    /** Launcher settings revision applied to this Home. */
     private long settingsRevision;
     private ThemeSnapshot builtTheme;
+    private Config homeConfig;
+    private String wallpaperSelection;
+    private boolean settingsTilesPending;
+    private boolean focusFirstOnResume;
+    private boolean homeRebuildPending;
     private final Runnable refreshTheme = this::refreshThemeIfReady;
     private final ScreensaverIdle screensaverIdle = new ScreensaverIdle();
     private int screensaverMinutes;
@@ -213,6 +218,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private VideoWallpaperPlayer videoWallpaper;
     private RemoteWallpaper remoteWallpaper;
     private ImageView blurredWallpaper;
+    private ImageView previousWallpaper;
+    private final Runnable releasePreviousWallpaper = this::releasePreviousWallpaper;
     private final PageWorker wallpaperBlurWorker = new PageWorker(Executors.newSingleThreadExecutor());
     private final PageWorker appWorker = new PageWorker(Executors.newSingleThreadExecutor());
     private final LatestLoad appLoads = new LatestLoad();
@@ -372,7 +379,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private List<Cards.Card> cards = Collections.emptyList();
     /** The grid has been laid out and focused since the last resume; the card prompt waits for this. */
     private boolean tilesReady;
-    private boolean settingsRecreationPending;
     private Dialog cardPrompt;
     /** Set when a decision could not be saved: no more prompts until the next resume, instead of asking in a loop. */
     private boolean promptsPaused;
@@ -499,7 +505,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         TvScreen.adapt(this);
         // Existing views cache dp values, so rebuild them when the output scale changes.
         if (density > 0 && Math.abs(density - getResources().getDisplayMetrics().density) > 0.001f)
-            recreate();
+            rebuildHome();
     }
 
     @Override
@@ -517,7 +523,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         density = getResources().getDisplayMetrics().density;
         // config.xml, overlaid by config.json from a pushed theme (see Config).
         builtTheme = Config.theme(this);
-        Config cfg = Config.load(this, builtTheme);
+        Config cfg = homeConfig = Config.load(this, builtTheme);
         TileStyle.load(this);   // tile shape and corner radius from Launcher settings, before any tile is laid out
         DesktopStore.initialize(this);
         loadHomeKeyMappings(cfg);
@@ -563,7 +569,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         sky.setIntensity(cfg.skyIntensity);
 
         setUpWallpapers(cfg);
-        crossfadeFromShuffle();
         coverRebuild();
         glass = findViewById(R.id.glass);
         glass.setStyle(cfg.glassStyle);
@@ -752,69 +757,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         adapter.setSavedOrder(Order.ranks(savedOrder, dockApps), Order.docked(savedOrder, dockApps));
         grid.setAdapter(adapter);
 
-        // tvOS layout: push the dock row towards the bottom of the screen, leaving room for
-        // rows_below_dock grid rows under it; the rest of the grid stays below until you press Down.
-        int rowsBelowDock = cfg.rowsBelowDock;
-        grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            int h = b - t;
-            // Item height follows the tile size, which follows the columns and the rows that must fit (AppAdapter.tileWidthPx).
-            // The full width, before any closer spacing narrows the grid: tiles keep their size at every spacing.
-            int inner = (r - l) - gridBaseLeft - gridBaseRight;
-            int tileW = AppAdapter.tileWidthPx(inner, h, COLUMNS, rowsBelowDock, cfg.dockTitle, cfg.dockRow, density);
-            // Tile spacing (Launcher settings): a closer spacing narrows the grid on both sides, so the columns, the
-            // dock band around them and the app name above the dock move in together, centred.
-            int cardW = TileStyle.icons() ? AppAdapter.tileHeightPx(tileW) : tileW;
-            int inset = TileStyle.sideInsetPx(TileStyle.spacing(), inner, COLUMNS, cardW);
-            adapter.setSpacingInset(inset);
-            if (grid.getPaddingLeft() != gridBaseLeft + inset || grid.getPaddingRight() != gridBaseRight + inset) {
-                grid.setPadding(gridBaseLeft + inset, grid.getPaddingTop(), gridBaseRight + inset, grid.getPaddingBottom());
-                hero.setPadding(heroBaseLeft + inset, hero.getPaddingTop(), heroBaseRight + inset, hero.getPaddingBottom());
-                // A layout request made from inside this layout pass is dropped: lay the columns out on the next frame.
-                grid.post(grid::requestLayout);
-            }
-            int itemH = AppAdapter.itemHeightPx(AppAdapter.tileHeightPx(tileW), density);
-            int dockRow = itemH + (int) (AppAdapter.DOCK_EXTRA_DP * density);   // item height plus DockDecoration offsets
-            int gridRows = itemH * rowsBelowDock;
-            // Keep the hero below the header when the library is enabled on a short screen,
-            // even when the theme requests an extra visible row below the dock.
-            int shelfClearance = cfg.appLibrary ? hero.getMeasuredHeight() + (int) (40 * density) : 0;
-            int want = Math.max(shelfClearance, h - dockRow - gridRows - (int) (AppAdapter.BOTTOM_ROOM_DP * density));
-            // Where the rows cannot fit even at the smallest tile (3 rows with the title on), the title keeps its
-            // room above the dock and the last rows run off the bottom instead of the title drawing over the clock.
-            if (MainActivity.this.dockRow && cfg.dockTitle && rowsBelowDock > 0) want = Math.max(want, (int) (AppAdapter.TITLE_ROOM_DP * density));
-            // This preview keeps only the first row visible on entry. Later rows still scroll normally.
-            if (MainActivity.this.dockRow && !singleRow && rowsBelowDock == 0)
-                want += Math.round(getResources().getInteger(R.integer.dock_bottom_offset) * density);
-            // No dock to push down: the grid starts at the top, with room for the first row's zoom and glass.
-            if (!MainActivity.this.dockRow) want = (int) (AppAdapter.TOP_ROOM_DP * density);
-            // A single row never shows the names under its tiles (the title above the row names the app), so the
-            // 7dp gap and 22dp label item_app.xml keeps for them would only lift the row: sit it that much lower.
-            if (singleRow && !cfg.alwaysShowNames) want += (int) (29 * density);
-            if (grid.getPaddingTop() != want) {
-                if (restoringWallpaperLayout) wallpaperLayoutPending = true;
-                grid.setPadding(grid.getPaddingLeft(), want, grid.getPaddingRight(), grid.getPaddingBottom());
-                // A vertical grid parks the dock on the new padding line by scrolling (onTileFocused); a sideways
-                // row cannot scroll vertically, and the layout request made from inside this layout pass is
-                // dropped, so lay the row out again on the next frame. The glass and the title were placed for the
-                // old position, so fit them again once it has moved.
-                if (singleRow) grid.post(() -> {
-                    grid.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
-                        @Override
-                        public void onGlobalLayout() {
-                            grid.getViewTreeObserver().removeOnGlobalLayoutListener(this);
-                            int pos = Math.max(0, Math.min(lastFocused, adapter.appCount() - 1));
-                            RecyclerView.ViewHolder vh = grid.findViewHolderForAdapterPosition(pos);
-                            View card = vh == null ? null : vh.itemView.findViewById(R.id.card);
-                            if (card != null && card.isFocused()) onTileFocused(pos, card);
-                        }
-                    });
-                    grid.requestLayout();
-                });
-            }
-            // Cold start or column count > 4: the first focus can run before the grid has its final width or
-            // padding, leaving the glass at the XML design size until a key is pressed.
-            grid.post(this::refitGlass);
-        });
+        grid.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> sizeHomeGrid());
 
         if (restoringWallpaperLayout) grid.getViewTreeObserver().addOnPreDrawListener(
                 new ViewTreeObserver.OnPreDrawListener() {
@@ -1184,6 +1127,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         lastFocused = 0;
         lastFocusedKey = adapter.getItemCount() > 0 ? adapter.keyAt(0) : null;
         if (stopped) {
+            focusFirstOnResume = true;
             tileRefresh.onHomeAgain();
         } else {
             // Still on screen (the quick panel was over it, or Home was already in front): the tiles are current,
@@ -1192,10 +1136,205 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
+    /** Push the dock down, leaving the configured number of rows below it. */
+    private void sizeHomeGrid() {
+        Config cfg = homeConfig;
+        int rowsBelowDock = cfg.rowsBelowDock;
+        int h = grid.getHeight();
+        // Item height follows the tile size, which follows the columns and the rows that must fit (AppAdapter.tileWidthPx).
+        // The full width, before any closer spacing narrows the grid: tiles keep their size at every spacing.
+        int inner = grid.getWidth() - gridBaseLeft - gridBaseRight;
+        int tileW = AppAdapter.tileWidthPx(inner, h, COLUMNS, rowsBelowDock, cfg.dockTitle, cfg.dockRow, density);
+        // Tile spacing (Launcher settings): a closer spacing narrows the grid on both sides, so the columns, the
+        // dock band around them and the app name above the dock move in together, centred.
+        int cardW = TileStyle.icons() ? AppAdapter.tileHeightPx(tileW) : tileW;
+        int inset = TileStyle.sideInsetPx(TileStyle.spacing(), inner, COLUMNS, cardW);
+        adapter.setSpacingInset(inset);
+        if (grid.getPaddingLeft() != gridBaseLeft + inset || grid.getPaddingRight() != gridBaseRight + inset) {
+            grid.setPadding(gridBaseLeft + inset, grid.getPaddingTop(), gridBaseRight + inset, grid.getPaddingBottom());
+            hero.setPadding(heroBaseLeft + inset, hero.getPaddingTop(), heroBaseRight + inset, hero.getPaddingBottom());
+            // A layout request made from inside this layout pass is dropped: lay the columns out on the next frame.
+            grid.post(grid::requestLayout);
+        }
+        int itemH = AppAdapter.itemHeightPx(AppAdapter.tileHeightPx(tileW), density);
+        int dockRow = itemH + (int) (AppAdapter.DOCK_EXTRA_DP * density);   // item height plus DockDecoration offsets
+        int gridRows = itemH * rowsBelowDock;
+        // Keep the hero below the header when the library is enabled on a short screen,
+        // even when the theme requests an extra visible row below the dock.
+        int shelfClearance = cfg.appLibrary ? hero.getMeasuredHeight() + (int) (40 * density) : 0;
+        int want = Math.max(shelfClearance, h - dockRow - gridRows - (int) (AppAdapter.BOTTOM_ROOM_DP * density));
+        // Where the rows cannot fit even at the smallest tile (3 rows with the title on), the title keeps its
+        // room above the dock and the last rows run off the bottom instead of the title drawing over the clock.
+        if (MainActivity.this.dockRow && cfg.dockTitle && rowsBelowDock > 0) want = Math.max(want, (int) (AppAdapter.TITLE_ROOM_DP * density));
+        // This preview keeps only the first row visible on entry. Later rows still scroll normally.
+        if (MainActivity.this.dockRow && !singleRow && rowsBelowDock == 0)
+            want += Math.round(getResources().getInteger(R.integer.dock_bottom_offset) * density);
+        // No dock to push down: the grid starts at the top, with room for the first row's zoom and glass.
+        if (!MainActivity.this.dockRow) want = (int) (AppAdapter.TOP_ROOM_DP * density);
+        // A single row never shows the names under its tiles (the title above the row names the app), so the
+        // 7dp gap and 22dp label item_app.xml keeps for them would only lift the row: sit it that much lower.
+        if (singleRow && !cfg.alwaysShowNames) want += (int) (29 * density);
+        if (grid.getPaddingTop() != want) {
+            if (restoringWallpaperLayout) wallpaperLayoutPending = true;
+            grid.setPadding(grid.getPaddingLeft(), want, grid.getPaddingRight(), grid.getPaddingBottom());
+            // A vertical grid parks the dock on the new padding line by scrolling (onTileFocused); a sideways
+            // row cannot scroll vertically, and the layout request made from inside this layout pass is
+            // dropped, so lay the row out again on the next frame. The glass and the title were placed for the
+            // old position, so fit them again once it has moved.
+            if (singleRow) grid.post(() -> {
+                grid.getViewTreeObserver().addOnGlobalLayoutListener(new ViewTreeObserver.OnGlobalLayoutListener() {
+                    @Override
+                    public void onGlobalLayout() {
+                        grid.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                        int pos = Math.max(0, Math.min(lastFocused, adapter.appCount() - 1));
+                        RecyclerView.ViewHolder vh = grid.findViewHolderForAdapterPosition(pos);
+                        View card = vh == null ? null : vh.itemView.findViewById(R.id.card);
+                        if (card != null && card.isFocused()) onTileFocused(pos, card);
+                    }
+                });
+                grid.requestLayout();
+            });
+        }
+        // Cold start or column count > 4: the first focus can run before the grid has its final width or
+        // padding, leaving the glass at the XML design size until a key is pressed.
+        grid.post(this::refitGlass);
+    }
+
+    private void refreshHomeSettings() {
+        long revision = settingsRevision();
+        if (revision == settingsRevision) return;
+        Config next = Config.load(this, builtTheme);
+        Config previous = homeConfig;
+        int previousShape = TileStyle.shape(), previousCorner = TileStyle.cornerDp();
+        int previousSpacing = TileStyle.spacing();
+        TileStyle.load(this);
+        boolean shape = previousShape != TileStyle.shape();
+        boolean columns = COLUMNS != next.columns;
+        boolean geometry = shape || columns || previousSpacing != TileStyle.spacing();
+        boolean artwork = shape || previousCorner != TileStyle.cornerDp();
+        boolean motion = animations != next.animations || advancedEffects != (next.animations && next.advancedEffects);
+        boolean tiles = geometry || artwork || motion;
+        homeConfig = next;
+        settingsRevision = revision;
+        wallpaperRevision = revision;
+        SharedPreferences choices = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
+        screensaverMinutes = ScreensaverIdle.minutes(choices.getInt(ScreensaverIdle.MINUTES_KEY, ScreensaverIdle.DEFAULT_MINUTES));
+        screensaverStyle = ScreensaverIdle.style(choices.getString(ScreensaverIdle.STYLE_KEY, ScreensaverIdle.STYLE_AERIAL));
+        if (tiles) {
+            GridLayoutManager layout = (GridLayoutManager) grid.getLayoutManager();
+            boolean gridFocused = grid.hasFocus();
+            View anchor = gridFocused && getCurrentFocus() != null
+                    ? grid.findContainingItemView(getCurrentFocus()) : layout.getChildAt(0);
+            int position = anchor == null ? RecyclerView.NO_POSITION : grid.getChildAdapterPosition(anchor);
+            String key = adapter.keyAt(position);
+            int offset = anchor == null ? 0 : singleRow
+                    ? (rtlAppGrid ? grid.getWidth() - grid.getPaddingRight() - layout.getDecoratedRight(anchor)
+                            : layout.getDecoratedLeft(anchor) - grid.getPaddingLeft())
+                    : layout.getDecoratedTop(anchor) - grid.getPaddingTop();
+            cancelPendingFocusScroll();
+            settleHomeFocusMotion();
+            COLUMNS = next.columns;
+            animations = next.animations;
+            advancedEffects = animations && next.advancedEffects;
+            if (animations && reducedMotion && springX == null) initReducedGlassMotion();
+            if (!singleRow && columns) layout.setSpanCount(COLUMNS);
+            adapter.updateSettings(COLUMNS, animations, advancedEffects);
+            if (geometry) sizeHomeGrid();
+            // Recalculate slots immediately from the existing catalogue. Only shape switches need new app art.
+            if (columns) {
+                Order order = Order.load(Order.file(this));
+                adapter.setSavedOrder(Order.ranks(order, dockApps), Order.docked(order, dockApps));
+                if (!shape) reloadTiles();
+            }
+            if (shape) settingsTilesPending = true;
+            else if (!columns && artwork) reloadTiles();
+            else if (!columns) adapter.notifyItemRangeChanged(0, adapter.getItemCount());
+            if (geometry && position != RecyclerView.NO_POSITION) {
+                int current = adapter.positionOf(key);
+                // A focused dock row is anchored to the dock padding as its size changes.
+                layout.scrollToPositionWithOffset(current >= 0 ? current : position,
+                        dockRow && !singleRow && gridFocused && position < previous.columns ? 0 : offset);
+            }
+            grid.post(this::refitGlass);
+        }
+        if (dockDecoration != null && (columns || previous.dockOpacity != next.dockOpacity)) {
+            dockDecoration.updateSettings(COLUMNS, cinematic, next.dockOpacity);
+            if (columns) grid.invalidateItemDecorations();
+            else grid.invalidate();
+        }
+        if (!wallpaperSelection.equals(wallpaperSelection()) || previous.wallpaperEnabled != next.wallpaperEnabled
+                || !previous.wallpapers.equals(next.wallpapers)) replaceWallpapers();
+    }
+
+    private String wallpaperSelection() {
+        String selected = BundledWallpapers.selected(this);
+        File file = null;
+        if (UserWallpaper.isImage(selected)) file = UserWallpaper.image(this, selected);
+        else if (UserWallpaper.isVideo(selected)) file = UserWallpaper.video(this, selected);
+        else if (selected.isEmpty()) {
+            File directory = Config.dir(this);
+            if (directory != null) file = new File(directory, "wallpaper.mp4");
+        }
+        return selected + (file == null ? "" : ":" + file.lastModified() + ":" + file.length());
+    }
+
+    private void replaceWallpapers() {
+        Bitmap previous = videoWallpaper.cachedFrame();
+        if (previous == null) previous = remoteWallpaper.displayedBitmap();
+        if (previous == null) previous = wallpaperPlayer.displayedBitmap();
+        releasePreviousWallpaper();
+        wallpaperPlayer.close();
+        remoteWallpaper.close();
+        videoWallpaper.close();
+        wallpaperBlurGeneration++;
+        wallpaperBlurred = false;
+        wallpaperBlurReady = false;
+        blurredWallpaper.animate().cancel();
+        clearWallpaperBlur();
+        WallpaperBackdrop.wallpaperChanged();
+        root.setBackgroundColor(homeConfig.backgroundColor);
+        setUpWallpapers(homeConfig);
+        if (previous != null) {
+            previousWallpaper = new ImageView(this);
+            previousWallpaper.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            previousWallpaper.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            previousWallpaper.setImageBitmap(previous);
+            root.addView(previousWallpaper, root.indexOfChild(root.findViewById(R.id.racePanel)),
+                    new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            handler.postDelayed(releasePreviousWallpaper, REBUILD_COVER_MAX_MS);
+        }
+        // Newly inserted player layers must remain beneath the existing blur and Home controls.
+        root.removeView(blurredWallpaper);
+        root.addView(blurredWallpaper, root.indexOfChild(root.findViewById(R.id.racePanel)),
+                new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        if (headerResumed) startWallpapers();
+    }
+
+    private void releasePreviousWallpaper() {
+        handler.removeCallbacks(releasePreviousWallpaper);
+        if (previousWallpaper == null) return;
+        root.removeView(previousWallpaper);
+        previousWallpaper.setImageDrawable(null);
+        previousWallpaper = null;
+    }
+
+    private void startWallpapers() {
+        wallpaperPlayer.start();
+        remoteWallpaper.start();
+        updateWallpaperScrollState();
+        if (!wallpaperBlurred || !videoWallpaper.isActive()) videoWallpaper.start();
+        if (wallpaperBlurred) videoWallpaper.followRow(true);
+    }
+
     private void setUpWallpapers(Config cfg) {
         wallpaperRevision = settingsRevision();
+        wallpaperSelection = wallpaperSelection();
         wallpaperPlayer = new WallpaperPlayer(this, root, cfg);
         videoWallpaper = new VideoWallpaperPlayer(this, root);
+        videoWallpaper.setOnFirstFrame(this::releasePreviousWallpaper);
+        videoWallpaper.setOnSampleChanged(() -> {
+            if (headerResumed) refreshWallpaperBlurIfBlurred();
+        });
         String wallpaperEndpoint=TvCloud.enabled()?TvCloud.BASE+"wallpaper":"";
         long wallpaperInterval=RemoteWallpaper.INTERVAL_MS;
         boolean wallpaperTest=false;
@@ -1205,11 +1344,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         remoteWallpaper=new RemoteWallpaper(this,root,cfg,wallpaperEndpoint,wallpaperInterval,wallpaperTest,wallpaperPlayer::ownsWallpaper);
         wallpaperPlayer.setOnImageReady(() -> {
+            releasePreviousWallpaper();
             remoteWallpaper.localWallpaperReady();
             refreshWallpaperBlurIfBlurred();
             root.post(() -> WallpaperThumbnail.prepare(this));
         });
         wallpaperPlayer.setOnImageChanged(() -> {
+            releasePreviousWallpaper();
             remoteWallpaper.localWallpaperReady();
             wallpaperFrameChanged();
             // After the rotation has recorded the shown picture, so the thumbnail matches it.
@@ -1218,7 +1359,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         wallpaperPlayer.setOnUnavailable(() -> {
             if (!remoteWallpaper.localWallpaperUnavailable()) refreshWallpaperBlurIfBlurred();
         });
-        remoteWallpaper.setOnImageChanged(this::wallpaperFrameChanged);
+        remoteWallpaper.setOnImageChanged(() -> {
+            if (remoteWallpaper.displayedBitmap() != null) releasePreviousWallpaper();
+            wallpaperFrameChanged();
+        });
         WallpaperThumbnail.prepare(this);
         if (blurredWallpaper == null) {
             blurredWallpaper = new ImageView(this);
@@ -1240,7 +1384,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         stopped = false;
         started = true;
         ToolboxBackdrop.observe(toolboxBackdropChanged);
-        DesktopStore.listen(this::applyDesktopChange);
+        DesktopStore.listen(() -> {
+            if (headerResumed) applyDesktopChange();
+        });
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(timeReceiver, timeFilter, Context.RECEIVER_NOT_EXPORTED);
         } else {
@@ -1264,23 +1410,19 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!childLocked && SystemSettings.onResume(this)) return;
         refreshUpdateDot();
         if (!childLocked) TvCloud.checkOnHome(this, this::refreshUpdateDot);
-        if (desktopRevision >= 0) applyDesktopChange();
-        desktopRevision = DesktopStore.revision(this);
         // A festival that started or ended while Home was in the background: rebuild with or without it.
         if (festive != festival.active(LocalDate.now())) {
             rebuildHome();
             return;
         }
-        // Shuffle: a wallpaper whose time ran out while Home was hidden changes now, with the rebuild below.
+        // Apply changes on both Back and the remote's Home button (which cancels the activity result).
         String shuffled = WallpaperShuffle.rotateIfDue(this, System.currentTimeMillis());
         if (shuffled != null) BundledWallpapers.select(this, shuffled);
-        // Something changed in Launcher settings: rebuild with it, however the settings were left. Only Back
-        // delivered their RESULT_OK; Home (the remote's button) clears them off this task and the result comes
-        // back cancelled, so a new wallpaper or layout waited for the next process start.
-        if (Config.settingsChanged(settingsRevision, settingsRevision())) {
-            rebuildHome();
-            return;
-        }
+        boolean settingsChanged = Config.settingsChanged(settingsRevision, settingsRevision());
+        refreshHomeSettings();
+        if (desktopRevision >= 0) applyDesktopChange();
+        if (desktopRevision < 0) desktopRevision = DesktopStore.revision(this);
+        if (homeRebuildPending) return;
         headerResumed = true;
         handler.postDelayed(refreshTheme, 500);
         if (hasWindowFocus()) hisensePicture.enter(this);
@@ -1289,8 +1431,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (!childLocked) DefaultWallpaper.ensure(this, () -> {
             if (isFinishing() || isDestroyed() || !hasWindowFocus() || inWallpaperMode || reordering
                     || appLibrary != null || (openPopup != null && openPopup.isShowing())) return;
-            settingsRevision = settingsRevision();
-            rebuildHome();
+            refreshHomeSettings();
         });
         root.removeCallbacks(shuffleTick);
         if (WallpaperShuffle.active(this)) {
@@ -1303,12 +1444,17 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         restartIdleScreensaver();
         promptsPaused = false;
         if (grid.getAdapter() == null) grid.setAdapter(adapter);   // dropped by onTrimMemory
-        switch (tileRefresh.onResume(packagesChangedSinceRebuild())) {
+        TileRefresh.Action tileAction = tileRefresh.onResume(packagesChangedSinceRebuild());
+        boolean keepSettingsFocus = settingsChanged && getCurrentFocus() != null && !focusFirstOnResume;
+        focusFirstOnResume = false;
+        switch (settingsTilesPending ? TileRefresh.Action.REBUILD : tileAction) {
             case REBUILD:
                 tilesReady = false;
-                reloadApps(true);
+                reloadApps(true, true, !settingsChanged);
+                settingsTilesPending = false;
                 break;
             case REFOCUS:
+                if (keepSettingsFocus) break;
                 // The same tiles: only the focus goes back, as after a rebuild, without replaying the entrance.
                 tilesReady = false;
                 reloadApps(true, false, false);
@@ -1333,14 +1479,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (showStats) startStats();
         sky.update();
 
-        wallpaperPlayer.start();
-        remoteWallpaper.start();
-        videoWallpaper.start();
-        updateWallpaperScrollState();
-        if (wallpaperBlurred) {
-            if (videoWallpaper.usesSmallHeap()) videoWallpaper.stop();
-            else videoWallpaper.pause();
-        }
+        startWallpapers();
 
         // A returning window can lay out the dock at a new position while the
         // tile size stays unchanged; align the highlight after that layout.
@@ -1377,12 +1516,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         handler.postDelayed(refreshTheme, 1000);
     }
 
-    /** Launcher settings' change count (Config.SETTINGS_REVISION_KEY); onResume rebuilds Home when it moved. */
+    /** Launcher settings revision, including choices saved when the remote returns directly to Home. */
     private long settingsRevision() {
         return getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE).getLong(Config.SETTINGS_REVISION_KEY, 0);
     }
 
-    /** Rebuild Home with the new settings before restoring its translucent panel. */
+    /** Restore the translucent panel after its Home backdrop is ready. */
     private void reopenToolboxIfPending() {
         if (toolboxRestoreOpening || !headerResumed || !hasWindowFocus() || isFinishing() || isDestroyed()
                 || Config.settingsChanged(settingsRevision, settingsRevision())) return;
@@ -1399,7 +1538,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     /**
-     * "Reorder tiles" asks Home to rebuild with the saved settings before entering reorder mode.
+     * "Reorder tiles" enters reorder mode after Home applies the saved settings.
      * Other settings and desktop changes are picked up through their revisions in onResume.
      */
     @Override
@@ -1409,15 +1548,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (requestCode == LAUNCHER_SETTINGS_REQUEST && resultCode == RESULT_OK
                 && data != null && data.getBooleanExtra(LauncherSettingsActivity.EXTRA_REORDER, false)) {
             getIntent().putExtra(LauncherSettingsActivity.EXTRA_REORDER, true);
-            // The old activity must not consume the pending action, or rebuild a second time in onResume.
-            settingsRecreationPending = true;
-            settingsRevision = settingsRevision();
-            rebuildHome();
+            // onResume applies the settings before window focus can enter reorder mode.
         }
     }
 
     private void startPendingSettingsReorder() {
-        if (settingsRecreationPending || !tilesReady || !hasWindowFocus() || isFinishing()
+        if (homeRebuildPending || settingsTilesPending || !tilesReady || !hasWindowFocus() || isFinishing()
+                || Config.settingsChanged(settingsRevision, settingsRevision())
                 || !getIntent().getBooleanExtra(LauncherSettingsActivity.EXTRA_REORDER, false)) return;
         getIntent().removeExtra(LauncherSettingsActivity.EXTRA_REORDER);
         toggleReorder();
@@ -1601,9 +1738,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         desktopRevision = revision;
         DesktopExtras.clearImages();   // a reset or new tile image must not come back from the cache
-        reloadApps(false);
+        if (!settingsTilesPending) reloadApps(false);
         // Focus inside extension content stays there; the reload moves it only if it ends that content.
-        if (homeContent == null || !homeContent.inContent()) restoreFocus();
+        if (!settingsTilesPending && (homeContent == null || !homeContent.inContent())) restoreFocus();
     }
 
     /**
@@ -1669,34 +1806,21 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         endReorder();   // Home or another app while reordering keeps the order so far
         if (wallpaperPlayer != null) {
             wallpaperPlayer.stop();
-            // The playing frame is the real picture; the still saved at import may be a blank decoder frame.
-            if (videoWallpaper != null) WallpaperThumbnail.fromVideoFrame(this, videoWallpaper.thumbnailFrame());
-            if (videoWallpaper != null) videoWallpaper.pause();
+            Bitmap frame = videoWallpaper.cachedFrame();
+            videoWallpaper.pause();
             remoteWallpaper.stop();
-            // Small-heap TVs use the already prepared wallpaper preview for other pages.
-            // Capturing and blurring a live frame while leaving Home adds avoidable allocations.
-            Bitmap videoFrame = videoWallpaper.usesSmallHeap()
-                    || Config.settingsChanged(wallpaperRevision, settingsRevision())
-                    ? null : videoWallpaper.frameForBlur();
-            String backdropSource = WallpaperBackdrop.sourceKey(this);
-            // Keep the decoder ready behind a translucent toolbox on TVs with enough memory,
-            // as when the Home grid moves to its second screen. onStop releases it if Home
-            // actually becomes hidden; small heaps still release it immediately.
-            if (videoWallpaper.usesSmallHeap()) videoWallpaper.stop();
-            else videoWallpaper.pause();
-            if (videoFrame != null) wallpaperBlurWorker.execute(() -> {
-                try {
-                    Bitmap backdrop = WallpaperBlur.fromFrame(videoFrame);
-                    if (backdrop != null) {
-                        WallpaperBackdrop.fromHome(this, backdrop, backdropSource);
-                        backdrop.recycle();
+            if (frame != null && !Config.settingsChanged(wallpaperRevision, settingsRevision())) {
+                WallpaperThumbnail.fromVideoFrame(this, frame, videoWallpaper.thumbnailKey());
+                String source = WallpaperBackdrop.sourceKey(this);
+                if (WallpaperBackdrop.cached(source) == null) wallpaperBlurWorker.execute(() -> {
+                    try {
+                        Bitmap blur = WallpaperBlur.fromSharedFrame(frame);
+                        if (blur != null) WallpaperBackdrop.fromHome(this, blur, source);
+                    } catch (RuntimeException | OutOfMemoryError failure) {
+                        android.util.Log.w("GenTV.Wallpaper", "Cannot blur cached video frame", failure);
                     }
-                } catch (RuntimeException | OutOfMemoryError failure) {
-                    // A blurred frame is optional; never let this worker take down Home.
-                } finally {
-                    if (!videoFrame.isRecycled()) videoFrame.recycle();
-                }
-            });
+                });
+            }
         }
         stopAmbientAnimation();
         ambient.animate().cancel();
@@ -1756,7 +1880,14 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (homeContent != null && level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) homeContent.trimImages();
         // RUNNING_LOW and CRITICAL also arrive while Home is visible when an accessibility service keeps the
         // process in the foreground; never blank the screen the owner is looking at.
+        if (videoWallpaper != null && (wallpaperBlurred || !headerResumed)
+                && (level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+                || level == android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+                || level >= android.content.ComponentCallbacks2.TRIM_MEMORY_BACKGROUND)) {
+            videoWallpaper.releaseForMemoryPressure();
+        }
         if (!MemoryTrimPolicy.shouldRelease(level, started)) return;
+        releasePreviousWallpaper();
         adapter.clear();
         loadedApps = null;
         appLoads.begin(); // A scan already in flight must not restore artwork after a memory trim.
@@ -1826,6 +1957,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (homeContent != null) homeContent.close();
         super.onDestroy();
         unregisterReceiver(packageReceiver);
+        releasePreviousWallpaper();
         if (wallpaperPlayer != null) {
             wallpaperPlayer.close();
             remoteWallpaper.close();
@@ -1842,7 +1974,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     }
 
     private void updateWallpaperScrollState(int focused) {
-        // These players still belong to the previous choice until Home is rebuilt.
+        // A still being shown belongs to this settings revision until Home applies the next one.
         if (Config.settingsChanged(wallpaperRevision, settingsRevision())) return;
         if (grid == null || blurredWallpaper == null || videoWallpaper == null) return;
         boolean dockFocused = focused >= 0 && (singleRow || focused < COLUMNS);
@@ -1851,14 +1983,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 || ToolboxBackdrop.visible() && !hasWindowFocus() || gridFocused || (!dockFocused
                 && grid.computeVerticalScrollOffset() > Math.round(40 * density));
         if (blur == wallpaperBlurred) return;
-        android.util.Log.d("GenTV.Wallpaper", "Home blur=" + blur + " toolbox=" + ToolboxBackdrop.visible()
-                + " focus=" + hasWindowFocus() + " restoring=" + getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX));
         wallpaperBlurred = blur;
         wallpaperBlurReady = false;
         int generation = ++wallpaperBlurGeneration;
         blurredWallpaper.animate().cancel();
+        if (headerResumed && (hasWindowFocus() || !ToolboxBackdrop.visible()))
+            videoWallpaper.followRow(blur);
         if (!blur) {
-            videoWallpaper.start();
             if (Motion.animateHome(animations, reducedMotion) && blurredWallpaper.getDrawable() != null) {
                 blurredWallpaper.animate().alpha(0f).setInterpolator(dockMotion).setDuration(Motion.BLUR_OUT_MS)
                         .withEndAction(() -> {
@@ -1867,12 +1998,9 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             } else clearWallpaperBlur();
             return;
         }
-        Bitmap frame = wallpaperFrameForBlur();
-        if (videoWallpaper.usesSmallHeap()) videoWallpaper.stop();
-        else videoWallpaper.pause();
-        // A visible frame can carry the reversal until the worker has prepared its replacement.
-        if (frame != null && blurredWallpaper.getDrawable() != null) showWallpaperBlur();
-        renderWallpaperBlur(frame, generation);
+        Bitmap cached = WallpaperBackdrop.cached(WallpaperBackdrop.sourceKey(this));
+        if (cached != null) applyWallpaperBlur(cached, generation, null);
+        else refreshWallpaperBlurIfBlurred();
     }
 
     private void clearWallpaperBlur() {
@@ -1896,14 +2024,15 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     /** Re-renders Home's in-page blur without invalidating backdrop requests for already-opening settings pages. */
     private void refreshWallpaperBlurIfBlurred() {
         if (wallpaperBlurred && !Config.settingsChanged(wallpaperRevision, settingsRevision())) {
-            renderWallpaperBlur(wallpaperFrameForBlur(), ++wallpaperBlurGeneration);
+            Bitmap shared = videoWallpaper.cachedFrame();
+            renderWallpaperBlur(shared == null ? stillWallpaperForBlur() : shared,
+                    shared != null, ++wallpaperBlurGeneration);
         }
     }
 
-    private Bitmap wallpaperFrameForBlur() {
+    private Bitmap stillWallpaperForBlur() {
         try {
-            Bitmap frame = videoWallpaper.frameForBlur();
-            if (frame == null) frame = remoteWallpaper.stillFrame();
+            Bitmap frame = remoteWallpaper.stillFrame();
             return frame == null ? wallpaperPlayer.stillFrame() : frame;
         } catch (RuntimeException | OutOfMemoryError failure) {
             android.util.Log.w("GenTV.Wallpaper", "Cannot capture the displayed wallpaper", failure);
@@ -1911,22 +2040,22 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
     }
 
-    private void renderWallpaperBlur(Bitmap frame, int generation) {
+    private void renderWallpaperBlur(Bitmap frame, boolean shared, int generation) {
         String backdropSource = WallpaperBackdrop.sourceKey(this);
         if (frame == null) {
-            // An in-flight local decode will notify wallpaperFrameChanged() on completion or fallback.
-            if (wallpaperPlayer != null && wallpaperPlayer.decoding()) return;
+            // Either worker can still supply the first image.
+            if (wallpaperPlayer.decoding() || remoteWallpaper.decoding()) return;
             applyWallpaperBlur(null, generation, backdropSource);
             return;
         }
         wallpaperBlurWorker.execute(() -> {
             Bitmap result = null;
             try {
-                result = WallpaperBlur.fromFrame(frame);
+                result = shared ? WallpaperBlur.fromSharedFrame(frame) : WallpaperBlur.fromFrame(frame);
             } catch (RuntimeException | OutOfMemoryError failure) {
                 // Blur is optional. Keep Home usable when an older TV runs short of bitmap heap.
                 android.util.Log.w("GenTV.Wallpaper", "Cannot blur the displayed wallpaper", failure);
-                if (!frame.isRecycled()) frame.recycle();
+                if (!shared && !frame.isRecycled()) frame.recycle();
             }
             Bitmap ready = result;
             // Not root.post: before Android 7 a view that is not in a window yet silently drops what another thread
@@ -1939,10 +2068,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (isDestroyed() || !wallpaperBlurred || generation != wallpaperBlurGeneration
                 || Config.settingsChanged(wallpaperRevision, settingsRevision())) {
             if (BuildConfig.DEBUG) android.util.Log.d("GenTV.Wallpaper", "Dropped a stale wallpaper blur");
-            if (ready != null) ready.recycle();
+            if (ready != null && backdropSource != null) ready.recycle();
             return;
         }
         Drawable previous = blurredWallpaper.getDrawable();
+        if (previous instanceof BitmapDrawable && ((BitmapDrawable) previous).getBitmap() == ready) {
+            wallpaperBlurReady = true;
+            showWallpaperBlur();
+            root.post(this::reopenToolboxIfPending);
+            return;
+        }
         boolean reopeningToolbox = getIntent().hasExtra(EXTRA_REOPEN_TOOLBOX);
         boolean animate = Motion.animateHome(animations, reducedMotion) && !reopeningToolbox;
         Motion.BlurUpdate update = Motion.blurUpdate(ready != null, animate, previous != null, blurredWallpaper.getAlpha());
@@ -1963,10 +2098,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             blendWallpaperBlur(previous, ready);
         } else {
             blurredWallpaper.setImageBitmap(ready);
-            if (previous == null || reopeningToolbox) showWallpaperBlur();
+            if (previous == null || reopeningToolbox || backdropSource == null) showWallpaperBlur();
         }
         if (BuildConfig.DEBUG) android.util.Log.d("GenTV.Wallpaper", "Rendered wallpaper blur");
-        WallpaperBackdrop.fromHome(this, ready, backdropSource);
+        if (backdropSource != null) WallpaperBackdrop.fromHome(this, ready, backdropSource);
         if (reopeningToolbox) root.postOnAnimation(this::reopenToolboxIfPending);
     }
 
@@ -2327,7 +2462,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     private void finishDockReplacement() {
         Intent intent = getIntent();
-        if (settingsRecreationPending || !tilesReady || !hasWindowFocus() || isFinishing() || reordering
+        if (homeRebuildPending || settingsTilesPending || !tilesReady || !hasWindowFocus() || isFinishing() || reordering
                 || appLibrary != null || intent == null || !intent.hasExtra(EXTRA_REPLACE_PACKAGE)) return;
         String pkg = intent.getStringExtra(EXTRA_REPLACE_PACKAGE), slotKey = intent.getStringExtra(EXTRA_REPLACE_SLOT);
         boolean stale = SystemClock.elapsedRealtime() - intent.getLongExtra(EXTRA_REPLACE_AT, 0) > FOCUS_TILE_TIMEOUT_MS;
@@ -2611,12 +2746,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         choices.edit().putInt(Config.COLUMNS_KEY, columns)
                 .putLong(Config.SETTINGS_REVISION_KEY, choices.getLong(Config.SETTINGS_REVISION_KEY, 0) + 1).apply();
         ProductEvents.send(this, "setting_change", "key", "columns", "value", columns);
-        // Focus the app in its new place on the rebuilt Home and say what changed.
+        // Focus the app in its new place and say what changed.
         pendingTile(key, false, getString(R.string.dock_grown, columns));
         getIntent().putExtra(EXTRA_FOCUS_REVISION, DesktopStore.revision(this));
-        settingsRecreationPending = true;
-        settingsRevision = settingsRevision();
-        rebuildHome();
+        refreshHomeSettings();
+        startPendingTileFocus();
     }
 
     /**
@@ -4076,7 +4210,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private static final long SHUFFLE_TICK_MS = 60_000L;
     /** The screen just before Shuffle changed the wallpaper on screen, faded out over the rebuilt Home. */
-    private static Bitmap shuffleCrossfade;
     /** rebuildHome: the screen as it was, held over the rebuilt Home until its tiles and wallpaper are up. */
     private static Bitmap rebuildFrame;
     private ImageView rebuildCover;
@@ -4097,27 +4230,16 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 || (openPopup != null && openPopup.isShowing())) return;
         String next = WallpaperShuffle.rotateIfDue(this, System.currentTimeMillis());
         if (next == null) return;
-        root.removeCallbacks(shuffleTick);
         Runnable change = () -> {
             if (isFinishing() || isDestroyed()) return;
             BundledWallpapers.select(this, next);
-            settingsRevision = settingsRevision();
-            recreate();
+            refreshHomeSettings();
         };
         if (!animations || reducedMotion || Build.VERSION.SDK_INT < 26) { change.run(); return; }
-        // Keep the screen as it is, so the rebuilt Home can dissolve from it to the new wallpaper.
-        View decor = getWindow().getDecorView();
-        int width = Math.max(1, decor.getWidth() / 2), height = Math.max(1, decor.getHeight() / 2);
-        try {
-            Bitmap frame = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-            android.view.PixelCopy.request(getWindow(), frame, result -> {
-                if (result == android.view.PixelCopy.SUCCESS) shuffleCrossfade = frame;
-                else frame.recycle();
-                change.run();
-            }, new android.os.Handler(android.os.Looper.getMainLooper()));
-        } catch (RuntimeException | OutOfMemoryError failure) {
+        copyHomeFrame((frame) -> {
             change.run();
-        }
+            if (frame != null) crossfadeFromShuffle(frame);
+        });
     }
 
     /**
@@ -4126,48 +4248,52 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * (before Android 8) or a frame to copy, it is a plain recreate.
      */
     private void rebuildHome() {
-        if (isFinishing() || isDestroyed()) return;
+        if (homeRebuildPending || isFinishing() || isDestroyed()) return;
+        homeRebuildPending = true;
+        copyHomeFrame(frame -> {
+            if (frame == null) {
+                handler.post(this::recreateIfAlive);
+                return;
+            }
+            rebuildFrame = frame;
+            // Hold the frame on screen through the gap between this window and the rebuilt one.
+            if (!RebuildCurtain.show(this, frame, this::recreateIfAlive)) recreateIfAlive();
+        });
+    }
+
+    private void recreateIfAlive() {
+        if (!isFinishing() && !isDestroyed()) recreate();
+    }
+
+    private void copyHomeFrame(java.util.function.Consumer<Bitmap> callback) {
         View decor = getWindow().getDecorView();
-        if (Build.VERSION.SDK_INT < 26 || decor.getWidth() <= 0 || decor.getHeight() <= 0) {
-            recreateAfterResume();
+        int width = decor.getWidth(), height = decor.getHeight();
+        if (Build.VERSION.SDK_INT < 26 || width <= 0 || height <= 0) {
+            callback.accept(null);
             return;
         }
+        double scale = Math.min(1.0, Math.min(960.0 / width, 540.0 / height));
         Bitmap frame;
         try {
-            frame = Bitmap.createBitmap(decor.getWidth(), decor.getHeight(), Bitmap.Config.ARGB_8888);
-        } catch (OutOfMemoryError tooBig) {
-            recreateAfterResume();
+            frame = Bitmap.createBitmap(Math.max(1, (int) (width * scale)),
+                    Math.max(1, (int) (height * scale)), Bitmap.Config.ARGB_8888);
+        } catch (RuntimeException | OutOfMemoryError failure) {
+            callback.accept(null);
             return;
         }
         try {
             android.view.PixelCopy.request(getWindow(), frame, result -> {
-                if (isFinishing() || isDestroyed()) return;
-                if (result != android.view.PixelCopy.SUCCESS) {
+                if (isFinishing() || isDestroyed()) { frame.recycle(); return; }
+                if (result == android.view.PixelCopy.SUCCESS) callback.accept(frame);
+                else {
                     frame.recycle();
-                    recreate();
-                    return;
+                    callback.accept(null);
                 }
-                rebuildFrame = frame;
-                // The curtain holds the frame on screen through the gap between this window and the rebuilt one.
-                if (!RebuildCurtain.show(this, frame, () -> {
-                    if (!isFinishing() && !isDestroyed()) recreate();
-                })) recreate();
-            }, new android.os.Handler(android.os.Looper.getMainLooper()));
-        } catch (RuntimeException noSurface) {   // the window has no surface (Home is not on screen)
+            }, handler);
+        } catch (RuntimeException noSurface) {
             frame.recycle();
-            recreateAfterResume();
+            callback.accept(null);
         }
-    }
-
-    /**
-     * onResume asks for most rebuilds. On Android 4.4, recreate() called from inside it left the rebuilt Home
-     * paused although it was on screen: a newly chosen video wallpaper stayed still and the control centre did not
-     * come back until Home was left and opened again. So the rebuild waits until onResume has returned.
-     */
-    private void recreateAfterResume() {
-        handler.post(() -> {
-            if (!isFinishing() && !isDestroyed()) recreate();
-        });
     }
 
     /**
@@ -4282,6 +4408,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         // Above anything added after it (the video wallpaper, the glass's late siblings).
         if (root.indexOfChild(cover) != root.getChildCount() - 1) cover.bringToFront();
         boolean wallpaperReady = (wallpaperPlayer == null || !wallpaperPlayer.decoding())
+                && (remoteWallpaper == null || !remoteWallpaper.decoding())
                 && (videoWallpaper == null || !videoWallpaper.waitingForFirstFrame());
         boolean ready = headerResumed && tilesReady && !settlingLayout && grid.getChildCount() > 0
                 && !grid.isLayoutRequested() && wallpaperReady;
@@ -4305,10 +4432,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      * After Shuffle rebuilt Home: the previous screen lies under the tiles and fades out, so only the wallpaper
      * appears to change, softly, while everything else stays where it was.
      */
-    private void crossfadeFromShuffle() {
-        Bitmap from = shuffleCrossfade;
-        shuffleCrossfade = null;
-        if (from == null) return;
+    private void crossfadeFromShuffle(Bitmap from) {
         if (!animations || reducedMotion) { from.recycle(); return; }
         ImageView fade = new ImageView(this);
         fade.setScaleType(ImageView.ScaleType.FIT_XY);
@@ -4326,6 +4450,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                     return;
                 }
                 boolean wallpaperReady = (wallpaperPlayer == null || !wallpaperPlayer.decoding())
+                        && (remoteWallpaper == null || !remoteWallpaper.decoding())
                         && (videoWallpaper == null || !videoWallpaper.waitingForFirstFrame());
                 long elapsed = SystemClock.elapsedRealtime() - started;
                 if (!wallpaperReady && elapsed < REBUILD_COVER_MAX_MS) {
@@ -5874,7 +5999,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
      */
     private void startPendingTileFocus() {
         Intent intent = getIntent();
-        if (settingsRecreationPending || !tilesReady || !hasWindowFocus() || isFinishing() || reordering
+        if (homeRebuildPending || settingsTilesPending || !tilesReady || !hasWindowFocus() || isFinishing() || reordering
                 || intent == null || !intent.hasExtra(EXTRA_FOCUS_TILE)) return;
         if (SystemClock.elapsedRealtime() - intent.getLongExtra(EXTRA_FOCUS_AT, 0) > FOCUS_TILE_TIMEOUT_MS) {
             // A Gen extension that never showed up as a Home tile (hidden, or taken off Home some other way): say so

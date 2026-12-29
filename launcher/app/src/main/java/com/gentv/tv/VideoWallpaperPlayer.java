@@ -44,7 +44,11 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     private final Runnable repairPreview = this::repairPreview;
     private final TextureView video;
     private final ImageView heldFrame;
-    private Bitmap heldBitmap;
+    private Bitmap sampledFrame;
+    private long sampledAt;
+    private final Runnable sampleOpeningFrame = this::sampleFrame;
+    private final WallpaperPlaybackDebounce rowPlayback =
+            new WallpaperPlaybackDebounce(MAIN::postDelayed, MAIN::removeCallbacks);
     private Surface surface;
     private ExoPlayer player;
     private boolean active;
@@ -55,6 +59,7 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     private long lastLoopAt;
     private long resumePositionMs;
     private String playbackSource;
+    private Runnable onFirstFrame, onSampleChanged;
 
     VideoWallpaperPlayer(Context context, FrameLayout root) {
         this.context = context;
@@ -86,11 +91,14 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
         video.addOnLayoutChangeListener((v, l, t, r, b, oldL, oldT, oldR, oldB) -> crop());
     }
 
+    void setOnFirstFrame(Runnable listener) { onFirstFrame = listener; }
+    void setOnSampleChanged(Runnable listener) { onSampleChanged = listener; }
+
     void start() {
         if (closed) return;
         if (active) {
+            if (paused && player != null) player.play();
             paused = false;
-            if (player != null) player.play();
             return;
         }
         if (!BundledWallpapers.selected(context).isEmpty()
@@ -101,6 +109,8 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
         if (!source.equals(playbackSource)) {
             playbackSource = source;
             resumePositionMs = 0;
+            sampledFrame = null;
+            releaseHeldFrame();
         }
         active = true;
         paused = false;
@@ -110,69 +120,71 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     }
 
     void stop() {
-        boolean wasActive = active;
+        rowPlayback.cancel();
+        MAIN.removeCallbacks(sampleOpeningFrame);
         active = false;
         paused = false;
         VideoWallpaperCleanup.run(VideoWallpaperPlayer::cleanupFailed,
                 () -> video.removeCallbacks(repairPreview),
-                () -> holdFrame(wasActive), this::release, () -> video.setVisibility(View.GONE));
+                this::holdFrame, this::release, () -> video.setVisibility(View.GONE));
     }
 
     private static void cleanupFailed(Throwable failure) {
         Log.w("GenTV.VideoWallpaper", "Video view cleanup unavailable", failure);
     }
 
-    private void holdFrame(boolean wasActive) {
-        // Keep the last video frame behind Home while another page is open. Without it the
-        // saved still preview flashes until ExoPlayer renders its first frame on return.
-        if (heldBitmap == null && wasActive && video.isAvailable() && video.getAlpha() > 0f) {
-            try {
-                Bitmap frame = video.getBitmap(holdWidth, holdHeight);
-                if (frame != null) {
-                    releaseHeldFrame();
-                    heldBitmap = frame;
-                    heldFrame.setImageBitmap(frame);
-                    heldFrame.setVisibility(View.VISIBLE);
-                }
-            } catch (RuntimeException | OutOfMemoryError ignored) { }
-        }
+    private void holdFrame() {
+        if (sampledFrame == null || heldFrame.getVisibility() == View.VISIBLE) return;
+        heldFrame.setImageBitmap(sampledFrame);
+        heldFrame.setVisibility(View.VISIBLE);
     }
 
-    /** A translucent panel still shows Home behind it, so keep its last video frame visible. */
+    /** Keep the decoder ready behind a translucent page or the blurred grid. */
     void pause() {
+        rowPlayback.cancel();
+        MAIN.removeCallbacks(sampleOpeningFrame);
+        if (paused) return;
         paused = true;
-        // Keep a frame before a secondary Activity stops this TextureView. Some TVs
-        // return a black bitmap from getBitmap() once the window has been paused.
-        VideoWallpaperCleanup.run(VideoWallpaperPlayer::cleanupFailed, () -> holdFrame(active),
+        VideoWallpaperCleanup.run(VideoWallpaperPlayer::cleanupFailed, this::holdFrame,
                 () -> { if (player != null) player.pause(); });
     }
 
-    Bitmap frameForBlur() {
-        if (!active) return null;
-        try {
-            if (video.getVisibility() == View.VISIBLE && video.getAlpha() >= 1f
-                    && video.isAvailable()) return video.getBitmap(192, 108);
-            if (heldBitmap != null && !heldBitmap.isRecycled())
-                return Bitmap.createScaledBitmap(heldBitmap, 192, 108, true);
-            return null;
-        }
-        catch (Exception | OutOfMemoryError ignored) { return null; }
+    void followRow(boolean obscured) {
+        rowPlayback.cancel();
+        if (obscured ? paused : active && !paused) return;
+        rowPlayback.change(() -> {
+            if (obscured) {
+                sampleFrame();
+                pause();
+            } else {
+                start();
+            }
+        });
     }
 
-    /**
-     * A small software copy of the user video on screen for the Control Center thumbnail, taken before Home
-     * pauses (some TVs return a black bitmap afterwards).
-     */
-    Bitmap thumbnailFrame() {
-        if (!active) return null;
+    /** A single readback after the focus or first frame settles. TextureView is accessed on its UI looper. */
+    private void sampleFrame() {
+        long now = SystemClock.uptimeMillis();
+        if (!active || !video.isAvailable() || video.getAlpha() < 1f
+                || sampledFrame != null && now - sampledAt < 250) return;
         try {
-            if (video.getVisibility() == View.VISIBLE && video.getAlpha() >= 1f && video.isAvailable())
-                return video.getBitmap(WallpaperThumbnail.WIDTH, WallpaperThumbnail.HEIGHT);
-            if (heldBitmap != null && !heldBitmap.isRecycled())
-                return Bitmap.createScaledBitmap(heldBitmap, WallpaperThumbnail.WIDTH, WallpaperThumbnail.HEIGHT, true);
+            Bitmap frame = video.getBitmap(holdWidth, holdHeight);
+            if (frame != null) {
+                if (WallpaperThumbnail.flat(frame)) frame.recycle();
+                else {
+                    sampledFrame = frame;
+                    sampledAt = now;
+                    if (heldFrame.getVisibility() == View.VISIBLE) heldFrame.setImageBitmap(frame);
+                    if (onSampleChanged != null) onSampleChanged.run();
+                }
+            }
         } catch (RuntimeException | OutOfMemoryError ignored) { }
-        return null;
     }
+
+    /** Shared read-only by the software blur, thumbnail and last-frame placeholder. */
+    Bitmap cachedFrame() { return sampledFrame; }
+
+    String thumbnailKey() { return file == null ? "" : "video:" + WallpaperThumbnail.fileKey(file); }
 
     /**
      * Replaces a blank still (a flat green or black frame from the TV's decoder at import) with the frame on
@@ -225,17 +237,23 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
         return active && video.getVisibility() == View.VISIBLE && video.getAlpha() < 1f
                 && heldFrame.getVisibility() != View.VISIBLE;
     }
-    boolean usesSmallHeap() { return constrainedHeap; }
+    void releaseForMemoryPressure() {
+        stop();
+        sampledFrame = null;
+        releaseHeldFrame();
+    }
 
     void close() {
         if (closed) return;
         closed = true;
-        stop();
+        releaseForMemoryPressure();
         resumePositionMs = 0;
         Surface previous = surface;
         surface = null;
         VideoWallpaperCleanup.run(VideoWallpaperPlayer::cleanupFailed, this::releaseHeldFrame,
                 () -> video.setSurfaceTextureListener(null), () -> { if (previous != null) previous.release(); });
+        if (heldFrame.getParent() instanceof ViewGroup) ((ViewGroup) heldFrame.getParent()).removeView(heldFrame);
+        if (video.getParent() instanceof ViewGroup) ((ViewGroup) video.getParent()).removeView(video);
     }
 
     private void play() {
@@ -269,6 +287,9 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
                     if (lastLoopAt == 0) lastLoopAt = SystemClock.elapsedRealtime();
                     video.setAlpha(1f);
                     releaseHeldFrame();
+                    if (onFirstFrame != null) onFirstFrame.run();
+                    MAIN.removeCallbacks(sampleOpeningFrame);
+                    MAIN.postDelayed(sampleOpeningFrame, 450);
                     // Past the opening frames, which are often black, check the still Home shows before playback.
                     video.removeCallbacks(repairPreview);
                     if (preview != null) video.postDelayed(repairPreview, 1500);
@@ -336,7 +357,6 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     private void releaseHeldFrame() {
         // RenderThread/display lists may still reference a published frame after ImageView clears it.
         // Let the bitmap be collected instead of recycling pixels that an old TV compositor still reads.
-        heldBitmap = null;
         VideoWallpaperCleanup.run(VideoWallpaperPlayer::cleanupFailed,
                 () -> heldFrame.setVisibility(View.GONE), () -> heldFrame.setImageDrawable(null));
     }

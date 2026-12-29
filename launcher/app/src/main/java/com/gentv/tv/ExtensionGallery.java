@@ -56,7 +56,16 @@ final class ExtensionGallery extends ExtensionScreen {
     private int requested = -1;
     private boolean rebuilding, interacted;
     private Preview preview;
-    private TextView eyebrow, name, summary, caption, counter;
+    private TextView eyebrow, name, summary, caption, counter, count, managementNote;
+    private CardAdapter cards;
+    private final Map<String, RowPresentation> presentations = new HashMap<>();
+    private boolean blocked, display, unavailable;
+    private int activeCount;
+    private boolean selectionPosted;
+    private final Runnable selectionFrame = () -> {
+        selectionPosted = false;
+        if (grid != null && !entries.isEmpty()) renderSelection();
+    };
     private LinearLayout[] keys;
     private int keyMode;
     private View meter;
@@ -73,66 +82,126 @@ final class ExtensionGallery extends ExtensionScreen {
     }
 
     void submit(List<StoreEntry> items) {
-        // Discovery and the catalogue arrive separately. Restore by group and app, not by tab index.
+        // Discovery, catalogue and setup arrive independently. Keep the attached views when their layout matches.
         boolean onSettings = settings != null && settings.isFocused();
         boolean onRetry = retry != null && retry.isFocused();
         boolean onTabs = interacted && tabs != null && tabs.hasFocus();
+        boolean onContent = grid != null && grid.hasFocus();
         String key = !interacted || entries.isEmpty() ? null : entries.get(selected).focusKey();
+        List<ExtensionGroup> previousGroups = new ArrayList<>(groups);
+        int installed = installedCount(), updates = updatesCount();
+        boolean oldDisplay = display, oldUnavailable = unavailable;
         all.clear();
         all.addAll(items);
+        prepareRows();
         groups.clear();
         for (ExtensionGroup g : ExtensionGroup.values()) if (available(g)) groups.add(g);
+        ExtensionGroup previousGroup = group;
         if (!groups.contains(group)) group = ExtensionGroup.ALL;
+        boolean headerChanged = tabs == null || !previousGroups.equals(groups) || installed != installedCount()
+                || updates != updatesCount() || oldDisplay != display;
         rebuilding = true;
-        grid = null;
-        removeAllViews();
-        header();
-        populate(key);
+        if (headerChanged) {
+            if (getChildCount() != 0) removeViewAt(0);
+            header();
+        }
+        populate(key, previousGroup != group || oldUnavailable != unavailable);
+        rebuilding = false;
         if (onSettings) settings.requestFocus();
         else if (onRetry && retry != null) retry.requestFocus();
-        else if (onTabs || !focusContent()) tabs.focusSelected();
+        else if (onTabs) tabs.focusSelected();
+        else if ((!interacted || onContent || getFocusedChild() == null) && !focusContent()) tabs.focusSelected();
         updateKeys();
+    }
+
+    private void prepareRows() {
+        presentations.clear();
+        Set<String> firstRow = page.firstRowKeys();
+        blocked = page.blocked();
+        display = page.displayOn();
+        unavailable = page.unavailable();
+        activeCount = 0;
+        for (StoreEntry entry : all) {
+            boolean update = page.updatable(entry);
+            boolean allowed = entry.installed != null && page.allowed(entry);
+            boolean onFirstRow = entry.installed != null && firstRow.contains(entry.installed.key());
+            RowPresentation row = new RowPresentation(entry, allowed, onFirstRow, update);
+            presentations.put(entry.focusKey(), row);
+            if (row.ready) activeCount++;
+        }
+    }
+
+    private int installedCount() {
+        int count = 0;
+        for (StoreEntry entry : all) if (entry.installed != null) count++;
+        return count;
+    }
+
+    private int updatesCount() {
+        int count = 0;
+        for (RowPresentation row : presentations.values()) if (row.update) count++;
+        return count;
     }
 
     private boolean available(ExtensionGroup g) {
         if (g == ExtensionGroup.ALL || g == ExtensionGroup.MINE) return true;
-        for (StoreEntry e : all) if (g == ExtensionGroup.UPDATES ? page.updatable(e) : e.group == g) return true;
+        for (StoreEntry entry : all) {
+            if (g == ExtensionGroup.UPDATES ? presentations.get(entry.focusKey()).update : entry.group == g) return true;
+        }
         return false;
     }
 
-    private void populate(String key) {
-        entries.clear();
-        Map<StoreEntry, RowPresentation> presentations = new HashMap<>();
-        Set<String> firstRow = rows() ? page.firstRowKeys() : java.util.Collections.emptySet();
-        boolean blocked = page.blocked(), display = page.displayOn();
-        List<StoreEntry> enabled = new ArrayList<>();
-        for (StoreEntry e : all) {
+    private void populate(String key, boolean newBody) {
+        List<RowPresentation> next = new ArrayList<>(), enabled = new ArrayList<>();
+        for (StoreEntry entry : all) {
+            RowPresentation row = presentations.get(entry.focusKey());
             if (rows()) {
-                boolean update = page.updatable(e);
-                if (mine() ? e.installed == null : !update) continue;
-                boolean allowed = page.allowed(e);
-                boolean onFirstRow = firstRow.contains(e.installed.key());
-                presentations.put(e, new RowPresentation(e, blocked, display, allowed, onFirstRow, update));
-                (mine() && ExtensionSetup.active(true, allowed, onFirstRow) ? enabled : entries).add(e);
-            } else if (group == ExtensionGroup.ALL || group == e.group) entries.add(e);
+                if (mine() ? entry.installed == null : !row.update) continue;
+                (mine() && row.ready ? enabled : next).add(row);
+            } else if (group == ExtensionGroup.ALL || group == entry.group) next.add(row);
         }
-        entries.addAll(enabled);
-        selected = 0;
-        for (int i = 0; i < entries.size(); i++) {
-            if (entries.get(i).focusKey().equals(key)) { selected = i; break; }
+        next.addAll(enabled);
+        boolean sameGrid = !newBody && grid != null && !next.isEmpty();
+        int previousSize = entries.size();
+        entries.clear();
+        for (RowPresentation row : next) entries.add(row.entry);
+        int previousSelection = selected;
+        selected = CatalogListDiff.position(entries, StoreEntry::focusKey, key, 0);
+        requested = -1;
+        if (!sameGrid) {
+            rebuild(next);
+            return;
         }
-        rebuild(presentations);
+        boolean wasRebuilding = rebuilding;
+        rebuilding = true;
+        cards.submit(next);
+        if (selected != grid.getSelectedPosition() || previousSelection != selected) grid.setSelectedPosition(selected);
+        if (rows()) managementNote.setText(managementText());
+        else updateShelfFade();
+        if (previousSize != entries.size()) {
+            count.setText(String.format(Locale.ROOT, "%02d", entries.size()));
+            for (LinearLayout row : keys) removeView(row);
+            buildKeys();
+            keyMode = -1;
+        }
+        rebuilding = wasRebuilding;
+        updateSelection();
+        updateKeys();
     }
 
     private boolean mine() { return group == ExtensionGroup.MINE; }
     /** Installed apps are managed in rows; everything to discover is a shelf of covers. */
     private boolean rows() { return mine() || group == ExtensionGroup.UPDATES; }
-    private void rebuild(Map<StoreEntry, RowPresentation> presentations) {
+    private void rebuild(List<RowPresentation> models) {
+        boolean wasRebuilding = rebuilding;
         rebuilding = true;
+        removeCallbacks(selectionFrame);
+        selectionPosted = false;
         if (preview != null) preview.cancel();
         preview = null;
         // A shelf removed in the middle of a scroll still reports where it stopped; by then that is another list.
         grid = null;
+        cards = null;
         requested = -1;
         // Keep the capsule attached, focused and animating while the page below changes.
         removeViews(1, getChildCount() - 1);
@@ -146,25 +215,21 @@ final class ExtensionGallery extends ExtensionScreen {
             if (rows()) management(); else discovery();
             counter = put(text("", 26, WHITE, 1), 1490, 964, 60, 64);
             counter.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-            put(text(String.format(Locale.ROOT, "%02d", entries.size()), 26, MUTED, 1), 1770, 964, 65, 64);
+            count = put(text(String.format(Locale.ROOT, "%02d", entries.size()), 26, MUTED, 1), 1770, 964, 65, 64);
             put(new View(page), 1566, 994, 188, 4).setBackgroundColor(0x38ffffff);
             meter = put(new View(page), 1566, 994, 188, 4);
             meter.setBackgroundColor(0xffdeedff);
             meter.setPivotX(0f);
-            if (rows()) renderManagementRows(presentations); else renderShelf();
+            if (rows()) renderManagementRows(models); else renderShelf(models);
             updateSelection();
         }
         buildKeys();
-        rebuilding = false;
+        rebuilding = wasRebuilding;
         updateKeys();
     }
 
     private void header() {
-        int count = 0, updates = 0;
-        for (StoreEntry e : all) {
-            if (e.installed != null) count++;
-            if (page.updatable(e)) updates++;
-        }
+        int count = installedCount(), updates = updatesCount();
         String[] labels = new String[groups.size()];
         int[] icons = new int[groups.size()];
         for (int i = 0; i < groups.size(); i++) {
@@ -173,9 +238,9 @@ final class ExtensionGallery extends ExtensionScreen {
                     : g == ExtensionGroup.UPDATES ? page.getString(g.label, updates) : str(g.label);
             icons[i] = g.icon;
         }
-        FrameLayout bar = put(new FrameLayout(page), 100, GalleryTabs.TOP * 2, 1720,
-                Math.round(GalleryTabs.HEIGHT * 2));
-        settings = button(str(page.displayOn() ? R.string.ext_display : R.string.ext_paused),
+        FrameLayout bar = new FrameLayout(page);
+        addView(bar, 0, screenPosition(100, GalleryTabs.TOP * 2, 1720, Math.round(GalleryTabs.HEIGHT * 2)));
+        settings = button(str(display ? R.string.ext_display : R.string.ext_paused),
                 29, 276, page::displaySettings);
         Drawable gear = androidx.core.content.ContextCompat.getDrawable(page, R.drawable.ic_qs_system);
         if (gear != null) {
@@ -193,8 +258,9 @@ final class ExtensionGallery extends ExtensionScreen {
                 groups.indexOf(group), px(1720 - 32) - settings.getMeasuredWidth(), new GalleryTabs.Listener() {
             @Override public void onTab(int index) {
                 if (rebuilding) return;
+                ExtensionGroup previous = group;
                 group = groups.get(index);
-                populate(null);
+                populate(null, (previous == ExtensionGroup.MINE || previous == ExtensionGroup.UPDATES) || rows());
             }
             @Override public boolean onEnter(int index, boolean below) { return focusContent(); }
         });
@@ -239,10 +305,13 @@ final class ExtensionGallery extends ExtensionScreen {
 
     private void management() {
         bold(put(text(str(mine() ? R.string.ext_mine : R.string.ext_updates_title), titleSize, WHITE, 1), 100, 194, 1300, 94), true);
-        String note = !mine() ? str(R.string.ext_updates_note) : page.blocked() ? str(R.string.home_content_child_disabled)
-                : !page.displayOn() ? str(R.string.ext_restore_note)
-                : page.getString(R.string.ext_mine_note, entries.size(), page.activeCount());
-        put(text(note, 28, MUTED, 2), 100, 290, 1720, 83);
+        managementNote = put(text(managementText(), 28, MUTED, 2), 100, 290, 1720, 83);
+    }
+
+    private String managementText() {
+        return !mine() ? str(R.string.ext_updates_note) : blocked ? str(R.string.home_content_child_disabled)
+                : !display ? str(R.string.ext_restore_note)
+                : page.getString(R.string.ext_mine_note, entries.size(), activeCount);
     }
 
     private void empty() {
@@ -266,7 +335,7 @@ final class ExtensionGallery extends ExtensionScreen {
     }
 
     /** The focused row keeps its place under the stage; a remote only ever pages the rows behind it. */
-    private void renderShelf() {
+    private void renderShelf(List<RowPresentation> models) {
         VerticalGridView shelf = new VerticalGridView(page) {
             // Leanback reports no scroll range, so the stock strengths would never draw the edge.
             @Override protected float getTopFadingEdgeStrength() { return 0f; }
@@ -279,7 +348,7 @@ final class ExtensionGallery extends ExtensionScreen {
                 return super.dispatchTouchEvent(event);
             }
         };
-        cards(shelf, COLUMNS, px(TILE_WIDTH), px(TILE_HEIGHT), null);
+        cards(shelf, COLUMNS, px(TILE_WIDTH), px(TILE_HEIGHT), models);
         shelf.setColumnWidth(px(TILE_WIDTH));
         shelf.setHorizontalSpacing(px(TILE_GAP));
         shelf.setVerticalSpacing(px(TILE_ROW - TILE_HEIGHT));
@@ -302,24 +371,27 @@ final class ExtensionGallery extends ExtensionScreen {
         shelf.addOnScrollListener(new RecyclerView.OnScrollListener() {
             @Override public void onScrollStateChanged(RecyclerView view, int state) {
                 if (grid != shelf || state != RecyclerView.SCROLL_STATE_IDLE) return;
-                requested = -1;
                 int position = shelf.getSelectedPosition();
+                if (requested >= 0 && position != requested) return;
+                requested = -1;
                 if (position < 0 || position >= entries.size() || position == selected) return;
                 selected = position;
                 updateSelection();
                 updateKeys();
             }
         });
-        if (entries.size() > COLUMNS) {
-            // A RecyclerView that never overscrolls skips its own draw pass, and the edge with it.
-            shelf.setWillNotDraw(false);
-            shelf.setVerticalFadingEdgeEnabled(true);
-            shelf.setFadingEdgeLength(px(SHELF_BOTTOM - SHELF_TOP - TILE_ROW - 6));
-        }
+        updateShelfFade();
         put(shelf, 100 - SHELF_BLEED, SHELF_TOP - SHELF_BLEED - TILE_ROW, width, height);
     }
 
-    private void renderManagementRows(Map<StoreEntry, RowPresentation> presentations) {
+    private void updateShelfFade() {
+        boolean more = entries.size() > COLUMNS;
+        grid.setWillNotDraw(!more);
+        grid.setVerticalFadingEdgeEnabled(more);
+        if (more) grid.setFadingEdgeLength(px(SHELF_BOTTOM - SHELF_TOP - TILE_ROW - 6));
+    }
+
+    private void renderManagementRows(List<RowPresentation> models) {
         VerticalGridView list = new VerticalGridView(page) {
             @Override protected void dispatchDraw(Canvas canvas) {
                 int saved = canvas.save();
@@ -328,7 +400,7 @@ final class ExtensionGallery extends ExtensionScreen {
                 canvas.restoreToCount(saved);
             }
         };
-        cards(list, 1, LayoutParams.MATCH_PARENT, px(ROW_HEIGHT), presentations);
+        cards(list, 1, LayoutParams.MATCH_PARENT, px(ROW_HEIGHT), models);
         list.setVerticalSpacing(px(ROW_SPACING));
         list.setWindowAlignment(BaseGridView.WINDOW_ALIGN_BOTH_EDGE);
         list.setWindowAlignmentOffsetPercent(BaseGridView.WINDOW_ALIGN_OFFSET_PERCENT_DISABLED);
@@ -339,40 +411,18 @@ final class ExtensionGallery extends ExtensionScreen {
 
     /** Covers and management rows are the same recycled cards; only what is drawn in them differs. */
     private void cards(VerticalGridView view, int columns, int width, int height,
-                       Map<StoreEntry, RowPresentation> presentations) {
+                       List<RowPresentation> models) {
         grid = view;
         view.setNumColumns(columns);
         view.setItemAnimator(null);
         view.setOverScrollMode(View.OVER_SCROLL_NEVER);
         view.setVerticalScrollBarEnabled(false);
-        List<StoreEntry> items = new ArrayList<>(entries);
-        view.setAdapter(new RecyclerView.Adapter<Card>() {
-            @NonNull @Override public Card onCreateViewHolder(@NonNull ViewGroup parent, int type) {
-                Card holder = presentations == null ? new TileCard() : new ManagementCard();
-                RecyclerView.LayoutParams params = view.getLayoutManager().generateDefaultLayoutParams();
-                params.width = width;
-                params.height = height;
-                holder.itemView.setLayoutParams(params);
-                return holder;
-            }
-
-            @Override public void onBindViewHolder(@NonNull Card holder, int position) {
-                StoreEntry entry = items.get(position);
-                holder.bind(entry, presentations == null ? null : presentations.get(entry));
-            }
-
-            @Override public void onViewRecycled(@NonNull Card holder) {
-                holder.entry = null;
-                holder.image.reset();
-                FocusBoundaryMotion.clear(holder.itemView);
-            }
-
-            @Override public int getItemCount() { return items.size(); }
-        });
+        cards = new CardAdapter(view, columns == 1, width, height, models);
+        view.setAdapter(cards);
         view.addOnChildViewHolderSelectedListener(new OnChildViewHolderSelectedListener() {
             @Override public void onChildViewHolderSelected(RecyclerView parent, RecyclerView.ViewHolder holder,
                                                             int position, int subposition) {
-                if (grid != view || position < 0 || position >= entries.size()) return;
+                if (rebuilding || grid != view || position < 0 || position >= entries.size()) return;
                 if (holder instanceof Card && holder.itemView.getWindowToken() != null) {
                     ((Card) holder).image.loadLocal();
                 }
@@ -391,30 +441,73 @@ final class ExtensionGallery extends ExtensionScreen {
         view.setSelectedPosition(selected);
     }
 
+    private final class CardAdapter extends RecyclerView.Adapter<Card> {
+        private final VerticalGridView view;
+        private final boolean management;
+        private final int width, height;
+        private List<RowPresentation> items;
+
+        CardAdapter(VerticalGridView view, boolean management, int width, int height, List<RowPresentation> items) {
+            this.view = view;
+            this.management = management;
+            this.width = width;
+            this.height = height;
+            this.items = items;
+        }
+
+        void submit(List<RowPresentation> next) {
+            List<RowPresentation> previous = items;
+            items = next;
+            CatalogListDiff.between(previous, next, row -> row.entry.focusKey(),
+                    (old, row) -> old.sameCard(row, management)).dispatchUpdatesTo(this);
+        }
+
+        @NonNull @Override public Card onCreateViewHolder(@NonNull ViewGroup parent, int type) {
+            Card holder = management ? new ManagementCard() : new TileCard();
+            RecyclerView.LayoutParams params = view.getLayoutManager().generateDefaultLayoutParams();
+            params.width = width;
+            params.height = height;
+            holder.itemView.setLayoutParams(params);
+            return holder;
+        }
+
+        @Override public void onBindViewHolder(@NonNull Card holder, int position) {
+            holder.bind(items.get(position));
+        }
+
+        @Override public void onViewRecycled(@NonNull Card holder) {
+            holder.row = null;
+            holder.image.reset();
+            FocusBoundaryMotion.clear(holder.itemView);
+        }
+
+        @Override public int getItemCount() { return items.size(); }
+    }
+
     private abstract class Card extends RecyclerView.ViewHolder {
         final FrameLayout card;
         final Cover image;
-        StoreEntry entry;
+        RowPresentation row;
 
         Card(Cover image) {
             super(newCard());
             card = (FrameLayout) itemView;
             this.image = image;
             card.setOnClickListener(v -> {
-                if (entry == null) return;
+                int position = getBindingAdapterPosition();
+                if (row == null || position == RecyclerView.NO_POSITION || position >= entries.size()) return;
                 if (!v.isFocused()) v.requestFocus();
-                page.showDetail(entry);
+                page.showDetail(entries.get(position));
             });
         }
 
-        void bind(StoreEntry item, RowPresentation presentation) {
-            if (entry == item) return;
-            entry = item;
-            image.bind(item);
-            bindText(item, presentation);
+        void bind(RowPresentation next) {
+            if (row == null || !row.artwork.equals(next.artwork)) image.bind(next.entry);
+            row = next;
+            bindText(next);
         }
 
-        abstract void bindText(StoreEntry item, RowPresentation presentation);
+        abstract void bindText(RowPresentation presentation);
     }
 
     private FrameLayout newCard() {
@@ -456,35 +549,51 @@ final class ExtensionGallery extends ExtensionScreen {
             });
         }
 
-        @Override void bindText(StoreEntry e, RowPresentation unused) {
-            boolean paused = !page.displayOn() || page.blocked();
-            boolean update = page.updatable(e);
-            boolean active = !paused && !update && page.active(e);
-            card.setContentDescription(e.name + (e.installed == null ? "" : ", " + page.status(e))
-                    + (update ? ", " + str(R.string.ext_update_available) : ""));
-            // Only marks that Android 5's own fonts have.
-            if (e.installed == null) label.setText(e.name);
-            else {
-                String badge = paused ? "Ⅱ  " : update ? "↑  " : active ? "✓  " : "○  ";
-                android.text.SpannableString line = new android.text.SpannableString(badge + e.name);
-                line.setSpan(new android.text.style.ForegroundColorSpan(
-                        paused ? MUTED : update ? 0xff9ccbff : active ? 0xff7de8c2 : 0xffffce83), 0, 1, 0);
-                label.setText(line);
-            }
+        @Override void bindText(RowPresentation row) {
+            card.setContentDescription(row.tileDescription);
+            label.setText(row.tileText);
             fit(label, 27, TILE_WIDTH - 6);
         }
     }
 
     private final class RowPresentation {
-        final String status, action, description;
+        final StoreEntry entry;
+        final String status, action, description, tileDescription, stageState, artwork;
+        final CharSequence tileText;
+        final boolean update, ready;
 
-        RowPresentation(StoreEntry entry, boolean blocked, boolean display, boolean allowed,
-                        boolean firstRow, boolean update) {
+        RowPresentation(StoreEntry entry, boolean allowed, boolean firstRow, boolean update) {
+            this.entry = entry;
+            this.update = update;
+            ready = ExtensionSetup.active(entry.installed != null, allowed, firstRow);
             String state = str(HomeContentSettingsActivity.statusLabel(blocked, display, allowed, firstRow));
             status = update ? page.versions(entry) : state;
             action = str(update ? R.string.ext_action_update
                     : HomeContentSettingsActivity.installedAction(blocked, display, allowed, firstRow)) + "    ›";
-            description = entry.name + ", " + state + (update ? ", " + str(R.string.ext_update_available) : "");
+            String updateNote = update ? ", " + str(R.string.ext_update_available) : "";
+            description = entry.name + ", " + state + updateNote;
+            tileDescription = entry.name + (entry.installed == null ? "" : ", " + state) + updateNote;
+            artwork = entry.iconUrl + '\n' + HomeContentSettingsActivity.installedArtworkKey(entry);
+            stageState = blocked ? str(R.string.ext_blocked)
+                    : update ? str(R.string.ext_update_available) : entry.installed != null ? state
+                    : page.requiresNewerAndroid(entry) ? str(R.string.ext_incompatible_android)
+                    : entry.group == ExtensionGroup.ALL ? "" : str(entry.group.label);
+            if (entry.installed == null) tileText = entry.name;
+            else {
+                boolean paused = !display || blocked;
+                String badge = paused ? "Ⅱ  " : update ? "↑  " : ready ? "✓  " : "○  ";
+                android.text.SpannableString line = new android.text.SpannableString(badge + entry.name);
+                line.setSpan(new android.text.style.ForegroundColorSpan(
+                        paused ? MUTED : update ? 0xff9ccbff : ready ? 0xff7de8c2 : 0xffffce83), 0, 1, 0);
+                tileText = line;
+            }
+        }
+
+        boolean sameCard(RowPresentation other, boolean management) {
+            if (!artwork.equals(other.artwork)) return false;
+            return management ? description.equals(other.description) && status.equals(other.status)
+                    && action.equals(other.action) && entry.name.equals(other.entry.name)
+                    : tileDescription.equals(other.tileDescription) && TextUtils.equals(tileText, other.tileText);
         }
     }
 
@@ -513,7 +622,8 @@ final class ExtensionGallery extends ExtensionScreen {
             });
         }
 
-        @Override void bindText(StoreEntry entry, RowPresentation presentation) {
+        @Override void bindText(RowPresentation presentation) {
+            StoreEntry entry = presentation.entry;
             if (!TextUtils.equals(card.getContentDescription(), presentation.description)) {
                 card.setContentDescription(presentation.description);
             }
@@ -530,20 +640,26 @@ final class ExtensionGallery extends ExtensionScreen {
     }
 
     private void updateSelection() {
+        if (selectionPosted) return;
+        selectionPosted = true;
+        postOnAnimation(selectionFrame);
+    }
+
+    private void renderSelection() {
         int n = entries.size();
         counter.setText((selected < 9 ? "0" : "") + (selected + 1));
         meter.setScaleX((float) (selected + 1) / n);
         if (rows()) return;
         StoreEntry e = entries.get(selected);
-        String state = page.blocked() ? str(R.string.ext_blocked)
-                : page.updatable(e) ? str(R.string.ext_update_available) : e.installed != null ? page.status(e)
-                : page.requiresNewerAndroid(e) ? str(R.string.ext_incompatible_android)
-                : e.group == ExtensionGroup.ALL ? "" : str(e.group.label);
+        String state = presentations.get(e.focusKey()).stageState;
         boolean editorial = !e.presentation.headline.isEmpty();
         String identity = editorial ? e.name : source(e);
         eyebrow.setText(state.isEmpty() ? identity : identity + "   ·   " + state);
-        name.setText(editorial ? e.presentation.headline : e.name);
-        fit(name, titleSize, 830);
+        String heading = editorial ? e.presentation.headline : e.name;
+        if (!TextUtils.equals(name.getText(), heading)) {
+            name.setText(heading);
+            fit(name, titleSize, 830);
+        }
         summary.setText(page.unavailable() ? str(R.string.ext_offline) : intro(e));
         int index = ExtensionCatalog.Shot.preferred(e.screenshots);
         preview.display(e, index, 800, true);
@@ -625,6 +741,7 @@ final class ExtensionGallery extends ExtensionScreen {
 
     @Override public boolean dispatchTouchEvent(android.view.MotionEvent event) {
         interacted = true;
+        if (event.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) requested = -1;
         return super.dispatchTouchEvent(event);
     }
 

@@ -89,6 +89,10 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
     private final ExecutorService worker = Executors.newFixedThreadPool(2);
     /** Covers that ship with the app; on a thread of their own so that a slow download never holds them back. */
     private final ExecutorService bundledCovers = Executors.newSingleThreadExecutor();
+    private final PageWorker catalogModels = new PageWorker(Executors.newSingleThreadExecutor());
+    private final PageWorker backdropWorker = new PageWorker(Executors.newSingleThreadExecutor());
+    private final LatestLoad catalogLoads = new LatestLoad(), lights = new LatestLoad();
+    private final RecyclerView.RecycledViewPool posters = new RecyclerView.RecycledViewPool();
     private final android.os.Handler pageUi = new android.os.Handler(android.os.Looper.getMainLooper());
     private final WallpaperLoad<UserWallpaper.Staged> localImport = new WallpaperLoad<>(pageUi::post);
     private ImportRequest importRequest;
@@ -132,7 +136,8 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
     private int tab = TAB_WALLPAPER;
     /** A key was pressed: from then on a catalogue refresh must not take the focus. */
     private boolean touched;
-    private Bitmap wallpaperLight;
+    private AmbientBackdropView.Scene wallpaperLight;
+    private boolean catalogArrived;
     private ImageView lightSource;
     private final Runnable lightPage = this::lightFromPoster;
     private final List<GalleryShelf> shelfModels = new ArrayList<>();
@@ -144,8 +149,6 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
     private JSONArray lastGroups = new JSONArray();
     private LanTransferDialog lanSheet;
     private final DialogSlot<android.app.Dialog> userMenu = new DialogSlot<>(android.app.Dialog::dismiss);
-    /** Whether each online wallpaper is on the TV, worked out once per render instead of on every card bind. */
-    private final Map<String, Boolean> downloadedState = new HashMap<>();
     /** Rows first shown before this time rise in gently; later rebinds (scrolling, refreshes) appear as they are. */
     private long entranceUntil;
     private final java.util.Set<String> enteredRows = new java.util.HashSet<>();
@@ -212,10 +215,14 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         root.addView(header, new FrameLayout.LayoutParams(-1, u(HEADER), Gravity.TOP));
 
         setContentView(root);
-        // The first shelf takes the focus when it arrives; without one the tabs do.
-        tabs.setReady(false);
-        pageUi.postDelayed(this::readyTabs, 700);
+        // Both tabs and the local actions are available before any filesystem or network work.
+        tabs.focusSelected();
         if (animateFocus) entranceUntil = android.os.SystemClock.uptimeMillis() + 1200;
+        GalleryShelf local = new GalleryShelf("custom", copy("自定义壁纸", "Custom wallpapers"),
+                customActions());
+        shelfModels.add(local);
+        shelfAdapter.notifyItemInserted(0);
+        render(lastGroups);
         load();
     }
 
@@ -261,21 +268,17 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
 
     // ---- Tabs -------------------------------------------------------------------------------------------------
 
-    private void readyTabs() {
-        tabs.setReady(true);
-        // An empty list can hold the focus itself, with nothing on screen to show for it.
-        View focus = getCurrentFocus();
-        if (focus == null || focus == shelvesGrid) tabs.focusSelected();
-    }
-
     private void openTab(int index) {
         if (index == tab) return;
         tab = index;
+        lights.begin();
         boolean saver = index == TAB_SCREENSAVER;
         if (saver && screensaverPage == null) {
             screensaverPage = new ScreensaverPage(this, new ScreensaverPage.Host() {
                 @Override public void focusTabs() { tabs.focusSelected(); }
-                @Override public void light(Bitmap glow) { if (tab == TAB_SCREENSAVER) backdrop.show(glow); }
+                @Override public void light(AmbientBackdropView.Scene scene) {
+                    if (tab == TAB_SCREENSAVER) backdrop.showScene(scene);
+                }
                 @Override public void post(Runnable action) { postPage(action); }
             }, this::runOnWorker, fontRegular, fontMedium, animateFocus);
             pages.addView(screensaverPage, new FrameLayout.LayoutParams(-1, -1));
@@ -283,7 +286,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         statusPill.setAlpha(saver ? 0f : 1f);
         swap(saver ? shelvesGrid : screensaverPage, saver ? screensaverPage : shelvesGrid, saver ? 1 : -1);
         screensaverPage.setActive(saver);
-        if (!saver) backdrop.show(wallpaperLight);
+        if (!saver) backdrop.showScene(wallpaperLight);
         placeHeader();
     }
 
@@ -322,21 +325,34 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         if (!pageClosed) try { worker.execute(job); } catch (java.util.concurrent.RejectedExecutionException closing) { }
     }
 
-    /** The focused poster lights the page once focus rests on it. */
+    /** Only the poster that still holds focus can replace the current scene. */
     private void lightFrom(ImageView poster) {
+        lights.begin();
         lightSource = poster;
         pageUi.removeCallbacks(lightPage);
-        pageUi.postDelayed(lightPage, LIGHT_DELAY_MS);
+        if (poster != null) pageUi.postDelayed(lightPage, LIGHT_DELAY_MS);
     }
 
     private void lightFromPoster() {
         ImageView poster = lightSource;
-        if (poster == null || !(poster.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)) return;
-        Bitmap glow = AmbientBackdropView.glowOf(
-                ((android.graphics.drawable.BitmapDrawable) poster.getDrawable()).getBitmap());
-        if (glow == null) return;
-        wallpaperLight = glow;
-        if (tab == TAB_WALLPAPER) backdrop.show(glow);
+        if (tab != TAB_WALLPAPER || poster == null
+                || !(poster.getDrawable() instanceof android.graphics.drawable.BitmapDrawable)) return;
+        Bitmap bitmap = ((android.graphics.drawable.BitmapDrawable) poster.getDrawable()).getBitmap();
+        int request = lights.begin();
+        backdropWorker.execute(() -> {
+            if (!lights.current(request)) return;
+            AmbientBackdropView.Scene scene = AmbientBackdropView.sceneFrom(bitmap);
+            if (scene != null) postPage(() -> {
+                if (!lights.current(request) || tab != TAB_WALLPAPER || poster != lightSource) return;
+                wallpaperLight = scene;
+                backdrop.showScene(scene);
+            });
+        });
+    }
+
+    @Override public void onUserInteraction() {
+        super.onUserInteraction();
+        touched = true;
     }
 
     /** The lower of the two action tiles has focus: Up belongs to the one above it. */
@@ -409,8 +425,6 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
     }
 
     private void renderOfflineFallback() {
-        playableByCategory.clear();
-        allPlayable.clear();
         try {
             JSONArray fallback = new JSONArray();
             JSONObject def = new JSONObject()
@@ -428,21 +442,30 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
     }
 
     private void render(JSONArray rawGroups) {
-        Map<String, GalleryShelf> previous = new HashMap<>();
-        for (GalleryShelf shelf : shelfModels) previous.put(shelf.id, shelf);
-        boolean restoreFocus = !previous.isEmpty() && shelvesGrid.hasFocus();
-        int priorPosition = shelvesGrid.getSelectedPosition();
-        String priorShelfId = priorPosition >= 0 && priorPosition < shelfModels.size()
-                ? shelfModels.get(priorPosition).id : null;
-        if (rawGroups.length() > 1) updateCatalogStatus(null, false);
         lastGroups = rawGroups;
-        downloadedState.clear();
-        if (animateFocus && shelfModels.isEmpty())
-            entranceUntil = Math.max(entranceUntil, android.os.SystemClock.uptimeMillis() + 900);
-        shelfModels.clear();
-        playableByCategory.clear();
-        allPlayable.clear();
+        int request = catalogLoads.begin();
+        catalogModels.execute(() -> {
+            if (!catalogLoads.current(request)) return;
+            try {
+                CatalogModel model = buildCatalog(rawGroups);
+                postPage(() -> {
+                    if (catalogLoads.current(request)) submitCatalog(model, rawGroups.length() > 0);
+                });
+            } catch (RuntimeException | OutOfMemoryError unavailable) {
+                android.util.Log.w("GenTV.Wallpaper", "Cannot prepare the wallpaper catalogue", unavailable);
+            }
+        });
+    }
 
+    private static final class CatalogModel {
+        final Map<String, List<JSONObject>> categories = new HashMap<>();
+        final List<JSONObject> playable = new ArrayList<>();
+        final List<GalleryShelf> shelves = new ArrayList<>();
+        final Map<String, Boolean> downloaded = new HashMap<>();
+    }
+
+    private CatalogModel buildCatalog(JSONArray rawGroups) {
+        CatalogModel model = new CatalogModel();
         // Index playable items per category first so Shuffle cards know available counts.
         Map<String, JSONObject> byId = new HashMap<>();
         for (int i = 0; i < rawGroups.length(); i++) {
@@ -459,67 +482,95 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                 String kind = item.optString("kind");
                 if ("video".equals(kind) || "image".equals(kind)) {
                     list.add(item);
-                    allPlayable.add(item);
+                    model.playable.add(item);
                 }
             }
-            playableByCategory.put(id, list);
+            model.categories.put(id, list);
         }
 
-        // Shuffle keeps playing its scope as the catalogue changes.
+        // The local files and download states are read here, off the UI thread.
+        for (JSONObject item : model.playable) {
+            String id = item.optString("id"), path = item.optString("path");
+            model.downloaded.put(downloadKey(id, path), WallpaperDownloads.local(this, id, path) != null);
+        }
         String shuffling = WallpaperShuffle.scope(this);
-        if (!shuffling.isEmpty()) WallpaperShuffle.updatePool(this, shuffling, candidatesForScope(shuffling));
-
-        // Render categories in strict order: 萌宠, 自然, 唯美, 图片, 随机, 自定义壁纸.
+        String selected = BundledWallpapers.selected(this);
+        String active = resolveActiveCatalogId();
         String[] order = {"pets", "nature", "dreamy", "images", "shuffle", "custom"};
         for (String catId : order) {
             JSONObject group = byId.get(catId);
-            if ("shuffle".equals(catId)) {
-                group = buildShuffleGroup();
-            } else if ("custom".equals(catId)) {
-                group = buildCustomGroup();
-            } else if (group == null) {
-                continue;
-            }
-            String shelfTitle = "shuffle".equals(catId)
-                    ? copy("随机", "Shuffle")
-                    : "custom".equals(catId) ? copy("自定义壁纸", "Custom wallpapers")
-                    : title(group);
-            JSONArray items = visibleItems(group.optJSONArray("items"));
-            if (items.length() == 0) continue;
-            GalleryShelf model = new GalleryShelf(catId, shelfTitle, items);
-            GalleryShelf old = previous.get(catId);
-            if (old != null) {
-                model.selected = Math.min(old.selected, items.length() - 1);
-                JSONObject selected = old.items.optJSONObject(old.selected);
-                if (selected != null) for (int i = 0; i < items.length(); i++) {
-                    JSONObject candidate = items.optJSONObject(i);
-                    if (candidate != null && selected.optString("id").equals(candidate.optString("id"))) {
-                        model.selected = i;
-                        break;
-                    }
+            if ("shuffle".equals(catId)) group = buildShuffleGroup();
+            else if ("custom".equals(catId)) group = buildCustomGroup();
+            if (group == null) continue;
+            String shelfTitle = "shuffle".equals(catId) ? copy("随机", "Shuffle")
+                    : "custom".equals(catId) ? copy("自定义壁纸", "Custom wallpapers") : title(group);
+            JSONArray items = visibleItems(group.optJSONArray("items"), model);
+            if (items.length() > 0) {
+                GalleryShelf shelf = new GalleryShelf(catId, shelfTitle, items);
+                for (Poster poster : shelf.items) {
+                    preparePoster(poster, model, active, shuffling, selected);
                 }
+                model.shelves.add(shelf);
             }
-            shelfModels.add(model);
         }
-        int nextPosition = 0;
-        if (priorShelfId != null) {
-            nextPosition = Math.min(priorPosition, Math.max(0, shelfModels.size() - 1));
-            for (int i = 0; i < shelfModels.size(); i++)
-                if (priorShelfId.equals(shelfModels.get(i).id)) { nextPosition = i; break; }
-        }
-        final int focusPosition = nextPosition;
-        shelfAdapter.notifyDataSetChanged();
-        shelvesGrid.post(() -> {
-            if (isDestroyed()) return;
-            shelvesGrid.setSelectedPosition(focusPosition);
-            // Not while the user is on the tabs or the screensaver page.
-            if (tab == TAB_WALLPAPER && (restoreFocus || !touched)) shelvesGrid.requestFocus();
-            readyTabs();
-        });
+        return model;
     }
 
-    /** Real wallpapers only: no "coming soon" placeholders, and no Shuffle choice whose scope has nothing yet. */
-    private JSONArray visibleItems(JSONArray items) {
+    private void preparePoster(Poster poster, CatalogModel model, String active, String shuffling, String selected) {
+        if (KIND_ACTIONS.equals(poster.kind)) return;
+        if (poster.user()) {
+            poster.active = poster.id.equals(selected);
+            poster.file = KIND_USER_VIDEO.equals(poster.kind)
+                    ? UserWallpaper.videoPreview(this, poster.id) : UserWallpaper.image(this, poster.id);
+            poster.artworkKey = "user:" + poster.id + ':' + poster.file.lastModified() + ':' + poster.file.length();
+        } else if ("shuffle".equals(poster.kind)) {
+            String scope = poster.item.optString("scope", "all");
+            poster.active = scope.equals(shuffling);
+            List<JSONObject> items = scopeItems(model, scope);
+            poster.total = items.size();
+            for (JSONObject item : items) if (Boolean.TRUE.equals(model.downloaded.get(
+                    downloadKey(item.optString("id"), item.optString("path"))))) poster.ready++;
+        } else {
+            poster.active = shuffling.isEmpty() && poster.id.equals(active);
+            poster.downloaded = Boolean.TRUE.equals(model.downloaded.get(
+                    downloadKey(poster.id, poster.item.optString("path"))));
+        }
+    }
+
+    private static String downloadKey(String id, String path) { return id + '\n' + path; }
+
+    private void submitCatalog(CatalogModel model, boolean hasCatalog) {
+        List<GalleryShelf> previous = new ArrayList<>(shelfModels);
+        int prior = shelvesGrid.getSelectedPosition();
+        String key = prior >= 0 && prior < previous.size() ? previous.get(prior).id : null;
+        boolean firstCatalog = hasCatalog && !catalogArrived;
+        if (hasCatalog) catalogArrived = true;
+        playableByCategory.clear();
+        playableByCategory.putAll(model.categories);
+        allPlayable.clear();
+        allPlayable.addAll(model.playable);
+
+        String shuffling = WallpaperShuffle.scope(this);
+        if (hasCatalog && !shuffling.isEmpty()) WallpaperShuffle.updatePool(this, shuffling, candidatesForScope(shuffling));
+        androidx.recyclerview.widget.DiffUtil.DiffResult diff = CatalogListDiff.between(previous, model.shelves,
+                shelf -> shelf.id, GalleryShelf::sameContent);
+        shelfModels.clear();
+        shelfModels.addAll(model.shelves);
+        diff.dispatchUpdatesTo(shelfAdapter);
+        if (firstCatalog && !touched && tab == TAB_WALLPAPER) {
+            shelvesGrid.post(() -> {
+                if (pageClosed || touched || tab != TAB_WALLPAPER) return;
+                shelvesGrid.setSelectedPosition(0);
+                shelvesGrid.requestFocus();
+            });
+        } else if (key != null) {
+            int next = CatalogListDiff.position(shelfModels, shelf -> shelf.id, key, prior);
+            if (next != shelvesGrid.getSelectedPosition()) shelvesGrid.setSelectedPosition(next);
+        }
+    }
+
+    /** Real wallpapers only: no placeholders and no Shuffle scope without candidates. */
+    private static JSONArray visibleItems(JSONArray items, CatalogModel model) {
         JSONArray visible = new JSONArray();
         if (items == null) return visible;
         for (int i = 0; i < items.length(); i++) {
@@ -527,10 +578,16 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
             if (item == null) continue;
             String kind = item.optString("kind");
             if ("placeholder".equals(kind)) continue;
-            if ("shuffle".equals(kind) && candidatesForScope(item.optString("scope", "all")).isEmpty()) continue;
+            if ("shuffle".equals(kind) && scopeItems(model, item.optString("scope", "all")).isEmpty()) continue;
             visible.put(item);
         }
         return visible;
+    }
+
+    private static List<JSONObject> scopeItems(CatalogModel model, String scope) {
+        if ("all".equals(scope)) return model.playable;
+        List<JSONObject> items = model.categories.get(scope);
+        return items == null ? java.util.Collections.emptyList() : items;
     }
 
     /** Ensures the 5 requested shuffle options always appear cleanly under the "随机" shelf. */
@@ -565,10 +622,16 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
      * The custom wallpaper row: LAN transfer and add-from-file first, then what the user added, newest first.
      * Wallpapers downloaded from the online gallery are on the TV the same way but stay in their own rows.
      */
+    private JSONArray customActions() {
+        JSONArray items = new JSONArray();
+        try { items.put(new JSONObject().put("id", "custom-actions").put("kind", KIND_ACTIONS)); }
+        catch (org.json.JSONException impossible) { throw new AssertionError(impossible); }
+        return items;
+    }
+
     private JSONObject buildCustomGroup() {
         try {
-            JSONArray items = new JSONArray();
-            items.put(new JSONObject().put("id", "custom-actions").put("kind", KIND_ACTIONS));
+            JSONArray items = customActions();
             Set<String> online = WallpaperDownloads.onlineIds(this);
             for (String id : UserWallpaper.ids(this)) {
                 if (online.contains(id)) continue;
@@ -583,20 +646,48 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         }
     }
 
+    private static final class Poster {
+        final JSONObject item;
+        final String id, kind, content;
+        String artworkKey;
+        File file;
+        boolean active, downloaded;
+        int ready, total;
+
+        Poster(JSONObject item) {
+            this.item = item;
+            id = item.optString("id");
+            kind = item.optString("kind");
+            content = item.toString();
+        }
+
+        boolean user() { return KIND_USER_IMAGE.equals(kind) || KIND_USER_VIDEO.equals(kind); }
+
+        boolean sameContent(Poster other) {
+            return content.equals(other.content) && active == other.active && downloaded == other.downloaded
+                    && ready == other.ready && total == other.total
+                    && java.util.Objects.equals(artworkKey, other.artworkKey);
+        }
+    }
+
     private static final class GalleryShelf {
-        final String id;
-        final String title;
-        final JSONArray items;
-        int selected;
-        /** The built row, kept while this model lives so scrolling back to it does not build it again. */
-        View view;
-        GalleryShelf(String id, String title, JSONArray items) {
-            this.id = id; this.title = title; this.items = items;
+        final String id, title;
+        final List<Poster> items = new ArrayList<>();
+        GalleryShelf(String id, String title, JSONArray raw) {
+            this.id = id;
+            this.title = title;
+            for (int i = 0; i < raw.length(); i++) items.add(new Poster(raw.optJSONObject(i)));
+        }
+
+        boolean sameContent(GalleryShelf other) {
+            if (!title.equals(other.title) || items.size() != other.items.size()) return false;
+            for (int i = 0; i < items.size(); i++) if (!items.get(i).sameContent(other.items.get(i))) return false;
+            return true;
         }
     }
 
     private static final class RowHolder extends RecyclerView.ViewHolder {
-        GalleryShelf boundShelf;
+        ShelfBinding binding;
         RowHolder(FrameLayout view) { super(view); }
     }
 
@@ -610,12 +701,6 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
 
     private final class ShelfAdapter extends RecyclerView.Adapter<RowHolder> {
         @Override public int getItemCount() { return shelfModels.size(); }
-        @Override public void onDetachedFromRecyclerView(RecyclerView recycler) {
-            for (GalleryShelf shelf : shelfModels) {
-                if (shelf.view != null) PageImages.release(shelf.view);
-                shelf.view = null;
-            }
-        }
         @Override public RowHolder onCreateViewHolder(ViewGroup parent, int type) {
             FrameLayout holder = new FrameLayout(WallpaperGalleryActivity.this);
             holder.setClipChildren(false);
@@ -624,29 +709,23 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
             return new RowHolder(holder);
         }
         @Override public void onBindViewHolder(RowHolder holder, int position) {
-            releaseShelf(holder);
             FrameLayout frame = (FrameLayout) holder.itemView;
-            frame.removeAllViews();
             GalleryShelf shelf = shelfModels.get(position);
-            holder.boundShelf = shelf;
-            if (shelf.view == null) shelf.view = buildShelf(shelf);
-            View content = shelf.view;
-            if (content.getParent() instanceof ViewGroup) ((ViewGroup) content.getParent()).removeView(content);
-            frame.addView(content, new FrameLayout.LayoutParams(-1, -2));
-            enter(frame, position + 1, shelf.id);
-        }
-
-        private void releaseShelf(RowHolder holder) {
-            GalleryShelf shelf = holder.boundShelf;
-            if (shelf != null && shelf.view != null && shelf.view.getParent() == holder.itemView) {
-                PageImages.release(shelf.view);
-                shelf.view = null;
+            if (holder.binding == null || !shelf.id.equals(holder.binding.id)) {
+                onViewRecycled(holder);
+                holder.binding = buildShelf(shelf);
+                frame.addView(holder.binding.section, new FrameLayout.LayoutParams(-1, -2));
+                enter(frame, position + 1, shelf.id);
+            } else {
+                holder.binding.submit(shelf);
             }
-            holder.boundShelf = null;
         }
 
         @Override public void onViewRecycled(RowHolder holder) {
-            releaseShelf(holder);
+            if (holder.binding == null) return;
+            holder.binding.row.setAdapter(null);
+            PageImages.release(holder.binding.section);
+            holder.binding = null;
             ((FrameLayout) holder.itemView).removeAllViews();
         }
     }
@@ -670,65 +749,108 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                 .start();
     }
 
-    private final class PosterAdapter extends RecyclerView.Adapter<RowHolder> {
-        private final GalleryShelf shelf;
-        private final TextView countPill;
-        private final HorizontalGridView grid;
-        /** Built cards by position: moving along a row rebinds views, and a card is a dozen views to build. */
-        private final android.util.LruCache<Integer, View> built = new android.util.LruCache<>(8);
-        PosterAdapter(GalleryShelf shelf, TextView countPill, HorizontalGridView grid) {
-            this.shelf = shelf; this.countPill = countPill; this.grid = grid;
-        }
-        @Override public void onDetachedFromRecyclerView(RecyclerView recycler) {
-            for (View card : built.snapshot().values()) PageImages.release(card);
-            built.evictAll();
-        }
-        @Override public int getItemCount() { return shelf.items.length(); }
-        @Override public int getItemViewType(int position) {
-            JSONObject item = shelf.items.optJSONObject(position);
-            return item != null && KIND_ACTIONS.equals(item.optString("kind")) ? 1 : 0;
-        }
-        @Override public RowHolder onCreateViewHolder(ViewGroup parent, int type) {
-            FrameLayout frame = new FrameLayout(WallpaperGalleryActivity.this);
-            frame.setClipChildren(false);
-            frame.setClipToPadding(false);
-            frame.setLayoutParams(gridParams(parent, type == 1 ? actionColumnWidth() : cardW));
-            return new RowHolder(frame);
-        }
-        @Override public void onBindViewHolder(RowHolder holder, int position) {
-            FrameLayout frame = (FrameLayout) holder.itemView;
-            frame.removeAllViews();
-            JSONObject item = shelf.items.optJSONObject(position);
-            if (item == null) return;
-            View content = built.get(position);
-            if (content == null) {
-                int offset = leadingActions(shelf.items);
-                content = getItemViewType(position) == 1 ? buildActionColumn()
-                        : buildCard(shelf.id, item, position - offset, getItemCount() - offset, countPill, grid);
-                built.put(position, content);
-            }
-            if (content.getParent() instanceof ViewGroup) ((ViewGroup) content.getParent()).removeView(content);
-            frame.addView(content, new FrameLayout.LayoutParams(-1, -2));
+    private final Map<String, String> rowSelections = new HashMap<>();
+
+    private final class PosterAdapter extends RecyclerView.Adapter<RecyclerView.ViewHolder> {
+        private final ShelfBinding shelf;
+        private List<Poster> items;
+
+        PosterAdapter(ShelfBinding shelf, List<Poster> items) {
+            this.shelf = shelf;
+            this.items = items;
         }
 
-        @Override public void onViewRecycled(RowHolder holder) {
-            FrameLayout frame = (FrameLayout) holder.itemView;
-            View content = frame.getChildAt(0);
-            for (Map.Entry<Integer, View> entry : built.snapshot().entrySet()) {
-                if (entry.getValue() == content) { built.remove(entry.getKey()); break; }
-            }
-            PageImages.release(frame);
-            frame.removeAllViews();
+        void submit(List<Poster> next) {
+            List<Poster> previous = items;
+            int prior = shelf.row.getSelectedPosition();
+            String key = rowSelections.get(shelf.id);
+            items = next;
+            CatalogListDiff.between(previous, next, poster -> poster.id, Poster::sameContent).dispatchUpdatesTo(this);
+            int position = CatalogListDiff.position(next, poster -> poster.id, key, prior);
+            if (key != null && position != shelf.row.getSelectedPosition()) shelf.row.setSelectedPosition(position);
+            shelf.updateCount();
+        }
+
+        @Override public int getItemCount() { return items.size(); }
+
+        @Override public int getItemViewType(int position) {
+            return KIND_ACTIONS.equals(items.get(position).kind) ? 1 : 0;
+        }
+
+        @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
+            if (type == 0) return buildCard(parent);
+            FrameLayout frame = posterFrame(parent, actionColumnWidth());
+            frame.addView(buildActionColumn(), new FrameLayout.LayoutParams(-1, -2));
+            return new RecyclerView.ViewHolder(frame) { };
+        }
+
+        @Override public void onBindViewHolder(RecyclerView.ViewHolder holder, int position) {
+            if (holder instanceof PosterHolder) ((PosterHolder) holder).bind(shelf, items.get(position));
+        }
+
+        @Override public void onViewRecycled(RecyclerView.ViewHolder holder) {
+            if (holder instanceof PosterHolder) ((PosterHolder) holder).reset();
         }
     }
 
-    private View buildShelf(GalleryShelf model) {
-        String catId = model.id;
-        String headingText = model.title;
-        JSONArray items = model.items;
-        int total = items.length() - leadingActions(items);
-        boolean overflows = items.length() > 3;
+    private final class ShelfBinding {
+        final String id;
+        final LinearLayout section;
+        final TextView heading, count, chevron;
+        final View leftFade, rightFade;
+        final HorizontalGridView row;
+        final PosterAdapter adapter;
 
+        ShelfBinding(GalleryShelf model, LinearLayout section, TextView heading, TextView count, TextView chevron,
+                     View leftFade, View rightFade, HorizontalGridView row) {
+            id = model.id;
+            this.section = section;
+            this.heading = heading;
+            this.count = count;
+            this.chevron = chevron;
+            this.leftFade = leftFade;
+            this.rightFade = rightFade;
+            this.row = row;
+            adapter = new PosterAdapter(this, model.items);
+        }
+
+        void submit(GalleryShelf model) {
+            if (!TextUtils.equals(heading.getText(), model.title)) heading.setText(model.title);
+            updateHeader(model.items);
+            adapter.submit(model.items);
+        }
+
+        void updateHeader(List<Poster> posters) {
+            int total = posters.size() - leadingActions(posters);
+            count.setVisibility(total == 0 ? View.GONE : View.VISIBLE);
+            chevron.setVisibility(posters.size() > 3 ? View.VISIBLE : View.GONE);
+            int width = Math.round(count.getPaint().measureText(total + " / " + total)) + dp(18) + dp(2);
+            ViewGroup.LayoutParams params = count.getLayoutParams();
+            if (params.width != width) {
+                params.width = width;
+                count.setLayoutParams(params);
+            }
+        }
+
+        void updateCount() {
+            List<Poster> items = adapter.items;
+            int total = items.size() - leadingActions(items);
+            int position = row.getSelectedPosition() - leadingActions(items);
+            boolean focused = row.hasFocus() && position >= 0 && position < total;
+            String value = focused ? (position + 1) + " / " + total : String.valueOf(total);
+            if (!TextUtils.equals(count.getText(), value)) count.setText(value);
+            count.setTextColor(focused ? 0xF0FFFFFF : 0xB8DCE6F2);
+            count.setSelected(focused);
+        }
+
+        void updateFades() {
+            rightFade.setAlpha(row.canScrollHorizontally(1) ? 1f : 0f);
+            leftFade.setAlpha(row.canScrollHorizontally(-1) ? 1f : 0f);
+            chevron.setAlpha(row.canScrollHorizontally(1) ? 1f : 0.25f);
+        }
+    }
+
+    private ShelfBinding buildShelf(GalleryShelf model) {
         LinearLayout section = new LinearLayout(this);
         section.setOrientation(LinearLayout.VERTICAL);
         section.setClipChildren(false);
@@ -741,7 +863,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         header.setPadding(padH, 0, padH, dp(4));
 
         TextView heading = new TextView(this);
-        heading.setText(headingText);
+        heading.setText(model.title);
         heading.setTextColor(INK_LIGHT);
         heading.setTextSize(19f);
         heading.setTypeface(fontMedium);
@@ -749,8 +871,6 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         header.addView(heading);
 
         TextView countPill = new TextView(this);
-        countPill.setText(String.valueOf(total));
-        if (total == 0) countPill.setVisibility(View.GONE);
         countPill.setTextColor(0xB8DCE6F2);
         countPill.setTextSize(12f);
         countPill.setTypeface(fontMedium);
@@ -758,11 +878,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         countPill.setGravity(Gravity.CENTER);
         countPill.setSingleLine(true);
         countPill.setBackground(countPillSurface());
-        // As wide as its longest text ("12 / 12"): changing it on focus then only redraws, never relayouts the page.
-        String widest = total + " / " + total;
-        int pillWidth = Math.round(countPill.getPaint().measureText(widest)) + dp(18) + dp(2);
-        LinearLayout.LayoutParams countLp = new LinearLayout.LayoutParams(
-                pillWidth, ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams countLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT);
         countLp.setMarginStart(dp(10));
         header.addView(countPill, countLp);
 
@@ -773,7 +889,6 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         chevron.setTextColor(0x66FFFFFF);
         chevron.setTextSize(22f);
         chevron.setTypeface(fontLight);
-        chevron.setVisibility(overflows ? View.VISIBLE : View.GONE);
         header.addView(chevron);
 
         section.addView(header, new LinearLayout.LayoutParams(
@@ -799,14 +914,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         row.setItemAnimator(null);
         row.setHasFixedSize(true);
         row.setItemViewCacheSize(2);
-        row.setAdapter(new PosterAdapter(model, countPill, row));
-        row.setSelectedPosition(model.selected);
-        row.addOnChildViewHolderSelectedListener(new OnChildViewHolderSelectedListener() {
-            @Override public void onChildViewHolderSelected(RecyclerView parent,
-                    RecyclerView.ViewHolder child, int position, int subposition) {
-                if (position >= 0) model.selected = position;
-            }
-        });
+        row.setRecycledViewPool(posters);
         shelfFrame.addView(row, new FrameLayout.LayoutParams(-1, cardH + dp(54)));
 
         // Soft dark obsidian edge-fade vignettes so the peeking 4th card melts cleanly into the screen edge.
@@ -816,7 +924,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         rightFade.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         rightFade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                 new int[]{0x0007090F, 0xB807090F, 0xF507090F}));
-        rightFade.setAlpha(overflows ? 1f : 0f);
+        rightFade.setAlpha(model.items.size() > 3 ? 1f : 0f);
         shelfFrame.addView(rightFade, new FrameLayout.LayoutParams(
                 Math.round(screenW * 0.115f), ViewGroup.LayoutParams.MATCH_PARENT, Gravity.END));
 
@@ -830,37 +938,36 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         shelfFrame.addView(leftFade, new FrameLayout.LayoutParams(
                 padH, ViewGroup.LayoutParams.MATCH_PARENT, Gravity.START));
 
-        Runnable updateFades = () -> {
-            rightFade.setAlpha(row.canScrollHorizontally(1) ? 1f : 0f);
-            leftFade.setAlpha(row.canScrollHorizontally(-1) ? 1f : 0f);
-            if (overflows) chevron.setAlpha(row.canScrollHorizontally(1) ? 1f : 0.25f);
-        };
-        row.addOnScrollListener(new RecyclerView.OnScrollListener() {
-            @Override public void onScrolled(RecyclerView view, int dx, int dy) { updateFades.run(); }
+        ShelfBinding binding = new ShelfBinding(model, section, heading, countPill, chevron, leftFade, rightFade, row);
+        row.setAdapter(binding.adapter);
+        row.setSelectedPosition(CatalogListDiff.position(model.items, poster -> poster.id, rowSelections.get(model.id), 0));
+        row.addOnChildViewHolderSelectedListener(new OnChildViewHolderSelectedListener() {
+            @Override public void onChildViewHolderSelected(RecyclerView parent,
+                    RecyclerView.ViewHolder child, int position, int subposition) {
+                if (position >= 0 && position < binding.adapter.items.size())
+                    rowSelections.put(binding.id, binding.adapter.items.get(position).id);
+                binding.updateCount();
+            }
         });
-        row.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> updateFades.run());
-
+        row.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            @Override public void onScrolled(RecyclerView view, int dx, int dy) { binding.updateFades(); }
+        });
+        row.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> binding.updateFades());
+        binding.updateHeader(model.items);
+        binding.updateCount();
         section.addView(shelfFrame, new LinearLayout.LayoutParams(-1, -2));
-        return section;
+        return binding;
     }
 
-    private View buildCard(String catId, JSONObject item, int index, int total,
-                           TextView countPill, HorizontalGridView row) {
-        String id = item.optString("id");
-        String kind = item.optString("kind");
-        String name = title(item);
-        boolean isUser = KIND_USER_IMAGE.equals(kind) || KIND_USER_VIDEO.equals(kind);
-        boolean isVideo = "video".equals(kind) || KIND_USER_VIDEO.equals(kind);
-        boolean isShuffle = "shuffle".equals(kind);
-        boolean isDefault = "default".equals(id);
-        boolean isCatalog = !isUser && !isShuffle && !isDefault;
-        // While Shuffle plays, its card carries "In use" instead of whichever wallpaper it is on.
-        String shuffling = WallpaperShuffle.scope(this);
-        boolean isActive = isUser ? id.equals(BundledWallpapers.selected(this))
-                : isShuffle ? item.optString("scope", "all").equals(shuffling)
-                : shuffling.isEmpty() && !activeCatalogId.isEmpty() && activeCatalogId.equals(id);
-        boolean downloaded = isCatalog && downloaded(id, item.optString("path"));
+    private FrameLayout posterFrame(ViewGroup parent, int width) {
+        FrameLayout frame = new FrameLayout(this);
+        frame.setClipChildren(false);
+        frame.setClipToPadding(false);
+        frame.setLayoutParams(gridParams(parent, width));
+        return frame;
+    }
 
+    private PosterHolder buildCard(ViewGroup parent) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -869,7 +976,6 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         card.setFocusable(true);
         card.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(card);
-
 
         // Poster frame with rounded outline clipping and crisp focus halo overlay.
         FrameLayout posterWrap = new FrameLayout(this);
@@ -883,114 +989,86 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         posterWrap.addView(cover, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        if (isUser) cover.addView(customGlyph(kind));
+        ImageView userGlyph = new ImageView(this);
+        cover.addView(customGlyph(userGlyph));
 
         ImageView image = new ImageView(this);
         image.setScaleType(ImageView.ScaleType.CENTER_CROP);
         cover.addView(image, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
-        if (isDefault) {
-            loadBundledCover(R.raw.wallpaper_default_preview, image);
-        } else if (isShuffle) {
-            // Covers are rendered ahead of time (tools/make_shuffle_covers.py) and ship with the app.
-            loadBundledCover(shuffleCover(item.optString("scope", "all")), image);
-        }
-
         // An online wallpaper not on the TV yet sits under a light charcoal veil; a downloaded one shows clear.
-        if (isCatalog && !downloaded) {
-            View veil = new View(this);
-            veil.setBackgroundColor(0x5214181F);
-            cover.addView(veil, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        }
+        View veil = new View(this);
+        veil.setBackgroundColor(0x5214181F);
+        cover.addView(veil, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // Subtle dark gradient at bottom of real photos/videos for badge legibility.
-        if (!isShuffle) {
-            View bottomScrim = new View(this);
-            bottomScrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                    new int[]{0x00000000, 0x55060910}));
-            cover.addView(bottomScrim, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, dp(48), Gravity.BOTTOM));
-        }
+        View bottomScrim = new View(this);
+        bottomScrim.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                new int[]{0x00000000, 0x55060910}));
+        cover.addView(bottomScrim, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48), Gravity.BOTTOM));
 
         // Bottom-left frosted badge: "▶ 动态" on video cards.
-        if (isVideo) {
-            TextView badge = new TextView(this);
-            badge.setText(copy("▶  动态", "▶  Motion"));
-            badge.setTextColor(0xF5FFFFFF);
-            badge.setTextSize(11f);
-            badge.setTypeface(fontMedium);
-            badge.setPadding(dp(10), dp(4), dp(10), dp(4));
-            badge.setBackground(roundRect(0x9E0B101A, 0x2AFFFFFF, 12));
-            FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.BOTTOM | Gravity.START);
-            blp.setMargins(dp(10), 0, 0, dp(10));
-            cover.addView(badge, blp);
-
-        }
+        TextView badge = new TextView(this);
+        badge.setText(copy("▶  动态", "▶  Motion"));
+        badge.setTextColor(0xF5FFFFFF);
+        badge.setTextSize(11f);
+        badge.setTypeface(fontMedium);
+        badge.setPadding(dp(10), dp(4), dp(10), dp(4));
+        badge.setBackground(roundRect(0x9E0B101A, 0x2AFFFFFF, 12));
+        FrameLayout.LayoutParams blp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.START);
+        blp.setMargins(dp(10), 0, 0, dp(10));
+        cover.addView(badge, blp);
 
         // Bottom-right: a download mark only on online wallpapers that still have to be downloaded.
-        if (isCatalog) {
-            if (!downloaded) {
-                View state = new WallpaperCardMarks.DownloadState(this, false);
-                FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(dp(24), dp(24),
-                        Gravity.BOTTOM | Gravity.END);
-                slp.setMargins(0, 0, dp(10), dp(10));
-                cover.addView(state, slp);
-            }
-            card.setContentDescription(name + "，" + copy(downloaded ? "已下载" : "未下载",
-                    downloaded ? "downloaded" : "not downloaded"));
-        }
+        View state = new WallpaperCardMarks.DownloadState(this, false);
+        FrameLayout.LayoutParams slp = new FrameLayout.LayoutParams(dp(24), dp(24),
+                Gravity.BOTTOM | Gravity.END);
+        slp.setMargins(0, 0, dp(10), dp(10));
+        cover.addView(state, slp);
 
         // Shuffle: how much of its scope is on the TV already (those play at once, and offline).
-        if (isShuffle) {
-            List<JSONObject> scopePool = candidatesForScope(item.optString("scope", "all"));
-            int[] counts = {0, scopePool.size()};
-            for (JSONObject entry : scopePool) if (downloaded(entry.optString("id"), entry.optString("path"))) counts[0]++;
-            TextView ready = new TextView(this);
-            ready.setText(copy("已下载 " + counts[0] + " / 共 " + counts[1],
-                    counts[0] + " of " + counts[1] + " on TV"));
-            ready.setTextColor(0xF5FFFFFF);
-            ready.setTextSize(11f);
-            ready.setTypeface(fontMedium);
-            ready.setPadding(dp(10), dp(4), dp(10), dp(4));
-            ready.setBackground(roundRect(0x9E0B101A, 0x2AFFFFFF, 12));
-            FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.BOTTOM | Gravity.START);
-            rlp.setMargins(dp(10), 0, 0, dp(10));
-            cover.addView(ready, rlp);
-        }
+        TextView ready = new TextView(this);
+        ready.setTextColor(0xF5FFFFFF);
+        ready.setTextSize(11f);
+        ready.setTypeface(fontMedium);
+        ready.setPadding(dp(10), dp(4), dp(10), dp(4));
+        ready.setBackground(roundRect(0x9E0B101A, 0x2AFFFFFF, 12));
+        FrameLayout.LayoutParams rlp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.BOTTOM | Gravity.START);
+        rlp.setMargins(dp(10), 0, 0, dp(10));
+        cover.addView(ready, rlp);
 
         // Top-right frosted badge with emerald dot: "使用中" on active wallpaper.
-        if (isActive) {
-            LinearLayout activePill = new LinearLayout(this);
-            activePill.setOrientation(LinearLayout.HORIZONTAL);
-            activePill.setGravity(Gravity.CENTER_VERTICAL);
-            activePill.setPadding(dp(9), dp(4), dp(10), dp(4));
-            activePill.setBackground(roundRect(0xA60B101A, 0x2AFFFFFF, 12));
+        LinearLayout activePill = new LinearLayout(this);
+        activePill.setOrientation(LinearLayout.HORIZONTAL);
+        activePill.setGravity(Gravity.CENTER_VERTICAL);
+        activePill.setPadding(dp(9), dp(4), dp(10), dp(4));
+        activePill.setBackground(roundRect(0xA60B101A, 0x2AFFFFFF, 12));
 
-            View dot = new View(this);
-            dot.setBackground(circleShape(EMERALD));
-            LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(6), dp(6));
-            dlp.setMarginEnd(dp(6));
-            activePill.addView(dot, dlp);
+        View dot = new View(this);
+        dot.setBackground(circleShape(EMERALD));
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(dp(6), dp(6));
+        dlp.setMarginEnd(dp(6));
+        activePill.addView(dot, dlp);
 
-            TextView activeLabel = new TextView(this);
-            activeLabel.setText(copy("使用中", "Active"));
-            activeLabel.setTextColor(0xF5FFFFFF);
-            activeLabel.setTextSize(11f);
-            activeLabel.setTypeface(fontMedium);
-            activePill.addView(activeLabel);
+        TextView activeLabel = new TextView(this);
+        activeLabel.setText(copy("使用中", "Active"));
+        activeLabel.setTextColor(0xF5FFFFFF);
+        activeLabel.setTextSize(11f);
+        activeLabel.setTypeface(fontMedium);
+        activePill.addView(activeLabel);
 
-            FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.TOP | Gravity.END);
-            alp.setMargins(0, dp(10), dp(10), 0);
-            cover.addView(activePill, alp);
-        }
+        FrameLayout.LayoutParams alp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        alp.setMargins(0, dp(10), dp(10), 0);
+        cover.addView(activePill, alp);
 
         // Crisp border overlay (idle subtle hairline -> focused luminous pure white ring).
         View ring = new View(this);
@@ -1004,7 +1082,6 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
 
         // Floating borderless caption beneath poster.
         TextView caption = new TextView(this);
-        caption.setText(name);
         caption.setTextColor(0xB8DCE6F2);
         caption.setTextSize(14f);
         caption.setTypeface(fontRegular);
@@ -1016,46 +1093,114 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         capLp.topMargin = dp(9);
         card.addView(caption, capLp);
 
-        // Focus only swaps prepared drawables and colours: nothing here changes a size, so the page never
-        // relayouts while focus moves (a typeface swap or a wider count used to remeasure every row).
+        FrameLayout frame = posterFrame(parent, cardW);
+        frame.addView(card, new FrameLayout.LayoutParams(-1, -2));
+        PosterHolder holder = new PosterHolder(frame, card, image, userGlyph, veil, bottomScrim, state, badge,
+                ready, activePill, caption);
         card.setOnFocusChangeListener((v, focused) -> {
             ring.setBackground(focused ? ringFocused : ringIdle);
             caption.setTextColor(focused ? 0xFFFFFFFF : 0xB8DCE6F2);
             CompatApi.elevation(posterWrap, focused ? dpF(14) : 0f);
             springScale(card, focused ? 1.045f : 1f);
+            ShelfBinding shelf = holder.shelf;
             if (focused) {
                 lightFrom(image);
-                countPill.setText((index + 1) + " / " + total);
-                countPill.setTextColor(0xF0FFFFFF);
-                countPill.setSelected(true);
+                if (shelf != null) shelf.updateCount();
             } else {
-                // Defer reverting pill text until we know focus left this entire row.
-                row.post(() -> {
-                    if (!row.hasFocus()) {
-                        countPill.setText(String.valueOf(total));
-                        countPill.setTextColor(0xB8DCE6F2);
-                        countPill.setSelected(false);
-                    }
-                });
+                if (lightSource == image) lightFrom(null);
+                if (shelf != null) shelf.row.post(shelf::updateCount);
             }
         });
+        card.setOnClickListener(v -> {
+            Poster poster = holder.poster;
+            if (poster == null) return;
+            if (poster.user()) useUserWallpaper(poster.id);
+            else apply(poster.item, poster.kind, "default".equals(poster.id), cover);
+        });
+        card.setOnKeyListener((v, code, event) -> {
+            Poster poster = holder.poster;
+            if (poster == null || !poster.user() || code != android.view.KeyEvent.KEYCODE_MENU) return false;
+            if (event.getAction() == android.view.KeyEvent.ACTION_UP && !event.isCanceled())
+                showUserMenu(poster.id, title(poster.item), KIND_USER_VIDEO.equals(poster.kind));
+            return true;
+        });
+        return holder;
+    }
 
-        if (isUser) {
-            card.setOnClickListener(v -> useUserWallpaper(id));
-            // Menu: set as wallpaper or delete the file.
-            card.setOnKeyListener((v, code, event) -> {
-                if (code != android.view.KeyEvent.KEYCODE_MENU) return false;
-                if (event.getAction() == android.view.KeyEvent.ACTION_UP && !event.isCanceled())
-                    showUserMenu(id, name, isVideo);
-                return true;
-            });
+    private final class PosterHolder extends RecyclerView.ViewHolder {
+        final View card;
+        final ImageView image, glyph;
+        final View veil, scrim, state, badge, active;
+        final TextView ready, caption;
+        ShelfBinding shelf;
+        Poster poster;
+
+        PosterHolder(View frame, View card, ImageView image, ImageView glyph, View veil, View scrim,
+                     View state, View badge, TextView ready, View active, TextView caption) {
+            super(frame);
+            this.card = card;
+            this.image = image;
+            this.glyph = glyph;
+            this.veil = veil;
+            this.scrim = scrim;
+            this.state = state;
+            this.badge = badge;
+            this.ready = ready;
+            this.active = active;
+            this.caption = caption;
         }
-        else card.setOnClickListener(v -> apply(item, kind, isDefault, cover));
-        if (isUser) loadUserCover(id, image);
 
-        String preview = item.optString("preview");
-        if (!preview.isEmpty() && !isDefault && !isShuffle) loadPreview(preview, image);
-        return card;
+        void bind(ShelfBinding shelf, Poster next) {
+            this.shelf = shelf;
+            Poster previous = poster;
+            poster = next;
+            boolean shuffle = "shuffle".equals(next.kind), defaultImage = "default".equals(next.id);
+            boolean catalog = !next.user() && !shuffle && !defaultImage;
+            boolean video = "video".equals(next.kind) || KIND_USER_VIDEO.equals(next.kind);
+            String name = title(next.item);
+            caption.setText(name);
+            glyph.setVisibility(next.user() ? View.VISIBLE : View.GONE);
+            if (next.user()) glyph.setImageResource(video ? R.drawable.ic_wallpaper_video : R.drawable.ic_wallpaper_image);
+            veil.setVisibility(catalog && !next.downloaded ? View.VISIBLE : View.GONE);
+            state.setVisibility(veil.getVisibility());
+            scrim.setVisibility(shuffle ? View.GONE : View.VISIBLE);
+            badge.setVisibility(video ? View.VISIBLE : View.GONE);
+            ready.setVisibility(shuffle ? View.VISIBLE : View.GONE);
+            if (shuffle) ready.setText(copy("已下载 " + next.ready + " / 共 " + next.total,
+                    next.ready + " of " + next.total + " on TV"));
+            active.setVisibility(next.active ? View.VISIBLE : View.GONE);
+            card.setContentDescription(catalog ? name + "，" + copy(next.downloaded ? "已下载" : "未下载",
+                    next.downloaded ? "downloaded" : "not downloaded") : null);
+            String preview = next.item.optString("preview");
+            if (previous == null || !previous.id.equals(next.id) || !previous.kind.equals(next.kind)
+                    || !previous.item.optString("preview").equals(preview)
+                    || !java.util.Objects.equals(previous.artworkKey, next.artworkKey)) {
+                image.setImageDrawable(null);
+                image.setTag(new Object());
+                if (defaultImage) loadBundledCover(R.raw.wallpaper_default_preview, image);
+                else if (shuffle) loadBundledCover(shuffleCover(next.item.optString("scope", "all")), image);
+                else if (next.user()) loadUserCover(next, image);
+                else if (!preview.isEmpty()) loadPreview(preview, image);
+            }
+            if (itemView.hasFocus()) {
+                lightFrom(image);
+                shelf.updateCount();
+            }
+        }
+
+        void reset() {
+            if (lightSource == image) lightFrom(null);
+            image.setTag(null);
+            image.setImageDrawable(null);
+            poster = null;
+            shelf = null;
+        }
+    }
+
+    private void applyPoster(ImageView image, Object binding, Bitmap bitmap) {
+        if (image == null || image.getTag() != binding) return;
+        image.setImageBitmap(bitmap);
+        if (image == lightSource) lightFrom(image);
     }
 
     /**
@@ -1063,6 +1208,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
      * most once a day and replaced only when it changed, so opening the page again loads nothing.
      */
     private void loadPreview(String preview, ImageView image) {
+        Object binding = image.getTag();
         Bitmap ready = WallpaperPreviewCache.remembered(preview);
         if (ready != null) image.setImageBitmap(ready);
         Context app = getApplicationContext();
@@ -1078,7 +1224,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                 Bitmap saved = shown;
                 if (saved != null) ui.post(page -> {
                     ImageView target = view.get();
-                    if (target != null) target.setImageBitmap(saved);
+                    page.applyPoster(target, binding, saved);
                 });
             }
             if (shown != null && !WallpaperPreviewCache.stale(app, preview)) return;
@@ -1086,28 +1232,25 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                 Bitmap fresh = WallpaperPreviewCache.refresh(app, preview, assetUrl(preview), 640, requests);
                 if (fresh != null) ui.post(page -> {
                     ImageView target = view.get();
-                    if (target != null) target.setImageBitmap(fresh);
+                    page.applyPoster(target, binding, fresh);
                 });
             } catch (IOException ignored) { /* Keep the saved poster. */ }
         });
     }
 
     /** The dim glyph a user wallpaper shows until its picture loads (or when its still is blank). */
-    private View customGlyph(String kind) {
+    private View customGlyph(ImageView glyph) {
         FrameLayout holder = new FrameLayout(this);
         holder.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        ImageView glyph = new ImageView(this);
-        glyph.setImageResource(KIND_USER_VIDEO.equals(kind) ? R.drawable.ic_wallpaper_video : R.drawable.ic_wallpaper_image);
         glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
         glyph.setAlpha(0.32f);
         holder.addView(glyph, new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.CENTER));
         return holder;
     }
 
-    private static int leadingActions(JSONArray items) {
-        JSONObject first = items.optJSONObject(0);
-        return first != null && KIND_ACTIONS.equals(first.optString("kind")) ? 1 : 0;
+    private static int leadingActions(List<Poster> items) {
+        return !items.isEmpty() && KIND_ACTIONS.equals(items.get(0).kind) ? 1 : 0;
     }
 
     private static final int ACTION_GAP_DP = 12;
@@ -1222,6 +1365,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
      * JPEG decoder and full storage, decoding it while the row was laid out stopped the page responding.
      */
     private void loadBundledCover(int resource, ImageView image) {
+        Object binding = image.getTag();
         String key = "bundled:" + resource;
         Bitmap ready = WallpaperPreviewCache.remembered(key);
         if (ready != null) { image.setImageBitmap(ready); return; }
@@ -1238,11 +1382,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
             }
             if (bitmap == null) return;
             WallpaperPreviewCache.remember(key, bitmap, ticket);
-            postPage(() -> {
-                image.setImageBitmap(bitmap);
-                // Focus may have settled on this card before its picture came: light the page from it now.
-                if (image == lightSource) lightFrom(image);
-            });
+            postPage(() -> applyPoster(image, binding, bitmap));
         });
     }
 
@@ -1250,10 +1390,11 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
      * The user's picture, or the still saved with an added video. A still that is one flat colour (the blank
      * frame some TV decoders give) is left out so the card keeps its glyph instead of a green square.
      */
-    private void loadUserCover(String id, ImageView image) {
+    private void loadUserCover(Poster poster, ImageView image) {
+        Object binding = image.getTag();
         long ticket = WallpaperPreviewCache.ticket();
-        File file = UserWallpaper.isVideo(id) ? UserWallpaper.videoPreview(this, id) : UserWallpaper.image(this, id);
-        String key = "user:" + id + ':' + file.lastModified() + ':' + file.length();
+        File file = poster.file;
+        String key = poster.artworkKey;
         Bitmap ready = WallpaperPreviewCache.remembered(key);
         if (ready != null) { image.setImageBitmap(ready); return; }
         worker.execute(() -> {
@@ -1270,10 +1411,11 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                         && options.outHeight / (options.inSampleSize * 2) >= cardH) options.inSampleSize *= 2;
                 options.inPreferredConfig = Bitmap.Config.RGB_565;
                 bitmap = BitmapFactory.decodeFile(file.getPath(), options);
-                if (bitmap == null || WallpaperThumbnail.flat(bitmap)) return;
+                if (bitmap == null) return;
+                if (WallpaperThumbnail.flat(bitmap)) { bitmap.recycle(); return; }
                 WallpaperPreviewCache.remember(key, bitmap, ticket);
                 Bitmap shown = bitmap;
-                postPage(() -> { if (!isDestroyed()) image.setImageBitmap(shown); });
+                postPage(() -> applyPoster(image, binding, shown));
             } catch (RuntimeException | OutOfMemoryError ignored) {
                 // The card keeps its glyph.
             }
@@ -1778,17 +1920,6 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         return states;
     }
 
-    /** Whether an online wallpaper is on the TV, from this render's cache. */
-    private boolean downloaded(String id, String path) {
-        String key = id + '\n' + path;
-        Boolean known = downloadedState.get(key);
-        if (known == null) {
-            known = WallpaperDownloads.local(this, id, path) != null;
-            downloadedState.put(key, known);
-        }
-        return known;
-    }
-
     /** The smoked surface a card shows until its preview arrives. */
     private GradientDrawable cardSurface() {
         GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TL_BR,
@@ -1905,6 +2036,10 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         previewRequests.close();
         worker.shutdownNow();
         bundledCovers.shutdownNow();
+        catalogLoads.close();
+        lights.close();
+        catalogModels.close();
+        backdropWorker.close();
         pageUi.removeCallbacksAndMessages(null);
     }
 
@@ -1921,6 +2056,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         PageImages.release(findViewById(android.R.id.content));
         shelvesGrid.setAdapter(null);
         shelvesGrid.getRecycledViewPool().clear();
+        posters.clear();
         shelfModels.clear();
         ViewGroup root = findViewById(android.R.id.content);
         root.removeAllViews();
