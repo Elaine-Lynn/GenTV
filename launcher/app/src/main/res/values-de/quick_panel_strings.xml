@@ -70,4 +70,12 @@
     <string name="share_code_download_failed">Download fehlgeschlagen. Für einen neuen Versuch die App auswählen.</string>
     <string name="share_code_install_failed">APK konnte nicht installiert werden</string>
     <string name="quick_memory_detail">Verfügbarer Arbeitsspeicher: %1$s\nAndroid verwaltet den Speicher für Apps im Hintergrund. In den App-Einstellungen lassen sich ungenutzte Apps beenden.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d neues Hintergrundbild</item>
+        <item quantity="other">%1$d neue Hintergrundbilder</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d neue Erweiterung</item>
+        <item quantity="other">%1$d neue Erweiterungen</item>
+    </plurals>
 </resources>

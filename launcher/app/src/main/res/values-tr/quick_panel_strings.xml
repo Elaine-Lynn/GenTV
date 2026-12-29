@@ -70,4 +70,12 @@
     <string name="share_code_download_failed">İndirme başarısız. Tekrar denemek için uygulamayı seçin.</string>
     <string name="share_code_install_failed">APK yüklenemedi</string>
     <string name="quick_memory_detail">Kullanılabilir bellek: %1$s\nArka plan belleğini Android yönetir. Kullanılmayan uygulamaları durdurmak için uygulama ayarlarını açın.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d yeni duvar kâğıdı</item>
+        <item quantity="other">%1$d yeni duvar kâğıdı</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d yeni uzantı</item>
+        <item quantity="other">%1$d yeni uzantı</item>
+    </plurals>
 </resources>

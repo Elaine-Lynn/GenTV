@@ -8,12 +8,20 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Inline dot and label for the trailing space in a focusable row. */
+import androidx.annotation.PluralsRes;
+
+/** Coral dot with either a trailing NEW label or a localized catalog subtitle. */
 final class NewBadgeView extends LinearLayout {
     private final TextView label;
+    private final int countLabel;
 
     NewBadgeView(Context context) {
+        this(context, 0);
+    }
+
+    NewBadgeView(Context context, @PluralsRes int countLabel) {
         super(context);
+        this.countLabel = countLabel;
         setOrientation(HORIZONTAL);
         setGravity(Gravity.CENTER_VERTICAL);
         setVisibility(GONE);
@@ -30,17 +38,27 @@ final class NewBadgeView extends LinearLayout {
 
         label = new TextView(context);
         label.setSingleLine(true);
-        label.setTextDirection(TEXT_DIRECTION_LTR);
         label.setIncludeFontPadding(false);
-        label.setTextSize(11.5f);
         label.setTypeface(UiFont.get(context, R.string.font_light));
-        CompatApi.letterSpacing(label, 0.06f);
+        if (isSubtitle()) {
+            label.setTextSize(11f);
+            label.setEllipsize(TextUtils.TruncateAt.END);
+        } else {
+            label.setTextDirection(TEXT_DIRECTION_LTR);
+            label.setTextSize(11.5f);
+            CompatApi.letterSpacing(label, 0.06f);
+        }
         setCardFocused(false);
         addView(label, new LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT));
     }
 
+    boolean isSubtitle() {
+        return countLabel != 0;
+    }
+
     void setCardFocused(boolean focused) {
-        label.setTextColor(focused ? 0xFF374151 : 0xC7FFFFFF);
+        if (isSubtitle()) label.setTextColor(focused ? 0xFF4B5563 : 0x9EFFFFFF);
+        else label.setTextColor(focused ? 0xFF374151 : 0xC7FFFFFF);
     }
 
     void showNew(boolean show) {
@@ -48,7 +66,7 @@ final class NewBadgeView extends LinearLayout {
     }
 
     void showCount(int count) {
-        showLabel(count > 0 ? "+" + Math.min(99, count) : "");
+        showLabel(count > 0 ? getResources().getQuantityString(countLabel, count, count) : "");
     }
 
     private void showLabel(String text) {

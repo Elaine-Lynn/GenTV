@@ -70,4 +70,14 @@
     <string name="share_code_download_failed">La baixada ha fallat. Tria l’aplicació per tornar-ho a provar.</string>
     <string name="share_code_install_failed">No s’ha pogut instal·lar l’APK</string>
     <string name="quick_memory_detail">Memòria disponible: %1$s\nAndroid gestiona la memòria en segon pla. Obre la configuració d’aplicacions per aturar les que no fas servir.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d fons de pantalla nou</item>
+        <item quantity="many">%1$d fons de pantalla nous</item>
+        <item quantity="other">%1$d fons de pantalla nous</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d extensió nova</item>
+        <item quantity="many">%1$d extensions noves</item>
+        <item quantity="other">%1$d extensions noves</item>
+    </plurals>
 </resources>

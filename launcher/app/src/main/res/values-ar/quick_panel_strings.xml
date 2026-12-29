@@ -74,4 +74,20 @@
     <string name="share_code_download_failed">تعذّر التنزيل. اختر التطبيق لإعادة المحاولة.</string>
     <string name="share_code_install_failed">تعذّر تثبيت ملف APK</string>
     <string name="quick_memory_detail">الذاكرة المتاحة: %1$s\nيدير Android ذاكرة الخلفية. افتح إعدادات التطبيقات لإيقاف التطبيقات التي لا تستخدمها.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="zero">%1$d خلفيات جديدة</item>
+        <item quantity="one">%1$d خلفية جديدة</item>
+        <item quantity="two">%1$d من الخلفيات الجديدة</item>
+        <item quantity="few">%1$d خلفيات جديدة</item>
+        <item quantity="many">%1$d خلفية جديدة</item>
+        <item quantity="other">%1$d خلفية جديدة</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="zero">%1$d إضافات جديدة</item>
+        <item quantity="one">%1$d إضافة جديدة</item>
+        <item quantity="two">%1$d من الإضافات الجديدة</item>
+        <item quantity="few">%1$d إضافات جديدة</item>
+        <item quantity="many">%1$d إضافة جديدة</item>
+        <item quantity="other">%1$d إضافة جديدة</item>
+    </plurals>
 </resources>

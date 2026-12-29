@@ -68,4 +68,12 @@
     <string name="share_code_download_failed">Unduhan gagal. Pilih aplikasinya untuk mencoba lagi.</string>
     <string name="share_code_install_failed">APK tidak dapat dipasang</string>
     <string name="quick_memory_detail">Memori tersedia: %1$s\nAndroid mengelola memori aplikasi latar belakang. Buka pengaturan aplikasi untuk menghentikan aplikasi yang tidak digunakan.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d wallpaper baru</item>
+        <item quantity="other">%1$d wallpaper baru</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d ekstensi baru</item>
+        <item quantity="other">%1$d ekstensi baru</item>
+    </plurals>
 </resources>

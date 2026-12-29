@@ -68,4 +68,10 @@
     <string name="share_code_download_failed">ดาวน์โหลดไม่สำเร็จ เลือกแอปเพื่อลองอีกครั้ง</string>
     <string name="share_code_install_failed">ติดตั้ง APK ไม่ได้</string>
     <string name="quick_memory_detail">หน่วยความจำที่ใช้ได้: %1$s\nAndroid จัดการหน่วยความจำของแอปเบื้องหลัง เปิดการตั้งค่าแอปเพื่อหยุดแอปที่ไม่ได้ใช้</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="other">ภาพพื้นหลังใหม่ %1$d ภาพ</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="other">ส่วนขยายใหม่ %1$d รายการ</item>
+    </plurals>
 </resources>

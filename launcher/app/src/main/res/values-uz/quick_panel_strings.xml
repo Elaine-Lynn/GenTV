@@ -70,4 +70,12 @@
     <string name="share_code_download_failed">Yuklab boʻlmadi. Qayta urinish uchun ilovani tanlang.</string>
     <string name="share_code_install_failed">APK’ni oʻrnatib boʻlmadi</string>
     <string name="quick_memory_detail">Boʻsh tezkor xotira: %1$s\nFon ilovalari xotirasini Android boshqaradi. Ishlatilmayotgan ilovalarni toʻxtatish uchun ilova sozlamalarini oching.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d ta yangi fon rasmi</item>
+        <item quantity="other">%1$d ta yangi fon rasmi</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d ta yangi kengaytma</item>
+        <item quantity="other">%1$d ta yangi kengaytma</item>
+    </plurals>
 </resources>

@@ -69,4 +69,14 @@
     <string name="share_code_download_failed">A transferência falhou. Selecione a aplicação para tentar novamente.</string>
     <string name="share_code_install_failed">Não foi possível instalar o APK</string>
     <string name="quick_memory_detail">Memória disponível: %1$s\nO Android gerencia a memória em segundo plano. Abra as definições para interromper aplicações que você não usa.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d novo fundo</item>
+        <item quantity="many">%1$d novos fundos</item>
+        <item quantity="other">%1$d novos fundos</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d nova extensão</item>
+        <item quantity="many">%1$d novas extensões</item>
+        <item quantity="other">%1$d novas extensões</item>
+    </plurals>
 </resources>

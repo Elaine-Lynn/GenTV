@@ -72,4 +72,16 @@
     <string name="share_code_download_failed">ההורדה נכשלה. יש לבחור באפליקציה כדי לנסות שוב.</string>
     <string name="share_code_install_failed">לא ניתן להתקין את קובץ ה־APK</string>
     <string name="quick_memory_detail">זיכרון פנוי: %1$s\nמערכת Android מנהלת את זיכרון הרקע. אפשר לעצור אפליקציות שאינן בשימוש דרך הגדרות האפליקציות.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d טפט חדש</item>
+        <item quantity="two">%1$d טפטים חדשים</item>
+        <item quantity="many">%1$d טפטים חדשים</item>
+        <item quantity="other">%1$d טפטים חדשים</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d הרחבה חדשה</item>
+        <item quantity="two">%1$d הרחבות חדשות</item>
+        <item quantity="many">%1$d הרחבות חדשות</item>
+        <item quantity="other">%1$d הרחבות חדשות</item>
+    </plurals>
 </resources>

@@ -13,6 +13,7 @@ import mimetypes
 import os
 import re
 import sqlite3
+import stat
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote, parse_qs
@@ -82,14 +83,26 @@ PREVIEW_SUFFIX = '-preview'
 
 def images():
     """Every servable image, gallery previews included."""
-    if not MEDIA.is_dir():
+    try:
+        files = sorted(MEDIA.iterdir())
+    except OSError:
         return []
-    return [p for p in sorted(MEDIA.iterdir()) if not p.name.startswith('.') and p.suffix.lower() in ALLOWED
-            and p.is_file() and not p.is_symlink() and 0 < p.stat().st_size <= MAX_BYTES]
+    result = []
+    for path in files:
+        if path.name.startswith('.') or path.suffix.lower() not in ALLOWED:
+            continue
+        try:
+            info = path.lstat()
+        except OSError:
+            continue
+        if stat.S_ISREG(info.st_mode) and 0 < info.st_size <= MAX_BYTES:
+            result.append(path)
+    return result
 
-def pictures():
+def pictures(available=None):
     """Wallpapers proper: previews (``<name>-preview.jpg``) are served but never listed as wallpapers."""
-    return [p for p in images() if not p.stem.endswith(PREVIEW_SUFFIX)][:100]
+    return [p for p in (images() if available is None else available)
+            if not p.stem.endswith(PREVIEW_SUFFIX)][:100]
 
 def preview_name(picture, available):
     """The pre-rendered 640x360 preview made by tools/make_wallpaper_previews.py, or the picture itself."""
@@ -158,6 +171,32 @@ RESERVED_IMAGES = {DEFAULT_IMAGE, CAT_PREVIEW, AROWANA_PREVIEW,
                    AROWANA_PREVIEW_PREVIOUS, AROWANA_PREVIEW_LEGACY} | {
     video_preview(entry[4]) for entry in EXTRA_VIDEOS}
 
+def gallery_pictures(available):
+    # Leave one of the 24 still slots for the default wallpaper.
+    return [p for p in pictures(available) if p.name not in RESERVED_IMAGES][:23]
+
+def arowana_video():
+    return next((name for name in (AROWANA_VIDEO, AROWANA_VIDEO_PREVIOUS, AROWANA_VIDEO_LEGACY)
+                 if available_video(name)), None)
+
+def deployed_extra_videos():
+    return [entry for entry in EXTRA_VIDEOS if available_video(entry[4])]
+
+def catalog_summary(user_agent):
+    available = images()
+    wallpaper_ids = ['image-' + picture.name for picture in gallery_pictures(available)]
+    if (MEDIA / DEFAULT_IMAGE) in available:
+        wallpaper_ids.append('default')
+    if available_video(CAT_VIDEO):
+        wallpaper_ids.append('cat-loop')
+    if arowana_video():
+        wallpaper_ids.append('arowana-loop')
+    wallpaper_ids.extend(entry[1] for entry in deployed_extra_videos())
+    wallpaper_ids = sorted(set(wallpaper_ids))
+    extension_ids = extensions.catalog_ids(user_agent)
+    return {'wallpaper_ids': wallpaper_ids, 'wallpaper_count': len(wallpaper_ids),
+            'extension_ids': extension_ids, 'extension_count': len(extension_ids)}
+
 def catalog():
     def item(id, title, en, kind, **extra):
         return dict(id=id, title=title, titleEn=en, kind=kind, **extra)
@@ -168,42 +207,31 @@ def catalog():
     def asset(name):
         return f'wallpapers/{quote(name)}'
 
-    def extra_video_items(category):
-        result = []
-        for group_id, video_id, title, title_en, name in EXTRA_VIDEOS:
-            if group_id != category:
-                continue
-            if not available_video(name):
-                continue
-            result.append(item(video_id, title, title_en, 'video',
-                               path=asset(name), preview=asset(video_preview(name))))
-        return result
+    extras = {}
+    for group_id, video_id, title, title_en, name in deployed_extra_videos():
+        extras.setdefault(group_id, []).append(item(video_id, title, title_en, 'video',
+                                                    path=asset(name), preview=asset(video_preview(name))))
 
-    arowana_name = next((name for name in (AROWANA_VIDEO, AROWANA_VIDEO_PREVIOUS,
-                                          AROWANA_VIDEO_LEGACY) if available_video(name)),
-                        AROWANA_VIDEO_LEGACY)
+    arowana_name = arowana_video() or AROWANA_VIDEO_LEGACY
 
-    available = set(images())
+    images_in_order = images()
+    available = set(images_in_order)
     stills = [item('default', '默认壁纸', 'Default wallpaper', 'image',
                    path=asset(DEFAULT_IMAGE), preview=asset(preview_name(MEDIA / DEFAULT_IMAGE, available)))]
-    for picture in pictures():
-        if picture.name in RESERVED_IMAGES:
-            continue
+    for picture in gallery_pictures(images_in_order):
         title, title_en = wallpaper_titles(picture)
         stills.append(item('image-' + picture.name, title, title_en, 'image',
                            path=asset(picture.name), preview=asset(preview_name(picture, available))))
-        if len(stills) >= 24:
-            break
     return {'categories': [
         group('pets', '萌宠', 'Pets', [
             item('cat-loop', '小猫', 'Kitten', 'video', path=asset(CAT_VIDEO),
                  preview=asset(CAT_PREVIEW)),
             item('arowana-loop', '金龙鱼', 'Arowana', 'video', path=asset(arowana_name),
                  preview=asset(video_preview(arowana_name))),
-            *extra_video_items('pets')]),
+            *extras.get('pets', [])]),
         # Categories list only wallpapers that are deployed; never "coming soon" stand-ins.
-        group('nature', '自然', 'Nature', extra_video_items('nature')),
-        group('dreamy', '唯美', 'Dreamy', extra_video_items('dreamy')),
+        group('nature', '自然', 'Nature', extras.get('nature', [])),
+        group('dreamy', '唯美', 'Dreamy', extras.get('dreamy', [])),
         group('images', '图片', 'Pictures', stills),
         group('shuffle', '随机', 'Shuffle', [
             item('shuffle-all', '全部随机', 'Shuffle all', 'shuffle', scope='all'),
@@ -278,6 +306,10 @@ def app(environ, start_response):
             del release['releaseNotes']
             body = json.dumps(release, separators=(',', ':')).encode()
         kind = 'application/json; charset=utf-8'; cache = 'no-cache'
+    elif path == '/tv/catalog-summary':
+        body = json.dumps(catalog_summary(environ.get('HTTP_USER_AGENT', '')),
+                          ensure_ascii=False, separators=(',', ':')).encode()
+        kind = 'application/json; charset=utf-8'; cache = 'private, max-age=600'
     elif path == '/tv/wallpaper':
         if parse_qs(environ.get('QUERY_STRING', '')).get('view') == ['catalog']:
             payload = json.dumps(catalog(), ensure_ascii=False).encode()
@@ -348,7 +380,7 @@ def app(environ, start_response):
         start_response('404 Not Found', [('Content-Length', '0')]); return []
     etag = '"' + hashlib.sha256(body).hexdigest() + '"'
     headers = [('Content-Type', kind), ('Cache-Control', cache), ('ETag', etag), ('X-Content-Type-Options', 'nosniff')]
-    if path == '/tv/extensions':
+    if path in ('/tv/extensions', '/tv/catalog-summary'):
         headers.append(('Vary', 'User-Agent'))
     if environ.get('HTTP_IF_NONE_MATCH') == etag:
         start_response('304 Not Modified', headers); return []

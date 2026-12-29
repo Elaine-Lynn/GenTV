@@ -69,4 +69,12 @@
     <string name="share_code_download_failed">ডাউনলোড ব্যর্থ হয়েছে। আবার চেষ্টা করতে অ্যাপটি বেছে নিন।</string>
     <string name="share_code_install_failed">APK ইনস্টল করা যায়নি</string>
     <string name="quick_memory_detail">ব্যবহারযোগ্য মেমরি: %1$s\nAndroid ব্যাকগ্রাউন্ডে চলা অ্যাপের মেমরি পরিচালনা করে। অব্যবহৃত অ্যাপ বন্ধ করতে অ্যাপের সেটিংস খুলুন।</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$dটি নতুন ওয়ালপেপার</item>
+        <item quantity="other">%1$dটি নতুন ওয়ালপেপার</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$dটি নতুন এক্সটেনশন</item>
+        <item quantity="other">%1$dটি নতুন এক্সটেনশন</item>
+    </plurals>
 </resources>

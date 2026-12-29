@@ -100,4 +100,10 @@
     <string name="memory_cleanup_retry">请开启电视网络调试，并允许本机连接</string>
     <string name="share_code_delete_detail">%1$s · %2$s</string>
     <string name="share_code_download_progress">%1$s / %2$s</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="other">新增 %1$d 张壁纸</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="other">新增 %1$d 个扩展</item>
+    </plurals>
 </resources>

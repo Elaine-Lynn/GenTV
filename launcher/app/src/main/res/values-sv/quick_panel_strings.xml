@@ -69,4 +69,12 @@
     <string name="share_code_download_failed">Hämtningen misslyckades. Välj appen för att försöka igen.</string>
     <string name="share_code_install_failed">APK-filen kunde inte installeras</string>
     <string name="quick_memory_detail">Tillgängligt minne: %1$s\nAndroid hanterar minnet i bakgrunden. Öppna appinställningarna för att stoppa appar som inte används.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d ny bakgrund</item>
+        <item quantity="other">%1$d nya bakgrunder</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d nytt tillägg</item>
+        <item quantity="other">%1$d nya tillägg</item>
+    </plurals>
 </resources>

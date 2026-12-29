@@ -69,4 +69,12 @@
     <string name="share_code_download_failed">Download mislukt. Selecteer de app om het opnieuw te proberen.</string>
     <string name="share_code_install_failed">Kan de APK niet installeren</string>
     <string name="quick_memory_detail">Beschikbaar geheugen: %1$s\nAndroid beheert het geheugen op de achtergrond. Open app-instellingen om ongebruikte apps te stoppen.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d nieuwe achtergrond</item>
+        <item quantity="other">%1$d nieuwe achtergronden</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d nieuwe uitbreiding</item>
+        <item quantity="other">%1$d nieuwe uitbreidingen</item>
+    </plurals>
 </resources>

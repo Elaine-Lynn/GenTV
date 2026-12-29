@@ -68,4 +68,10 @@
     <string name="share_code_download_failed">다운로드에 실패했습니다. 앱을 선택해 다시 시도하세요.</string>
     <string name="share_code_install_failed">APK를 설치할 수 없습니다</string>
     <string name="quick_memory_detail">사용 가능한 메모리: %1$s\n백그라운드 메모리는 Android에서 관리합니다. 사용하지 않는 앱을 중지하려면 앱 설정을 여세요.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="other">새 배경화면 %1$d개</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="other">새 확장 기능 %1$d개</item>
+    </plurals>
 </resources>

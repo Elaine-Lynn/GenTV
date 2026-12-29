@@ -69,4 +69,12 @@
     <string name="share_code_download_failed">Lataus epäonnistui. Yritä uudelleen valitsemalla sovellus.</string>
     <string name="share_code_install_failed">APK:ta ei voitu asentaa</string>
     <string name="quick_memory_detail">Vapaata muistia: %1$s\nAndroid hallitsee taustamuistia. Pysäytä tarpeettomat sovellukset sovellusasetuksissa.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d uusi taustakuva</item>
+        <item quantity="other">%1$d uutta taustakuvaa</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d uusi laajennus</item>
+        <item quantity="other">%1$d uutta laajennusta</item>
+    </plurals>
 </resources>

@@ -103,8 +103,8 @@ public final class QuickSettingsActivity extends Activity {
         fontRegular = UiFont.get(this, R.string.font_regular);
         newBadges = NewBadges.get(this);
         settingsBadge = new NewBadgeView(this);
-        wallpapersBadge = new NewBadgeView(this);
-        extensionsBadge = new NewBadgeView(this);
+        wallpapersBadge = new NewBadgeView(this, R.plurals.quick_new_wallpapers);
+        extensionsBadge = new NewBadgeView(this, R.plurals.quick_new_extensions);
 
         View scrim = findViewById(R.id.scrim);
         scrim.setOnClickListener(v -> {
@@ -218,10 +218,7 @@ public final class QuickSettingsActivity extends Activity {
         if (wallpaperThumbnail != null) WallpaperThumbnail.load(this, wallpaperThumbnail::setImageBitmap);
         newBadges.prefs.registerOnSharedPreferenceChangeListener(badgeChanges);
         updateNewBadges();
-        if (TvCloud.enabled()) {
-            newBadges.wallpapers.refreshInBackground(WallpaperCatalogSnapshot::fetchIds);
-            if (HomeContentRegistry.supported()) newBadges.extensions.refreshInBackground(ExtensionCatalog::fetchIds);
-        }
+        if (TvCloud.enabled()) newBadges.refreshInBackground(HomeContentRegistry.supported());
     }
 
     private void updateNewBadges() {
@@ -373,7 +370,7 @@ public final class QuickSettingsActivity extends Activity {
         card.setId(View.generateViewId());
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(12), dp(10), dp(12), dp(10));
+        card.setPadding(dp(12), dp(6), dp(12), dp(6));
         card.setFocusable(true);
         card.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(card);
@@ -401,8 +398,7 @@ public final class QuickSettingsActivity extends Activity {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         titleParams.setMarginStart(dp(12));
         titleParams.setMarginEnd(dp(10));
-        card.addView(title, titleParams);
-        appendBadge(card, wallpapersBadge, 0, 8);
+        addTitleWithSubtitle(card, title, wallpapersBadge, titleParams);
 
         // Miniature framed wallpaper thumbnail, rendered from the wallpaper's source and kept on disk
         FrameLayout thumbFrame = new FrameLayout(this);
@@ -458,11 +454,13 @@ public final class QuickSettingsActivity extends Activity {
 
     /** 2-column core bento glass module (clean, chevron-free Apple Control Center style). */
     private void bentoTile(LinearLayout parent, int iconRes, int labelRes, NewBadgeView badge, Runnable action) {
+        boolean hasSubtitle = badge != null && badge.isSubtitle();
+        int verticalPadding = hasSubtitle ? 0 : dp(8);
         LinearLayout card = new LinearLayout(this);
         card.setId(View.generateViewId());
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(13), dp(8), dp(11), dp(8));
+        card.setPadding(dp(13), verticalPadding, dp(11), verticalPadding);
         card.setFocusable(true);
         card.setClickable(true);
         CompatApi.disableDefaultFocusHighlight(card);
@@ -483,8 +481,17 @@ public final class QuickSettingsActivity extends Activity {
         LinearLayout.LayoutParams textParams = new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         textParams.setMarginStart(dp(10));
-        card.addView(title, textParams);
-        if (badge != null) appendBadge(card, badge, 8, 0);
+        if (hasSubtitle) {
+            addTitleWithSubtitle(card, title, badge, textParams);
+        } else {
+            card.addView(title, textParams);
+            if (badge != null) {
+                LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                badgeParams.setMarginStart(dp(8));
+                card.addView(badge, badgeParams);
+            }
+        }
 
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0,
                 QuickSettingsGlass.size(this, R.dimen.quick_settings_feature_height), 1f);
@@ -503,12 +510,18 @@ public final class QuickSettingsActivity extends Activity {
         card.setOnClickListener(v -> { v.requestFocusFromTouch(); quick(labelRes); action.run(); });
     }
 
-    private void appendBadge(LinearLayout card, NewBadgeView badge, int startGap, int endGap) {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+    private void addTitleWithSubtitle(LinearLayout card, TextView title, NewBadgeView subtitle,
+                                      LinearLayout.LayoutParams params) {
+        LinearLayout text = new LinearLayout(this);
+        text.setOrientation(LinearLayout.VERTICAL);
+        title.setIncludeFontPadding(false);
+        text.addView(title, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.setMarginStart(dp(startGap));
-        params.setMarginEnd(dp(endGap));
-        card.addView(badge, params);
+        subtitleParams.topMargin = dp(1);
+        text.addView(subtitle, subtitleParams);
+        card.addView(text, params);
     }
 
     /** Unified translucent grouped plate holding the 8 secondary system & utility actions. */

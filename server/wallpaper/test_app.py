@@ -3,6 +3,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 import app
 
 class WallpaperApiTest(unittest.TestCase):
@@ -71,6 +72,62 @@ class WallpaperApiTest(unittest.TestCase):
         self.assertEqual(self.get('/tv/stats')[0]['status'],'405 Method Not Allowed')
     def test_empty(self):
         r,b=self.get();self.assertEqual(r['status'],'200 OK');self.assertEqual(json.loads(b)['wallpapers'],[])
+
+    def test_catalog_summary_returns_available_ids_and_varies_by_host_version(self):
+        for name in (app.DEFAULT_IMAGE, app.CAT_VIDEO, app.CAT_PREVIEW, 'mountain.jpg',
+                     'mountain-preview.jpg', 'pet-sunlit-cat.mp4', 'pet-sunlit-cat-preview.jpg',
+                     'pet-rainbow-ducks.mp4'):
+            (app.MEDIA / name).write_bytes(b'fixture')
+        extension_root = app.MEDIA / 'extensions'
+        extension_root.mkdir()
+        (extension_root / 'demo.jpg').write_bytes(b'fixture')
+        demo = {'id': 'demo', 'package': 'com.example.demo', 'source': 'official',
+                'name': 'Demo', 'summary': 'Summary', 'description': 'Description', 'author': 'Author',
+                'screenshots': [{'file': 'demo.jpg'}]}
+        (extension_root / 'catalog.json').write_text(json.dumps({'extensions': [
+            demo,
+            dict(demo, id='duplicate'),
+            dict(demo, id='future', package='com.example.future', minHostVersion='3.8.0'),
+            dict(demo, id='missing-shot', package='com.example.missing', screenshots=[{'file': 'absent.jpg'}]),
+        ]}), encoding='utf-8')
+
+        path = '/tv/catalog-summary'
+        agent = 'GenTV/3.7.38'
+        with (patch.object(app.extensions, 'ROOT', extension_root),
+              patch.object(app.extensions, 'read_snapshot', side_effect=AssertionError('read mirror')),
+              patch.object(Path, 'read_bytes', side_effect=AssertionError('read media'))):
+            response, body = self.get(path, agent=agent)
+            self.assertEqual(response['status'], '200 OK')
+            self.assertEqual(json.loads(body), {
+                'wallpaper_ids': ['cat-loop', 'default', 'image-mountain.jpg', 'pet-sunlit-cat'],
+                'wallpaper_count': 4, 'extension_ids': ['demo'], 'extension_count': 1,
+            })
+            headers = response['headers']
+            self.assertEqual(headers['Content-Type'], 'application/json; charset=utf-8')
+            self.assertEqual(headers['Cache-Control'], 'private, max-age=600')
+            self.assertEqual(headers['Vary'], 'User-Agent')
+            self.assertEqual(self.get(path, agent=agent, etag=headers['ETag'])[0]['status'], '304 Not Modified')
+            head, head_body = self.get(path, method='HEAD', agent=agent)
+            self.assertEqual(int(head['headers']['Content-Length']), len(body))
+            self.assertEqual(head_body, b'')
+            self.assertEqual(self.get(path, method='POST')[0]['status'], '405 Method Not Allowed')
+            newer, newer_body = self.get(path, agent='GenTV/3.8.0', etag=headers['ETag'])
+            self.assertEqual(newer['status'], '200 OK')
+            self.assertEqual(json.loads(newer_body)['extension_ids'], ['demo', 'future'])
+            self.assertEqual(json.loads(newer_body)['extension_count'], 2)
+
+    def test_catalog_summary_handles_empty_directories_and_missing_catalog(self):
+        empty = {'wallpaper_ids': [], 'wallpaper_count': 0, 'extension_ids': [], 'extension_count': 0}
+        with patch.object(app.extensions, 'ROOT', app.MEDIA / 'extensions'):
+            for media in (app.MEDIA, app.MEDIA / 'missing'):
+                with self.subTest(media=media), patch.object(app, 'MEDIA', media):
+                    response, body = self.get('/tv/catalog-summary')
+                    self.assertEqual(response['status'], '200 OK')
+                    self.assertEqual(json.loads(body), empty)
+            app.extensions.ROOT.mkdir()
+            (app.extensions.ROOT / 'catalog.json').write_text('{', encoding='utf-8')
+            self.assertEqual(json.loads(self.get('/tv/catalog-summary')[1]), empty)
+
     def test_catalog_preserves_legacy_rotation_and_serves_seed_video(self):
         for name in (app.CAT_VIDEO, app.CAT_PREVIEW, app.AROWANA_VIDEO, app.AROWANA_PREVIEW, app.DEFAULT_IMAGE, 'existing.jpg'):
             (app.MEDIA / name).write_bytes(b'fixture')

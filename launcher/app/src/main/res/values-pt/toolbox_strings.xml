@@ -51,4 +51,14 @@
     <string name="quick_share_code">Código de compartilhamento</string>
     <string name="quick_start_app">Aplicativo de inicialização</string>
     <string name="quick_wallpaper">Papel de parede e protetor de tela</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d novo papel de parede</item>
+        <item quantity="many">%1$d novos papéis de parede</item>
+        <item quantity="other">%1$d novos papéis de parede</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d nova extensão</item>
+        <item quantity="many">%1$d novas extensões</item>
+        <item quantity="other">%1$d novas extensões</item>
+    </plurals>
 </resources>

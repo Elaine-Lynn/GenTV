@@ -132,7 +132,7 @@ def _text(entry, key, limit_key=None):
     return value.strip()
 
 
-def _entry(raw, base, root, releases, mirror, snapshot):
+def _entry(raw, base, root, releases, mirror, snapshot, *, ids_only=False):
     if not isinstance(raw, dict):
         raise ValueError('entry')
     entry_id, package = raw.get('id'), raw.get('package')
@@ -197,21 +197,25 @@ def _entry(raw, base, root, releases, mirror, snapshot):
         caption_en = shot.get('captionEn', caption)
         if not isinstance(caption, str) or not isinstance(caption_en, str) or len(caption) > 60 or len(caption_en) > 80:
             raise ValueError('caption')
-        version = hashlib.sha256(file.read_bytes()).hexdigest()[:16]
-        result['screenshots'].append({'url': f'{base}/extensions/{quote(file.name)}?v={version}',
-                                      'caption': caption, 'captionEn': caption_en})
-    icon_file = image_file(raw['icon'], root, mirror) if isinstance(raw.get('icon'), str) else None
-    if icon_file is not None:
-        icon_ver = hashlib.sha256(icon_file.read_bytes()).hexdigest()[:16]
-        result['icon'] = f'{base}/extensions/{quote(icon_file.name)}?v={icon_ver}'
+        if not ids_only:
+            version = hashlib.sha256(file.read_bytes()).hexdigest()[:16]
+            result['screenshots'].append({'url': f'{base}/extensions/{quote(file.name)}?v={version}',
+                                          'caption': caption, 'captionEn': caption_en})
     repository = raw.get('repository')
     if repository is not None:
         if not isinstance(repository, str) or not REPOSITORY.fullmatch(repository):
             raise ValueError('repository')
         result['repository'] = {'url': f'https://github.com/{repository}', 'fullName': repository}
-    if 'apk' in raw or repository is not None:
-        certificate = _certificate(raw)
-        apk = _hosted_apk(raw['apk'], base, releases) if 'apk' in raw else None
+    certificate = _certificate(raw) if 'apk' in raw or repository is not None else None
+    apk = _hosted_apk(raw['apk'], base, releases) if 'apk' in raw else None
+    if ids_only:
+        return {'id': entry_id, 'package': package}
+
+    icon_file = image_file(raw['icon'], root, mirror) if isinstance(raw.get('icon'), str) else None
+    if icon_file is not None:
+        icon_ver = hashlib.sha256(icon_file.read_bytes()).hexdigest()[:16]
+        result['icon'] = f'{base}/extensions/{quote(icon_file.name)}?v={icon_ver}'
+    if certificate is not None:
         if repository is not None:
             info = snapshot.get(entry_id)
             if isinstance(info, dict) and info.get('identity') == mirror_identity(raw):
@@ -254,15 +258,24 @@ def catalog_entries(root):
 
 def manifest(base, root=None, releases=None, mirror=None, user_agent=''):
     """The public catalogue; the deployed catalogue remains authoritative for visibility and signers."""
+    return {'extensions': _visible_entries(base, root, releases, mirror, user_agent)}
+
+
+def catalog_ids(user_agent):
+    """Apply catalogue visibility rules without loading or hashing artwork or loading mirror metadata."""
+    return [entry['id'] for entry in _visible_entries('', None, None, None, user_agent, ids_only=True)]
+
+
+def _visible_entries(base, root, releases, mirror, user_agent, *, ids_only=False):
     root = Path(root or ROOT)
     releases = Path(releases or RELEASES)
     mirror = Path(mirror or MIRROR)
     try:
         entries = catalog_entries(root)
     except (OSError, ValueError):
-        return {'extensions': []}
-    snapshot = read_snapshot(mirror)
-    pinned_sdks = read_snapshot(mirror, 'pinned-min-sdk.json')
+        return []
+    snapshot = {} if ids_only else read_snapshot(mirror)
+    pinned_sdks = {} if ids_only else read_snapshot(mirror, 'pinned-min-sdk.json')
     try:
         client = _host_version(user_agent[len('GenTV/'):]) if user_agent.startswith('GenTV/') else None
     except (ValueError, AttributeError):
@@ -277,18 +290,19 @@ def manifest(base, root=None, releases=None, mirror=None, user_agent=''):
                 required = _host_version(minimum)
                 if client is None or client < required:
                     continue
-            entry = _entry(item, base.rstrip('/'), root, releases, mirror, snapshot)
-            if 'apk' in item and 'apk' in entry:
-                apk = entry['apk']
-                sdk = pinned_sdks.get(apk['sha256'])
-                if valid_min_sdk(sdk):
-                    apk['minSdk'] = sdk
-            if minimum is not None:
-                entry['minHostVersion'] = minimum
+            entry = _entry(item, base.rstrip('/'), root, releases, mirror, snapshot, ids_only=ids_only)
+            if not ids_only:
+                if 'apk' in item and 'apk' in entry:
+                    apk = entry['apk']
+                    sdk = pinned_sdks.get(apk['sha256'])
+                    if valid_min_sdk(sdk):
+                        apk['minSdk'] = sdk
+                if minimum is not None:
+                    entry['minHostVersion'] = minimum
         except (OSError, ValueError):
             continue
         if entry['id'] in seen or entry['package'] in seen:
             continue
         seen.update((entry['id'], entry['package']))
         result.append(entry)
-    return {'extensions': result}
+    return result

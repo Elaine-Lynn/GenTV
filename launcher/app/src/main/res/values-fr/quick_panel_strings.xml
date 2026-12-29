@@ -71,4 +71,14 @@
     <string name="share_code_download_failed">Échec du téléchargement. Sélectionnez l’appli pour réessayer.</string>
     <string name="share_code_install_failed">Impossible d’installer l’APK</string>
     <string name="quick_memory_detail">Mémoire disponible : %1$s\nAndroid gère la mémoire en arrière-plan. Ouvrez les paramètres des applis pour arrêter celles que vous n’utilisez pas.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d nouveau fond d’écran</item>
+        <item quantity="many">%1$d nouveaux fonds d’écran</item>
+        <item quantity="other">%1$d nouveaux fonds d’écran</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d nouvelle extension</item>
+        <item quantity="many">%1$d nouvelles extensions</item>
+        <item quantity="other">%1$d nouvelles extensions</item>
+    </plurals>
 </resources>

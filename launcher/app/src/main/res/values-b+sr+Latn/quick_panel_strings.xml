@@ -70,4 +70,14 @@
     <string name="share_code_download_failed">Preuzimanje nije uspelo. Izaberite aplikaciju da biste pokušali ponovo.</string>
     <string name="share_code_install_failed">APK nije mogao da se instalira</string>
     <string name="quick_memory_detail">Dostupna memorija: %1$s\nAndroid upravlja memorijom u pozadini. Otvorite podešavanja aplikacija da biste zaustavili one koje ne koristite.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d nova pozadina</item>
+        <item quantity="few">%1$d nove pozadine</item>
+        <item quantity="other">%1$d novih pozadina</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d novo proširenje</item>
+        <item quantity="few">%1$d nova proširenja</item>
+        <item quantity="other">%1$d novih proširenja</item>
+    </plurals>
 </resources>

@@ -71,4 +71,16 @@
     <string name="share_code_download_failed">Stažení se nezdařilo. Vyberte aplikaci a zkuste to znovu.</string>
     <string name="share_code_install_failed">APK se nepodařilo nainstalovat</string>
     <string name="quick_memory_detail">Dostupná paměť: %1$s\nAndroid spravuje paměť na pozadí. Nepoužívané aplikace můžete zastavit v nastavení aplikací.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d nová tapeta</item>
+        <item quantity="few">%1$d nové tapety</item>
+        <item quantity="many">%1$d nové tapety</item>
+        <item quantity="other">%1$d nových tapet</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d nové rozšíření</item>
+        <item quantity="few">%1$d nová rozšíření</item>
+        <item quantity="many">%1$d nového rozšíření</item>
+        <item quantity="other">%1$d nových rozšíření</item>
+    </plurals>
 </resources>

@@ -71,4 +71,16 @@
     <string name="share_code_download_failed">Скачать не удалось. Выберите приложение, чтобы повторить попытку.</string>
     <string name="share_code_install_failed">Не удалось установить APK</string>
     <string name="quick_memory_detail">Доступная память: %1$s\nПамять фоновых приложений управляется Android. Чтобы остановить неиспользуемые приложения, откройте настройки приложений.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">Новые обои: %1$d</item>
+        <item quantity="few">Новые обои: %1$d</item>
+        <item quantity="many">Новые обои: %1$d</item>
+        <item quantity="other">Новые обои: %1$d</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d новое расширение</item>
+        <item quantity="few">%1$d новых расширения</item>
+        <item quantity="many">%1$d новых расширений</item>
+        <item quantity="other">%1$d нового расширения</item>
+    </plurals>
 </resources>

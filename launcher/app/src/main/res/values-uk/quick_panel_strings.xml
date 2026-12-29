@@ -71,4 +71,16 @@
     <string name="share_code_download_failed">Не вдалося завантажити. Виберіть застосунок, щоб спробувати ще раз.</string>
     <string name="share_code_install_failed">Не вдалося встановити APK</string>
     <string name="quick_memory_detail">Доступна пам’ять: %1$s\nПам’яттю фонових застосунків керує Android. Щоб зупинити невикористовувані застосунки, відкрийте налаштування застосунків.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d нова шпалера</item>
+        <item quantity="few">%1$d нові шпалери</item>
+        <item quantity="many">%1$d нових шпалер</item>
+        <item quantity="other">%1$d нової шпалери</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d нове розширення</item>
+        <item quantity="few">%1$d нові розширення</item>
+        <item quantity="many">%1$d нових розширень</item>
+        <item quantity="other">%1$d нового розширення</item>
+    </plurals>
 </resources>

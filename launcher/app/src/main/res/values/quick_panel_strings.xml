@@ -102,4 +102,12 @@
     <string name="memory_cleanup_return">Press OK to return</string>
     <string name="memory_cleanup_failed">Background cleanup unavailable</string>
     <string name="memory_cleanup_retry">Enable TV network debugging and allow this device to connect</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d new wallpaper</item>
+        <item quantity="other">%1$d new wallpapers</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d new extension</item>
+        <item quantity="other">%1$d new extensions</item>
+    </plurals>
 </resources>

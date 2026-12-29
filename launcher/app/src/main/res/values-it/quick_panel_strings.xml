@@ -71,4 +71,14 @@
     <string name="share_code_download_failed">Download non riuscito. Seleziona l’app per riprovare.</string>
     <string name="share_code_install_failed">Impossibile installare l’APK</string>
     <string name="quick_memory_detail">Memoria disponibile: %1$s\nAndroid gestisce la memoria in background. Apri le impostazioni delle app per arrestare quelle che non usi.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d nuovo sfondo</item>
+        <item quantity="many">%1$d nuovi sfondi</item>
+        <item quantity="other">%1$d nuovi sfondi</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d nuova estensione</item>
+        <item quantity="many">%1$d nuove estensioni</item>
+        <item quantity="other">%1$d nuove estensioni</item>
+    </plurals>
 </resources>

@@ -69,4 +69,12 @@
     <string name="share_code_download_failed">Download mislykkedes. Vælg appen for at prøve igen.</string>
     <string name="share_code_install_failed">APK-filen kunne ikke installeres</string>
     <string name="quick_memory_detail">Tilgængelig hukommelse: %1$s\nAndroid håndterer hukommelsen i baggrunden. Åbn appindstillinger for at stoppe apps, du ikke bruger.</string>
+    <plurals name="quick_new_wallpapers">
+        <item quantity="one">%1$d ny baggrund</item>
+        <item quantity="other">%1$d nye baggrunde</item>
+    </plurals>
+    <plurals name="quick_new_extensions">
+        <item quantity="one">%1$d ny udvidelse</item>
+        <item quantity="other">%1$d nye udvidelser</item>
+    </plurals>
 </resources>
