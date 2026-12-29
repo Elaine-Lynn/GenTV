@@ -237,7 +237,7 @@ class ExtensionsTest(unittest.TestCase):
         self.assertEqual(items['tvbee-store']['category'], 'tools')
         for field in ('description', 'descriptionEn', 'requirement', 'requirementEn'):
             self.assertIn('Android 6', items['tvbee-store'][field])
-        self.assertEqual(items['tvbee-send']['versionName'], '1.2.0')
+        self.assertEqual(items['tvbee-send']['versionName'], '1.2.1')
         self.assertNotIn('icon', next(r for r in extensions.catalog_entries(SHIPPED) if r['id'] == 'tvbee-store'))
 
     def test_presentation_fields_are_checked(self):
