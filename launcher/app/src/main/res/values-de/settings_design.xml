@@ -6,7 +6,8 @@
     <string name="settings_shape_circle">Kreis</string>
     <string name="settings_animations">Animationen</string>
     <string name="settings_system_folder">Ordner für System-Apps</string>
-    <string name="settings_other_entries">Weitere Verknüpfungen</string>
+    <string name="settings_other_entries">Weitere Einstellungen</string>
+    <string name="settings_auto_update_prompts">Automatische Update-Hinweise</string>
     <string name="settings_removed_apps">Vom Startbildschirm entfernte Apps</string>
     <string name="settings_summary_corners">" · Ecken %1$s"</string>
     <string name="settings_summary">Aktuelle Einstellungen: %1$s%2$s · %3$s pro Zeile · Abstand %4$s · Dock-Deckkraft %5$s</string>

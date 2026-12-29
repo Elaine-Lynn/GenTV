@@ -829,6 +829,7 @@ public final class QuickSettingsActivity extends Activity {
 
     @Override protected void onPause() {
         displayBacklight.pause();
+        infoDialog.dismiss();
         // Permission results and row focus still belong to the dialogs that opened the pages.
         if (desktopGuardDialog != null) desktopGuardDialog.pauseFullscreenBackdrop();
         if (keyMappingDialog != null) {

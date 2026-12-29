@@ -306,11 +306,17 @@ final class QuickSettingsGlass {
     static final class SelectionMark extends View {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Path check = new Path();
+        private final boolean greenSelection;
         private boolean on;
         private boolean inverted;
 
         SelectionMark(Context c) {
+            this(c, false);
+        }
+
+        SelectionMark(Context c, boolean greenSelection) {
             super(c);
+            this.greenSelection = greenSelection;
             paint.setStrokeCap(Paint.Cap.ROUND);
             paint.setStrokeJoin(Paint.Join.ROUND);
         }
@@ -331,6 +337,7 @@ final class QuickSettingsGlass {
             float d = getResources().getDisplayMetrics().density;
             float r = Math.min(getWidth(), getHeight()) / 2f, cx = getWidth() / 2f, cy = getHeight() / 2f;
             if (!on) {
+                if (greenSelection) return;
                 paint.setStyle(Paint.Style.STROKE);
                 paint.setStrokeWidth(1.5f * d);
                 paint.setColor(inverted ? 0x55121418 : 0x55FFFFFF);
@@ -338,7 +345,7 @@ final class QuickSettingsGlass {
                 return;
             }
             paint.setStyle(Paint.Style.FILL);
-            paint.setColor(inverted ? DARK : 0xFFFFFFFF);
+            paint.setColor(greenSelection ? ToggleAppearance.trackColor(true, inverted) : inverted ? DARK : 0xFFFFFFFF);
             canvas.drawCircle(cx, cy, r, paint);
             check.reset();
             check.moveTo(cx - r * .42f, cy + r * .02f);
@@ -346,7 +353,7 @@ final class QuickSettingsGlass {
             check.lineTo(cx + r * .45f, cy - r * .30f);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(2f * d);
-            paint.setColor(inverted ? 0xFFFFFFFF : DARK);
+            paint.setColor(greenSelection || inverted ? WHITE : DARK);
             canvas.drawPath(check, paint);
         }
     }

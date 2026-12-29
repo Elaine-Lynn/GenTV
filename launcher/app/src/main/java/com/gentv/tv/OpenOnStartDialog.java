@@ -6,12 +6,10 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
-import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.StateListDrawable;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
@@ -37,19 +35,22 @@ import java.util.Map;
 import java.util.concurrent.Executors;
 
 /**
- * The startup-app picker as a sheet in the control center's smoked glass: Stay on Home, then every launchable app.
+ * The startup-app picker: a fixed Home choice above two scrolling columns of launchable apps.
  * Focus turns a row white like the control center's tiles; OK saves at once, Back leaves the choice as it was.
  */
 final class OpenOnStartDialog {
-    static final float TITLE_SP = 17.5f;
-    static final int ROW_DP = 52;
-    private static final int ROW_GAP_DP = 8;
-    private static final int ROW_VERTICAL_PADDING_DP = 8;
+    static final float TITLE_SP = 21f;
+    static final int WIDTH_DP = 615;
+    static final int COLUMNS = 2;
+    static final int ROW_DP = 40;
+    private static final int ROW_GAP_DP = 7;
+    private static final int COLUMN_GAP_DP = 10;
+    private static final int HOME_ROW_DP = 54;
+    private static final int VISIBLE_ROWS = 5;
     private static final int INK = 0xFFF5F7FA;
     private static final int INK_DARK = 0xFF121418;
     private static final int INK_SOFT = 0x99FFFFFF;
     private static final int INK_FAINT = 0x73FFFFFF;
-    private static final int OFF = 0, SECTION = 1, APP = 2;
 
     private final Activity activity;
     private final float density;
@@ -80,24 +81,43 @@ final class OpenOnStartDialog {
                 .getString(OpenOnStart.KEY, "");
         PickerItems items = new PickerItems(OpenOnStart.launchableApps(activity), current);
 
-        dialog = new TvDialog(activity);
+        dialog = new TvDialog(activity, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen, false);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
         LinearLayout sheet = new LinearLayout(activity);
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setClipChildren(false);
         sheet.setClipToPadding(false);
-        sheet.setPadding(dp(22), dp(22), dp(22), dp(16));
+        sheet.setPadding(dp(22), dp(22), dp(22), dp(22));
+        sheet.addView(header(items.currentLabel == null ? activity.getString(R.string.open_on_start_off_row) : items.currentLabel));
 
-        sheet.addView(header());
+        Row home = new Row(true, dp(HOME_ROW_DP), 0);
+        home.bind(items.off);
+        LinearLayout.LayoutParams homeParams = new LinearLayout.LayoutParams(-1, -2);
+        homeParams.topMargin = dp(16);
+        sheet.addView(home.itemView, homeParams);
+        LinearLayout.LayoutParams sectionParams = new LinearLayout.LayoutParams(-1, -2);
+        sectionParams.topMargin = dp(14);
+        sheet.addView(section(items.count()), sectionParams);
 
-        int available = activity.getResources().getDisplayMetrics().widthPixels - dp(48);
-        int width = Math.min(available, dp(440));
-        VerticalGridView list = pickerList(items);
+        int width = CompactSettingsSheet.windowWidth(activity.getResources().getDisplayMetrics().widthPixels, dp(WIDTH_DP), dp(48));
         int contentWidth = width - sheet.getPaddingLeft() - sheet.getPaddingRight();
-        LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(-1, listHeight(items, contentWidth));
-        listParams.topMargin = dp(14);
+        int rowHeight = Math.max(dp(ROW_DP), 2 * text("", 14, INK, medium).getLineHeight() + dp(8));
+        int columnWidth = Math.max(1, (contentWidth - dp(COLUMN_GAP_DP)) / COLUMNS);
+        VerticalGridView list = pickerList(items, home.itemView, rowHeight, columnWidth);
+        int visible = Math.min(VISIBLE_ROWS, (items.count() + COLUMNS - 1) / COLUMNS);
+        int contentHeight = visible * rowHeight + Math.max(0, visible - 1) * dp(ROW_GAP_DP) + 2 * dp(6);
+        int viewport = Math.round(activity.getResources().getDisplayMetrics().heightPixels * .48f);
+        LinearLayout.LayoutParams listParams = new LinearLayout.LayoutParams(-1, Math.min(contentHeight, viewport));
         listParams.leftMargin = listParams.rightMargin = -dp(4);
+        if (items.count() == 0) list.setVisibility(View.GONE);
         sheet.addView(list, listParams);
+        home.itemView.setOnKeyListener((view, key, event) -> {
+            if (event.getAction() != KeyEvent.ACTION_DOWN || event.isCanceled() || !event.hasNoModifiers()) return false;
+            if (key == KeyEvent.KEYCODE_DPAD_DOWN && items.count() > 0) return list.requestFocus();
+            return (key == KeyEvent.KEYCODE_DPAD_UP || key == KeyEvent.KEYCODE_DPAD_DOWN
+                    || key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT)
+                    && FocusBoundaryMotion.atBoundary();
+        });
 
         TextView footer = text(activity.getString(R.string.open_on_start_remote_hint), 11.5f, INK_FAINT, regular);
         footer.setGravity(Gravity.CENTER);
@@ -105,9 +125,10 @@ final class OpenOnStartDialog {
         footerParams.topMargin = dp(12);
         sheet.addView(footer, footerParams);
 
-        dialog.setGlassContent(sheet);
-        DialogMotion.configure(dialog, width, ViewGroup.LayoutParams.WRAP_CONTENT, .42f);
-        dialog.setOnShowListener(d -> list.requestFocus());
+        dialog.setFullscreenPanel(sheet, width, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dialog.setOnShowListener(d -> {
+            if (items.initialPosition < 0 || !list.requestFocusFromTouch()) home.itemView.requestFocusFromTouch();
+        });
     }
 
     static final class Choice {
@@ -125,31 +146,34 @@ final class OpenOnStartDialog {
         final List<Choice> apps = new ArrayList<>();
         final Choice off;
         final int initialPosition;
+        final String currentLabel;
 
         PickerItems(Map<String, String> packages, String current) {
             off = new Choice("", "", "".equals(current));
-            int position = OFF;
+            int position = RecyclerView.NO_POSITION;
             for (Map.Entry<String, String> app : packages.entrySet()) {
                 boolean chosen = app.getKey().equals(current);
-                if (chosen) position = APP + apps.size();
+                if (chosen) position = apps.size();
                 apps.add(new Choice(app.getKey(), app.getValue(), chosen));
             }
             initialPosition = position;
+            currentLabel = position < 0 ? null : apps.get(position).label;
         }
 
-        int count() { return APP + apps.size(); }
+        int count() { return apps.size(); }
 
-        Choice choiceAt(int position) { return position == OFF ? off : apps.get(position - APP); }
-
-        boolean atBoundary(int position, int key) {
-            if (position < 0 || position >= count() || position == SECTION) return false;
-            if (key == KeyEvent.KEYCODE_DPAD_UP) return position == OFF;
-            if (key == KeyEvent.KEYCODE_DPAD_DOWN) return apps.isEmpty() || position == count() - 1;
-            return key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT;
+        boolean atBoundary(int position, int key, boolean rtl) {
+            if (position < 0 || position >= count()) return false;
+            if (key == KeyEvent.KEYCODE_DPAD_DOWN) return position + COLUMNS >= count();
+            if (key == (rtl ? KeyEvent.KEYCODE_DPAD_RIGHT : KeyEvent.KEYCODE_DPAD_LEFT)) return position % COLUMNS == 0;
+            if (key == (rtl ? KeyEvent.KEYCODE_DPAD_LEFT : KeyEvent.KEYCODE_DPAD_RIGHT)) {
+                return position % COLUMNS == COLUMNS - 1 || position + 1 == count();
+            }
+            return false;
         }
     }
 
-    private VerticalGridView pickerList(PickerItems items) {
+    private VerticalGridView pickerList(PickerItems items, View home, int rowHeight, int columnWidth) {
         VerticalGridView list = new FocusVerticalGrid(activity) {
             @Override protected void onDetachedFromWindow() {
                 super.onDetachedFromWindow();
@@ -158,7 +182,10 @@ final class OpenOnStartDialog {
                 iconWorker.close();
             }
         };
-        list.setNumColumns(1);
+        list.setNumColumns(COLUMNS);
+        list.setColumnWidth(columnWidth);
+        list.setHorizontalSpacing(dp(COLUMN_GAP_DP));
+        list.setVerticalSpacing(dp(ROW_GAP_DP));
         list.setItemAnimator(null);
         list.setVerticalScrollBarEnabled(false);
         list.setOverScrollMode(View.OVER_SCROLL_NEVER);
@@ -166,40 +193,26 @@ final class OpenOnStartDialog {
         list.setWindowAlignment(BaseGridView.WINDOW_ALIGN_BOTH_EDGE);
         list.setWindowAlignmentOffsetPercent(50f);
         list.setItemAlignmentOffsetPercent(50f);
-        list.addItemDecoration(new RecyclerView.ItemDecoration() {
-            @Override public void getItemOffsets(@NonNull android.graphics.Rect out, @NonNull View view,
-                                                 @NonNull RecyclerView parent, @NonNull RecyclerView.State state) {
-                out.top = parent.getChildViewHolder(view).getItemViewType() == APP ? dp(ROW_GAP_DP) : 0;
-            }
-        });
-        list.setAdapter(new RecyclerView.Adapter<RecyclerView.ViewHolder>() {
-            @Override public int getItemViewType(int position) { return Math.min(position, APP); }
-
-            @NonNull @Override public RecyclerView.ViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int type) {
-                RecyclerView.ViewHolder holder = type == SECTION
-                        ? new RecyclerView.ViewHolder(section(items.apps.size())) { }
-                        : new Row(type == OFF);
-                RecyclerView.LayoutParams params = list.getLayoutManager().generateDefaultLayoutParams();
-                params.width = ViewGroup.LayoutParams.MATCH_PARENT;
-                params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-                holder.itemView.setLayoutParams(params);
-                return holder;
+        list.setAdapter(new RecyclerView.Adapter<Row>() {
+            @NonNull @Override public Row onCreateViewHolder(@NonNull ViewGroup parent, int type) {
+                // Leanback creates its own layout params when it attaches the row.
+                return new Row(false, rowHeight, columnWidth);
             }
 
-            @Override public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
-                if (holder instanceof Row) ((Row) holder).bind(items.choiceAt(position));
+            @Override public void onBindViewHolder(@NonNull Row holder, int position) {
+                holder.bind(items.apps.get(position));
             }
 
-            @Override public void onViewAttachedToWindow(@NonNull RecyclerView.ViewHolder holder) {
-                if (holder instanceof Row) ((Row) holder).requestIcon();
+            @Override public void onViewAttachedToWindow(@NonNull Row holder) {
+                holder.requestIcon();
             }
 
-            @Override public void onViewDetachedFromWindow(@NonNull RecyclerView.ViewHolder holder) {
-                if (holder instanceof Row) ((Row) holder).binding.reset();
+            @Override public void onViewDetachedFromWindow(@NonNull Row holder) {
+                holder.binding.reset();
             }
 
-            @Override public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
-                if (holder instanceof Row) ((Row) holder).reset();
+            @Override public void onViewRecycled(@NonNull Row holder) {
+                holder.reset();
             }
 
             @Override public int getItemCount() { return items.count(); }
@@ -212,44 +225,35 @@ final class OpenOnStartDialog {
             View item = focused == null ? null : list.findContainingItemView(focused);
             if (item == null) return false;
             int position = list.getChildAdapterPosition(item);
-            return items.atBoundary(position, event.getKeyCode()) && FocusBoundaryMotion.atBoundary();
+            if (event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP && position >= 0 && position < COLUMNS) {
+                return home.requestFocus();
+            }
+            return items.atBoundary(position, event.getKeyCode(), list.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL)
+                    && FocusBoundaryMotion.atBoundary();
         });
-        list.setSelectedPosition(items.initialPosition);
+        if (items.count() > 0) list.setSelectedPosition(Math.max(0, items.initialPosition));
         return list;
     }
 
-    private TextView section(int count) {
-        TextView section = text(activity.getString(R.string.open_on_start_apps, count), 11.5f, INK_FAINT, medium);
-        if (Build.VERSION.SDK_INT >= 21) section.setLetterSpacing(.06f);
+    private View section(int count) {
+        LinearLayout section = new LinearLayout(activity);
+        section.setGravity(Gravity.CENTER_VERTICAL);
         section.setFocusable(false);
-        section.setPadding(dp(4), dp(18), 0, dp(2));
+        section.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        section.addView(text(activity.getString(R.string.open_on_start_apps, count), 11.5f, INK_FAINT, medium));
+        View divider = new View(activity);
+        divider.setBackgroundColor(0x28FFFFFF);
+        divider.setFocusable(false);
+        divider.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        LinearLayout.LayoutParams rule = new LinearLayout.LayoutParams(0, 1, 1f);
+        rule.setMarginStart(dp(9));
+        section.addView(divider, rule);
         return section;
     }
 
-    private int listHeight(PickerItems items, int contentWidth) {
-        int max = Math.round(activity.getResources().getDisplayMetrics().heightPixels * .58f);
-        TextView heading = section(items.apps.size());
-        heading.measure(View.MeasureSpec.makeMeasureSpec(Math.max(1, contentWidth),
-                View.MeasureSpec.EXACTLY), View.MeasureSpec.UNSPECIFIED);
-        int label = lineHeight(14.5f, medium), note = lineHeight(11.5f, regular);
-        int verticalPadding = 2 * dp(ROW_VERTICAL_PADDING_DP);
-        int plain = Math.max(dp(ROW_DP), Math.max(dp(32), label) + verticalPadding);
-        int withNote = Math.max(dp(ROW_DP), Math.max(dp(32), label + note) + verticalPadding);
-        int height = 2 * dp(6) + heading.getMeasuredHeight() + withNote + items.apps.size() * (plain + dp(ROW_GAP_DP));
-        if (items.initialPosition != OFF) height += withNote - plain;
-        return Math.min(max, height);
-    }
-
-    private int lineHeight(float sp, Typeface face) {
-        Paint paint = new Paint();
-        paint.setTypeface(face);
-        paint.setTextSize(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, sp,
-                activity.getResources().getDisplayMetrics()));
-        Paint.FontMetricsInt metrics = paint.getFontMetricsInt();
-        return metrics.bottom - metrics.top;
-    }
-
-    private View header() {
+    private View header(String current) {
+        LinearLayout header = new LinearLayout(activity);
+        header.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout words = new LinearLayout(activity);
         words.setOrientation(LinearLayout.VERTICAL);
         words.addView(text(activity.getString(R.string.open_on_start_title), TITLE_SP, QuickSettingsGlass.WHITE, medium));
@@ -257,7 +261,27 @@ final class OpenOnStartDialog {
         LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
         hintParams.topMargin = dp(2);
         words.addView(hint, hintParams);
-        return words;
+        header.addView(words, new LinearLayout.LayoutParams(0, -2, 1f));
+        CompactSettingsSheet.Tone green = CompactSettingsSheet.Tone.GREEN;
+        LinearLayout status = new LinearLayout(activity);
+        status.setGravity(Gravity.CENTER_VERTICAL);
+        status.setPadding(dp(9), dp(5), dp(9), dp(5));
+        status.setBackground(shape(99, green.fill, green.border));
+        View dot = new View(activity);
+        dot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        dot.setBackground(shape(3, green.dot, 0));
+        status.addView(dot, new LinearLayout.LayoutParams(dp(5), dp(5)));
+        TextView statusLabel = text(current, 11, green.ink, medium);
+        statusLabel.setMaxWidth(dp(190));
+        statusLabel.setMaxLines(1);
+        statusLabel.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-2, -2);
+        labelParams.setMarginStart(dp(6));
+        status.addView(statusLabel, labelParams);
+        LinearLayout.LayoutParams statusParams = new LinearLayout.LayoutParams(-2, -2);
+        statusParams.setMarginStart(dp(12));
+        header.addView(status, statusParams);
+        return header;
     }
 
     // ---- rows: a white pill on focus, a quiet glass pill otherwise --------------------------------------------
@@ -274,14 +298,15 @@ final class OpenOnStartDialog {
         private Choice choice;
         private boolean iconReady;
 
-        Row(boolean off) {
+        Row(boolean off, int height, int minimumWidth) {
             super(new LinearLayout(activity));
             row = (LinearLayout) itemView;
             this.off = off;
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setMinimumHeight(dp(ROW_DP));
-            row.setPadding(dp(10), dp(ROW_VERTICAL_PADDING_DP), dp(14), dp(ROW_VERTICAL_PADDING_DP));
+            row.setMinimumHeight(height);
+            row.setMinimumWidth(minimumWidth);
+            row.setPadding(dp(10), dp(4), dp(12), dp(4));
             row.setFocusable(true);
             row.setClickable(true);
             CompatApi.disableDefaultFocusHighlight(row);
@@ -304,24 +329,26 @@ final class OpenOnStartDialog {
                 iconReady = true;
                 icon.setImageBitmap(bitmap);
             });
-            row.addView(icon, new LinearLayout.LayoutParams(dp(32), dp(32)));
+            int iconDp = off ? 28 : 26;
+            row.addView(icon, new LinearLayout.LayoutParams(dp(iconDp), dp(iconDp)));
 
             LinearLayout words = new LinearLayout(activity);
             words.setOrientation(LinearLayout.VERTICAL);
-            name = text("", 14.5f, INK, medium);
-            name.setSingleLine(true);
+            name = text("", 14, INK, medium);
+            name.setMaxLines(2);
             name.setEllipsize(TextUtils.TruncateAt.END);
             words.addView(name);
-            subtitle = text("", 11.5f, INK_SOFT, regular);
-            subtitle.setSingleLine(true);
-            words.addView(subtitle);
+            subtitle = off ? text(activity.getString(R.string.open_on_start_off_sub), 11.5f, INK_SOFT, regular) : null;
+            if (subtitle != null) words.addView(subtitle);
             LinearLayout.LayoutParams wordsParams = new LinearLayout.LayoutParams(0, -2, 1f);
-            wordsParams.leftMargin = dp(12);
-            wordsParams.rightMargin = dp(10);
+            wordsParams.setMarginStart(dp(9));
             row.addView(words, wordsParams);
 
-            mark = new QuickSettingsGlass.SelectionMark(activity);
-            row.addView(mark, new LinearLayout.LayoutParams(dp(20), dp(20)));
+            mark = new QuickSettingsGlass.SelectionMark(activity, true);
+            mark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            LinearLayout.LayoutParams markParams = new LinearLayout.LayoutParams(dp(15), dp(15));
+            markParams.setMarginStart(dp(8));
+            row.addView(mark, markParams);
             row.setOnFocusChangeListener((v, focused) -> paintFocus(focused));
             row.setOnClickListener(v -> {
                 if (choice != null) choose(choice.pkg, choice.label);
@@ -332,9 +359,9 @@ final class OpenOnStartDialog {
             if (choice == item) return;
             choice = item;
             name.setText(off ? activity.getString(R.string.open_on_start_off_row) : item.label);
-            subtitle.setVisibility(off || item.chosen ? View.VISIBLE : View.GONE);
-            subtitle.setText(off ? R.string.open_on_start_off_sub : R.string.open_on_start_current);
             mark.setOn(item.chosen);
+            mark.setVisibility(item.chosen ? View.VISIBLE : View.GONE);
+            row.setSelected(item.chosen);
             row.setBackground(item.chosen ? checkedFill : plainFill);
             if (off) return;
             binding.reset();
@@ -345,7 +372,7 @@ final class OpenOnStartDialog {
 
         void requestIcon() {
             if (off || iconReady || choice == null) return;
-            int size = dp(32);
+            int size = dp(26);
             String pkg = choice.pkg;
             PackageManager pm = packages;
             icons.load(pkg, binding, valid -> {
@@ -365,7 +392,7 @@ final class OpenOnStartDialog {
 
         private void paintFocus(boolean focused) {
             name.setTextColor(focused ? INK_DARK : INK);
-            subtitle.setTextColor(focused ? 0x99121418 : INK_SOFT);
+            if (subtitle != null) subtitle.setTextColor(focused ? 0x99121418 : INK_SOFT);
             if (off) CompatApi.imageTint(icon, ColorStateList.valueOf(focused ? INK_DARK : INK));
             mark.setInverted(focused);
             if (focused && row.getWindowToken() != null) requestIcon();
@@ -391,6 +418,7 @@ final class OpenOnStartDialog {
         t.setTextSize(sp);
         t.setTextColor(color);
         t.setTypeface(face);
+        t.setIncludeFontPadding(false);
         return t;
     }
 

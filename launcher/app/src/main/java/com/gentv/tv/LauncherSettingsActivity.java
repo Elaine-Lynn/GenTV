@@ -5,7 +5,6 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -14,7 +13,7 @@ import android.widget.Toast;
 import java.text.NumberFormat;
 import java.util.function.IntFunction;
 
-/** Remote-friendly settings owned by the launcher; system settings stay one row away. */
+/** Remote-friendly settings owned by the launcher. */
 public final class LauncherSettingsActivity extends ActivityTransitions.Page {
     static final String EXTRA_REORDER = "com.gentv.tv.extra.REORDER_FROM_SETTINGS";
 
@@ -115,11 +114,16 @@ public final class LauncherSettingsActivity extends ActivityTransitions.Page {
         LauncherSettingRow removedApps = row(R.id.moreAppsChoice, R.string.settings_removed_apps);
         removedApps.setVisibility(config.appLibrary ? View.VISIBLE : View.GONE);
         removedApps.bindLink(R.drawable.ic_apps, v -> showRemovedApps(config));
-        LauncherSettingRow tvSettings = row(R.id.tvSettingsChoice, R.string.tv_settings);
-        tvSettings.bindLink(R.drawable.ic_settings, v -> SystemSettings.open(this, Settings.ACTION_SETTINGS));
+        LauncherSettingRow updatePrompts = row(R.id.updatePromptsChoice, R.string.settings_auto_update_prompts);
+        updatePrompts.bindToggle(v -> {
+            boolean enabled = !Config.autoUpdatePrompts(choices);
+            choices.edit().putBoolean(Config.AUTO_UPDATE_PROMPTS_KEY, enabled).apply();
+            updatePrompts.showChecked(enabled);
+        });
+        updatePrompts.showChecked(Config.autoUpdatePrompts(choices));
         if (!config.appLibrary) {
-            systemFolderChoice.setNextFocusDownId(R.id.tvSettingsChoice);
-            tvSettings.setNextFocusUpId(R.id.systemFolderChoice);
+            systemFolderChoice.setNextFocusDownId(R.id.updatePromptsChoice);
+            updatePrompts.setNextFocusUpId(R.id.systemFolderChoice);
         }
 
         LauncherSettingRow reorder = row(R.id.reorderChoice, R.string.reorder);
@@ -127,10 +131,10 @@ public final class LauncherSettingsActivity extends ActivityTransitions.Page {
         reorder.setVisibility(config.launcherSettingsButton ? View.VISIBLE : View.GONE);
         if (config.launcherSettingsButton) {
             // Keep the theme's shortcut outside the ten setting rows.
-            LauncherSettingRow destination = config.appLibrary ? removedApps : tvSettings;
+            LauncherSettingRow destination = config.appLibrary ? removedApps : updatePrompts;
             if (rtlMenu) reorder.setNextFocusLeftId(destination.getId());
             else reorder.setNextFocusRightId(destination.getId());
-            for (LauncherSettingRow link : new LauncherSettingRow[]{removedApps, tvSettings}) {
+            for (LauncherSettingRow link : new LauncherSettingRow[]{removedApps, updatePrompts}) {
                 if (rtlMenu) link.setNextFocusRightId(reorder.getId());
                 else link.setNextFocusLeftId(reorder.getId());
             }
@@ -283,6 +287,7 @@ public final class LauncherSettingsActivity extends ActivityTransitions.Page {
     }
 
     @Override protected void onDestroy() {
+        if (removedAppsLibrary != null) removedAppsLibrary.close();
         advancedPrompt.close();
         super.onDestroy();
     }

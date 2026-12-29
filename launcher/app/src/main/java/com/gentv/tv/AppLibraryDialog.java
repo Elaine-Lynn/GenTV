@@ -25,6 +25,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -81,7 +82,7 @@ final class AppLibraryDialog {
     private final Set<String> iconsLoading = new HashSet<>();
     private final Runnable dismissed;
     private boolean closed;
-    /** Only the latest load fills the catalogue, and it shows the popup if an opening is waiting. */
+    /** Only the latest load fills the catalogue and reveals a pending opening. */
     private final LibraryLoads loads = new LibraryLoads();
     private final Activity activity;
     /** Settings computes Home membership from saved layout even when Home's activity is stopped. */
@@ -104,7 +105,7 @@ final class AppLibraryDialog {
     private int totalApps;
     /** Launchable apps found by the last load, on Home or not: tells "all on Home" from "none found". */
     private int installedApps;
-    final TvPopupWindow popup;
+    private final TvDialog dialog;
     private final float density;
     private List<ResolveInfo> apps = new ArrayList<>();
     private String selectedPackage;
@@ -166,12 +167,6 @@ final class AppLibraryDialog {
         return bg;
     }
 
-    private void resize(int width, int height) {
-        popup.setWidth(width);
-        popup.setHeight(height);
-        if (popup.isShowing()) popup.update(width, height);
-    }
-
     AppLibraryDialog(Activity activity, boolean animations, boolean reducedMotion, boolean selectionMode, boolean okOpens, Predicate<String> onHome, Runnable changed, Runnable dismissed) {
         this(activity, animations, reducedMotion, selectionMode, okOpens, onHome, changed, dismissed, null, null, null);
     }
@@ -216,18 +211,20 @@ final class AppLibraryDialog {
         panel.setClipToPadding(false);
         View decor = activity.getWindow().getDecorView();
         catalogWidth = Math.min(dp(800), Math.max(dp(200), decor.getWidth() - dp(64)));
-        int width = catalogWidth;
-        int height = dp(CATALOG_HEIGHT_DP);
-        popup = new TvPopupWindow(panel, width, height, true);
-        popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
-        popup.setOutsideTouchable(true);
-        popup.setOnDismissListener(this::onClosed);
+        dialog = new TvDialog(activity, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen, false) {
+            @Override protected void onStop() {
+                super.onStop();
+                onClosed();
+            }
+        };
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        dialog.setFullscreenPanel(panel, catalogWidth, dp(CATALOG_HEIGHT_DP));
     }
 
     void close() {
         dismissActions();
-        if (popup.isShowing()) popup.dismiss();
-        else onClosed(); // Still loading, so there is no dismissal callback from the window.
+        if (dialog.isShowing()) dialog.dismiss();
+        onClosed(); // The catalogue may still be loading without an attached window.
     }
 
     private void onClosed() {
@@ -263,19 +260,10 @@ final class AppLibraryDialog {
             close();
             return;
         }
-        popup.prepareGlass(panel, decor, R.dimen.glass_panel_corner_radius);
         try {
-            popup.showAtLocation(decor, Gravity.CENTER, 0, 0);
+            dialog.show();
         } catch (WindowManager.BadTokenException gone) {
             close();
-            return;
-        }
-        View container = panel.getRootView();
-        if (container.getLayoutParams() instanceof WindowManager.LayoutParams) {
-            WindowManager.LayoutParams params = (WindowManager.LayoutParams) container.getLayoutParams();
-            params.flags |= WindowManager.LayoutParams.FLAG_DIM_BEHIND;
-            params.dimAmount = 0.55f;
-            activity.getWindowManager().updateViewLayout(container, params);
         }
     }
 
@@ -292,7 +280,7 @@ final class AppLibraryDialog {
      * added still read "Add to Home" (#118): the cards and the hint are brought up to date where they stand.
      */
     void homeChanged() {
-        if (pick != null || !popup.isShowing()) return;
+        if (pick != null || !dialog.isShowing()) return;
         if (waitingForHome) {
             waitingForHome = false;
             refresh();
@@ -305,7 +293,7 @@ final class AppLibraryDialog {
     }
 
     /**
-     * Reads the catalogue on LOADER, then fills it on the UI thread. reveal: from opening the library; the popup
+     * Reads the catalogue on LOADER, then fills it on the UI thread. reveal: from opening the library; the dialog
      * appears once the latest load has filled it, even when a refresh replaced the opening's own load.
      */
     private void load(boolean reveal) {
@@ -473,7 +461,6 @@ final class AppLibraryDialog {
 
     private void showCatalog() {
         stopHighlight();
-        resize(catalogWidth, dp(CATALOG_HEIGHT_DP));
         panel.removeAllViews();
         LinearLayout header = new LinearLayout(activity);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -557,7 +544,7 @@ final class AppLibraryDialog {
         ((LinearLayoutManager) list.getLayoutManager()).scrollToPositionWithOffset(position, selectedOffset);
         final int target = position;
         list.post(() -> {
-            if (catalog != list || !popup.isShowing()) return;
+            if (catalog != list || !dialog.isShowing()) return;
             RecyclerView.ViewHolder holder = list.findViewHolderForAdapterPosition(target);
             if (holder != null) holder.itemView.requestFocus();
         });
@@ -570,9 +557,9 @@ final class AppLibraryDialog {
     }
 
     private void restoreCardFocus() {
-        if (catalog == null || !popup.isShowing()) return;
+        if (catalog == null || !dialog.isShowing()) return;
         catalog.post(() -> {
-            if (catalog == null || !popup.isShowing() || actionPopup != null) return;
+            if (catalog == null || !dialog.isShowing() || actionPopup != null) return;
             RecyclerView.ViewHolder holder = catalog.findViewHolderForAdapterPosition(selectedPosition);
             if (holder != null) holder.itemView.requestFocus();
         });

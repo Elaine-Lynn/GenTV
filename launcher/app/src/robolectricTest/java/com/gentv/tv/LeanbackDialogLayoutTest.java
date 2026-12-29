@@ -12,8 +12,10 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Looper;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.LinearLayout;
 
 import androidx.leanback.widget.VerticalGridView;
 import androidx.recyclerview.widget.RecyclerView;
@@ -26,6 +28,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowPackageManager;
 
@@ -65,15 +68,48 @@ public class LeanbackDialogLayoutTest {
         }
     }
 
-    @Test public void openOnStartLaysOutOffSectionAndAppRows() {
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void startupPickerLaysOutTenAppsInTwoColumnsWithLeanbackParams() {
         ShadowPackageManager packages = shadowOf(activity.getPackageManager());
-        ComponentName component = new ComponentName("com.example.player", "com.example.player.Player");
-        packages.addActivityIfNotPresent(component);
         IntentFilter launch = new IntentFilter(Intent.ACTION_MAIN);
         launch.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
-        packages.addIntentFilterForActivity(component, launch);
+        for (int i = 0; i < 12; i++) {
+            String pkg = "com.example.player" + i;
+            ComponentName component = new ComponentName(pkg, pkg + ".Player");
+            packages.addActivityIfNotPresent(component);
+            packages.addIntentFilterForActivity(component, launch);
+        }
+        Dialog dialog = OpenOnStartDialog.create(activity);
+        try {
+            dialog.show();
+            VerticalGridView grid = findGrid(measureDecor(dialog));
+            assertNotNull(grid);
+            assertEquals(12, grid.getAdapter().getItemCount());
+            RecyclerView.LayoutManager layout = grid.getLayoutManager();
+            Class<?> leanbackParams = layout.generateDefaultLayoutParams().getClass();
+            for (int position = 0; position < 10; position++) {
+                LinearLayout child = (LinearLayout) layout.findViewByPosition(position);
+                assertNotNull("Missing grid item " + position, child);
+                assertEquals(leanbackParams, child.getLayoutParams().getClass());
+                assertEquals(View.GONE, child.getChildAt(2).getVisibility());
+            }
+            View first = layout.findViewByPosition(0);
+            View second = layout.findViewByPosition(1);
+            assertEquals(first.getTop(), second.getTop());
+            assertTrue(second.getLeft() > first.getLeft());
+            assertTrue(layout.findViewByPosition(2).getTop() > first.getTop());
 
-        assertGridLayout(OpenOnStartDialog.create(activity), 3);
+            LinearLayout panel = (LinearLayout) grid.getParent();
+            LinearLayout home = (LinearLayout) panel.getChildAt(1);
+            assertEquals(615, panel.getWidth());
+            assertEquals(View.VISIBLE, home.getChildAt(2).getVisibility());
+            assertTrue(panel.getChildAt(2).getFocusables(View.FOCUS_DOWN).isEmpty());
+            assertTrue(second.requestFocusFromTouch());
+            assertTrue(grid.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_UP)));
+            assertTrue(home.isFocused());
+        } finally {
+            dialog.dismiss();
+        }
     }
 
     @Test public void folderChooseLaysOutCheckableRows() {

@@ -438,6 +438,12 @@ final class Config {
                 .getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE).getString(THEME_SIGNATURE_KEY, null));
     }
 
+    static final String AUTO_UPDATE_PROMPTS_KEY = "auto_update_prompts";
+
+    static boolean autoUpdatePrompts(SharedPreferences choices) {
+        return choices.getBoolean(AUTO_UPDATE_PROMPTS_KEY, true);
+    }
+
     static Config load(Context ctx) {
         return load(ctx, theme(ctx));
     }

@@ -1805,6 +1805,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onDestroy() {
         DialogBackdrop.dismissFullscreen(this);
+        if (appLibrary != null) appLibrary.close();
         handler.removeCallbacks(refreshTheme);
         sourceInputsDialog.close();
         dismissInputShelf();
@@ -2100,7 +2101,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         }
         // Vendor keys (TCL Netflix button, 4062) never reach the key services, only the focused window.
         if (event.getKeyCode() >= 1000 && RemoteKeys.handle(this, event, homeAppKeys.get(event.getKeyCode()), null)) return true;
-        if (tileMenuEnabled && !reordering && openPopup == null && cardPrompt == null
+        if (tileMenuEnabled && !reordering && appLibrary == null && openPopup == null && cardPrompt == null
                 && event.getKeyCode() == KeyEvent.KEYCODE_MENU) {
             int position = focusedTilePosition();
             String focusedKey = adapter.keyAt(position);
@@ -2284,10 +2285,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 adapter.packageAt(adapter.positionOf(slotKey)),
                 app -> replaceInDock(slotKey, app.activityInfo.packageName), () -> {
                     appLibrary = null;
-                    openPopup = null;
                     restoreFocus();
                 });
-        openPopup = appLibrary.popup;
         appLibrary.show();
     }
 
@@ -3105,7 +3104,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         libraryFromVpnPill = false;
         appLibrary = new AppLibraryDialog(this, animations, reducedMotion, false, true, adapter::containsPackage, () -> reloadApps(false), () -> {
             appLibrary = null;
-            openPopup = null;
             boolean fromVpnPill = libraryFromVpnPill;
             libraryFromVpnPill = false;
             // The VPN pill can hide while the library is open (its VPN dropped): then focus goes as from the grid.
@@ -3115,7 +3113,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             }
             restoreFocus();
         });
-        openPopup = appLibrary.popup;
         appLibrary.show();
     }
 

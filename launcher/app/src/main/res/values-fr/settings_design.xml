@@ -6,7 +6,8 @@
     <string name="settings_shape_circle">Cercle</string>
     <string name="settings_animations">Animations</string>
     <string name="settings_system_folder">Dossier des applications système</string>
-    <string name="settings_other_entries">Autres raccourcis</string>
+    <string name="settings_other_entries">Autres paramètres</string>
+    <string name="settings_auto_update_prompts">Alertes automatiques de mise à jour</string>
     <string name="settings_removed_apps">Applications retirées de l’écran d’accueil</string>
     <string name="settings_summary_corners">" · Coins %1$s"</string>
     <string name="settings_summary">Réglages actuels: %1$s%2$s · %3$s par ligne · Espacement %4$s · Opacité du dock %5$s</string>

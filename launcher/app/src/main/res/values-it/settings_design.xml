@@ -6,7 +6,8 @@
     <string name="settings_shape_circle">Cerchio</string>
     <string name="settings_animations">Animazioni</string>
     <string name="settings_system_folder">Cartella delle app di sistema</string>
-    <string name="settings_other_entries">Altri collegamenti</string>
+    <string name="settings_other_entries">Altre impostazioni</string>
+    <string name="settings_auto_update_prompts">Avvisi automatici di aggiornamento</string>
     <string name="settings_removed_apps">App rimosse dalla schermata Home</string>
     <string name="settings_summary_corners">" · Angoli %1$s"</string>
     <string name="settings_summary">Impostazioni attuali: %1$s%2$s · %3$s per riga · Spaziatura %4$s · Opacità del dock %5$s</string>

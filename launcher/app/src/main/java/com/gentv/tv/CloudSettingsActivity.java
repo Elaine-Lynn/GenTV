@@ -27,6 +27,7 @@ import org.json.JSONObject;
  * Software update, in the Control Center's glass. Opening it checks for an update straight away.
  */
 public final class CloudSettingsActivity extends Activity {
+    static final String EXTRA_AUTOMATIC_CHECK = "check";
     static final String EXTRA_FOCUS_TEST = "com.gentv.tv.updateFocusTest";
     private static final int BLUE = 0xFF8CC6FF;
     private static final int NOTES_SURFACE = 0xFF2A3039;
@@ -122,6 +123,11 @@ public final class CloudSettingsActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         CompatApi.releaseOrientation(this);
         super.onCreate(state);
+        if (!TvCloud.mayShowUpdate(this, automaticCheck())) {
+            QuickSettingsGlass.takeUnderlay(this);
+            finish();
+            return;
+        }
         Config appearance = Config.load(this);
         motion = appearance.animations && !appearance.reducedMotion;
         FrameLayout backdrop = new FrameLayout(this);
@@ -589,7 +595,9 @@ public final class CloudSettingsActivity extends Activity {
         offer(R.string.update_retry, retry);
     }
 
-    private String trigger() { return getIntent().getBooleanExtra("check", false) ? "auto" : "manual"; }
+    private boolean automaticCheck() { return getIntent().getBooleanExtra(EXTRA_AUTOMATIC_CHECK, false); }
+
+    private String trigger() { return automaticCheck() ? "auto" : "manual"; }
 
     /** Update failure kind from the exception, never its text. */
     private static String updateFailure(Exception e) {
@@ -645,6 +653,10 @@ public final class CloudSettingsActivity extends Activity {
             // Serialize cache writes and UI callbacks with dismissal on the main thread.
             if (updateCheck != request || isFinishing() || isDestroyed()) return;
             updateCheck = null;
+            if (!TvCloud.mayShowUpdate(this, automaticCheck())) {
+                finish();
+                return;
+            }
             result.run();
         });
     }
@@ -675,7 +687,7 @@ public final class CloudSettingsActivity extends Activity {
         }
         offer(R.string.cloud_upgrade_now, upgrade);
         // Only the prompt Home opened offers silencing it, and only at the standard level.
-        boolean skippable = UpdatePolicy.skippable(level) && getIntent().getBooleanExtra("check", false);
+        boolean skippable = UpdatePolicy.skippable(level) && automaticCheck();
         skip.setVisibility(skippable ? View.VISIBLE : View.GONE);
         if (skippable) {
             skip.setOnClickListener(v -> {

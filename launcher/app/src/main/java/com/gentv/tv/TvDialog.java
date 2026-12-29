@@ -5,13 +5,16 @@ import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewParent;
 import android.view.Window;
 import android.view.WindowManager;
+import android.widget.FrameLayout;
 
 /** Shares transitions, focus boundaries and opt-in rounded glass. */
 class TvDialog extends Dialog {
@@ -19,6 +22,7 @@ class TvDialog extends Dialog {
     private final boolean animateWindow;
     private View glass;
     private FullscreenBackdrop fullscreen;
+    private View fullscreenPanel;
     private DialogBackdrop backdrop;
 
     TvDialog(Context context) {
@@ -49,6 +53,18 @@ class TvDialog extends Dialog {
         window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     }
 
+    void setFullscreenPanel(View panel, int width, int height) {
+        fullscreenPanel = panel;
+        FullscreenBackdrop layer = new FullscreenBackdrop(getContext(), FullscreenBackdrop.SCRIM);
+        layer.setOnClickListener(view -> cancel());
+        layer.setFocusable(false);
+        panel.setBackground(QuickSettingsGlass.panelSurface(panel.getContext(), R.dimen.glass_panel_corner_radius));
+        panel.setClickable(true);
+        layer.addView(panel, new FrameLayout.LayoutParams(width, height, Gravity.CENTER));
+        setFullscreenContent(layer);
+        allowFocusOverflow(panel);
+    }
+
     boolean hasFullscreenBackdrop() { return fullscreen != null; }
 
     @Override public void show() {
@@ -65,14 +81,17 @@ class TvDialog extends Dialog {
         if (fullscreen == null || host == null || backdrop != null) return;
         // Capture the activity's window before Dialog.show adds another window above it.
         fullscreen.setWillNotDraw(false);
+        if (Build.VERSION.SDK_INT < 21) return;
         fullscreen.awaitFrame(this::closeBackdrop);
         if (host instanceof QuickSettingsActivity) {
             Window desktop = ((QuickSettingsActivity) host).desktopWindow();
-            backdrop = DialogBackdrop.controlCenter(fullscreen, host.getWindow(), desktop, fullscreen::setFrame);
+            backdrop = DialogBackdrop.fullscreenPanel(fullscreen, host.getWindow(), desktop, fullscreen::setFrame);
+        } else if (fullscreenPanel != null) {
+            backdrop = DialogBackdrop.fullscreenPanel(fullscreen, host.getWindow(), null, fullscreen::setFrame);
         } else {
             backdrop = DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame);
         }
-        backdrop.startSpotlight();
+        backdrop.startSpotlight(getWindow());
     }
 
     void pauseFullscreenBackdrop() {
@@ -107,6 +126,7 @@ class TvDialog extends Dialog {
     @Override protected void onStart() {
         super.onStart();
         DialogMotion.apply(this, animateWindow);
+        if (fullscreenPanel != null) DialogMotion.enter(fullscreenPanel);
         FocusBoundaryMotion.install(getWindow(), getContext());
         if (glass != null) {
             allowFocusOverflow(glass);

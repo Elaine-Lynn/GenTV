@@ -11,19 +11,23 @@ import static org.robolectric.util.ReflectionHelpers.callInstanceMethod;
 import static org.robolectric.util.ReflectionHelpers.getField;
 import static org.robolectric.util.ReflectionHelpers.getStaticField;
 import static org.robolectric.util.ReflectionHelpers.setField;
+import static org.robolectric.util.ReflectionHelpers.setStaticField;
 
 import android.app.Activity;
 import android.app.Application;
 import android.content.ComponentName;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.PixelCopy;
 import android.view.TextureView;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -43,17 +47,20 @@ import org.robolectric.annotation.LooperMode;
 
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 
 @RunWith(RobolectricTestRunner.class)
 @LooperMode(LooperMode.Mode.PAUSED)
 @Config(sdk = 34, qualifiers = "w1280dp-h720dp-land-mdpi", application = Application.class,
-        shadows = FullscreenDialogTest.WindowCopy.class)
+        shadows = {FullscreenDialogTest.WindowCopy.class, FullscreenDialogTest.WindowBlur.class})
 public class FullscreenDialogTest {
     private ActivityController<Activity> host;
     private Activity activity;
 
     @Before public void setUp() {
         WindowCopy.requests = 0;
+        WindowBlur.enabled = false;
+        WindowBlur.listener = null;
         host = Robolectric.buildActivity(Activity.class).setup();
         activity = host.get();
         layoutHost(activity);
@@ -255,6 +262,109 @@ public class FullscreenDialogTest {
         }
     }
 
+    @Test public void aboutAndStartupPickerUseTheControlCenterCompositeAndCloseOnPause() throws Exception {
+        try (ActivityController<QuickSettingsActivity> control = openControlCenter()) {
+            QuickSettingsActivity center = control.get();
+            setField(center, "desktopWindow", activity.getWindow());
+            for (String action : new String[]{"showAbout", "showOpenOnStart"}) {
+                callInstanceMethod(center, action);
+                DialogSlot<?> slot = getField(center, "infoDialog");
+                TvDialog dialog = getField(slot, "current");
+                Opening opening = new Opening(dialog, getField(dialog, "fullscreen"));
+                assertSame(center.getWindow(), WindowCopy.source);
+                WindowCopy.finish(PixelCopy.SUCCESS);
+                assertSame(activity.getWindow(), WindowCopy.source);
+                WindowCopy.finish(PixelCopy.SUCCESS);
+                drainFilter();
+                assertNotNull(opening.frame());
+                control.pause();
+                assertFalse(dialog.isShowing());
+                assertNull(opening.layer.getWindowToken());
+                assertNull(opening.frame());
+                control.resume();
+            }
+        }
+    }
+
+    @Test public void appLibraryPinsTheSettingsWindowAndCancelsTheCaptureOnPause() throws Exception {
+        try (ActivityController<LauncherSettingsActivity> control = Robolectric.buildActivity(LauncherSettingsActivity.class).setup()) {
+            LauncherSettingsActivity settings = control.get();
+            layoutHost(settings);
+            assertTrue(settings.findViewById(R.id.moreAppsChoice).performClick());
+            java.util.concurrent.ExecutorService loader = getStaticField(AppLibraryDialog.class, "LOADER");
+            loader.submit(() -> { }).get(5, TimeUnit.SECONDS);
+            shadowOf(Looper.getMainLooper()).idle();
+            AppLibraryDialog library = getField(settings, "removedAppsLibrary");
+            assertNotNull(library);
+            TvDialog dialog = getField(library, "dialog");
+            assertTrue(dialog.isShowing());
+            assertTrue(dialog.hasFullscreenBackdrop());
+            assertSame(settings.getWindow(), WindowCopy.source);
+            Bitmap pending = WindowCopy.bitmap;
+            control.pause();
+            assertFalse(dialog.isShowing());
+            assertNull(getField(settings, "removedAppsLibrary"));
+            WindowCopy.finish(PixelCopy.SUCCESS);
+            assertTrue(pending.isRecycled());
+        }
+    }
+
+    @Test public void nativeFullscreenBlurFollowsCompositorAvailabilityAndClearsOnClose() throws Exception {
+        WindowBlur.enabled = true;
+        Opening dialog = open(activity);
+        assertEquals(0, WindowCopy.requests);
+        assertFalse(dialog.drawDeferred());
+        assertTrue(dialog.dialog.getWindow().getAttributes().getBlurBehindRadius() > 0);
+        WindowBlur.change(false);
+        assertEquals(0, dialog.dialog.getWindow().getAttributes().getBlurBehindRadius());
+        assertSame(activity.getWindow(), WindowCopy.source);
+        WindowCopy.finish(PixelCopy.SUCCESS);
+        drainFilter();
+        assertNotNull(dialog.frame());
+        WindowBlur.change(true);
+        assertNull(dialog.frame());
+        dialog.dialog.dismiss();
+        assertEquals(0, dialog.dialog.getWindow().getAttributes().getBlurBehindRadius());
+        assertTrue((dialog.dialog.getWindow().getAttributes().flags & WindowManager.LayoutParams.FLAG_BLUR_BEHIND) == 0);
+        assertNull(WindowBlur.listener);
+    }
+
+    @Test public void legacyAndSoftwarePathsKeepTheScrimWhenCaptureIsUnavailable() throws Exception {
+        int sdk = Build.VERSION.SDK_INT;
+        try {
+            for (int legacy : new int[]{17, 20}) {
+                setStaticField(Build.VERSION.class, "SDK_INT", legacy);
+                Opening dialog = open(activity);
+                assertFalse(dialog.drawDeferred());
+                assertNull(dialog.frame());
+                dialog.dialog.dismiss();
+            }
+            setStaticField(Build.VERSION.class, "SDK_INT", 23);
+            Opening still = open(activity);
+            drainFilter();
+            assertNotNull(still.frame());
+            assertTrue(still.frame().software);
+            DialogBackdrop.dismissFullscreen(activity);
+            activity.setContentView(new TextureView(activity));
+            layoutHost(activity);
+            Opening video = open(activity);
+            assertFalse(video.drawDeferred());
+            assertNull(video.frame());
+            video.dialog.dismiss();
+
+            activity.setContentView(new View(activity) {
+                @Override public void draw(Canvas canvas) { throw new OutOfMemoryError("software view"); }
+            });
+            layoutHost(activity);
+            Opening failed = open(activity);
+            assertNull(failed.frame());
+            assertFalse(failed.drawDeferred());
+            assertEquals(0, WindowCopy.requests);
+        } finally {
+            setStaticField(Build.VERSION.class, "SDK_INT", sdk);
+        }
+    }
+
     @Test public void defaultHomeShowsAReadyBannerAndTheGuardDividerSkipsFocus() {
         ComponentName home = new ComponentName(activity, MainActivity.class);
         PackageManager packages = activity.getPackageManager();
@@ -344,6 +454,27 @@ public class FullscreenDialogTest {
         DialogBackdrop.Frame frame() { return getField(layer, "frame"); }
 
         boolean drawDeferred() { return layer.getViewTreeObserver().dispatchOnPreDraw(); }
+    }
+
+    @Implements(className = "android.view.WindowManagerImpl", isInAndroidSdk = false, minSdk = 31)
+    public static final class WindowBlur {
+        static boolean enabled;
+        static Consumer<Boolean> listener;
+
+        @Implementation protected boolean isCrossWindowBlurEnabled() { return enabled; }
+
+        @Implementation protected void addCrossWindowBlurEnabledListener(Consumer<Boolean> callback) {
+            listener = callback;
+        }
+
+        @Implementation protected void removeCrossWindowBlurEnabledListener(Consumer<Boolean> callback) {
+            if (listener == callback) listener = null;
+        }
+
+        static void change(boolean available) {
+            enabled = available;
+            listener.accept(available);
+        }
     }
 
     @Implements(PixelCopy.class)

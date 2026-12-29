@@ -15,6 +15,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 public class LauncherLayoutTest {
     private static final String ANDROID = "http://schemas.android.com/apk/res/android";
@@ -55,13 +56,13 @@ public class LauncherLayoutTest {
         }
     }
 
-    @Test public void remoteFocusMovesBetweenRowsAndSkipsTheOtherShortcutsHeading() throws Exception {
+    @Test public void remoteFocusSkipsOtherSettingsHeadingAndReachesUpdatePrompts() throws Exception {
         Element rows = resource("layout/launcher_settings_rows.xml");
         NodeList settings = rows.getElementsByTagName("com.gentv.tv.LauncherSettingRow");
         assertEquals(10, settings.getLength());
         Element systemFolder = (Element) settings.item(7);
         Element removed = (Element) settings.item(8);
-        Element systemSettings = (Element) settings.item(9);
+        Element updatePrompts = withId(rows, "updatePromptsChoice");
         Element heading = withId(rows, "settingsOtherEntries");
         List<Element> order = new ArrayList<>();
         for (Node child = rows.getFirstChild(); child != null; child = child.getNextSibling()) {
@@ -70,7 +71,10 @@ public class LauncherLayoutTest {
         assertEquals(systemFolder, order.get(7));
         assertEquals(heading, order.get(8));
         assertEquals(removed, order.get(9));
-        assertEquals(systemSettings, order.get(10));
+        assertEquals(updatePrompts, order.get(10));
+        for (int i = 0; i < settings.getLength(); i++) {
+            assertFalse(((Element) settings.item(i)).getAttributeNS(ANDROID, "id").contains("tvSettingsChoice"));
+        }
         assertEquals(16, dp(heading, "layout_marginTop"));
         assertEquals(0, dp(systemFolder, "layout_marginBottom"));
         assertEquals("false", heading.getAttributeNS(ANDROID, "focusable"));
@@ -78,8 +82,25 @@ public class LauncherLayoutTest {
         assertEquals("false", withId(rows, "settingsOtherEntriesLine").getAttributeNS(ANDROID, "focusable"));
         assertEquals("@+id/moreAppsChoice", systemFolder.getAttributeNS(ANDROID, "nextFocusDown"));
         assertEquals("@id/systemFolderChoice", removed.getAttributeNS(ANDROID, "nextFocusUp"));
-        assertEquals("@+id/tvSettingsChoice", removed.getAttributeNS(ANDROID, "nextFocusDown"));
-        assertEquals("@id/moreAppsChoice", systemSettings.getAttributeNS(ANDROID, "nextFocusUp"));
+        assertEquals("@id/updatePromptsChoice", removed.getAttributeNS(ANDROID, "nextFocusDown"));
+        assertEquals("@id/moreAppsChoice", updatePrompts.getAttributeNS(ANDROID, "nextFocusUp"));
+    }
+
+    @Test public void otherSettingsAndUpdatePromptsAreLocalized() throws Exception {
+        for (String values : new String[]{"values", "values-zh-rCN", "values-zh-rTW", "values-es", "values-fr",
+                "values-de", "values-it", "values-pt", "values-pt-rPT"}) {
+            Element root = resource(values + "/settings_design.xml");
+            NodeList entries = root.getElementsByTagName("string");
+            Map<String, String> localized = new HashMap<>();
+            for (int i = 0; i < entries.getLength(); i++) {
+                Element entry = (Element) entries.item(i);
+                localized.put(entry.getAttribute("name"), entry.getTextContent());
+            }
+            for (String key : new String[]{"settings_other_entries", "settings_auto_update_prompts"}) {
+                assertTrue(values + "/" + key, localized.containsKey(key) && !localized.get(key).isEmpty());
+            }
+            if ("values".equals(values)) assertEquals("Other settings", localized.get("settings_other_entries"));
+        }
     }
 
     private static Element resource(String path) throws Exception {

@@ -11,7 +11,8 @@
     <string name="settings_shape_circle">圆形</string>
     <string name="settings_animations">动态效果</string>
     <string name="settings_system_folder">系统应用文件夹</string>
-    <string name="settings_other_entries">其他入口</string>
+    <string name="settings_other_entries">其他设置</string>
+    <string name="settings_auto_update_prompts">新版本弹窗提示</string>
     <string name="settings_removed_apps">移除首页的应用列表</string>
     <string name="settings_summary_corners">" · 圆角 %1$s"</string>
     <string name="settings_summary">当前配置：%1$s%2$s · 每行 %3$s · 间距 %4$s · 程序坞透明度 %5$s</string>

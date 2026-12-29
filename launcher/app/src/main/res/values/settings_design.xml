@@ -11,7 +11,8 @@
     <string name="settings_shape_circle">Circle</string>
     <string name="settings_animations">Animations</string>
     <string name="settings_system_folder">System apps folder</string>
-    <string name="settings_other_entries">Other shortcuts</string>
+    <string name="settings_other_entries">Other settings</string>
+    <string name="settings_auto_update_prompts">Auto-update prompts</string>
     <string name="settings_removed_apps">Apps removed from Home</string>
     <string name="settings_summary_corners">" · Corners %1$s"</string>
     <string name="settings_summary">Current setup: %1$s%2$s · %3$s per row · Spacing %4$s · Dock opacity %5$s</string>

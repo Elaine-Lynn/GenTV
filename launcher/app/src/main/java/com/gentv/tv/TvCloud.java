@@ -270,6 +270,10 @@ final class TvCloud {
     private static boolean promptPending;
     /** The newest wait for focus; an older one stops, so one prompt never opens twice. */
     private static int promptWait;
+
+    static boolean mayShowUpdate(Context context, boolean automatic) {
+        return !automatic || Config.autoUpdatePrompts(context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE));
+    }
     /**
      * Opens the automatic prompt once Home has window focus. A check can finish before a cold-started Home is
      * focused: wait a few seconds, then leave it to the next Home resume instead of dropping it for a day.
@@ -281,13 +285,22 @@ final class TvCloud {
     }
     private static void promptWhenFocused(android.app.Activity activity, int wait, int tries) {
         if (wait != promptWait || !promptPending || activity.isFinishing() || activity.isDestroyed()) return;
+        if (!mayShowUpdate(activity, true)) {
+            promptPending = false;
+            return;
+        }
         if (!activity.hasWindowFocus()) {
             if (tries > 0) activity.getWindow().getDecorView().postDelayed(() -> promptWhenFocused(activity, wait, tries - 1), 500);
             return;
         }
         promptPending = false;
         prompted(activity);
-        activity.startActivity(QuickSettingsGlass.from(activity, CloudSettingsActivity.class).putExtra("check",true));
+        openAutomaticUpdate(activity);
+    }
+
+    private static void openAutomaticUpdate(android.app.Activity activity) {
+        activity.startActivity(QuickSettingsGlass.from(activity, CloudSettingsActivity.class)
+                .putExtra(CloudSettingsActivity.EXTRA_AUTOMATIC_CHECK, true));
     }
     /**
      * Home's automatic check: at most once a day, and once more after each boot while a persistent release
@@ -296,8 +309,11 @@ final class TvCloud {
      */
     static void checkOnHome(android.app.Activity activity, Runnable changed) {
         if (!enabled()) return;
-        if (required(activity)) {
-            activity.startActivity(QuickSettingsGlass.from(activity, CloudSettingsActivity.class).putExtra("check",true)); return;
+        boolean autoPrompts = mayShowUpdate(activity, true);
+        if (!autoPrompts) promptPending = false;
+        if (autoPrompts && required(activity)) {
+            openAutomaticUpdate(activity);
+            return;
         }
         SharedPreferences cached = prefs(activity);
         if (promptPending && UpdatePolicy.prompts(cached.getInt("promptLevel", UpdatePolicy.STANDARD), BuildConfig.VERSION_CODE,
@@ -306,7 +322,7 @@ final class TvCloud {
             return;
         }
         long now = System.currentTimeMillis();
-        boolean atBoot = bootPromptDue(activity);
+        boolean atBoot = autoPrompts && bootPromptDue(activity);
         long sinceAttempt = now - prefs(activity).getLong("updateAttempt", 0);
         boolean retryPause = UpdatePolicy.retryPaused(sinceAttempt, prefs(activity).getInt("updateFailures", 0),
                 android.os.SystemClock.elapsedRealtime());
@@ -318,7 +334,7 @@ final class TvCloud {
                 remember(activity,update);
                 long latest=update.getLong("versionCode");
                 int level=promptLevel(update);
-                boolean prompt=UpdatePolicy.prompts(level, BuildConfig.VERSION_CODE, latest,
+                boolean prompt=mayShowUpdate(activity, true) && UpdatePolicy.prompts(level, BuildConfig.VERSION_CODE, latest,
                         prefs(activity).getLong("skippedVersion", 0));
                 ProductEvents.send(activity, "update", "step", "auto_check", "result",
                         latest <= BuildConfig.VERSION_CODE ? "current" : "available",

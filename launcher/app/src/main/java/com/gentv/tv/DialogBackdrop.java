@@ -104,7 +104,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         return new DialogBackdrop(panel, null, source, null, null, display, true, true, null);
     }
 
-    static DialogBackdrop controlCenter(View panel, Window source, Window desktop, Consumer<Frame> display) {
+    static DialogBackdrop fullscreenPanel(View panel, Window source, Window desktop, Consumer<Frame> display) {
         return new DialogBackdrop(panel, null, source, null, null, display, true, false, desktop);
     }
 
@@ -124,11 +124,8 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         this.shareSpotlight = shareSpotlight;
         this.display = display;
         snapshot = new DialogBlur.Snapshot<>(frame -> {
-            if (frame != null) {
-                frame.shader = new BitmapShader(frame.bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-            }
-            if (!spotlight) display.accept(frame);
-            else if (frame != null) {
+            if (!spotlight || frame == null) display.accept(frame);
+            else {
                 if (shareSpotlight) {
                     frame.readyAt = SystemClock.uptimeMillis();
                     recentSpotlights.put(source, frame);
@@ -158,15 +155,20 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         }
     }
 
-    void startSpotlight() {
+    void startSpotlight(Window target) {
         Config config = Config.load(panel.getContext());
         View decor = sourceDecor();
         if (!TileSpotlight.blurEnabled(Build.VERSION.SDK_INT, config.animations) || !captureReady(decor)) {
             display.accept(null);
             return;
         }
+        if (Build.VERSION.SDK_INT >= 31 && target != null && startNative(target)) return;
+        startSpotlightSnapshot(decor);
+    }
+
+    private void startSpotlightSnapshot(View decor) {
         Frame recent = shareSpotlight ? recentSpotlights.get(source) : null;
-        if (recent != null && SystemClock.uptimeMillis() - recent.readyAt < SPOTLIGHT_REUSE_MS
+        if (recent != null && captureReady(decor) && SystemClock.uptimeMillis() - recent.readyAt < SPOTLIGHT_REUSE_MS
                 && recent.matches(decor) && (!recent.software || !hasVideoLayer(decor, true))) {
             showSpotlight(recent);
             return;
@@ -193,17 +195,22 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
 
     private void nativeChanged(boolean enabled) {
         if (enabled) {
+            MAIN.removeCallbacks(retryCapture);
             snapshot.clear();
+            blurPanels.put(panel, true);
+        } else if (spotlight) {
+            blurPanels.remove(panel);
+            startSpotlightSnapshot(sourceDecor());
         } else {
             capture();
         }
     }
 
     private void capture() {
-        boolean pixelCopy = sourceView == null && Build.VERSION.SDK_INT >= 26;
+        boolean pixelCopy = DialogBlur.usesPixelCopy(Build.VERSION.SDK_INT, sourceView == null);
         View decor = sourceDecor();
         // PixelCopy sees window textures. A software Canvas omits video layers entirely.
-        if (!captureReady(decor) || ((!spotlight || !pixelCopy) && hasVideoLayer(decor, !pixelCopy))) {
+        if (!captureReady(decor) || hasVideoLayer(decor, !pixelCopy)) {
             if (spotlight) display.accept(null);
             return;
         }
@@ -233,7 +240,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         if (pixelCopy && Build.VERSION.SDK_INT >= 26) {
             try {
                 Api26.copy(source, bitmap, ok -> copied(receiver, frame, ticket, radius, ok));
-            } catch (RuntimeException unavailable) {
+            } catch (RuntimeException | LinkageError | OutOfMemoryError unavailable) {
                 copied(receiver, frame, ticket, radius, false);
             }
         } else {
@@ -254,7 +261,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         DialogBackdrop backdrop = receiver.get();
         if (backdrop != null && backdrop.snapshot.isCurrent(ticket)) {
             View decor = backdrop.sourceDecor();
-            if (ok || (backdrop.spotlight && captureReady(decor) && frame.matches(decor)
+            if (ok || (captureReady(decor) && frame.matches(decor)
                     && !hasVideoLayer(decor, true) && drawSnapshot(decor, frame))) {
                 backdrop.filterCapture(receiver, frame, ticket, radius);
                 return;
@@ -272,7 +279,8 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             Canvas canvas = new Canvas(bitmap);
             canvas.scale((float) bitmap.getWidth() / frame.width, (float) bitmap.getHeight() / frame.height);
             decor.draw(canvas);
-        } catch (RuntimeException | OutOfMemoryError unavailable) {
+        } catch (Throwable unavailable) {
+            // A vendor view or a hardware-only bitmap can fail during a software draw.
             Log.w("DialogBackdrop", "Could not draw backdrop", unavailable);
             return false;
         }
@@ -287,7 +295,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         // PixelCopy reads a single window's surface. Compose the launcher beneath the translucent
         // Control Center at thumbnail size so StackBlur also softens the desktop and panel edges.
         View desktop = underlay.peekDecorView();
-        boolean pixelCopy = Build.VERSION.SDK_INT >= 26;
+        boolean pixelCopy = DialogBlur.usesPixelCopy(Build.VERSION.SDK_INT, true);
         if (!captureReady(desktop) || !panelFrame.matches(desktop) || hasVideoLayer(desktop, !pixelCopy)) {
             complete(receiver, panelFrame, ticket, false);
             return;
@@ -304,7 +312,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             try {
                 Api26.copy(underlay, bitmap, ok -> compose(receiver, panelFrame, desktopFrame, ticket, radius, ok));
                 return;
-            } catch (RuntimeException unavailable) {
+            } catch (RuntimeException | LinkageError | OutOfMemoryError unavailable) {
                 // Try a software capture if it can include all visible layers.
             }
         }
@@ -384,6 +392,13 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                 success = captureReady(desktop) && frame.matches(desktop) && !hasVideoLayer(desktop, frame.underlaySoftware);
             }
         }
+        if (success && backdrop.snapshot.isCurrent(ticket)) {
+            try {
+                frame.shader = new BitmapShader(frame.bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+            } catch (RuntimeException | OutOfMemoryError unavailable) {
+                success = false;
+            }
+        }
         backdrop.snapshot.finish(ticket, frame, success);
         if (!success && currentSpotlight) backdrop.display.accept(null);
     }
@@ -401,12 +416,17 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
     @Override public void onViewAttachedToWindow(View view) {
         Window target = nativeWindow;
         if (Build.VERSION.SDK_INT < 31 || target == null) return;
+        if (!startNative(target)) capture();
+    }
+
+    @TargetApi(31)
+    private boolean startNative(Window target) {
         try {
-            attachment.attach(() -> Api31.observe(target, surface.radius, this));
+            attachment.attach(() -> Api31.observe(target, spotlight, surface == null ? 0f : surface.radius, this));
+            return true;
         } catch (RuntimeException | LinkageError unavailable) {
             // The local snapshot still works on firmware without a usable cross-window compositor.
-            nativeWindow = null;
-            capture();
+            return false;
         }
     }
 
@@ -463,31 +483,37 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
 
     @TargetApi(31)
     private static final class Api31 {
-        static Runnable observe(Window window, float cornerRadius, DialogBackdrop backdrop) {
+        static Runnable observe(Window window, boolean fullscreen, float cornerRadius, DialogBackdrop backdrop) {
             WindowManager manager = window.getWindowManager();
-            GradientDrawable shape = new GradientDrawable();
-            shape.setColor(0x010D101A);
-            shape.setCornerRadius(cornerRadius);
-            window.setBackgroundDrawable(shape);
-            int radius = Math.min(80, Math.round(DialogBlur.SAMPLE * DialogBlur.RADIUS
+            if (!fullscreen) {
+                GradientDrawable shape = new GradientDrawable();
+                shape.setColor(0x010D101A);
+                shape.setCornerRadius(cornerRadius);
+                window.setBackgroundDrawable(shape);
+            }
+            int size = fullscreen ? TileSpotlight.BLUR_SAMPLE * TileSpotlight.BLUR_RADIUS : DialogBlur.SAMPLE * DialogBlur.RADIUS;
+            int radius = Math.min(80, Math.round(size
                     * window.getContext().getResources().getDisplayMetrics().density));
-            java.util.function.Consumer<Boolean> listener = enabled -> {
-                window.setBackgroundBlurRadius(enabled ? radius : 0);
-                backdrop.nativeChanged(enabled);
-            };
             final Boolean[] last = {null};
             final boolean[] listening = {true};
             java.util.function.Consumer<Boolean> observer = enabled -> {
                 if (listening[0] && !enabled.equals(last[0])) {
                     last[0] = enabled;
-                    listener.accept(enabled);
+                    boolean applied = false;
+                    try {
+                        apply(window, fullscreen, enabled ? radius : 0);
+                        applied = enabled;
+                    } catch (RuntimeException | LinkageError unavailable) {
+                        // The snapshot path also covers firmware that rejects native blur attributes.
+                    }
+                    backdrop.nativeChanged(applied);
                 }
             };
             Runnable unregister = () -> {
                 listening[0] = false;
                 try { manager.removeCrossWindowBlurEnabledListener(observer); }
                 catch (RuntimeException | LinkageError unavailable) { /* Window may already be gone. */ }
-                try { window.setBackgroundBlurRadius(0); }
+                try { apply(window, fullscreen, 0); }
                 catch (RuntimeException | LinkageError unavailable) { /* Window may already be gone. */ }
             };
             try {
@@ -498,6 +524,18 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                 throw unavailable;
             }
             return unregister;
+        }
+
+        private static void apply(Window window, boolean fullscreen, int radius) {
+            if (!fullscreen) {
+                window.setBackgroundBlurRadius(radius);
+                return;
+            }
+            WindowManager.LayoutParams attrs = window.getAttributes();
+            if (radius > 0) attrs.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+            else attrs.flags &= ~WindowManager.LayoutParams.FLAG_BLUR_BEHIND;
+            attrs.setBlurBehindRadius(radius);
+            window.setAttributes(attrs);
         }
     }
 }

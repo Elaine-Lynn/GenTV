@@ -26,9 +26,13 @@ public class LauncherSettingsLibraryTest {
         assertFalse(source("QuickSettingsActivity").contains("EXTRA_MORE_APPS"));
     }
 
-    @Test public void popupUsesTheHostGlassAndHomeReloadsThePersistedChanges() throws Exception {
+    @Test public void dialogUsesFullscreenHostGlassAndHomeReloadsThePersistedChanges() throws Exception {
         String library = source("AppLibraryDialog");
-        assertTrue(library.contains("popup.prepareGlass(panel, decor, R.dimen.glass_panel_corner_radius)"));
+        assertTrue(library.contains("dialog.setFullscreenPanel(panel, catalogWidth, dp(CATALOG_HEIGHT_DP))"));
+        assertTrue(library.contains("dialog.show()"));
+        assertTrue(library.contains("if (dialog.isShowing()) dialog.dismiss()"));
+        assertTrue(source("AboutSheet").contains("dialog.setFullscreenPanel(sheet,"));
+        assertTrue(source("QuickSettingsActivity").contains("infoDialog.dismiss()"));
         String change = between(library, "private void changeHome(", "private void updateSelectionFocus(");
         assertTrue(change.contains("LibraryApps.save(activity, pkg, add)"));
         assertTrue(change.contains("refresh()"));

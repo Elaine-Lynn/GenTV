@@ -49,7 +49,7 @@ final class AboutSheet {
     }
 
     private Dialog build(Runnable checkUpdates) {
-        TvDialog dialog = new TvDialog(activity);
+        TvDialog dialog = new TvDialog(activity, android.R.style.Theme_Translucent_NoTitleBar_Fullscreen, false);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         LinearLayout sheet = new LinearLayout(activity);
@@ -84,9 +84,8 @@ final class AboutSheet {
         update.setNextFocusRightId(done.getId());
         done.setNextFocusLeftId(update.getId());
 
-        dialog.setGlassContent(sheet);
         int available = activity.getResources().getDisplayMetrics().widthPixels - px(48);
-        DialogMotion.configure(dialog, Math.min(available, px(640)), ViewGroup.LayoutParams.WRAP_CONTENT, .66f);
+        dialog.setFullscreenPanel(sheet, Math.max(1, Math.min(available, px(640))), ViewGroup.LayoutParams.WRAP_CONTENT);
         done.requestFocus();
         return dialog;
     }

@@ -76,10 +76,10 @@
         android:id="@+id/moreAppsChoice"
         style="@style/LauncherSettingRow"
         android:nextFocusUp="@id/systemFolderChoice"
-        android:nextFocusDown="@+id/tvSettingsChoice" />
+        android:nextFocusDown="@id/updatePromptsChoice" />
 
     <com.gentv.tv.LauncherSettingRow
-        android:id="@+id/tvSettingsChoice"
+        android:id="@+id/updatePromptsChoice"
         style="@style/LauncherSettingRow"
         android:layout_marginBottom="0dp"
         android:nextFocusUp="@id/moreAppsChoice" />

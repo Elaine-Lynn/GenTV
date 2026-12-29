@@ -34,6 +34,10 @@ public class GlassDialogTest {
         assertEquals(DialogBlur.NATIVE, DialogBlur.mode(31, false, true, true, false));
         assertEquals(DialogBlur.GLASS, DialogBlur.mode(36, true, true, true, false));
         assertEquals(DialogBlur.GLASS, DialogBlur.mode(23, true, false, false, false));
+        for (int sdk = 17; sdk <= 34; sdk++) {
+            assertEquals(sdk >= 26, DialogBlur.usesPixelCopy(sdk, true));
+            assertFalse(DialogBlur.usesPixelCopy(sdk, false));
+        }
     }
 
     @Test public void nestedGlassSkipsBothBlurPaths() {
@@ -138,8 +142,9 @@ public class GlassDialogTest {
         assertEquals(17.5f, GlassInfoDialog.TITLE_SP, 0f);
         assertEquals(13.5f, GlassInfoDialog.BODY_SP, 0f);
         assertEquals(14f, GlassInfoDialog.ACTION_SP, 0f);
-        assertEquals(17.5f, OpenOnStartDialog.TITLE_SP, 0f);
-        assertEquals(52, OpenOnStartDialog.ROW_DP);
+        assertEquals(21f, OpenOnStartDialog.TITLE_SP, 0f);
+        assertEquals(40, OpenOnStartDialog.ROW_DP);
+        assertEquals(615, OpenOnStartDialog.WIDTH_DP);
         assertEquals(280, AppLibraryDialog.CATALOG_HEIGHT_DP);
         assertEquals(340, WallpaperGalleryActivity.USER_MENU_WIDTH_DP);
     }
@@ -277,6 +282,7 @@ public class GlassDialogTest {
         String openOnStart = source("OpenOnStartDialog");
         assertTrue(openOnStart.contains("new FocusVerticalGrid(activity)"));
         assertTrue(openOnStart.contains("list.setPadding(dp(4), dp(6), dp(4), dp(6))"));
+        assertFalse(openOnStart.contains("RecyclerView.LayoutParams"));
         String library = source("AppLibraryDialog");
         allowsFocusOverflow(library, "list");
         allowsFocusOverflow(library, "shelf");

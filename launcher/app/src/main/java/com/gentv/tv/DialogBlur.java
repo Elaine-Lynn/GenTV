@@ -16,6 +16,10 @@ final class DialogBlur {
         return sdk >= 31 && windowSurface && crossWindowBlur ? NATIVE : SNAPSHOT;
     }
 
+    static boolean usesPixelCopy(int sdk, boolean windowSource) {
+        return sdk >= 26 && windowSource;
+    }
+
     /** Owns one native listener for the lifetime of an attached surface. */
     static final class Attachment {
         interface Register { Runnable start(); }

@@ -13,35 +13,34 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public class OpenOnStartTest {
-    @Test public void pickerPreservesLabelOrderAndPutsOffBeforeTheNonFocusableHeading() {
+    @Test public void fixedHomeChoiceIsOutsideTheTwoColumnCatalogue() {
         Map<String, String> apps = new LinkedHashMap<>();
         apps.put("z.app", "Alpha");
         apps.put("a.app", "Beta");
         OpenOnStartDialog.PickerItems choices = new OpenOnStartDialog.PickerItems(apps, "a.app");
-        assertEquals(4, choices.count());
-        assertEquals("", choices.choiceAt(0).pkg);
-        assertFalse(choices.choiceAt(0).chosen);
-        assertEquals("z.app", choices.choiceAt(2).pkg);
-        assertEquals("Beta", choices.choiceAt(3).label);
-        assertTrue(choices.choiceAt(3).chosen);
-        assertEquals(3, choices.initialPosition);
-        assertTrue(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_UP));
-        assertFalse(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_DOWN));
-        assertFalse(choices.atBoundary(2, KeyEvent.KEYCODE_DPAD_UP));
-        assertTrue(choices.atBoundary(3, KeyEvent.KEYCODE_DPAD_DOWN));
-        assertTrue(choices.atBoundary(2, KeyEvent.KEYCODE_DPAD_RIGHT));
-        assertFalse(choices.atBoundary(1, KeyEvent.KEYCODE_DPAD_UP));
+        assertEquals(2, choices.count());
+        assertEquals("", choices.off.pkg);
+        assertFalse(choices.off.chosen);
+        assertEquals("z.app", choices.apps.get(0).pkg);
+        assertEquals("Beta", choices.currentLabel);
+        assertTrue(choices.apps.get(1).chosen);
+        assertEquals(1, choices.initialPosition);
+        assertFalse(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_UP, false));
+        assertTrue(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_DOWN, false));
+        assertTrue(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_LEFT, false));
+        assertTrue(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_RIGHT, true));
+        assertFalse(choices.atBoundary(0, KeyEvent.KEYCODE_DPAD_RIGHT, false));
+        assertTrue(choices.atBoundary(1, KeyEvent.KEYCODE_DPAD_RIGHT, false));
     }
 
     @Test public void pickerFallsBackToOffWhenTheSavedAppIsMissing() {
         OpenOnStartDialog.PickerItems missing =
                 new OpenOnStartDialog.PickerItems(Collections.emptyMap(), "removed");
-        assertEquals(0, missing.initialPosition);
-        assertFalse(missing.choiceAt(0).chosen);
-        assertTrue(missing.atBoundary(0, KeyEvent.KEYCODE_DPAD_DOWN));
-        assertFalse(missing.atBoundary(-1, KeyEvent.KEYCODE_DPAD_UP));
+        assertEquals(-1, missing.initialPosition);
+        assertFalse(missing.off.chosen);
+        assertFalse(missing.atBoundary(-1, KeyEvent.KEYCODE_DPAD_UP, false));
         OpenOnStartDialog.PickerItems off = new OpenOnStartDialog.PickerItems(Collections.emptyMap(), "");
-        assertTrue(off.choiceAt(0).chosen);
+        assertTrue(off.off.chosen);
     }
 
     private static final String SELF = "com.gentv.tv";
