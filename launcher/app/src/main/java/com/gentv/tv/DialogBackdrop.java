@@ -125,8 +125,10 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                 showSpotlight(frame);
             }
         }, frame -> frame.bitmap.recycle());
+        // FullscreenBackdrop releases its capture when the layer is cleared or detached.
+        if (spotlight) return;
         panel.addOnAttachStateChangeListener(this);
-        if (spotlight || Build.VERSION.SDK_INT < 21) return;
+        if (Build.VERSION.SDK_INT < 21) return;
         Context context = panel.getContext();
         Config config = Config.load(context);
         View underlay = sourceDecor();
@@ -323,7 +325,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         blurPanels.remove(panel);
         // A displayed bitmap may still be referenced by a hardware display list. Release references here.
         snapshot.close();
-        panel.removeOnAttachStateChangeListener(this);
+        if (!spotlight) panel.removeOnAttachStateChangeListener(this);
     }
 
     @Override public void onViewAttachedToWindow(View view) {

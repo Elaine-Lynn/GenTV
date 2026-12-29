@@ -18,11 +18,11 @@ class FullscreenBackdrop extends FrameLayout {
     private final Paint blur = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
     private final RectF bounds = new RectF();
     private final int fallbackScrim;
-    private final Runnable timeout = this::useFallback;
+    private final Runnable timeout = this::allowFirstDraw;
     private final ViewTreeObserver.OnPreDrawListener firstDraw = this::canDraw;
     private DialogBackdrop.Frame frame;
     private long deadline;
-    private Runnable abandonCapture;
+    private Runnable releaseCapture;
 
     FullscreenBackdrop(Context context, int fallbackScrim) {
         super(context);
@@ -32,8 +32,8 @@ class FullscreenBackdrop extends FrameLayout {
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
     }
 
-    void awaitFrame(Runnable abandonCapture) {
-        this.abandonCapture = abandonCapture;
+    void awaitFrame(Runnable releaseCapture) {
+        this.releaseCapture = releaseCapture;
         deadline = SystemClock.uptimeMillis() + FIRST_FRAME_TIMEOUT_MS;
         // The floating observer is merged into the dialog's view tree on attach.
         getViewTreeObserver().addOnPreDrawListener(firstDraw);
@@ -48,21 +48,19 @@ class FullscreenBackdrop extends FrameLayout {
     private boolean canDraw() {
         if (deadline == 0) return true;
         if (SystemClock.uptimeMillis() < deadline) return false;
-        useFallback();
+        stopWaiting();
         return true;
     }
 
-    private void useFallback() {
-        Runnable abandon = abandonCapture;
+    private void allowFirstDraw() {
+        // The deadline limits the first draw. The capture stays active until the dialog closes.
         stopWaiting();
-        if (abandon != null) abandon.run();
         invalidate();
     }
 
     private void stopWaiting() {
         if (deadline == 0) return;
         deadline = 0;
-        abandonCapture = null;
         MAIN.removeCallbacks(timeout);
         getViewTreeObserver().removeOnPreDrawListener(firstDraw);
     }
@@ -78,19 +76,18 @@ class FullscreenBackdrop extends FrameLayout {
     }
 
     void setFrame(DialogBackdrop.Frame frame) {
-        if (deadline == 0) return;
-        if (SystemClock.uptimeMillis() >= deadline) {
-            useFallback();
-            return;
-        }
+        if (releaseCapture == null) return;
         this.frame = frame;
         stopWaiting();
         invalidate();
     }
 
     void clearFrame() {
+        Runnable release = releaseCapture;
+        releaseCapture = null;
         stopWaiting();
         frame = null;
+        if (release != null) release.run();
         invalidate();
     }
 }

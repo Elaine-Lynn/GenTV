@@ -78,14 +78,38 @@ public class FullscreenDialogTest {
         assertEquals(2, WindowCopy.requests);
     }
 
-    @Test public void timedOutOpeningKeepsItsScrimWhenTheCopyEventuallyReturns() {
+    @Test public void timedOutOpeningShowsItsScrimThenAppliesAndCachesTheLateFrame() throws Exception {
         Opening dialog = open(activity);
         assertTrue(dialog.drawDeferred());
-        shadowOf(Looper.getMainLooper()).idleFor(FullscreenBackdrop.FIRST_FRAME_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+        reachFirstFrameTimeout();
         assertTrue(dialog.dialog.isShowing());
         assertFalse(dialog.drawDeferred());
+        assertNull(dialog.frame());
+
+        shadowOf(Looper.getMainLooper()).idleFor(75, TimeUnit.MILLISECONDS);
         Bitmap late = WindowCopy.bitmap;
         WindowCopy.finish(PixelCopy.SUCCESS);
+        drainFilter();
+        DialogBackdrop.Frame frame = dialog.frame();
+        assertNotNull(frame);
+        assertSame(late, frame.bitmap);
+        assertFalse(late.isRecycled());
+        assertFalse(dialog.drawDeferred());
+
+        dialog.dialog.dismiss();
+        Opening next = open(activity);
+        assertEquals(1, WindowCopy.requests);
+        assertSame(frame, next.frame());
+    }
+
+    @Test public void dismissAfterTimeoutDiscardsTheFrameQueuedByTheFilter() throws Exception {
+        Opening dialog = open(activity);
+        reachFirstFrameTimeout();
+        Bitmap late = WindowCopy.bitmap;
+        WindowCopy.finish(PixelCopy.SUCCESS);
+        awaitFilterWorker();
+        dialog.dialog.dismiss();
+        shadowOf(Looper.getMainLooper()).idle();
         assertTrue(late.isRecycled());
         assertNull(dialog.frame());
     }
@@ -121,6 +145,7 @@ public class FullscreenDialogTest {
 
     @Test public void hostCleanupDismissesTheDialogAndInvalidatesThePendingCapture() {
         Opening pending = open(activity);
+        reachFirstFrameTimeout();
         Bitmap late = WindowCopy.bitmap;
         DialogBackdrop.dismissFullscreen(activity);
         assertFalse(pending.dialog.isShowing());
@@ -161,9 +186,17 @@ public class FullscreenDialogTest {
     }
 
     private static void drainFilter() throws Exception {
+        awaitFilterWorker();
+        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private static void awaitFilterWorker() throws Exception {
         ThreadPoolExecutor worker = getStaticField(DialogBackdrop.class, "WORKER");
         worker.submit(() -> { }).get(5, TimeUnit.SECONDS);
-        shadowOf(Looper.getMainLooper()).idle();
+    }
+
+    private static void reachFirstFrameTimeout() {
+        shadowOf(Looper.getMainLooper()).idleFor(FullscreenBackdrop.FIRST_FRAME_TIMEOUT_MS, TimeUnit.MILLISECONDS);
     }
 
     private static final class Opening {
