@@ -233,6 +233,10 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
     private View underlayDecor() { return underlay == null ? null : validDecor(underlay.get()); }
 
     private void capture() {
+        capture(true);
+    }
+
+    private void capture(boolean allowRetry) {
         if (closed) return;
         View decor = sourceDecor();
         View desktop = underlayDecor();
@@ -243,7 +247,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         boolean pixelCopy = DialogBlur.usesPixelCopy(Build.VERSION.SDK_INT, sourceView == null);
         // PixelCopy sees window textures. A software Canvas omits video layers entirely.
         Capture request = new Capture(this, decor, desktop, pixelCopy);
-        Receiver receiver = new Receiver(this, snapshot.begin());
+        Receiver receiver = new Receiver(this, snapshot.begin(), allowRetry);
         for (Capture pending : captures) {
             if (pending.sameSource(request)) {
                 pending.receivers.removeIf(old -> old.current() == null);
@@ -294,10 +298,12 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
     private static final class Receiver {
         final WeakReference<DialogBackdrop> backdrop;
         final int ticket;
+        final boolean allowRetry;
 
-        Receiver(DialogBackdrop backdrop, int ticket) {
+        Receiver(DialogBackdrop backdrop, int ticket, boolean allowRetry) {
             this.backdrop = new WeakReference<>(backdrop);
             this.ticket = ticket;
+            this.allowRetry = allowRetry;
         }
 
         DialogBackdrop current() {
@@ -312,7 +318,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         final WeakReference<View> decor, desktop;
         final WeakReference<Window> source, underlay;
         final IBinder sourceToken, desktopToken;
-        final boolean pixelCopy;
+        final boolean pixelCopy, fullscreen;
         final int width, height, x, y, sample, radius;
         boolean started;
 
@@ -324,6 +330,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             sourceToken = decor.getWindowToken();
             desktopToken = desktop == null ? null : desktop.getWindowToken();
             this.pixelCopy = pixelCopy;
+            fullscreen = backdrop.spotlight;
             width = decor.getWidth();
             height = decor.getHeight();
             int[] origin = new int[2];
@@ -339,7 +346,8 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             return view != null && view == other.decor.get() && source.get() == other.source.get()
                     && sourceToken == other.sourceToken && desktopToken == other.desktopToken
                     && (desktop == null ? other.desktop == null : other.desktop != null && desktop.get() == other.desktop.get())
-                    && pixelCopy == other.pixelCopy && sample == other.sample && radius == other.radius
+                    && pixelCopy == other.pixelCopy && fullscreen == other.fullscreen
+                    && sample == other.sample && radius == other.radius
                     && width == other.width && height == other.height && x == other.x && y == other.y;
         }
 
@@ -421,6 +429,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         private void filter(Frame frame, Bitmap overlay) {
             WORKER.execute(() -> {
                 boolean ready = false;
+                boolean empty = false;
                 Bitmap bitmap = frame.bitmap;
                 try {
                     if (overlay != null) new Canvas(bitmap).drawBitmap(overlay, 0f, 0f, null);
@@ -428,15 +437,26 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                     int[] pixels = blurWorkspace.pixels(w * h);
                     bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
                     blurWorkspace.blur(pixels, w, h, radius);
-                    bitmap.setPixels(pixels, 0, w, 0, 0, w, h);
-                    ready = true;
+                    empty = fullscreen && pixelCopy && !hasVisiblePixels(pixels, w * h);
+                    if (!empty) {
+                        bitmap.setPixels(pixels, 0, w, 0, 0, w, h);
+                        ready = true;
+                    }
                 } catch (RuntimeException | OutOfMemoryError unavailable) {
-                    // The smoked glass above the live host remains usable.
+                    Log.w("DialogBackdrop", "Could not blur backdrop", unavailable);
                 } finally {
                     if (overlay != null) overlay.recycle();
                 }
                 boolean success = ready;
-                MAIN.post(() -> finish(frame, success));
+                boolean trySoftware = empty && !frame.software && underlay == null;
+                MAIN.post(() -> {
+                    if (trySoftware) {
+                        // A successful copy can still contain only transparency. Use the host's view tree.
+                        copied(frame, false);
+                    } else {
+                        finish(frame, success);
+                    }
+                });
             });
         }
 
@@ -467,11 +487,25 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                     }
                     published = true;
                     backdrop.snapshot.finish(receiver.ticket, frame, true);
+                } else if (fullscreen && pixelCopy && frame != null && receiver.allowRetry) {
+                    // Showing the dialog can relayout the source while copying or filtering.
+                    // Retry against the next frame without delaying the dialog or reviving a closed request.
+                    backdrop.panel.postOnAnimation(() -> {
+                        DialogBackdrop live = receiver.current();
+                        if (live != null) live.capture(false);
+                    });
                 }
             }
             if (frame != null && !published) frame.bitmap.recycle();
             startPendingCaptures();
         }
+    }
+
+    private static boolean hasVisiblePixels(int[] pixels, int count) {
+        for (int i = 0; i < count; i++) {
+            if (Color.alpha(pixels[i]) != 0) return true;
+        }
+        return false;
     }
 
     private static void copy(Window window, Frame frame, boolean pixelCopy, CopyResult done) {

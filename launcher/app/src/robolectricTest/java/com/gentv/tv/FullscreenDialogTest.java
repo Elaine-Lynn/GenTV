@@ -20,6 +20,7 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -46,6 +47,7 @@ import org.robolectric.annotation.Implements;
 import org.robolectric.annotation.LooperMode;
 
 import java.lang.ref.WeakReference;
+import java.util.Collections;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
@@ -75,7 +77,9 @@ public class FullscreenDialogTest {
     }
 
     @Test public void folderToManageCanDrawImmediatelyWithTheSameRecentFrame() throws Exception {
-        Opening folder = open(activity);
+        TvDialog grid = (TvDialog) FolderSheet.grid(activity, "Folder", null, Collections.emptyList(),
+                index -> { }, null, null, null, null, 0, 0);
+        Opening folder = new Opening(grid, getField(grid, "fullscreen"));
         assertFalse(folder.drawDeferred());
         WindowCopy.finish(PixelCopy.SUCCESS);
         drainFilter();
@@ -84,7 +88,8 @@ public class FullscreenDialogTest {
         assertFalse(folder.drawDeferred());
         folder.dialog.dismiss();
 
-        Opening manage = open(activity);
+        TvDialog menu = (TvDialog) FolderSheet.list(activity, "Manage", null, Collections.emptyList(), index -> { });
+        Opening manage = new Opening(menu, getField(menu, "fullscreen"));
         assertEquals(1, WindowCopy.requests);
         assertSame(first, manage.frame());
         assertFalse(manage.drawDeferred());
@@ -125,6 +130,39 @@ public class FullscreenDialogTest {
         }
     }
 
+    @Test @Config(sdk = 28) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void android9AppMenuRecapturesAfterHostMovesAndDrawsBlur() throws Exception {
+        Opening menu = openAppMenu();
+        assertTrue(menu.dialog.isShowing());
+        assertFalse(menu.drawDeferred());
+        assertNull(menu.frame());
+        assertEquals(0x90, Color.alpha(menu.drawBackgroundPixel()));
+        assertSame(activity.getWindow(), WindowCopy.source);
+
+        // The host can get a new screen origin when the fullscreen dialog attaches.
+        activity.getWindow().getDecorView().offsetTopAndBottom(8);
+        WindowCopy.finish(PixelCopy.SUCCESS);
+        shadowOf(Looper.getMainLooper()).idleFor(32, TimeUnit.MILLISECONDS);
+        assertEquals(2, WindowCopy.requests);
+        assertSame(activity.getWindow(), WindowCopy.source);
+
+        paintHardEdge(WindowCopy.bitmap);
+        WindowCopy.finish(PixelCopy.SUCCESS);
+        assertDrawsBlur(menu);
+    }
+
+    @Test @Config(sdk = 28) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void android9AppMenuRecoversFromAnEmptySuccessfulCopy() throws Exception {
+        Opening menu = openAppMenu();
+        assertFalse(menu.drawDeferred());
+        assertEquals(0x90, Color.alpha(menu.drawBackgroundPixel()));
+        WindowCopy.bitmap.eraseColor(Color.TRANSPARENT);
+        WindowCopy.finish(PixelCopy.SUCCESS);
+        drainFilter();
+        assertDrawsBlur(menu);
+        assertTrue(menu.frame().software);
+    }
+
     @Test public void overlappingDialogsShareACaptureEvenWhenTheFirstCloses() throws Exception {
         Opening first = open(activity);
         Opening second = open(activity);
@@ -148,8 +186,10 @@ public class FullscreenDialogTest {
         assertNull(dialog.frame());
     }
 
-    @Test public void failedPixelCopySkipsCanvasWhileTheVideoTextureIsVisible() throws Exception {
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void failedPixelCopySkipsCanvasWhileTheVideoTextureIsVisible() throws Exception {
         FrameLayout root = new FrameLayout(activity);
+        root.setBackgroundColor(Color.BLACK);
         TextureView video = new TextureView(activity);
         root.addView(video, new FrameLayout.LayoutParams(-1, -1));
         activity.setContentView(root);
@@ -356,7 +396,8 @@ public class FullscreenDialogTest {
         }
     }
 
-    @Test public void nativeFullscreenBlurFollowsCompositorAvailabilityAndClearsOnClose() throws Exception {
+    @Test @Config(sdk = {31, 32, 33, 34})
+    public void nativeFullscreenBlurFollowsCompositorAvailabilityAndClearsOnClose() throws Exception {
         WindowBlur.enabled = true;
         Opening dialog = open(activity);
         assertEquals(0, WindowCopy.requests);
@@ -480,6 +521,51 @@ public class FullscreenDialogTest {
         return new Opening(dialog, layer);
     }
 
+    private Opening openAppMenu() {
+        FrameLayout home = new FrameLayout(activity);
+        home.addView(new View(activity) {
+            @Override protected void onDraw(Canvas canvas) { paintHardEdge(canvas, getWidth(), getHeight()); }
+        }, new FrameLayout.LayoutParams(-1, -1));
+        View tile = new View(activity);
+        tile.setBackgroundColor(Color.BLUE);
+        FrameLayout.LayoutParams tileBounds = new FrameLayout.LayoutParams(144, 96);
+        tileBounds.leftMargin = 100;
+        tileBounds.topMargin = 200;
+        home.addView(tile, tileBounds);
+        activity.setContentView(home);
+        layoutHost(activity);
+        AppMenuDialog menu = (AppMenuDialog) FolderSheet.list(activity, "NewPipe", null,
+                Collections.singletonList(new FolderSheet.Row(null, false, "Open", null, false)), tile, index -> { });
+        FullscreenBackdrop layer = getField(menu, "fullscreen");
+        layer.measure(View.MeasureSpec.makeMeasureSpec(1280, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(720, View.MeasureSpec.EXACTLY));
+        layer.layout(0, 0, 1280, 720);
+        return new Opening(menu, layer);
+    }
+
+    private static void paintHardEdge(Bitmap bitmap) {
+        paintHardEdge(new Canvas(bitmap), bitmap.getWidth(), bitmap.getHeight());
+    }
+
+    private static void paintHardEdge(Canvas canvas, int width, int height) {
+        canvas.drawColor(Color.BLACK);
+        Paint white = new Paint();
+        white.setColor(Color.WHITE);
+        canvas.drawRect(0, 0, width / 2f, height, white);
+    }
+
+    private static void assertDrawsBlur(Opening menu) throws Exception {
+        drainFilter();
+        shadowOf(Looper.getMainLooper()).idleFor(Motion.BLUR_IN_MS + 32, TimeUnit.MILLISECONDS);
+        DialogBackdrop.Frame frame = menu.frame();
+        assertNotNull(frame);
+        assertNotNull(frame.shader);
+        int pixel = menu.drawBackgroundPixel();
+        assertEquals(255, Color.alpha(pixel));
+        assertTrue("Expected visible gray where StackBlur softens the edge: " + Color.red(pixel),
+                Color.red(pixel) > 40 && Color.red(pixel) < 140);
+    }
+
     private static void drainFilter() throws Exception {
         awaitFilterWorker();
         shadowOf(Looper.getMainLooper()).idle();
@@ -519,6 +605,16 @@ public class FullscreenDialogTest {
             });
             return color[0];
         }
+
+        int drawBackgroundPixel() {
+            Bitmap rendered = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888);
+            try {
+                layer.onDraw(new Canvas(rendered));
+                return rendered.getPixel(640, 500);
+            } finally {
+                rendered.recycle();
+            }
+        }
     }
 
     @Implements(className = "android.view.WindowManagerImpl", isInAndroidSdk = false, minSdk = 31)
@@ -555,6 +651,7 @@ public class FullscreenDialogTest {
             requests++;
             WindowCopy.source = source;
             bitmap = destination;
+            bitmap.eraseColor(Color.BLACK);
             callback = listener;
         }
 
