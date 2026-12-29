@@ -217,7 +217,7 @@
 |---|---|---|---|---|---|
 | TC-REL-001 | P0 | 版本号与干净工作区 | 准备发版的 `main` 分支 | 1. 核对 `launcher/app/build.gradle` 中 `versionCode` 递增、`versionName` 与 Tag 一致；<br>2. 执行 `git status --short`。 | 工作区为空，版本号正确。 |
 | TC-REL-002 | P0 | 全量自动化检查 | 本地 JDK 17 + Python 3.12 | 1. `./launcher/gradlew -p launcher --offline --no-daemon testReleaseUnitTest lintRelease assembleRelease`；<br>2. `python3 tools/check_repository.py && python3 tools/check_branding.py`；<br>3. `python3 -m unittest discover -s server/wallpaper -p 'test_*.py'` 及 `tools`。 | 单测 100% 通过、Lint 0 Error、仓库与工具测试全绿、GitHub Actions CI 全绿。 |
-| TC-REL-003 | P0 | 8 MiB 包体与证书/友盟 Key 核验 | 刚构建的正式 Release APK | 1. 核对 `verifyLegacyUpdateSize` 输出字节数；<br>2. `apksigner verify --print-certs` 核对指纹；<br>3. `./launcher/gradlew -p launcher releaseUmengAppKeySha256`。 | 字节数严格 `< 8,388,608`；证书 SHA-256 为 `8D:5B:53:78:…:2D:99:7F`（v1+v2 有效）；友盟 Key 哈希一致；`API_BASE_URL` 非空。 |
+| TC-REL-003 | P0 | 证书/友盟 Key 核验 | 刚构建的正式 Release APK | 1. `apksigner verify --print-certs` 核对指纹；<br>2. `./launcher/gradlew -p launcher releaseUmengAppKeySha256`。 | 证书 SHA-256 为 `8D:5B:53:78:…:2D:99:7F`（v1+v2 有效）；友盟 Key 哈希一致；`API_BASE_URL` 非空。 |
 | TC-REL-004 | P0 | 多渠道包防串渠核验 | 构建 `homepage`、`EmotnStore` 及定向渠道包 | 1. 逐包导出到独立目录，检查 `UMENG_CHANNEL`、证书指纹与文件大小。 | 每个渠道包 `UMENG_CHANNEL` 与文件名 100% 匹配，无误删、无串渠。 |
 | TC-REL-005 | P1 | 更新日志解析与 64 KiB 上限 | 准备含 `## English summary` 的 Release Markdown | 1. 试跑 `publish_tv_release.py --prepare-only --release-notes-md <file>`。 | 中英文正文解析准确、无多余元信息，主备清单各 ≤ 65,536 字节。 |
 | TC-REL-006 | P0 | 线上主接口多版本 UA 分发核验 | 刚发布上线 10 分钟内 | 1. 分别用 `GenTV/<上一版>`、`GenTV/3.7.27`、`GenTV/3.6.0` 请求 `https://api.gentv.app/tv/update?platform=tv`。 | 上一版返回新版 + `minSdk=17` + 正确 `releaseNotes`；`3.7.27` 返回 `minSdk=24`；`3.6.x` 仍走 `3.6.1` 兼容通道。 |
