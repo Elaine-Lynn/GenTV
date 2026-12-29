@@ -141,10 +141,10 @@
       "nameEn": "TVBee Store",
       "summary": "数百款 TV 应用与 GitHub 开源精选，全新夜曜蜜金桌面卡片，聚焦图标直达专题、精选与热榜。",
       "summaryEn": "Curated TV apps and GitHub open-source picks with custom Bento Home cards for topics, picks and charts.",
-      "description": "面向 Android TV 打造的免费开源大屏应用市场（零广告、免登录）。收录数百款热门电视应用与 GitHub 开源精选，覆盖影音播放、游戏串流、NAS 网盘、系统工具与第三方桌面，提供全站装机热榜、社区星选与场景专题；自动匹配 CPU 架构，国内高速下载并逐字节校验 SHA-256，已装应用有新版自动提醒。接入 GenTV 最新声明式桌面布局（兼容新旧版本 GenTV），加入首页第一行后聚焦图标即可查看当日精选专题、可更新应用提醒、编辑严选与热榜 TOP 3，按确认键直达详情或搜索。需要 Android 8.0 及以上。",
-      "descriptionEn": "A free, ad-free, no-sign-in Android TV app store combining popular living-room apps with curated open-source GitHub picks across video, game streaming, NAS, utilities and launchers. Automatically picks the right CPU build, verifies SHA-256 on every download, and alerts when installed apps update. Built for GenTV's declarative Home layout (with automatic fallbacks for older GenTV versions): focusing its icon on the first row shows daily topics, update alerts, editorial picks and top charts. Requires Android 8.0 or later.",
-      "requirement": "需 Android 8.0 及以上。",
-      "requirementEn": "Requires Android 8 or later",
+      "description": "面向 Android TV 打造的免费开源大屏应用市场（零广告、免登录）。收录数百款热门电视应用与 GitHub 开源精选，覆盖影音播放、游戏串流、NAS 网盘、系统工具与第三方桌面，提供全站装机热榜、社区星选与场景专题；自动匹配 CPU 架构，国内高速下载并逐字节校验 SHA-256，已装应用有新版自动提醒。接入 GenTV 最新声明式桌面布局（兼容新旧版本 GenTV），加入首页第一行后聚焦图标即可查看当日精选专题、可更新应用提醒、编辑严选与热榜 TOP 3，按确认键直达详情或搜索。需要 Android 6.0 及以上。",
+      "descriptionEn": "A free, ad-free, no-sign-in Android TV app store combining popular living-room apps with curated open-source GitHub picks across video, game streaming, NAS, utilities and launchers. Automatically picks the right CPU build, verifies SHA-256 on every download, and alerts when installed apps update. Built for GenTV's declarative Home layout (with automatic fallbacks for older GenTV versions): focusing its icon on the first row shows daily topics, update alerts, editorial picks and top charts. Requires Android 6.0 or later.",
+      "requirement": "需 Android 6.0 及以上。",
+      "requirementEn": "Requires Android 6 or later",
       "author": "TVBee",
       "authorEn": "TVBee",
       "tags": [
@@ -169,7 +169,7 @@
         "Editorial picks",
         "Charts & GitHub stars"
       ],
-      "versionName": "1.5.0",
+      "versionName": "1.6.0",
       "screenshots": [
         {
           "file": "xingxuan-tv-desktop.jpg",
@@ -229,7 +229,7 @@
         "Code & remote push",
         "Hot codes & updates"
       ],
-      "versionName": "1.1.0",
+      "versionName": "1.2.0",
       "screenshots": [
         {
           "file": "tvbee-send-gentv-home.webp",

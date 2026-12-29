@@ -235,6 +235,9 @@ class ExtensionsTest(unittest.TestCase):
         # Released TVs draw their bundled star cover for the old ID; under this one they use the app's own banner.
         self.assertNotIn('xingxuan-tv', items)
         self.assertEqual(items['tvbee-store']['category'], 'tools')
+        for field in ('description', 'descriptionEn', 'requirement', 'requirementEn'):
+            self.assertIn('Android 6', items['tvbee-store'][field])
+        self.assertEqual(items['tvbee-send']['versionName'], '1.2.0')
         self.assertNotIn('icon', next(r for r in extensions.catalog_entries(SHIPPED) if r['id'] == 'tvbee-store'))
 
     def test_presentation_fields_are_checked(self):
@@ -280,21 +283,22 @@ class ExtensionsTest(unittest.TestCase):
     def test_tvbee_store_mirrors_from_tvbee_store_repository(self):
         row = next(e for e in extensions.catalog_entries(SHIPPED) if e['id'] == 'tvbee-store')
         self.assertEqual(row['repository'], 'aitvbee/tvbee-store')
-        self.assertEqual(row['versionName'], '1.5.0')
+        self.assertEqual(row['versionName'], '1.6.0')
         mirror = self.root / 'mirror'
         (mirror / 'apks').mkdir(parents=True)
         apk = 'gentv-ext-' + 'b' * 64 + '.apk'
         (mirror / 'apks' / apk).write_bytes(b'apk')
         snapshot = {'tvbee-store': {'identity': extensions.mirror_identity(row),
                                     'repository': {'stars': 10, 'forks': 1},
-                                    'apk': {'file': apk, 'versionName': 'v1.5.0', 'versionCode': 8,
-                                            'size': 3, 'sha256': 'b' * 64}}}
+                                    'apk': {'file': apk, 'versionName': 'v1.6.0', 'versionCode': 9,
+                                            'minSdk': 23, 'size': 3, 'sha256': 'b' * 64}}}
         extension_sync.write_snapshot(mirror, snapshot)
         with patch('urllib.request.urlopen', side_effect=AssertionError('API must not use the network')):
             items = extensions.manifest('https://x/tv', SHIPPED, self.root, mirror)['extensions']
         store = next(e for e in items if e['id'] == 'tvbee-store')
         self.assertEqual(store['repository']['fullName'], 'aitvbee/tvbee-store')
         self.assertEqual(store['apk']['url'], 'https://x/tv/releases/' + apk)
+        self.assertEqual((store['apk']['versionCode'], store['apk']['minSdk']), (9, 23))
         self.assertEqual(store['apk']['signingCertificateSha256'], row['signingCertificateSha256'])
 
     def test_omnicast_serves_the_pinned_tv_apk_without_a_host_version_gate(self):
