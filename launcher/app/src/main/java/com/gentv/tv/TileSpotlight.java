@@ -30,7 +30,7 @@ final class TileSpotlight {
 
     static boolean blurEnabled(int sdk, boolean animations) {
         // The backdrop is a still frame, so animation speed and advanced effects do not affect it.
-        return sdk >= 21 && animations;
+        return sdk >= DialogBlur.MIN_SDK && animations;
     }
 
     static TileSpotlight capture(View card, float density) {
@@ -73,7 +73,7 @@ final class TileSpotlight {
             canvas.drawRoundRect(cardBounds, radius, radius, rim);
             if (!labelBounds.isEmpty()) drawView(label, labelBounds, canvas);
             return new TileSpotlight(bitmap, x, y, content, cy - lift);
-        } catch (RuntimeException | OutOfMemoryError unavailable) {
+        } catch (RuntimeException | LinkageError | OutOfMemoryError unavailable) {
             if (bitmap != null) bitmap.recycle();
             return null;
         }

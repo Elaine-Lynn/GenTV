@@ -137,16 +137,15 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             if (!spotlight || frame == null) display.accept(frame);
             else showSpotlight(frame);
         }, frame -> frame.bitmap.recycle());
-        View decor = Build.VERSION.SDK_INT >= 21 ? sourceDecor() : null;
+        View decor = sourceDecor();
         sourceWatcher = new WeakReference<>(decor);
-        underlayWatcher = new WeakReference<>(Build.VERSION.SDK_INT >= 21 ? validDecor(underlay) : null);
+        underlayWatcher = new WeakReference<>(validDecor(underlay));
         if (decor != null) decor.addOnAttachStateChangeListener(sourceDetach);
         View desktop = underlayWatcher.get();
         if (desktop != null) desktop.addOnAttachStateChangeListener(sourceDetach);
         // FullscreenBackdrop releases its capture when the layer is cleared or detached.
         if (spotlight) return;
         panel.addOnAttachStateChangeListener(this);
-        if (Build.VERSION.SDK_INT < 21) return;
         Context context = panel.getContext();
         MotionPreferences preferences = MotionPreferences.get(context);
         boolean reduced = preferences.reducedMotion() || !preferences.systemAnimations();
@@ -381,7 +380,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                 frame = new Frame(Bitmap.createBitmap(Math.max(1, Math.round(DialogBlur.sampleSize(width, sample) * limit)),
                         Math.max(1, Math.round(DialogBlur.sampleSize(height, sample) * limit)), Bitmap.Config.ARGB_8888),
                         x, y, width, height);
-            } catch (OutOfMemoryError unavailable) {
+            } catch (RuntimeException | OutOfMemoryError unavailable) {
                 finish(null, false);
                 return;
             }
@@ -408,7 +407,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
             try {
                 base = new Frame(Bitmap.createBitmap(frame.bitmap.getWidth(), frame.bitmap.getHeight(), Bitmap.Config.ARGB_8888),
                         x, y, width, height);
-            } catch (OutOfMemoryError unavailable) {
+            } catch (RuntimeException | OutOfMemoryError unavailable) {
                 finish(frame, false);
                 return;
             }
@@ -427,7 +426,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
         }
 
         private void filter(Frame frame, Bitmap overlay) {
-            WORKER.execute(() -> {
+            Runnable work = () -> {
                 boolean ready = false;
                 boolean empty = false;
                 Bitmap bitmap = frame.bitmap;
@@ -457,7 +456,15 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                         finish(frame, success);
                     }
                 });
-            });
+            };
+            try {
+                WORKER.execute(work);
+            } catch (RuntimeException | OutOfMemoryError unavailable) {
+                // The task may already be queued if the worker thread could not be created.
+                WORKER.remove(work);
+                if (overlay != null) overlay.recycle();
+                finish(frame, false);
+            }
         }
 
         private void finish(Frame frame, boolean success) {
@@ -526,7 +533,7 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
     }
 
     private static boolean legacyFullscreen(boolean fullscreen) {
-        return fullscreen && Build.VERSION.SDK_INT >= 21 && Build.VERSION.SDK_INT < 26;
+        return fullscreen && Build.VERSION.SDK_INT < 26;
     }
 
     private static boolean drawSnapshot(View decor, Frame frame, boolean fullscreen) {
@@ -552,7 +559,6 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
      * and drawing it normally can punch a transparent hole through the wallpaper. Let Android
      * draw intact subtrees (including the Dock and the entire control panel) as usual.
      */
-    @TargetApi(21)
     private static void drawWithoutVideo(View view, Canvas canvas) {
         if (view instanceof TextureView || view instanceof SurfaceView) {
             Activity owner = activity(view.getContext());
@@ -575,18 +581,22 @@ final class DialogBackdrop implements View.OnAttachStateChangeListener {
                 background.setBounds(bounds);
             }
         }
-        if (group.getClipToPadding()) {
+        // Use the framework defaults on releases without the corresponding getters.
+        if (Build.VERSION.SDK_INT < 21 || group.getClipToPadding()) {
             canvas.clipRect(group.getPaddingLeft(), group.getPaddingTop(),
                     group.getWidth() - group.getPaddingRight(), group.getHeight() - group.getPaddingBottom());
         }
+        boolean clipChildren = Build.VERSION.SDK_INT < 18 || group.getClipChildren();
         for (int i = 0; i < group.getChildCount(); i++) {
             View child = group.getChildAt(i);
-            if (child.getVisibility() != View.VISIBLE || child.getAlpha() == 0f) continue;
+            if (child.getVisibility() != View.VISIBLE) continue;
+            float alpha = child.getAlpha();
+            if (alpha == 0f) continue;
             int saved = canvas.save();
             canvas.translate(child.getLeft() - group.getScrollX(), child.getTop() - group.getScrollY());
             canvas.concat(child.getMatrix());
-            if (group.getClipChildren()) canvas.clipRect(0, 0, child.getWidth(), child.getHeight());
-            if (child.getAlpha() < 1f) canvas.saveLayerAlpha(null, Math.round(255 * child.getAlpha()));
+            if (clipChildren) canvas.clipRect(0, 0, child.getWidth(), child.getHeight());
+            if (alpha < 1f) canvas.saveLayerAlpha(null, Math.round(255 * alpha), Canvas.ALL_SAVE_FLAG);
             drawWithoutVideo(child, canvas);
             canvas.restoreToCount(saved);
         }

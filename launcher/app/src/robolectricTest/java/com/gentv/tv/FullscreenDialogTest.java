@@ -55,6 +55,7 @@ import java.util.Collections;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
+import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -196,18 +197,17 @@ public class FullscreenDialogTest {
         assertFalse(com.gentv.tv.Config.load(activity).advancedEffects);
     }
 
-    // Robolectric 4.16 starts at API 23. Run the API 22 branch with a native rasterizer for pixel assertions.
-    private static AutoCloseable simulateAndroid51() {
+    // Robolectric 4.16 starts at API 23. Exercise older branches with API 28's native rasterizer.
+    private static AutoCloseable simulateSdk(int target) {
         int sdk = Build.VERSION.SDK_INT;
-        setStaticField(Build.VERSION.class, "SDK_INT", 22);
+        setStaticField(Build.VERSION.class, "SDK_INT", target);
         return () -> setStaticField(Build.VERSION.class, "SDK_INT", sdk);
     }
 
     @Test @Config(sdk = 28) @GraphicsMode(GraphicsMode.Mode.NATIVE)
-    public void android51AppMenuBlursTheCachedVideoFrameBehindTheDock() throws Exception {
+    public void softwareAppMenuBlursTheCachedVideoFrameBehindTheDock() throws Exception {
         useStandardMotionOnLimitedDevice();
-        try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
-             AutoCloseable ignored = simulateAndroid51()) {
+        try (ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup()) {
             MainActivity home = controller.get();
             VideoWallpaperPlayer player = getField(home, "videoWallpaper");
             TextureView video = getField(player, "video");
@@ -219,18 +219,56 @@ public class FullscreenDialogTest {
             View tile = addTile(home.findViewById(R.id.root));
             layoutHost(home);
 
-            Opening menu = showAppMenu(home, tile);
-            assertEquals(0x90, Color.alpha(menu.drawBackgroundPixel()));
-            shadowOf(Looper.getMainLooper()).idle();
-            assertDrawsBlur(menu);
-            assertTrue(menu.frame().software);
-            assertEquals(0, WindowCopy.requests);
-            assertEquals(Color.WHITE, menu.frame().bitmap.getPixel(40, 62));
-            assertEquals(Color.BLACK, menu.frame().bitmap.getPixel(120, 62));
-            assertSoftEdge(menu.drawBackdropPixel(664, 500));
-            assertEquals(Color.BLACK, sample.getPixel(128, 72));
-            assertEquals(View.VISIBLE, video.getVisibility());
-            menu.dialog.dismiss();
+            for (int sdk : new int[]{17, 19, 22}) {
+                try (AutoCloseable ignored = simulateSdk(sdk)) {
+                    Opening menu = showAppMenu(home, tile);
+                    assertEquals(0x90, Color.alpha(menu.drawBackgroundPixel()));
+                    shadowOf(Looper.getMainLooper()).idle();
+                    assertDrawsBlur(menu);
+                    assertTrue(menu.frame().software);
+                    assertEquals(0, WindowCopy.requests);
+                    assertEquals(Color.WHITE, menu.frame().bitmap.getPixel(40, 62));
+                    assertEquals(Color.BLACK, menu.frame().bitmap.getPixel(120, 62));
+                    assertSoftEdge(menu.drawBackdropPixel(664, 500));
+                    assertEquals(Color.BLACK, sample.getPixel(128, 72));
+                    assertEquals(View.VISIBLE, video.getVisibility());
+                    DialogBackdrop.dismissFullscreen(home);
+                }
+            }
+        }
+    }
+
+    @Test @Config(sdk = 28) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void android4ClipsTranslucentChildrenByDefaultUntilClipChildrenCanBeRead() throws Exception {
+        FrameLayout home = new FrameLayout(activity);
+        home.setBackgroundColor(Color.BLACK);
+        home.setClipChildren(false);
+        home.setPadding(0, 0, 0, 240);
+        home.setClipToPadding(false);
+        SurfaceView video = new SurfaceView(activity);
+        video.setBackgroundColor(Color.GREEN);
+        home.addView(video, new FrameLayout.LayoutParams(-1, -1));
+        View white = new View(activity) {
+            @Override public void draw(Canvas canvas) { canvas.drawColor(Color.WHITE); }
+        };
+        white.setAlpha(.5f);
+        home.addView(white, new FrameLayout.LayoutParams(640, -1));
+        activity.setContentView(home);
+        layoutHost(activity);
+        for (int sdk : new int[]{17, 19}) {
+            try (AutoCloseable ignored = simulateSdk(sdk)) {
+                Opening dialog = open(activity);
+                captureSoftwareFrame(dialog);
+                Bitmap bitmap = dialog.frame().bitmap;
+                assertEquals(160, bitmap.getWidth());
+                assertEquals(90, bitmap.getHeight());
+                assertEquals(0xFF808080, bitmap.getPixel(40, 45));
+                assertEquals(sdk == 17 ? Color.BLACK : 0xFF808080, bitmap.getPixel(120, 45));
+                // Neither release can read clipToPadding, so both keep the default bottom clip.
+                assertEquals(Color.BLACK, bitmap.getPixel(40, 80));
+                assertEquals(View.VISIBLE, video.getVisibility());
+                DialogBackdrop.dismissFullscreen(activity);
+            }
         }
     }
 
@@ -242,7 +280,7 @@ public class FullscreenDialogTest {
         home.addView(video, new FrameLayout.LayoutParams(-1, -1));
         activity.setContentView(home);
         layoutHost(activity);
-        try (AutoCloseable ignored = simulateAndroid51()) {
+        try (AutoCloseable ignored = simulateSdk(22)) {
             AppLibraryDialog picker = AppLibraryDialog.picker(activity, true, false,
                     pkg -> false, "example.app", app -> { }, () -> { });
             picker.show();
@@ -268,7 +306,7 @@ public class FullscreenDialogTest {
         activity.setContentView(home);
         layoutHost(activity);
         try (ActivityController<QuickSettingsActivity> control = openControlCenter();
-             AutoCloseable ignored = simulateAndroid51()) {
+             AutoCloseable ignored = simulateSdk(22)) {
             QuickSettingsActivity center = control.get();
             setField(center, "desktopWindow", new WeakReference<>(activity.getWindow()));
             FrameLayout panel = center.findViewById(R.id.panel);
@@ -605,37 +643,99 @@ public class FullscreenDialogTest {
         assertNull(WindowBlur.listener);
     }
 
-    @Test public void legacyAndSoftwarePathsKeepTheScrimWhenCaptureIsUnavailable() throws Exception {
-        int sdk = Build.VERSION.SDK_INT;
-        try {
-            for (int legacy : new int[]{17, 20}) {
-                setStaticField(Build.VERSION.class, "SDK_INT", legacy);
-                Opening dialog = open(activity);
-                assertFalse(dialog.drawDeferred());
-                assertNull(dialog.frame());
-                dialog.dialog.dismiss();
+    @Test @Config(sdk = 28) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void failedAndEmptySoftwareCapturesKeepTheOriginalScrimAndAllowAnotherCapture() throws Exception {
+        activity.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+        for (int sdk : new int[]{17, 19, 23}) {
+            try (AutoCloseable ignored = simulateSdk(sdk)) {
+                assertSoftwareFallback(new NoSuchMethodError("vendor view"), 0x57080A10);
+                assertSoftwareFallback(new OutOfMemoryError("software view"), 0x57080A10);
+                assertSoftwareFallback(null, 0x90090B14);
+
+                activity.setContentView(homeWithHardEdge());
+                layoutHost(activity);
+                Opening next = open(activity);
+                captureSoftwareFrame(next);
+                assertSoftEdge(next.drawBackdropPixel(640, 500));
+                DialogBackdrop.dismissFullscreen(activity);
             }
-            setStaticField(Build.VERSION.class, "SDK_INT", 23);
-            Opening still = open(activity);
-            still.drawScrim();
-            shadowOf(Looper.getMainLooper()).idle();
-            drainFilter();
-            assertNotNull(still.frame());
-            assertTrue(still.frame().software);
-            DialogBackdrop.dismissFullscreen(activity);
-            activity.setContentView(new View(activity) {
-                @Override public void draw(Canvas canvas) { throw new OutOfMemoryError("software view"); }
-            });
-            layoutHost(activity);
-            Opening failed = open(activity);
-            failed.drawScrim();
-            shadowOf(Looper.getMainLooper()).idle();
-            drainFilter();
-            assertNull(failed.frame());
-            assertFalse(failed.drawDeferred());
-            assertEquals(0, WindowCopy.requests);
-        } finally {
-            setStaticField(Build.VERSION.class, "SDK_INT", sdk);
+        }
+    }
+
+    private void assertSoftwareFallback(Error failure, int scrim) throws Exception {
+        boolean[] attempted = {false};
+        activity.setContentView(new View(activity) {
+            @Override public void draw(Canvas canvas) {
+                if (canvas.getWidth() != 160) return;
+                attempted[0] = true;
+                if (failure != null) throw failure;
+                // Leave the transparent window empty.
+            }
+        });
+        layoutHost(activity);
+        Opening dialog = failure == null ? showAppMenu(activity, null) : open(activity);
+        assertTrue(dialog.dialog.isShowing());
+        assertFalse(dialog.drawDeferred());
+        assertFalse(attempted[0]);
+        assertEquals(scrim, dialog.drawScrim());
+        shadowOf(Looper.getMainLooper()).idle();
+        drainFilter();
+        assertTrue(attempted[0]);
+        assertEquals(0, WindowCopy.requests);
+        assertNull(dialog.frame());
+        assertEquals(scrim, dialog.drawScrim());
+        assertTrue(dialog.dialog.isShowing());
+        dialog.dialog.dismiss();
+    }
+
+    @Test @Config(sdk = 28)
+    public void captureSetupFailureDoesNotPreventShowOrRetainFirstDrawWork() throws Exception {
+        try (AutoCloseable ignored = simulateSdk(19)) {
+            TvDialog dialog = new TvDialog(activity);
+            FullscreenBackdrop layer = new FullscreenBackdrop(dialog.getContext(), FullscreenBackdrop.SCRIM) {
+                @Override void afterFirstDraw(Runnable work) {
+                    super.afterFirstDraw(work);
+                    throw new OutOfMemoryError("prepare capture");
+                }
+            };
+            dialog.setFullscreenContent(layer);
+            dialog.show();
+            assertTrue(dialog.isShowing());
+            assertNull(getField(dialog, "backdrop"));
+            assertNull(getField(layer, "firstDrawWork"));
+            assertEquals(0x57080A10, new Opening(dialog, layer).drawScrim());
+        }
+    }
+
+    @Test @Config(sdk = 28) @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void workerStartupOomLeavesTheScrimAndReleasesTheQueuedThumbnail() throws Exception {
+        activity.setContentView(homeWithHardEdge());
+        layoutHost(activity);
+        try (AutoCloseable ignored = simulateSdk(17)) {
+            ThreadPoolExecutor worker = getStaticField(DialogBackdrop.class, "WORKER");
+            ThreadFactory factory = worker.getThreadFactory();
+            long keepAlive = worker.getKeepAliveTime(TimeUnit.NANOSECONDS);
+            Opening dialog = open(activity);
+            try {
+                // Retire the shared worker so this capture must start a new thread.
+                Thread previous = worker.submit(Thread::currentThread).get(5, TimeUnit.SECONDS);
+                worker.setKeepAliveTime(1, TimeUnit.MILLISECONDS);
+                previous.join(5000);
+                assertFalse(previous.isAlive());
+                worker.setThreadFactory(task -> { throw new OutOfMemoryError("worker thread"); });
+                assertEquals(0x57080A10, dialog.drawScrim());
+                shadowOf(Looper.getMainLooper()).idle();
+            } finally {
+                worker.setThreadFactory(factory);
+                worker.setKeepAliveTime(keepAlive, TimeUnit.NANOSECONDS);
+            }
+            assertTrue(worker.getQueue().isEmpty());
+            assertEquals(0, (int) getStaticField(DialogBackdrop.class, "activeCaptures"));
+            assertTrue(dialog.dialog.isShowing());
+            assertNull(dialog.frame());
+            assertEquals(0x57080A10, dialog.drawScrim());
+            dialog.dialog.dismiss();
+            captureSoftwareFrame(open(activity));
         }
     }
 

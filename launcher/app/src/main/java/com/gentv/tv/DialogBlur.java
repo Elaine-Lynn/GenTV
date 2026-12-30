@@ -4,6 +4,7 @@ import java.util.function.Consumer;
 
 /** Geometry and the two separable triangular passes of StackBlur. No Android dependencies. */
 final class DialogBlur {
+    static final int MIN_SDK = 17;
     static final int SAMPLE = 11;
     static final int RADIUS = 4;
     static final int GLASS = 0, SNAPSHOT = 1, NATIVE = 2;
@@ -12,7 +13,7 @@ final class DialogBlur {
 
     static int mode(int sdk, boolean reduced, boolean windowSurface, boolean crossWindowBlur,
                     boolean nested) {
-        if (sdk < 21 || reduced || nested) return GLASS;
+        if (sdk < MIN_SDK || reduced || nested) return GLASS;
         return sdk >= 31 && windowSurface && crossWindowBlur ? NATIVE : SNAPSHOT;
     }
 

@@ -78,11 +78,11 @@ public class AppMenuDialogTest {
         String defaults = read("src/main/res/values/config.xml");
         assertTrue(defaults.contains("<bool name=\"animations\">true</bool>"));
         assertTrue(defaults.contains("<bool name=\"advanced_effects\">false</bool>"));
-        assertTrue(TileSpotlight.blurEnabled(28, true));
-        assertTrue(TileSpotlight.blurEnabled(21, true));
-        assertTrue(TileSpotlight.blurEnabled(34, true));
-        assertFalse(TileSpotlight.blurEnabled(28, false));
-        assertFalse(TileSpotlight.blurEnabled(20, true));
+        assertFalse(TileSpotlight.blurEnabled(16, true));
+        for (int sdk = 17; sdk <= 34; sdk++) {
+            assertTrue(TileSpotlight.blurEnabled(sdk, true));
+            assertFalse(TileSpotlight.blurEnabled(sdk, false));
+        }
         assertTrue(source("AppMenuDialog").contains("setFullscreenContent(layer)"));
         assertTrue(source("TvDialog").contains(
                 "DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame)"));

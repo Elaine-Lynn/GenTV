@@ -24,10 +24,12 @@ public class GlassDialogTest {
     private static final String ANDROID_NS = "http://schemas.android.com/apk/res/android";
 
     @Test public void blurChoosesNativeOnlyForAnEnabledWindowSurface() {
-        for (int sdk = 17; sdk <= 20; sdk++) {
-            assertEquals(DialogBlur.GLASS, DialogBlur.mode(sdk, false, true, true, false));
+        assertEquals(DialogBlur.GLASS, DialogBlur.mode(16, false, true, true, false));
+        for (int sdk = 17; sdk <= 25; sdk++) {
+            assertEquals(DialogBlur.SNAPSHOT, DialogBlur.mode(sdk, false, true, true, false));
+            assertEquals(DialogBlur.GLASS, DialogBlur.mode(sdk, true, true, false, false));
+            assertEquals(DialogBlur.GLASS, DialogBlur.mode(sdk, false, true, false, true));
         }
-        assertEquals(DialogBlur.SNAPSHOT, DialogBlur.mode(21, false, true, false, false));
         assertEquals(DialogBlur.SNAPSHOT, DialogBlur.mode(30, false, true, true, false));
         assertEquals(DialogBlur.SNAPSHOT, DialogBlur.mode(31, false, true, false, false));
         assertEquals(DialogBlur.SNAPSHOT, DialogBlur.mode(36, false, false, true, false));

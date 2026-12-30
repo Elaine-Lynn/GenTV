@@ -5,7 +5,6 @@ import android.app.Dialog;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
@@ -79,19 +78,23 @@ class TvDialog extends Dialog {
 
     private void startFullscreenCapture() {
         if (fullscreen == null || host == null || backdrop != null) return;
-        // Capture the activity's window before Dialog.show adds another window above it.
+        // Bind to the host before show(). Software capture runs after the first scrim draw.
         fullscreen.setWillNotDraw(false);
-        if (Build.VERSION.SDK_INT < 21) return;
-        fullscreen.bindCapture(this::closeBackdrop);
-        if (host instanceof QuickSettingsActivity) {
-            Window desktop = ((QuickSettingsActivity) host).desktopWindow();
-            backdrop = DialogBackdrop.fullscreenPanel(fullscreen, host.getWindow(), desktop, fullscreen::setFrame);
-        } else if (fullscreenPanel != null) {
-            backdrop = DialogBackdrop.fullscreenPanel(fullscreen, host.getWindow(), null, fullscreen::setFrame);
-        } else {
-            backdrop = DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame);
+        try {
+            fullscreen.bindCapture(this::closeBackdrop);
+            if (host instanceof QuickSettingsActivity) {
+                Window desktop = ((QuickSettingsActivity) host).desktopWindow();
+                backdrop = DialogBackdrop.fullscreenPanel(fullscreen, host.getWindow(), desktop, fullscreen::setFrame);
+            } else if (fullscreenPanel != null) {
+                backdrop = DialogBackdrop.fullscreenPanel(fullscreen, host.getWindow(), null, fullscreen::setFrame);
+            } else {
+                backdrop = DialogBackdrop.spotlight(fullscreen, host.getWindow(), fullscreen::setFrame);
+            }
+            backdrop.startSpotlight(getWindow());
+        } catch (RuntimeException | LinkageError | OutOfMemoryError unavailable) {
+            // A capture setup failure must not prevent Dialog.show() or leave a pending callback.
+            fullscreen.clearFrame();
         }
-        backdrop.startSpotlight(getWindow());
     }
 
     void pauseFullscreenBackdrop() {
