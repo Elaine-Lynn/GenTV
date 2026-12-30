@@ -14,6 +14,23 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
 public class UpdateCheckTest {
+    @Test public void onlyTheFirstDeliveryOfANewerCheckCanSupersedePreviousResults() {
+        UpdateCheck older = new UpdateCheck();
+        UpdateCheck newer = new UpdateCheck();
+        assertTrue(newer.acceptResult());
+        assertFalse(older.acceptResult());
+        assertFalse(newer.acceptResult());
+        assertTrue(new UpdateCheck().acceptResult());
+    }
+
+    @Test public void cancelledCheckDoesNotSuppressAnOutstandingResult() {
+        UpdateCheck outstanding = new UpdateCheck();
+        UpdateCheck cancelled = new UpdateCheck();
+        cancelled.cancel();
+        assertFalse(cancelled.acceptResult());
+        assertTrue(outstanding.acceptResult());
+    }
+
     @Test public void cancelInterruptsAndDisconnectsWhileReopenStartsBesideTheOldWorker() throws Exception {
         UpdateCheck old = new UpdateCheck();
         UpdateCheck reopened = new UpdateCheck();

@@ -1416,7 +1416,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         boolean childLocked = childLock.showIfLocked();
         if (!childLocked && SystemSettings.onResume(this)) return;
         refreshUpdateDot();
-        if (!childLocked) TvCloud.checkOnHome(this, this::refreshUpdateDot);
         // A festival that started or ended while Home was in the background: rebuild with or without it.
         if (festive != festival.active(LocalDate.now())) {
             rebuildHome();
@@ -1432,6 +1431,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (desktopRevision < 0) desktopRevision = DesktopStore.revision(this);
         if (homeRebuildPending) return;
         headerResumed = true;
+        if (!childLocked) TvCloud.checkOnHome(this);
         handler.postDelayed(refreshTheme, 500);
         if (hasWindowFocus()) hisensePicture.enter(this);
         screensaverOpening = false;
@@ -1508,6 +1508,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void refreshUpdateDot() {
         if (isFinishing() || isDestroyed()) return;
         UpdateDot.overlay(findViewById(R.id.btnSettings), TvCloud.updateAvailable(this));
+    }
+
+    void onUpdateCheckReady() {
+        if (!headerResumed || homeRebuildPending || isFinishing() || isDestroyed()) return;
+        refreshUpdateDot();
+        if (!ChildLock.locked(this)) TvCloud.onHomeFocused(this);
     }
 
     private void refreshThemeIfReady() {
@@ -1921,6 +1927,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         SettingsKey.desktopFocused(this, settingsKeyResumed && hasFocus);
         if (waitingForUnlock) return;
         if (hasFocus && headerResumed) {
+            onUpdateCheckReady();
             hisensePicture.enter(this);
             scheduleStartupApp();
         } else {

@@ -1,6 +1,7 @@
 package com.gentv.tv;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.content.pm.Signature;
@@ -12,6 +13,33 @@ import java.security.MessageDigest;
 /** Recheck private cached APKs after permission settings and process recreation. */
 final class UpdatePackage {
     static final long MAX_APK_BYTES = 128L * 1024 * 1024;
+    final long version;
+    final String hash;
+
+    UpdatePackage(long version, String hash) {
+        this.version = version;
+        this.hash = hash;
+    }
+
+    static UpdatePackage pending(Context context) {
+        SharedPreferences prefs = TvCloud.prefs(context);
+        return new UpdatePackage(prefs.getLong("pendingVersion", 0), prefs.getString("pendingHash", ""));
+    }
+
+    boolean isPending(Context context) {
+        SharedPreferences prefs = TvCloud.prefs(context);
+        return version == prefs.getLong("pendingVersion", 0) && hash.equalsIgnoreCase(prefs.getString("pendingHash", ""));
+    }
+
+    /** Old installs may have a pending APK but no cached manifest hash. */
+    boolean matchesPolicy(Context context) {
+        SharedPreferences prefs = TvCloud.prefs(context);
+        if (version <= BuildConfig.VERSION_CODE) return false;
+        if (TvCloud.required(context) && version != prefs.getLong("requiredVersion", 0)) return false;
+        String expected = prefs.getString("availableHash", null);
+        return expected == null || (version == prefs.getLong("availableVersion", 0) && hash.equalsIgnoreCase(expected));
+    }
+
     static String hex(byte[] bytes) {
         StringBuilder value=new StringBuilder();
         for(byte b:bytes) value.append(String.format(java.util.Locale.ROOT,"%02x",b&255));
@@ -92,9 +120,11 @@ final class UpdatePackage {
 
     /** Verify a pending download before handing it to the installer. Worker thread only. */
     static File verified(Context context) throws Exception {
-        android.content.SharedPreferences prefs = TvCloud.prefs(context);
-        String hash = prefs.getString("pendingHash", "");
-        long version = prefs.getLong("pendingVersion", 0);
+        return pending(context).verifiedFile(context);
+    }
+
+    File verifiedFile(Context context) throws Exception {
+        if (!isPending(context) || !matchesPolicy(context)) throw new IOException("Superseded update");
         File directory = new File(context.getCacheDir(), "updates");
         File file = cachedFile(directory, version, hash);
         if (!file.isFile()) file = new File(directory, "gentv.apk"); // Pending updates from previous versions.

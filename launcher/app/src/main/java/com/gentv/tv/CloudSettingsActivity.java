@@ -58,6 +58,7 @@ public final class CloudSettingsActivity extends Activity {
     private boolean motion;
     private final InstallHandoff installHandoff = new InstallHandoff();
     private boolean installing;
+    private UpdatePackage installTarget;
 
     @Override protected void onResume() {
         super.onResume();
@@ -197,13 +198,14 @@ public final class CloudSettingsActivity extends Activity {
         mandatory(TvCloud.required(this));
         if (state == null) DialogMotion.enter(cardFrame);
         boolean focusTest = BuildConfig.DEBUG && getIntent().getBooleanExtra(EXTRA_FOCUS_TEST, false);
+        UpdatePackage pending = UpdatePackage.pending(this);
         if (focusTest || !TvCloud.enabled()) {
             settle(getString(R.string.update_unconfigured_title),
                     getString(R.string.cloud_unconfigured));
             offer(R.string.update_done, this::finish);
-        } else if (TvCloud.prefs(this).getLong("pendingVersion", 0) > BuildConfig.VERSION_CODE) {
-            settle(getString(R.string.update_ready_title), getString(R.string.update_ready_detail));
-            offer(R.string.update_install_now, this::install);
+        } else if (!mandatory && !automaticCheck() && pending.matchesPolicy(this)) {
+            // Manual, optional updates can still resume a download offline.
+            showReady(pending);
         } else {
             // Opening the page is the request: check straight away.
             check();
@@ -606,6 +608,7 @@ public final class CloudSettingsActivity extends Activity {
 
     private void check() {
         cancelCheck();
+        mandatory(TvCloud.required(this));
         showCheckingCard();
         UpdateCheck request = new UpdateCheck();
         updateCheck = request;
@@ -615,9 +618,10 @@ public final class CloudSettingsActivity extends Activity {
                 request.throwIfCancelled();
                 long version = update.getLong("versionCode");
                 int level = TvCloud.promptLevel(update);
+                UpdatePackage target = new UpdatePackage(version, update.getString("sha256"));
                 if (version <= BuildConfig.VERSION_CODE) {
                     deliverCheck(request, () -> {
-                        if (!acceptUpdate(version, level)) return;
+                        if (!acceptUpdate(target, level)) return;
                         ProductEvents.send(this, "update", "step", "check", "result", "current", "trigger", trigger());
                         mandatory(false);
                         settle(getString(R.string.update_latest_title),
@@ -627,14 +631,19 @@ public final class CloudSettingsActivity extends Activity {
                     });
                     return;
                 }
-                String url = update.getString("url"), hash = update.getString("sha256");
+                String url = update.getString("url");
                 String name = update.optString("versionName", Long.toString(version));
                 String notes = TvCloud.releaseNotes(update, CompatApi.locale(getResources().getConfiguration()));
                 deliverCheck(request, () -> {
-                    if (!acceptUpdate(version, level)) return;
+                    if (!acceptUpdate(target, level)) return;
                     ProductEvents.send(this, "update", "step", "check", "result", "available", "trigger", trigger(),
                             "required", level == UpdatePolicy.FORCE ? 1 : 0, "level", UpdatePolicy.name(level));
-                    showAvailable(version, name, level, notes, () -> download(url, hash, version, name));
+                    if (target.isPending(this)) {
+                        mandatory(level == UpdatePolicy.FORCE);
+                        showReady(target);
+                    } else {
+                        showAvailable(version, name, level, notes, () -> download(url, target, name, true));
+                    }
                 });
             } catch (Exception e) {
                 deliverCheck(request, () -> {
@@ -657,14 +666,20 @@ public final class CloudSettingsActivity extends Activity {
             // Serialize cache writes and UI callbacks with dismissal on the main thread.
             if (updateCheck != request || isFinishing() || isDestroyed()) return;
             updateCheck = null;
+            if (!request.acceptResult()) {
+                finish();
+                return;
+            }
             result.run();
         });
     }
 
-    private boolean acceptUpdate(long version, int level) {
-        boolean show = !automaticCheck() || TvCloud.mayPromptForLevel(this, level);
-        // A muted response can still revoke a cached mandatory update.
-        if (show || TvCloud.required(this)) TvCloud.rememberValidated(this, version, level);
+    private boolean acceptUpdate(UpdatePackage target, int level) {
+        boolean show = !automaticCheck() || TvCloud.shouldPrompt(this, target.version, level);
+        // Keep the badge and clear revoked requirements even when the new policy suppresses the dialog.
+        if (show || TvCloud.mayShowUpdate(this, automaticCheck())) {
+            TvCloud.rememberValidated(this, target.version, level, target.hash);
+        }
         if (!show) finish();
         return show;
     }
@@ -706,8 +721,13 @@ public final class CloudSettingsActivity extends Activity {
         }
     }
 
-    private void download(String url,String hash,long version,String name) { download(url, hash, version, name, true); }
-    private void download(String url,String hash,long version,String name,boolean tryBackup) {
+    private void download(String url, UpdatePackage target, String name, boolean tryBackup) {
+        if (!target.matchesPolicy(this)) {
+            check();
+            return;
+        }
+        long version = target.version;
+        String hash = target.hash;
         working(getString(R.string.update_downloading_title, name), getString(R.string.update_downloading_detail, 0));
         ProductEvents.send(this, "update", "step", "download", "result", "start", "route", tryBackup ? "primary" : "backup");
         WORK.execute(()->{
@@ -733,12 +753,15 @@ public final class CloudSettingsActivity extends Activity {
                 UpdatePackage.verifyArchive(this, file, version);
                 File ready = UpdatePackage.cachedFile(file.getParentFile(), version, hash);
                 if (!file.renameTo(ready)) throw new IOException("Cannot commit update");
-                if (!TvCloud.prefs(this).edit().putString("pendingHash", hash).putLong("pendingVersion", version).commit()) {
-                    throw new IOException("Cannot save pending update");
+                if (!TvCloud.savePending(this, target)) {
+                    ready.delete();
+                    runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) check(); });
+                    return;
                 }
                 ProductEvents.send(this, "update", "step", "download", "result", "ok", "route", tryBackup ? "primary" : "backup");
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
+                    installTarget = target;
                     installing = true;
                     installHandoff.whenResumed(() -> installVerified(ready));
                 });
@@ -752,11 +775,11 @@ public final class CloudSettingsActivity extends Activity {
                         if (backup.getLong("versionCode") != version || !hash.equalsIgnoreCase(backup.getString("sha256")))
                             throw new IOException("Backup does not match selected release");
                         String alternate = backup.getString("url");
-                        runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) download(alternate, hash, version, name, false); });
+                        runOnUiThread(() -> { if (!isFinishing() && !isDestroyed()) download(alternate, target, name, false); });
                         return;
                     } catch (Exception backupError) { android.util.Log.w("GenTV.Update", "Backup download unavailable", backupError); }
                 }
-                runOnUiThread(()->failed(true, () -> download(url, hash, version, name, true))); }
+                runOnUiThread(()->failed(true, () -> download(url, target, name, true))); }
         });
     }
     /** Downloads one route into {@code file} and checks the pinned SHA-256; the caller checks the package. */
@@ -801,13 +824,20 @@ public final class CloudSettingsActivity extends Activity {
         detail.setText(getString(R.string.update_downloading_detail, percent));
     }
 
+    private void showReady(UpdatePackage target) {
+        installTarget = target;
+        settle(getString(R.string.update_ready_title), getString(R.string.update_ready_detail));
+        offer(R.string.update_install_now, this::install);
+    }
+
     private void install() {
         if (installing || isFinishing() || isDestroyed()) return;
+        UpdatePackage target = installTarget;
         installing = true;
         working(getString(R.string.update_ready_title), getString(R.string.update_verifying));
         WORK.execute(() -> {
             try {
-                File verified = UpdatePackage.verified(getApplicationContext());
+                File verified = target.verifiedFile(getApplicationContext());
                 runOnUiThread(() -> installHandoff.whenResumed(() -> installVerified(verified)));
             } catch (Exception failure) {
                 runOnUiThread(() -> installFailed(updateFailure(failure)));
@@ -817,6 +847,11 @@ public final class CloudSettingsActivity extends Activity {
 
     private void installVerified(File verified) {
         if (isFinishing() || isDestroyed()) return;
+        if (!installTarget.isPending(this) || !installTarget.matchesPolicy(this)) {
+            installing = false;
+            check();
+            return;
+        }
         if (ApkInstaller.askPermission(this, "update")) {
             installing = false;
             settle(getString(R.string.update_permission_title), getString(R.string.cloud_install_permission));
@@ -852,7 +887,7 @@ public final class CloudSettingsActivity extends Activity {
         if (isFinishing() || isDestroyed()) return;
         installing = false;
         ProductEvents.send(this, "update", "step", "install", "result", "fail", "reason", reason);
-        TvCloud.prefs(this).edit().remove("pendingHash").remove("pendingVersion").apply();
+        TvCloud.discardPending(this, installTarget);
         failed(true, this::check);
     }
 }

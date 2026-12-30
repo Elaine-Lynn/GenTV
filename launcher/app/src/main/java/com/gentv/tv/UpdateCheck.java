@@ -6,9 +6,12 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-/** Owns the task and current connection for one foreground manifest check. */
+/** Orders Home and foreground manifest checks and owns a foreground check's cancellable work. */
 final class UpdateCheck {
     private static final ExecutorService WORK = Executors.newCachedThreadPool(PageWorker.daemonThreads("gentv-update-check"));
+    // Both entry points issue checks and apply their results on the main thread.
+    private static long issued, delivered;
+    private final long generation = ++issued;
     private volatile boolean cancelled;
     private HttpURLConnection connection;
     private Future<?> task;
@@ -17,6 +20,13 @@ final class UpdateCheck {
     void start(Runnable load) { task = WORK.submit(load); }
 
     boolean isCancelled() { return cancelled; }
+
+    /** Claim the result immediately before updating the cache and UI. Cancelled checks never supersede a result. */
+    boolean acceptResult() {
+        if (cancelled || generation <= delivered) return false;
+        delivered = generation;
+        return true;
+    }
 
     void throwIfCancelled() throws InterruptedIOException {
         if (cancelled) throw new InterruptedIOException("Update check cancelled");

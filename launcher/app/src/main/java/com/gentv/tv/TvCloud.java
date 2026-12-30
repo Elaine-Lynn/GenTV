@@ -2,6 +2,7 @@ package com.gentv.tv;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Handler;
 import org.json.JSONObject;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -231,17 +232,41 @@ final class TvCloud {
     }
     static void remember(Context context, JSONObject update) throws Exception {
         validate(update,context);
-        rememberValidated(context, update.getLong("versionCode"), promptLevel(update));
+        rememberValidated(context, update.getLong("versionCode"), promptLevel(update), update.getString("sha256"));
     }
     static void rememberValidated(Context context, long latest, int level) {
-        boolean required=level==UpdatePolicy.FORCE;
-        boolean newer=latest>BuildConfig.VERSION_CODE;
-        prefs(context).edit().putLong("requiredVersion",required?latest:0)
-                .putLong("requiredUntil",required?System.currentTimeMillis()+86400000L:0)
-                .putLong("availableVersion",newer?latest:0)
-                .putInt("promptLevel",level)
-                .putInt("updateFailures",0)
-                .putLong("updateSuccess",System.currentTimeMillis()).apply();
+        rememberValidated(context, latest, level, null);
+    }
+    static synchronized void rememberValidated(Context context, long latest, int level, String hash) {
+        boolean required = level == UpdatePolicy.FORCE;
+        boolean newer = latest > BuildConfig.VERSION_CODE;
+        SharedPreferences cached = prefs(context);
+        SharedPreferences.Editor edit = cached.edit();
+        if (cached.contains("pendingVersion") && (!newer || cached.getLong("pendingVersion", 0) != latest
+                || (hash != null && !hash.equalsIgnoreCase(cached.getString("pendingHash", ""))))) {
+            edit.remove("pendingVersion").remove("pendingHash");
+        }
+        edit.putLong("requiredVersion", required ? latest : 0)
+                .putLong("requiredUntil", required ? System.currentTimeMillis() + 86400000L : 0)
+                .putLong("availableVersion", newer ? latest : 0)
+                .putString("availableHash", hash)
+                .putInt("promptLevel", level)
+                .putInt("updateFailures", 0)
+                .putLong("updateSuccess", System.currentTimeMillis()).apply();
+        // Any previous deferred prompt described the old manifest.
+        promptPending = false;
+    }
+
+    /** Serialize download publication with manifest replacement, including same-version APK replacements. */
+    static synchronized boolean savePending(Context context, UpdatePackage target) throws IOException {
+        if (!target.matchesPolicy(context)) return false;
+        if (!prefs(context).edit().putLong("pendingVersion", target.version).putString("pendingHash", target.hash).commit())
+            throw new IOException("Cannot save pending update");
+        return true;
+    }
+
+    static synchronized void discardPending(Context context, UpdatePackage target) {
+        if (target.isPending(context)) prefs(context).edit().remove("pendingHash").remove("pendingVersion").apply();
     }
     /** "Don't remind me about this version": automatic checks stop prompting for it; the red dot stays. */
     static void skip(Context context, long version) {
@@ -266,10 +291,8 @@ final class TvCloud {
                 && UpdatePolicy.rebooted(bootCount(context), p.getInt("promptBootCount", -1), uptime,
                 p.getLong("promptUptime", -1), System.currentTimeMillis() - uptime, p.getLong("promptBootStart", 0));
     }
-    /** An automatic prompt that found Home without window focus; the next Home resume offers it. */
+    /** Main-thread state. A replacement Home can consume the result as soon as it gains focus. */
     private static boolean promptPending;
-    /** The newest wait for focus; an older one stops, so one prompt never opens twice. */
-    private static int promptWait;
 
     private static boolean autoUpdatePrompts(Context context) {
         return Config.autoUpdatePrompts(context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE));
@@ -281,82 +304,80 @@ final class TvCloud {
     static boolean mayPromptForLevel(Context context, int level) {
         return level == UpdatePolicy.FORCE || autoUpdatePrompts(context);
     }
-    /**
-     * Opens the automatic prompt once Home has window focus. A check can finish before a cold-started Home is
-     * focused: wait a few seconds, then leave it to the next Home resume instead of dropping it for a day.
-     */
-    private static void promptWhenFocused(android.app.Activity activity) {
-        promptPending = true;
-        int wait = ++promptWait;
-        promptWhenFocused(activity, wait, 10);
+    static boolean shouldPrompt(Context context, long latest, int level) {
+        return mayPromptForLevel(context, level) && UpdatePolicy.prompts(level, BuildConfig.VERSION_CODE,
+                latest, prefs(context).getLong("skippedVersion", 0));
     }
-    private static void promptWhenFocused(android.app.Activity activity, int wait, int tries) {
-        if (wait != promptWait || !promptPending || activity.isFinishing() || activity.isDestroyed()) return;
-        if (!mayShowUpdate(activity, true)) {
-            promptPending = false;
-            return;
-        }
-        if (!activity.hasWindowFocus()) {
-            if (tries > 0) activity.getWindow().getDecorView().postDelayed(() -> promptWhenFocused(activity, wait, tries - 1), 500);
-            return;
-        }
-        promptPending = false;
+
+    private static boolean pendingPromptDue(Context context) {
+        if (!promptPending) return false;
+        SharedPreferences cached = prefs(context);
+        int level = cached.getInt("promptLevel", UpdatePolicy.STANDARD);
+        promptPending = level == UpdatePolicy.FORCE ? required(context)
+                : shouldPrompt(context, cached.getLong("availableVersion", 0), level);
+        return promptPending;
+    }
+
+    /** Re-evaluate the policy and the switch after a dialog or a Home rebuild, without a focus timeout. */
+    static void onHomeFocused(MainActivity activity) {
+        if (!pendingPromptDue(activity)) return;
         prompted(activity);
         openAutomaticUpdate(activity);
     }
 
-    private static void openAutomaticUpdate(android.app.Activity activity) {
+    private static void openAutomaticUpdate(MainActivity activity) {
+        promptPending = false;
         activity.startActivity(QuickSettingsGlass.from(activity, CloudSettingsActivity.class)
                 .putExtra(CloudSettingsActivity.EXTRA_AUTOMATIC_CHECK, true));
     }
-    /**
-     * Home's automatic check: at most once a day, and once more after each boot while a persistent release
-     * waits. Failed checks retry at growing intervals (UpdatePolicy.retryPaused). {@code changed} runs on the
-     * UI thread when the result may have moved the red dot.
-     */
-    static void checkOnHome(android.app.Activity activity, Runnable changed) {
+
+    /** A cached requirement takes precedence over the daily interval and retry backoff. */
+    static void checkOnHome(MainActivity activity) {
         if (!enabled()) return;
         if (required(activity)) {
-            promptPending = false;
             openAutomaticUpdate(activity);
             return;
         }
-        boolean autoPrompts = autoUpdatePrompts(activity);
-        if (!autoPrompts) promptPending = false;
-        SharedPreferences cached = prefs(activity);
-        if (promptPending && UpdatePolicy.prompts(cached.getInt("promptLevel", UpdatePolicy.STANDARD), BuildConfig.VERSION_CODE,
-                cached.getLong("availableVersion", 0), cached.getLong("skippedVersion", 0))) {
-            promptWhenFocused(activity);
+        if (pendingPromptDue(activity)) {
+            if (activity.hasWindowFocus()) onHomeFocused(activity);
             return;
         }
+        SharedPreferences cached = prefs(activity);
         long now = System.currentTimeMillis();
-        boolean atBoot = autoPrompts && bootPromptDue(activity);
-        long sinceAttempt = now - prefs(activity).getLong("updateAttempt", 0);
-        boolean retryPause = UpdatePolicy.retryPaused(sinceAttempt, prefs(activity).getInt("updateFailures", 0),
+        boolean atBoot = autoUpdatePrompts(activity) && bootPromptDue(activity);
+        long sinceAttempt = now - cached.getLong("updateAttempt", 0);
+        boolean retryPause = UpdatePolicy.retryPaused(sinceAttempt, cached.getInt("updateFailures", 0),
                 android.os.SystemClock.elapsedRealtime());
-        if ((!atBoot && now - prefs(activity).getLong("updateSuccess", 0) < 86400000L) || retryPause) return;
-        prefs(activity).edit().putLong("updateAttempt", now).apply();
+        if ((!atBoot && now - cached.getLong("updateSuccess", 0) < 86400000L) || retryPause) return;
+        cached.edit().putLong("updateAttempt", now).apply();
+        Context app = activity.getApplicationContext();
+        Handler main = new Handler(app.getMainLooper());
+        UpdateCheck request = new UpdateCheck();
         IO.execute(() -> {
             try {
-                JSONObject update = updateManifest(activity);
-                remember(activity,update);
-                long latest=update.getLong("versionCode");
-                int level=promptLevel(update);
-                boolean prompt=mayPromptForLevel(activity, level) && UpdatePolicy.prompts(level, BuildConfig.VERSION_CODE, latest,
-                        prefs(activity).getLong("skippedVersion", 0));
-                ProductEvents.send(activity, "update", "step", "auto_check", "result",
-                        latest <= BuildConfig.VERSION_CODE ? "current" : "available",
-                        "required", level == UpdatePolicy.FORCE ? 1 : 0, "level", UpdatePolicy.name(level),
-                        "prompt", prompt ? 1 : 0);
-                activity.runOnUiThread(() -> {
-                    if (activity.isFinishing() || activity.isDestroyed()) return;
-                    changed.run();
-                    if (prompt) promptWhenFocused(activity);
+                JSONObject update = updateManifest(app, request);
+                long latest = update.getLong("versionCode");
+                int level = promptLevel(update);
+                String hash = update.getString("sha256");
+                main.post(() -> {
+                    if (!request.acceptResult()) return;
+                    rememberValidated(app, latest, level, hash);
+                    promptPending = shouldPrompt(app, latest, level);
+                    ProductEvents.send(app, "update", "step", "auto_check", "result",
+                            latest <= BuildConfig.VERSION_CODE ? "current" : "available",
+                            "required", level == UpdatePolicy.FORCE ? 1 : 0, "level", UpdatePolicy.name(level),
+                            "prompt", promptPending ? 1 : 0);
+                    MainActivity home = SettingsKey.focusedDesktop();
+                    if (home != null) home.onUpdateCheckReady();
                 });
             } catch (Exception error) {
-                android.util.Log.w("GenTV.Update", "Both update checks failed", error);
-                prefs(activity).edit().putInt("updateFailures", prefs(activity).getInt("updateFailures", 0) + 1).apply();
-                ProductEvents.send(activity, "update", "step", "auto_check", "result", "fail", "reason", ProductEvents.updateReason(error));
+                main.post(() -> {
+                    if (!request.acceptResult()) return;
+                    android.util.Log.w("GenTV.Update", "Both update checks failed", error);
+                    cached.edit().putInt("updateFailures", cached.getInt("updateFailures", 0) + 1).apply();
+                    ProductEvents.send(app, "update", "step", "auto_check", "result", "fail",
+                            "reason", ProductEvents.updateReason(error));
+                });
             }
         });
     }
