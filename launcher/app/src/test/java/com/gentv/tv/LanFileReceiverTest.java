@@ -4,7 +4,10 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.Socket;
@@ -52,13 +55,18 @@ public class LanFileReceiverTest {
         } finally { connection.disconnect(); }
     }
 
+    private byte[] request(URL url, String session, String method, String target, String extra, long length) {
+        return (method + " " + target + " HTTP/1.1\r\nHost: " + url.getAuthority()
+                + "\r\nX-GenTV-Session: " + session + "\r\nX-File-Name: file.txt\r\nContent-Length: " + length
+                + "\r\n" + extra + "\r\n").getBytes(StandardCharsets.US_ASCII);
+    }
+
     private Socket raw(LanFileReceiver receiver, String method, String target, String extra, long length) throws Exception {
-        String session = session(receiver);
         URL url = new URL(receiver.url());
+        byte[] headers = request(url, session(receiver), method, target, extra, length);
         Socket socket = new Socket(url.getHost(), url.getPort());
         socket.setSoTimeout(3000);
-        socket.getOutputStream().write((method + " " + target + " HTTP/1.1\r\nHost: " + url.getAuthority()
-                + "\r\nX-GenTV-Session: " + session + "\r\nX-File-Name: file.txt\r\nContent-Length: " + length + "\r\n" + extra + "\r\n").getBytes(StandardCharsets.US_ASCII));
+        socket.getOutputStream().write(headers);
         socket.getOutputStream().flush();
         return socket;
     }
@@ -149,6 +157,31 @@ public class LanFileReceiverTest {
         }
     }
 
+    @Test public void nextUploadCanStartAtTheFirstByteOfTheResponse() throws Exception {
+        try (LanFileReceiver receiver = receiver()) {
+            URL url = new URL(receiver.url());
+            String session = session(receiver);
+            byte[] empty = request(url, session, "PUT", "/upload", "", 0);
+            assertImmediateUpload(receiver, empty, 200, empty);
+            // A missing body also exercises the interrupted upload response.
+            byte[] interrupted = request(url, session, "PUT", "/upload", "", 1);
+            assertImmediateUpload(receiver, interrupted, 500, empty);
+        }
+    }
+
+    private void assertImmediateUpload(LanFileReceiver receiver, byte[] upload, int status, byte[] nextUpload) throws IOException {
+        ByteArrayOutputStream first = new ByteArrayOutputStream();
+        ByteArrayOutputStream next = new ByteArrayOutputStream();
+        receiver.handle(new ByteArrayInputStream(upload), new FilterOutputStream(first) {
+            @Override public void write(int b) throws IOException {
+                if (first.size() == 0) receiver.handle(new ByteArrayInputStream(nextUpload), next);
+                super.write(b);
+            }
+        });
+        assertEquals(String.valueOf(status), first.toString("US-ASCII").split(" ", 3)[1]);
+        assertEquals("200", next.toString("US-ASCII").split(" ", 3)[1]);
+    }
+
     @Test public void rejectsOtherOriginsAndInvalidNamesWithoutCreatingFiles() throws Exception {
         try (LanFileReceiver receiver = receiver()) {
             URL url = new URL(receiver.url());
@@ -176,7 +209,7 @@ public class LanFileReceiverTest {
                 socket.shutdownOutput();
                 assertTrue(response(socket).contains("500"));
             }
-            awaitEmpty();
+            assertEquals(0, temporary.getRoot().list().length);
             assertTrue(received.isEmpty());
         }
     }

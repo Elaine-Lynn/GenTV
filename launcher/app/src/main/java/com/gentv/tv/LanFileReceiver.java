@@ -128,7 +128,7 @@ final class LanFileReceiver implements Closeable {
         }
     }
 
-    private void handle(InputStream input, OutputStream output) throws IOException {
+    void handle(InputStream input, OutputStream output) throws IOException {
         String first = line(input, 4096);
         if (first == null) return;
         String[] request = first.split(" ");
@@ -168,6 +168,7 @@ final class LanFileReceiver implements Closeable {
         if (!files.hasSpace(length)) { reply(output, 507, "space"); return; }
         if (!uploading.tryAcquire()) { reply(output, 409, "busy"); return; }
         File partial = null;
+        boolean completed = false;
         try {
             partial = files.begin();
             long received = 0, lastNotice = 0;
@@ -191,16 +192,20 @@ final class LanFileReceiver implements Closeable {
             File result = files.complete(partial, name);
             partial = null;
             if (!closed) listener.received(result);
-            reply(output, 200, "received");
+            completed = true;
         } catch (IOException failure) {
-            if (!closed) {
-                listener.failed(name, "interrupted");
-                reply(output, 500, "interrupted");
-            }
+            if (closed) return;
+            listener.failed(name, "interrupted");
         } finally {
-            if (partial != null) partial.delete();
-            uploading.release();
+            try {
+                if (partial != null) partial.delete();
+            } finally {
+                uploading.release();
+            }
         }
+        // The client may start its next upload as soon as it sees the response.
+        if (completed) reply(output, 200, "received");
+        else reply(output, 500, "interrupted");
     }
 
     private static boolean same(String a, String b) { return a != null && MessageDigest.isEqual(a.getBytes(UTF8), b.getBytes(UTF8)); }
