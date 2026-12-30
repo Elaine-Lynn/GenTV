@@ -1062,18 +1062,20 @@ public final class HomeContentSettingsActivity extends ActivityTransitions.Page 
                         });
                     }
                 });
-                int actualMinSdk = ApkMinSdk.read(target);
-                if (actualMinSdk > Build.VERSION.SDK_INT) {
+                int actualMinSdk = archiveMinSdk(app, target, entry.packageName);
+                ExtensionCatalog.Apk.Check check = listed.check(Build.VERSION.SDK_INT, actualMinSdk,
+                        () -> UpdatePackage.matchesCertificate(app, target, entry.packageName, listed.certificate));
+                if (check == ExtensionCatalog.Apk.Check.UNSUPPORTED_ANDROID) {
                     ProductEvents.send(app, "extension", "step", "download", "result", "fail", "reason", "min_sdk");
                     ShareCodeApkRepository.deleteCachedApk(target);
                     ui.post(page -> {
                         if (page.installDialog != dialog) return;
                         page.closeInstallDialog(dialog, 0);
-                        page.showFullText(entry.name, page.androidRequirement(actualMinSdk));
+                        page.showFullText(entry.name, page.androidRequirement(Math.max(listed.minSdk, actualMinSdk)));
                     });
                     return;
                 }
-                if (!matchesCatalog(app, target, entry.packageName, listed.certificate)) {
+                if (check == ExtensionCatalog.Apk.Check.INVALID) {
                     ProductEvents.send(app, "extension", "step", "download", "result", "fail", "reason", "package_mismatch");
                     ShareCodeApkRepository.deleteCachedApk(target);
                     ui.post(page -> page.closeInstallDialog(dialog, R.string.ext_install_invalid));
@@ -1105,9 +1107,19 @@ public final class HomeContentSettingsActivity extends ActivityTransitions.Page 
         });
     }
 
-    /** The downloaded archive must be the catalogue's package, signed by the catalogue's certificate. */
-    static boolean matchesCatalog(Context context, File apk, String packageName, String certificate) {
-        return UpdatePackage.matchesCertificate(context, apk, packageName, certificate);
+    /** Old cached catalogues can lack minSdk. Prefer the binary manifest even if PackageManager
+     *  rejects this APK. If that reader cannot decode it, try metadata alone, without GET_SIGNATURES. */
+    static int archiveMinSdk(Context context, File apk, String packageName) {
+        int minimum = ApkMinSdk.read(apk);
+        if (minimum > 0 || Build.VERSION.SDK_INT < 24) return minimum;
+        try {
+            android.content.pm.PackageInfo info = context.getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
+            if (info != null && packageName.equals(info.packageName) && info.applicationInfo != null)
+                return info.applicationInfo.minSdkVersion;
+        } catch (RuntimeException unavailable) {
+            // Without SDK evidence the normal package and signer checks still fail closed.
+        }
+        return 0;
     }
 
     private void closeInstallDialog(Dialog dialog, int message) {

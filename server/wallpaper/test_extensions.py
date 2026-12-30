@@ -48,6 +48,9 @@ class ExtensionsTest(unittest.TestCase):
         # The catalogue publishes a pinned APK when the hosted file has the expected size.
         with (self.root / game_apk_name).open('wb') as output:
             output.truncate(game_apk_size)
+        weather = next(e for e in extensions.catalog_entries(SHIPPED) if e['id'] == 'gen-weather')['apk']
+        with (self.root / weather['file']).open('wb') as output:
+            output.truncate(weather['size'])
         with (
             patch.multiple(extensions, ROOT=SHIPPED, RELEASES=self.root, MIRROR=self.root / 'mirror'),
             patch.object(app, 'BASE', base),
@@ -55,6 +58,7 @@ class ExtensionsTest(unittest.TestCase):
             status, _, body = call('/tv/extensions', user_agent='GenTV/3.7.33')
         self.assertEqual(status, '200 OK')
         result = json.loads(body)['extensions']
+        self.assertEqual(next(e for e in result if e['id'] == 'gen-weather')['apk']['minSdk'], 26)
         # The TV shows entries in this order: four fixed ones, then by downloads.
         self.assertEqual([e['package'] for e in result],
                          ['com.gentv.weather', 'com.dangbei.yungallery', 'com.xingxuan.tv', 'app.tvbee.send',

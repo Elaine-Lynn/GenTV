@@ -3,6 +3,8 @@ package com.gentv.weather;
 import org.junit.Test;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -100,7 +102,7 @@ public final class HomeHostTrustTest {
         packages.addHome(HomeCategory.COMMON_HOME, DERIVATIVE, true, true);
 
         assertEquals(DERIVATIVE, resolve(CALLER_UID));
-        assertEquals(List.of(HomeCategory.HOME, HomeCategory.COMMON_HOME), packages.queries);
+        assertEquals(Arrays.asList(HomeCategory.HOME, HomeCategory.COMMON_HOME), packages.queries);
     }
 
     @Test
@@ -110,7 +112,7 @@ public final class HomeHostTrustTest {
         packages.addHome(HomeCategory.HOME_CC, DERIVATIVE, true, true);
 
         assertEquals(DERIVATIVE, resolve(CALLER_UID));
-        assertEquals(List.of(HomeCategory.HOME, HomeCategory.COMMON_HOME, HomeCategory.HOME_CC), packages.queries);
+        assertEquals(Arrays.asList(HomeCategory.HOME, HomeCategory.COMMON_HOME, HomeCategory.HOME_CC), packages.queries);
     }
 
     @Test
@@ -118,7 +120,7 @@ public final class HomeHostTrustTest {
         packages.install(ORIGINAL, CALLER_UID, new PackageState(true, null));
 
         assertEquals(ORIGINAL, resolve(CALLER_UID));
-        assertEquals(List.of(), packages.queries);
+        assertEquals(Collections.emptyList(), packages.queries);
     }
 
     @Test
@@ -135,7 +137,7 @@ public final class HomeHostTrustTest {
         packages.install(ORIGINAL, CALLER_UID, new PackageState(true, null));
         packages.byUid.put(CALLER_UID, new String[]{ORIGINAL, DERIVATIVE});
         assertNull(resolve(CALLER_UID));
-        assertEquals(List.of(), packages.queries);
+        assertEquals(Collections.emptyList(), packages.queries);
     }
 
     @Test
@@ -194,7 +196,7 @@ public final class HomeHostTrustTest {
         @Override
         public List<HomeActivity> homeActivities(HomeCategory category) {
             queries.add(category);
-            return homes.getOrDefault(category, List.of());
+            return homes.getOrDefault(category, Collections.emptyList());
         }
 
         @Override

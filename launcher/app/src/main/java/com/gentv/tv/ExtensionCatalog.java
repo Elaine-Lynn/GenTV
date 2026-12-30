@@ -91,6 +91,15 @@ final class ExtensionCatalog {
         }
 
         boolean supportsSdk(int deviceSdk) { return minSdk <= deviceSdk; }
+
+        enum Check { VERIFIED, UNSUPPORTED_ANDROID, INVALID }
+
+        /** The download's size and hash are already pinned. Older archive readers can return null
+         *  for a newer SDK, so establish compatibility before asking for a signing certificate. */
+        Check check(int deviceSdk, int manifestSdk, java.util.function.BooleanSupplier matchesCertificate) {
+            if (!supportsSdk(deviceSdk) || manifestSdk > deviceSdk) return Check.UNSUPPORTED_ANDROID;
+            return matchesCertificate.getAsBoolean() ? Check.VERIFIED : Check.INVALID;
+        }
     }
 
     /** How the catalogue presents an entry. Every part is optional and the TV has no text or art of its own for it. */

@@ -75,6 +75,30 @@ public class ExtensionCatalogTest {
         assertTrue(ExtensionCatalog.apk(raw, BASE, null).supportsSdk(28));
     }
 
+    @Test public void weatherOnApi25ReportsSdkFromPublishedOrCachedCatalogueBeforeSignerLookup() throws Exception {
+        String download = apk(BASE + "releases/gen-weather-v1.0.0-code1.apk");
+        ExtensionCatalog.Apk cached = ExtensionCatalog.parse(withDownload(null, download), BASE, true).get(0).apk;
+        ExtensionCatalog.Apk listed = ExtensionCatalog.parse(withDownload(null,
+                download.replace("\"size\"", "\"minSdk\":26,\"size\"")), BASE, true).get(0).apk;
+        assertFalse(listed.supportsSdk(25));
+        assertTrue(listed.supportsSdk(26));
+        java.util.function.BooleanSupplier unreadable = () -> {
+            throw new AssertionError("GET_SIGNATURES must not run on an incompatible APK");
+        };
+        assertEquals(ExtensionCatalog.Apk.Check.UNSUPPORTED_ANDROID, listed.check(25, 0, unreadable));
+        assertEquals(ExtensionCatalog.Apk.Check.UNSUPPORTED_ANDROID, cached.check(25, 26, unreadable));
+        assertEquals(ExtensionCatalog.Apk.Check.VERIFIED, listed.check(26, 26, () -> true));
+        assertEquals("8.0", ApkMinSdk.androidRelease(26));
+    }
+
+    @Test public void absentSdkOrNullArchiveDoesNotExcuseDamageOrASignerMismatch() throws Exception {
+        ExtensionCatalog.Apk listed = ExtensionCatalog.parse(withDownload(null, apk(BASE + "releases/app.apk")),
+                BASE, true).get(0).apk;
+        assertEquals(ExtensionCatalog.Apk.Check.INVALID, listed.check(25, 0, () -> false));
+        assertEquals(ExtensionCatalog.Apk.Check.INVALID, listed.check(25, 25, () -> false));
+        assertEquals(ExtensionCatalog.Apk.Check.VERIFIED, listed.check(25, 25, () -> true));
+    }
+
     @Test public void versionGateAlsoAppliesToSavedCatalogues() throws Exception {
         String gated = catalog("").replace("\"versionName\":\"1.0.0\",",
                 "\"minHostVersion\":\"3.7.30\",\"versionName\":\"1.0.0\",");

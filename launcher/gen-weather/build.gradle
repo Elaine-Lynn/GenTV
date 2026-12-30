@@ -21,7 +21,14 @@ android {
     }
 
     signingConfigs {
+        debug {
+            enableV1Signing = true
+            enableV2Signing = true
+        }
         production {
+            // Some TV archive readers still inspect the JAR signature. Keep the platform SDK floor.
+            enableV1Signing = true
+            enableV2Signing = true
             if (!releaseSecrets.isEmpty()) {
                 storeFile rootProject.file('../phone/keys/' + releaseSecrets.getProperty('storeFile'))
                 storePassword releaseSecrets.getProperty('storePassword')

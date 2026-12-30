@@ -58,6 +58,7 @@
         "file": "gen-weather-v1.0.3-code4.apk",
         "versionName": "1.0.3",
         "versionCode": 4,
+        "minSdk": 26,
         "size": 124128,
         "sha256": "b7ae1b9adc47e655138b8fc5a0ab0250ded24fb700c0e0456f3f057507e7964c"
       }
