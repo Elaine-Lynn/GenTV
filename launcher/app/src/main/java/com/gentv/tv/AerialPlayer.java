@@ -68,7 +68,7 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
     private final Runnable timeout = () -> failed(player);
 
     AerialPlayer(Context context, FrameLayout root, View fallback) {
-        cache = new AerialCache(new File(context.getFilesDir(), "aerial-cache"));
+        cache = new AerialCache(context);
         this.root = root;
         this.fallback = fallback;
         video = new TextureView(context);
@@ -135,6 +135,7 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
                 for (Film film : pending) {
                     if (token.get() || cache.count() >= AerialCache.MAX_VIDEOS) break;
                     if (cache.cached(film.url) != null) continue;
+                    int before = cache.count();
                     File result = cache.download(film.url, token::get);
                     if (result == null) {
                         // A later, smaller film may still fit without evicting anything.
@@ -143,6 +144,8 @@ final class AerialPlayer implements TextureView.SurfaceTextureListener {
                     handler.post(() -> {
                         if (!token.get() && active && player == null) play();
                     });
+                    // Two large films may not fit together. Do not churn through the whole catalogue.
+                    if (cache.count() <= before) break;
                 }
             } catch (java.io.IOException | RuntimeException error) {
                 if (!token.get()) {

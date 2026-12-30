@@ -122,6 +122,24 @@ final class WallpaperShuffle {
 
     static boolean active(Context context) { return !scope(context).isEmpty(); }
 
+    /** The catalogue may contain hundreds of candidates. Retain the current item and the
+     * ready-to-play window used by prefetch, including the wrap at the end of a round. */
+    static synchronized Set<String> requiredIds(Context context) {
+        Set<String> required = new HashSet<>();
+        if (!active(context)) return required;
+        SharedPreferences prefs = prefs(context);
+        required.add(prefs.getString("current", ""));
+        List<Item> queue = queue(context);
+        int index = prefs.getInt("index", -1);
+        int ahead = 0;
+        for (int step = 1; step <= queue.size() && ahead < READY_AHEAD; step++) {
+            Item item = queue.get(Math.floorMod(index + step, queue.size()));
+            String local = WallpaperDownloads.local(context, item.id, item.path);
+            if (local != null && required.add(local)) ahead++;
+        }
+        return required;
+    }
+
     /** Ends the mode; the wallpapers it downloaded stay on the TV and in its cache limit. */
     static synchronized void stop(Context context) {
         prefs(context).edit().remove("scope").remove("queue").remove("index").remove("current")
@@ -289,23 +307,34 @@ final class WallpaperShuffle {
         }
         WallpaperDownloads.remember(context, target.id, target.path, localId);
         Log.i(TAG, "Ready: " + target.id);
+        trimAfterPrefetch(context, localId);
+    }
+
+    static void trimAfterPrefetch(Context context, String localId) {
+        Set<String> removed = new HashSet<>();
         synchronized (WallpaperShuffle.class) {
             SharedPreferences prefs = prefs(context);
             Set<String> owned = new HashSet<>(prefs.getStringSet("owned", new HashSet<>()));
             owned.add(localId);
+            // Stale shuffle state alone is not proof that a file is safe to delete.
+            owned.retainAll(WallpaperDownloads.onlineIds(context));
+            owned.remove(UserWallpaper.VIDEO_ID);
+            owned.remove(UserWallpaper.IMAGE_ID);
             Map<String, Long> used = lastUsed(context);
             if (!used.containsKey(localId)) used.put(localId, System.currentTimeMillis());
-            Set<String> protect = new HashSet<>();
+            Set<String> protect = WallpaperVideoCache.protectedIds(context);
             protect.add(localId);
-            protect.add(prefs.getString("current", ""));
-            protect.add(BundledWallpapers.selected(context));
+            owned.removeIf(id -> UserWallpaper.isVideo(id) && !UserWallpaper.video(context, id).isFile());
+            used.keySet().retainAll(owned);
             for (String old : evictions(used, owned, protect, KEEP)) {
-                UserWallpaper.delete(context, old);
+                if (!UserWallpaper.delete(context, old)) continue;
+                removed.add(old);
                 owned.remove(old);
                 used.remove(old);
             }
             prefs.edit().putStringSet("owned", owned).putString("used", new JSONObject(used).toString()).apply();
         }
+        if (!removed.isEmpty()) WallpaperDownloads.forget(context, removed);
     }
 
     private static boolean unmetered(Context context) {

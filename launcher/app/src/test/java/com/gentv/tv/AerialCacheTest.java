@@ -16,18 +16,21 @@ public class AerialCacheTest {
     private static final byte[] VIDEO = new byte[200_000];
     static { new Random(42).nextBytes(VIDEO); }
 
-    @Test public void thirdFilmEvictsOldestAndCachedHitsDoNotDownloadAgain() throws Exception {
+    @Test public void thirdFilmEvictsLeastRecentlyUsedAndCacheHitsDoNotRedownload() throws Exception {
         File dir = temp.newFolder();
         Fixture cache = new Fixture(dir, 1_000_000);
         File first = cache.download(URL, () -> false);
         assertTrue(first.setLastModified(1000));
-        assertNotNull(cache.download(URL + "?second", () -> false));
-        assertNotNull(cache.download(URL, () -> false));
+        File second = cache.download(URL + "?second", () -> false);
+        assertTrue(second.setLastModified(2000));
+        assertEquals(first, cache.download(URL, () -> false));
+        assertTrue(first.lastModified() > second.lastModified());
+        assertEquals(second, cache.cached(URL + "?second")); // A catalogue probe isn't a playback.
         assertEquals(2, cache.requests);
         assertNotNull(cache.download(URL + "?third", () -> false));
         assertEquals(2, cache.count());
-        assertFalse(first.exists());
-        assertNotNull(cache.cached(URL + "?second"));
+        assertTrue(first.exists());
+        assertFalse(second.exists());
         assertNotNull(cache.cached(URL + "?third"));
     }
 
@@ -243,6 +246,8 @@ public class AerialCacheTest {
         File playing = cache.pin(URL);
         try {
             assertNotNull(playing);
+            assertTrue(first.lastModified() > 1000);
+            assertTrue(first.setLastModified(1000)); // Even the oldest file must survive while pinned.
             File second = cache.download(URL + "?second", () -> false);
             assertNotNull(cache.download(URL + "?third", () -> false));
             assertTrue(first.exists());
@@ -250,6 +255,25 @@ public class AerialCacheTest {
         } finally { cache.unpin(playing); }
         assertNotNull(cache.download(URL + "?fourth", () -> false));
         assertFalse(first.exists());
+    }
+
+    @Test public void trimAndClearRespectEveryPlayerUntilItsLastRelease() throws Exception {
+        File dir = temp.newFolder();
+        Fixture cache = new Fixture(dir, 1_000_000);
+        File film = cache.download(URL, () -> false);
+        File first = cache.pin(URL);
+        File second = cache.pin(URL);
+        try {
+            new AerialCache(dir, 1).trim();
+            assertTrue(film.exists());
+            cache.unpin(first);
+            cache.clear();
+            assertTrue(film.exists());
+        } finally {
+            cache.unpin(second);
+        }
+        new AerialCache(dir, 1).trim();
+        assertFalse(film.exists());
     }
 
     @Test public void allPinnedVideosRefuseNewBodyInsteadOfExceedingLimit() throws Exception {

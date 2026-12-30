@@ -40,7 +40,7 @@ final class WallpaperDownloads {
         }
     }
 
-    static void remember(Context context, String itemId, String path, String localId) {
+    static synchronized void remember(Context context, String itemId, String path, String localId) {
         if (itemId == null || itemId.isEmpty() || localId == null) return;
         try {
             prefs(context).edit().putString(itemId,
@@ -49,8 +49,40 @@ final class WallpaperDownloads {
             Set<String> ids = new HashSet<>(imported.getStringSet(IMPORTED_KEY, new HashSet<>()));
             ids.add(localId);
             imported.edit().putStringSet(IMPORTED_KEY, ids).commit();
+            if (UserWallpaper.isVideo(localId)) WallpaperVideoCache.schedule(context);
         } catch (JSONException ignored) {
         }
+    }
+
+    /** A catalogue probe is not a use. Keep playback times separate from the thumbnail's file revision. */
+    static void selected(Context context, String id) {
+        if (!UserWallpaper.isVideo(id)) return;
+        SharedPreferences imported = context.getSharedPreferences(IMPORTED_PREFS, Context.MODE_PRIVATE);
+        if (imported.getStringSet(IMPORTED_KEY, java.util.Collections.emptySet()).contains(id))
+            imported.edit().putLong("used:" + id, System.currentTimeMillis()).apply();
+    }
+
+    static long lastUsed(Context context, String id, long downloaded) {
+        return context.getSharedPreferences(IMPORTED_PREFS, Context.MODE_PRIVATE).getLong("used:" + id, downloaded);
+    }
+
+    /** Drop only mappings still pointing to evicted files. A newer download may reuse the catalogue ID. */
+    static synchronized void forget(Context context, Set<String> removed) {
+        SharedPreferences downloads = prefs(context);
+        SharedPreferences.Editor edit = downloads.edit();
+        for (Map.Entry<String, ?> entry : downloads.getAll().entrySet()) {
+            if (!(entry.getValue() instanceof String)) continue;
+            try {
+                if (removed.contains(new JSONObject((String) entry.getValue()).optString("id"))) edit.remove(entry.getKey());
+            } catch (JSONException ignored) { }
+        }
+        edit.apply();
+        SharedPreferences imported = context.getSharedPreferences(IMPORTED_PREFS, Context.MODE_PRIVATE);
+        Set<String> ids = new HashSet<>(imported.getStringSet(IMPORTED_KEY, java.util.Collections.emptySet()));
+        ids.removeAll(removed);
+        edit = imported.edit().putStringSet(IMPORTED_KEY, ids);
+        for (String id : removed) edit.remove("used:" + id);
+        edit.apply();
     }
 
     /**

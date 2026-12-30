@@ -92,9 +92,9 @@ pointer input also exit. Home/power keys reserved by Android retain system behav
 The fullscreen saver downloads H.264 SDR films directly from Apple's
 `sylvan.apple.com`, independently of the configured GenTV API. The catalogue is
 bundled; there is no separate screensaver catalogue endpoint. Complete files and
-partial transfers live in `files/aerial-cache`, sharing a 512 MiB total budget and
-at most two video slots (a partial transfer occupies a slot too). Individual films
-must be smaller than 256 MiB, leaving room for resume metadata. Only completed
+partial transfers live in `files/aerial-cache` and occupy at most two video slots
+(a partial transfer occupies a slot too). Individual films must be smaller than
+256 MiB. Only completed
 files are passed to the video player. They play in
 shuffled rounds, without immediate repeats across rounds when multiple films exist.
 
@@ -105,12 +105,17 @@ without another request. New files that exceed the individual limit or have unkn
 length are refused before reading their bodies. The previous entry's film is avoided
 when another complete film is available.
 
-App startup trims legacy caches even if the screensaver is disabled. Cache maintenance
-and download reservations remove the oldest completed files first when the byte or
-slot budget is exceeded; playback holds a file pin until the decoder is released.
-This uses cache completion time, not last playback time. A minimum 64 MiB of free
-disk space is reserved, checked both before and during transfer. Startup cleanup
-and screensaver cleanup run on worker threads, before local playback is selected.
+Screensaver films, partial transfers and resume metadata share a 480 MiB budget
+with online gallery videos and their previews in `files/user_wallpapers`. Only
+gallery imports tracked by the download catalogue count toward this budget.
+Custom imports are never evicted. Background cleanup runs at startup even if
+the saver is disabled, after downloads and when selection or playback changes.
+It evicts the least recently used files first, using download time until playback
+or selection. The selected wallpaper, active players, pending selections and the
+current shuffle item plus its next two ready items are protected. If protected
+files alone exceed the budget, cleanup retries when they are released.
+Screensaver transfers also reserve 64 MiB of free disk space before and during
+each download.
 
 Exit cancels the transfer and retains one resumable partial file. Resume uses Range and a
 strong ETag in If-Range, checks Content-Range, and appends only matching bytes.

@@ -71,13 +71,13 @@ public final class TvMetrics extends Application implements Application.Activity
         startAerialCleanup();
     }
 
-    /** Reclaim old aerial caches once credential-encrypted storage is readable. */
+    /** Reclaim old screensaver and gallery videos once credential-encrypted storage is readable. */
     private void startAerialCleanup() {
         if (aerialCleanupStarted
                 || !CompatApi.userUnlocked(CompatApi.service(this, android.os.UserManager.class))) return;
         aerialCleanupStarted = true;
         Thread cacheCleanup = new Thread(() -> {
-            try { new AerialCache(new java.io.File(getFilesDir(), "aerial-cache")).trim(); }
+            try { new AerialCache(this).trim(); }
             catch (java.io.IOException | RuntimeException failure) {
                 android.util.Log.w("GenTV.Aerial", "Cannot trim screensaver cache", failure);
             }

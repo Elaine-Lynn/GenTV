@@ -44,9 +44,10 @@ final class DefaultWallpaper {
         Handler main = new Handler(Looper.getMainLooper());
         TvCloud.IO.execute(() -> {
             String local = null;
+            WallpaperVideoCache.Pin pin = new WallpaperVideoCache.Pin();
             try {
                 String path = catalogPath();
-                local = WallpaperDownloads.local(app, ITEM_ID, path);
+                local = pin.cached(app, ITEM_ID, path);
                 if (local == null) {
                     HttpURLConnection connection = TvCloud.open(WallpaperGalleryActivity.assetUrl(path));
                     try (HttpResponse response = new HttpResponse(connection)) {
@@ -56,6 +57,7 @@ final class DefaultWallpaper {
                     } finally {
                         connection.disconnect();
                     }
+                    pin.hold(app, local);
                     WallpaperDownloads.remember(app, ITEM_ID, path, local);
                 }
             } catch (Exception error) {
@@ -65,11 +67,15 @@ final class DefaultWallpaper {
             String downloaded = local;
             main.post(() -> {
                 running = false;
-                // Someone may have chosen a wallpaper while this one downloaded.
-                if (downloaded == null || settings.getBoolean(DONE_KEY, false) || !untouched(app, settings)) return;
-                settings.edit().putBoolean(DONE_KEY, true).putString(ACTIVE_CATALOG_KEY, ITEM_ID).apply();
-                BundledWallpapers.select(app, downloaded);
-                applied.applied();
+                try {
+                    // Someone may have chosen a wallpaper while this one downloaded.
+                    if (downloaded == null || settings.getBoolean(DONE_KEY, false) || !untouched(app, settings)) return;
+                    settings.edit().putBoolean(DONE_KEY, true).putString(ACTIVE_CATALOG_KEY, ITEM_ID).apply();
+                    BundledWallpapers.select(app, downloaded);
+                    applied.applied();
+                } finally {
+                    pin.close();
+                }
             });
         });
     }

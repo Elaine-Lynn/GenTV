@@ -1,5 +1,7 @@
 package com.gentv.tv;
 
+import android.content.Context;
+
 import java.io.*;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -12,11 +14,10 @@ import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Persistent, FIFO-bounded screensaver videos; complete and partial files share one budget. */
+/** Two screensaver slots. Completed films and resumable transfers share the online video budget. */
 class AerialCache {
     static final int MAX_VIDEOS = 2;
-    static final long LIMIT = 512L * 1024 * 1024;
-    // Leave room for resume metadata when two maximum-size videos share the budget.
+    static final long LIMIT = 480L * 1024 * 1024;
     static final long MAX_VIDEO_BYTES = 256L * 1024 * 1024 - 1024;
     static final long RESERVE_BYTES = 64L * 1024 * 1024;
     private static final long PART_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000;
@@ -44,11 +45,18 @@ class AerialCache {
         return new Resume("", -1);
     }
     private final File directory;
+    private final Context app;
     private final long limit;
     private volatile HttpURLConnection connection;
 
+    AerialCache(Context context) { this(context, LIMIT); }
+    AerialCache(Context context, long limit) {
+        this.app = context.getApplicationContext();
+        this.directory = new File(app.getFilesDir(), "aerial-cache");
+        this.limit = limit;
+    }
     AerialCache(File directory) { this(directory, LIMIT); }
-    AerialCache(File directory, long limit) { this.directory = directory; this.limit = limit; }
+    AerialCache(File directory, long limit) { this.app = null; this.directory = directory; this.limit = limit; }
 
     private File file(String url, String suffix) throws IOException {
         try {
@@ -66,14 +74,21 @@ class AerialCache {
     File pin(String url) {
         synchronized (PLAYING) {
             File file = cached(url);
-            if (file != null) PLAYING.put(file, PLAYING.getOrDefault(file, 0) + 1);
+            if (file != null) {
+                PLAYING.put(file, PLAYING.getOrDefault(file, 0) + 1);
+                file.setLastModified(System.currentTimeMillis());
+            }
             return file;
         }
     }
     void unpin(File file) {
+        if (file == null) return;
         synchronized (PLAYING) {
             int count = PLAYING.getOrDefault(file, 0);
-            if (count <= 1) PLAYING.remove(file);
+            if (count <= 1) {
+                PLAYING.remove(file);
+                if (app != null) WallpaperVideoCache.schedule(app);
+            }
             else PLAYING.put(file, count - 1);
         }
     }
@@ -96,7 +111,7 @@ class AerialCache {
         Arrays.sort(files, Comparator.comparingLong(File::lastModified).thenComparing(File::getName));
         return files;
     }
-    private boolean remove(File file) throws IOException {
+    boolean remove(File file) throws IOException {
         synchronized (PLAYING) {
             if (PLAYING.containsKey(file)) return false;
             if (file.exists() && !file.delete()) throw new IOException("Cannot trim screensaver cache");
@@ -128,23 +143,22 @@ class AerialCache {
                 if (film.length() == 0 || film.length() > MAX_VIDEO_BYTES) remove(film);
             }
             // A partial occupies a video slot too: it must not become a third completed film.
-            makeRoom(0, keep != null && keep.isFile() ? 1 : 0);
-            if (used() > limit && keep != null) discardPart(keep);
+            if (!makeRoom(0, keep != null && keep.isFile() ? 1 : 0) && keep != null) discardPart(keep);
         }
     }
     private boolean makeRoom(long extra, int slots) throws IOException {
         for (File film : oldest(".mov")) {
-            if (count() + slots <= MAX_VIDEOS && used() + extra <= limit) break;
+            if (count() + slots <= MAX_VIDEOS) break;
             remove(film);
         }
-        return count() + slots <= MAX_VIDEOS && used() + extra <= limit;
+        if (count() + slots > MAX_VIDEOS) return false;
+        return WallpaperVideoCache.makeRoom(app, this, oldest(".mov"), limit - used() - extra);
     }
     void cancel() { ConnectionAbort.abort(connection); }
     void clear() throws IOException {
         synchronized (LOCK) {
             File[] files = directory.listFiles();
-            if (files != null) for (File f : files)
-                if (!f.delete()) throw new IOException("Cannot clear screensaver cache");
+            if (files != null) for (File f : files) remove(f);
         }
     }
 
@@ -161,7 +175,11 @@ class AerialCache {
         synchronized (LOCK) {
             if (cancelled.getAsBoolean()) throw new InterruptedIOException();
             trim();
-            File hit = cached(url); if (hit != null) return hit;
+            File hit = cached(url);
+            if (hit != null) {
+                hit.setLastModified(System.currentTimeMillis());
+                return hit;
+            }
             if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cache unavailable");
             File part = file(url, ".part"), metadata = file(url, ".etag");
             // There is a single active transfer. Never leave another URL's resumable copy behind.
