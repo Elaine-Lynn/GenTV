@@ -227,14 +227,12 @@ final class FocusBoundaryMotion {
     static final class Observer {
         private final View root;
         private final Activity activity;
-        private final MotionPreferences motion;
         private final Presses presses = new Presses();
         private Attempt current;
 
         Observer(View root, Context context) {
             this.root = root;
             activity = activityOf(context);
-            motion = MotionPreferences.get(context);
         }
 
         boolean dispatch(KeyEvent event, Dispatch original) {
@@ -268,7 +266,7 @@ final class FocusBoundaryMotion {
             if (current != null && current.animator != null) return null;
             clear();
             View focus = root.findFocus();
-            if (focus == null || !windowReady() || !motionEnabled() || imeVisible(focus, false)) return null;
+            if (focus == null || !windowReady() || imeVisible(focus, false)) return null;
             Attempt attempt = new Attempt(this, focus, event);
             if (!attempt.stable()) return null;
             current = attempt;
@@ -277,6 +275,7 @@ final class FocusBoundaryMotion {
         }
 
         private boolean motionEnabled() {
+            MotionPreferences motion = MotionPreferences.get(root.getContext());
             return motion.animateHome() && motion.systemAnimations();
         }
 
@@ -390,8 +389,9 @@ final class FocusBoundaryMotion {
 
         void verify() {
             if (observer.current != this) return;
-            if (!confirmsBoundary(stable() && observer.motionEnabled(), explicit, this::hasScrollRoom,
+            if (!confirmsBoundary(stable(), explicit, this::hasScrollRoom,
                     () -> imeVisible(focus, true))
+                    || !observer.motionEnabled()
                     || !observer.presses.start(device, key, downTime, SystemClock.uptimeMillis())) {
                 stop();
                 return;

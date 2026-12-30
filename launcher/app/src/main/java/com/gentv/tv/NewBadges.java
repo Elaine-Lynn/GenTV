@@ -23,6 +23,7 @@ final class NewBadges {
     private static final String FEATURE_CONFIG = "feature_new_badges.json";
     private static final String FEATURE_PREF_PREFIX = "feature:";
     private static final long REFRESH_INTERVAL_MS = 4 * 60 * 60 * 1000L;
+    private static final long RETRY_INTERVAL_MS = 5 * 60 * 1000L;
     private static NewBadges instance;
     private final AtomicBoolean refreshQueued = new AtomicBoolean();
     private final Map<String, Integer> featureVersions;
@@ -109,41 +110,43 @@ final class NewBadges {
                 Set<String> wallpaperIds, extensionIds;
                 try {
                     JSONObject summary = TvCloud.json("catalog-summary");
-                    wallpaperIds = summaryIds(summary.getJSONArray("wallpaper_ids"));
-                    extensionIds = summaryIds(summary.getJSONArray("extension_ids"));
+                    wallpaperIds = summaryIds(summary, "wallpaper");
+                    extensionIds = summaryIds(summary, "extension");
                 } catch (Exception unavailable) {
                     wallpapers.refreshFromCatalog(wallpaperRequest, fetchWallpapers);
                     extensions.refreshFromCatalog(extensionRequest, fetchExtensions);
                     return;
                 }
-                if (wallpaperRequest != 0) wallpapers.loaded(wallpaperRequest, wallpaperIds, false);
-                if (extensionRequest != 0) extensions.loaded(extensionRequest, extensionIds, false);
+                if (wallpaperRequest != 0) wallpapers.loaded(wallpaperRequest, wallpaperIds);
+                if (extensionRequest != 0) extensions.loaded(extensionRequest, extensionIds);
             } finally {
                 refreshQueued.set(false);
             }
         });
     }
 
-    private static Set<String> summaryIds(JSONArray array) throws JSONException {
+    private static Set<String> summaryIds(JSONObject summary, String name) throws JSONException {
+        JSONArray array = summary.getJSONArray(name + "_ids");
         Set<String> ids = new HashSet<>();
         for (int i = 0; i < array.length(); i++) {
             Object id = array.get(i);
             if (!(id instanceof String) || ((String) id).isEmpty()) throw new JSONException("Invalid catalog ID");
             ids.add((String) id);
         }
+        if (summary.has(name + "_count") && summary.getInt(name + "_count") != ids.size())
+            throw new JSONException("Inconsistent catalog count");
         return ids;
     }
 
     final class Catalog {
-        // Pending IDs are the latest catalog minus seen IDs. Merging just the pending IDs
-        // on entry is equivalent to merging the full catalog and keeps the cached count cheap.
-        private final String seenKey, pendingKey, checkedKey;
+        private final String seenKey, pendingKey, checkedKey, failedKey;
         private long requests, latestResult;
 
         private Catalog(String key) {
             seenKey = key + ":seen";
             pendingKey = key + ":pending";
             checkedKey = key + ":checked";
+            failedKey = key + ":failed";
         }
 
         int newCount() {
@@ -154,60 +157,79 @@ final class NewBadges {
             return prefs.getStringSet(pendingKey, Collections.emptySet());
         }
 
-        synchronized void markSeen() {
-            Set<String> pending = pending();
-            if (pending.isEmpty()) return;
+        /** An older or cached page can acknowledge only the IDs it actually presented. */
+        synchronized void markSeen(Set<String> displayed) {
+            if (displayed.isEmpty()) return;
             Set<String> seen = new HashSet<>(prefs.getStringSet(seenKey, Collections.emptySet()));
-            seen.addAll(pending);
-            prefs.edit().putStringSet(seenKey, seen).remove(pendingKey).apply();
+            if (!seen.addAll(displayed)) return;
+            Set<String> remaining = new HashSet<>(pending());
+            remaining.removeAll(displayed);
+            SharedPreferences.Editor edit = prefs.edit().putStringSet(seenKey, seen);
+            if (remaining.isEmpty()) edit.remove(pendingKey);
+            else edit.putStringSet(pendingKey, remaining);
+            edit.apply();
         }
 
         synchronized long beginRequest() {
             return ++requests;
         }
 
-        synchronized void loaded(long request, Set<String> ids, boolean viewed) {
-            // A slow response may acknowledge IDs the user saw without replacing a newer catalog.
-            boolean current = request >= latestResult;
-            if (!current && !viewed) return;
-            Set<String> previousSeen = prefs.getStringSet(seenKey, null);
-            Set<String> seen = previousSeen;
+        /** A page fetch alone must not establish a first seen set before the page is displayed. */
+        synchronized void pageLoaded(long request, Set<String> ids) {
+            if (!ids.isEmpty() && !prefs.contains(seenKey)) {
+                // A slower background response must not seed an older baseline either.
+                latestResult = Math.max(latestResult, request);
+                return;
+            }
+            loaded(request, ids);
+        }
+
+        /** The first background snapshot establishes the baseline, including a confirmed empty list. */
+        synchronized void loaded(long request, Set<String> ids) {
+            if (request < latestResult) return;
+            Set<String> seen = prefs.getStringSet(seenKey, null);
             SharedPreferences.Editor edit = prefs.edit();
-            if (viewed || seen == null) {
-                seen = new HashSet<>(seen == null ? Collections.emptySet() : seen);
-                seen.addAll(ids);
-                if (!seen.equals(previousSeen)) edit.putStringSet(seenKey, seen);
+            if (seen == null) {
+                seen = new HashSet<>(ids);
+                edit.putStringSet(seenKey, seen);
             }
             Set<String> previousPending = pending();
-            Set<String> additions = new HashSet<>(current ? ids : previousPending);
+            Set<String> additions = new HashSet<>(ids);
             additions.removeAll(seen);
             if (!additions.equals(previousPending)) {
                 if (additions.isEmpty()) edit.remove(pendingKey);
                 else edit.putStringSet(pendingKey, additions);
             }
-            if (current) {
-                latestResult = request;
-                edit.putLong(checkedKey, System.currentTimeMillis());
-            }
-            edit.apply();
+            latestResult = request;
+            edit.remove(failedKey).putLong(checkedKey, System.currentTimeMillis()).apply();
         }
 
         private synchronized long beginRefresh() {
             long now = System.currentTimeMillis();
-            long checked = prefs.getLong(checkedKey, 0L);
-            return now >= checked && now - checked < REFRESH_INTERVAL_MS ? 0 : beginRequest();
+            boolean failed = prefs.contains(failedKey);
+            long checked = prefs.getLong(failed ? failedKey : checkedKey, 0L);
+            long interval = failed ? RETRY_INTERVAL_MS : REFRESH_INTERVAL_MS;
+            return checked > 0 && now >= checked && now - checked < interval ? 0 : beginRequest();
         }
 
         private void refreshFromCatalog(long request, Callable<Set<String>> fetch) {
             if (request == 0) return;
             try {
-                loaded(request, fetch.call(), false);
-            } catch (Exception ignored) {
-                synchronized (this) {
-                    // Cool down after failed attempts as well.
-                    if (request >= latestResult) prefs.edit().putLong(checkedKey, System.currentTimeMillis()).apply();
+                // Older servers may return an empty array for an unreadable directory. After
+                // summary failure that response is ambiguous, so wait for a confirmed snapshot.
+                Set<String> ids = fetch.call();
+                if (ids != null && !ids.isEmpty()) {
+                    loaded(request, ids);
+                    return;
                 }
+            } catch (Exception ignored) {
+                // Keep both the baseline and pending additions through an outage.
             }
+            failed(request);
+        }
+
+        synchronized void failed(long request) {
+            if (request > latestResult) prefs.edit().putLong(failedKey, System.currentTimeMillis()).apply();
         }
     }
 }

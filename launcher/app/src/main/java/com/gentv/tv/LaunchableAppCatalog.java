@@ -87,7 +87,7 @@ final class LaunchableAppCatalog {
         return entry == null ? null : entry.apps;
     }
 
-    /** Delivers the current snapshot and any updates until the owning dialog closes. */
+    /** A null delivery means enumeration failed. Only a successful snapshot can be cached. */
     Runnable observe(Context context, Consumer<Map<String, String>> display) {
         Subscription subscription = new Subscription(context, display);
         subscriptions.add(subscription);
@@ -111,13 +111,14 @@ final class LaunchableAppCatalog {
                 apps = enumerate(app.createConfigurationContext(configuration), locale);
             } catch (RuntimeException unavailable) {
                 Log.w("GenTV.AppCatalog", "Could not list launchable apps", unavailable);
-                apps = Collections.emptyMap();
+                apps = null;
             }
             Map<String, String> result = apps;
             main.post(() -> {
                 // An invalidation may have replaced this lookup while PackageManager was working.
                 if (entries.get(locale) != entry) return;
-                entry.apps = result;
+                if (result == null) entries.remove(locale);
+                else entry.apps = result;
                 for (Subscription subscription : new ArrayList<>(subscriptions)) {
                     if (locale.equals(subscription.locale()) && subscriptions.contains(subscription)) {
                         subscription.display.accept(result);
@@ -133,12 +134,15 @@ final class LaunchableAppCatalog {
         for (String category : new String[]{Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER}) {
             Intent intent = new Intent(Intent.ACTION_MAIN).addCategory(category);
             for (ResolveInfo entry : packages.queryIntentActivities(intent, 0)) {
-                if (entry.activityInfo == null || !entry.activityInfo.enabled || entry.activityInfo.applicationInfo == null
+                if (entry == null || entry.activityInfo == null || !entry.activityInfo.enabled || entry.activityInfo.applicationInfo == null
                         || !entry.activityInfo.applicationInfo.enabled) continue;
                 String pkg = entry.activityInfo.packageName;
-                if (!pkg.equals(context.getPackageName()) && !labels.containsKey(pkg)) {
+                if (pkg == null || pkg.isEmpty() || pkg.equals(context.getPackageName()) || labels.containsKey(pkg)) continue;
+                try {
                     CharSequence label = entry.loadLabel(packages);
-                    labels.put(pkg, label == null ? pkg : label.toString());
+                    labels.put(pkg, label == null || label.length() == 0 ? pkg : label.toString());
+                } catch (RuntimeException missingResources) {
+                    labels.put(pkg, pkg);
                 }
             }
         }

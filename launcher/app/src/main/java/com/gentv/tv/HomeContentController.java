@@ -95,7 +95,8 @@ final class HomeContentController {
     private final List<Bitmap> images=new ArrayList<>();
     private final HomeContentReturnFocus returnFocus=new HomeContentReturnFocus();
     private final float density;
-    private final boolean animations,reduced;
+    private final boolean reduced;
+    private boolean animations;
     private HomeContentRegistry.Extension extension;
     private HomeContentModel snapshot, defaultGrid;
     private ServiceConnection connection;
@@ -165,6 +166,30 @@ final class HomeContentController {
         root.addView(content,new FrameLayout.LayoutParams(-1,1));
     }
     private int dp(float n){return Math.round(n*density);}
+    void setAnimationsEnabled(boolean enabled) {
+        if (animations == enabled) return;
+        animations = enabled;
+        if (enabled) return;
+        if (outgoing != null) {
+            outgoing.animate().cancel();
+            content.removeView(outgoing);
+            outgoing = null;
+        }
+        if (pane != null) {
+            pane.animate().cancel();
+            pane.setTranslationX(0);
+            pane.setTranslationY(0);
+            pane.setAlpha(1f);
+        }
+        // A null key means every layer was fading out. Otherwise keep only the incoming artwork.
+        while (backgrounds.getChildCount() > (backgroundKey == null ? 0 : 1))
+            removeImage((ImageView) backgrounds.getChildAt(0));
+        if (backgrounds.getChildCount() > 0) {
+            View current = backgrounds.getChildAt(0);
+            current.animate().cancel();
+            current.setAlpha(1f);
+        }
+    }
     private long duration(long n){
         if(!animations||!CompatApi.animatorsEnabled())return 0;
         return reduced?Math.min(n,120):n;
@@ -763,12 +788,12 @@ final class HomeContentController {
             }
         }
         pane=panel;content.addView(panel,new FrameLayout.LayoutParams(-1,-1));
-        if(!refreshing&&model.cast!=null&&Build.VERSION.SDK_INT>=24&&!reduced){
+        if(animations&&!refreshing&&model.cast!=null&&Build.VERSION.SDK_INT>=24&&!reduced){
             panel.setTranslationX(dp(20)*direction);
             panel.setTranslationY(direction==0?dp(20):0);
             panel.animate().translationX(0).translationY(0).setDuration(duration(280))
                     .setInterpolator(new DecelerateInterpolator(2)).start();
-        } else if(!refreshing&&model.cast==null&&!HomeContentModel.MEDIA_GRID.equals(model.template)){
+        } else if(animations&&!refreshing&&model.cast==null&&!HomeContentModel.MEDIA_GRID.equals(model.template)){
             panel.setAlpha(0);panel.setTranslationX(reduced?0:dp(20)*direction);panel.setTranslationY(reduced||direction!=0?0:dp(20));
             panel.animate().alpha(1).translationX(0).translationY(0).setDuration(duration(280)).setInterpolator(new DecelerateInterpolator(2)).start();
         }
@@ -2174,16 +2199,24 @@ final class HomeContentController {
     }
     private void showBackground(Bitmap bitmap){
         // Only old + new: interrupted transitions never accumulate full-screen layers.
-        while(backgrounds.getChildCount()>1)removeImage((ImageView)backgrounds.getChildAt(0));
+        while(backgrounds.getChildCount()>(animations?1:0))removeImage((ImageView)backgrounds.getChildAt(0));
         ImageView old=backgrounds.getChildCount()==0?null:(ImageView)backgrounds.getChildAt(0);
         if(old!=null){old.animate().cancel();old.animate().alpha(0).setDuration(duration(700)).withEndAction(()->removeImage(old)).start();}
         ImageView next=new ImageView(activity);next.setScaleType(ImageView.ScaleType.CENTER_CROP);next.setImageBitmap(bitmap);
         next.setColorFilter(snapshot != null && HomeContentModel.MUSIC_PLAYER.equals(snapshot.template) ? 0x24000000 : 0x55000000);
-        next.setAlpha(0f);
-        backgrounds.addView(next,new FrameLayout.LayoutParams(-1,-1));next.animate().alpha(1).setDuration(duration(700)).start();
+        backgrounds.addView(next,new FrameLayout.LayoutParams(-1,-1));
+        if(animations){next.setAlpha(0f);next.animate().alpha(1).setDuration(duration(700)).start();}
     }
     private void removeImage(ImageView image){image.animate().cancel();image.setImageDrawable(null);backgrounds.removeView(image);main.post(this::pruneImages);}
-    private void fadeBackground(){backgroundKey=null;for(int i=0;i<backgrounds.getChildCount();i++){ImageView v=(ImageView)backgrounds.getChildAt(i);v.animate().cancel();v.animate().alpha(0).setDuration(duration(700)).withEndAction(()->removeImage(v)).start();}}
+    private void fadeBackground(){
+        backgroundKey=null;
+        for(int i=backgrounds.getChildCount()-1;i>=0;i--){
+            ImageView v=(ImageView)backgrounds.getChildAt(i);
+            if(!animations){removeImage(v);continue;}
+            v.animate().cancel();
+            v.animate().alpha(0).setDuration(duration(700)).withEndAction(()->removeImage(v)).start();
+        }
+    }
     private void disconnect(){
         firstSnapshot.cancel();
         if(castPanel!=null)castPanel.disconnectSurface();
@@ -2202,6 +2235,7 @@ final class HomeContentController {
         try{jobs.add(executor.submit(task));}catch(java.util.concurrent.RejectedExecutionException busy){/* Bounded timeout recovers. */}
     }
     private void clearPresentation(boolean immediate){
+        if(!animations)immediate=true;
         if(channelPreview!=null){channelPreview.release();channelPreview=null;}
         if(castPanel!=null){
             closeCastPanel();
@@ -2216,7 +2250,10 @@ final class HomeContentController {
         if(outgoing!=null){outgoing.animate().cancel();content.removeView(outgoing);outgoing=null;}
         if(pane!=null){View old=pane;pane=null;disable(old);old.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
             old.animate().cancel();if(immediate)content.removeView(old);else{outgoing=old;old.animate().alpha(0).translationX(reduced?0:-dp(20)*direction).translationY(reduced||direction!=0?0:dp(16)).setDuration(duration(180)).withEndAction(()->{content.removeView(old);if(outgoing==old)outgoing=null;}).start();}}
-        if(immediate){for(int i=backgrounds.getChildCount()-1;i>=0;i--)removeImage((ImageView)backgrounds.getChildAt(i));}else fadeBackground();
+        if(immediate){
+            backgroundKey=null;
+            for(int i=backgrounds.getChildCount()-1;i>=0;i--)removeImage((ImageView)backgrounds.getChildAt(i));
+        }else fadeBackground();
         if(shown)host.contentVisible(false);
         // Bitmaps may still be referenced by an outgoing frame. Drop ownership; Android frees them once views retire.
         images.clear();imageBytes=0;

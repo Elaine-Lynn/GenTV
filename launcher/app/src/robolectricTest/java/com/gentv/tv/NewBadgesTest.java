@@ -149,10 +149,10 @@ public class NewBadgesTest {
     @Test public void compactBadgeClearsOnlyItsOwnVersionAndReturnsForTheNextVersion() throws Exception {
         Application app = RuntimeEnvironment.getApplication();
         NewBadges state = withFeatureVersions(app, KEY_MAPPING, 2);
-        state.wallpapers.loaded(state.wallpapers.beginRequest(), ids(true, 1), false);
-        state.wallpapers.loaded(state.wallpapers.beginRequest(), ids(true, 2), false);
-        state.extensions.loaded(state.extensions.beginRequest(), ids(false, 1), false);
-        state.extensions.loaded(state.extensions.beginRequest(), ids(false, 2), false);
+        state.wallpapers.loaded(state.wallpapers.beginRequest(), ids(true, 1));
+        state.wallpapers.loaded(state.wallpapers.beginRequest(), ids(true, 2));
+        state.extensions.loaded(state.extensions.beginRequest(), ids(false, 1));
+        state.extensions.loaded(state.extensions.beginRequest(), ids(false, 2));
         try (ActivityController<QuickSettingsActivity> controller =
                      Robolectric.buildActivity(QuickSettingsActivity.class).setup()) {
             QuickSettingsActivity panel = controller.get();
@@ -270,34 +270,89 @@ public class NewBadgesTest {
     }
 
     private static void verifyAdditions(NewBadges.Catalog catalog, boolean wallpapers) throws Exception {
-        catalog.loaded(catalog.beginRequest(), ids(wallpapers, 50), false);
+        catalog.loaded(catalog.beginRequest(), ids(wallpapers, 50));
         assertEquals(0, catalog.newCount());
 
-        catalog.loaded(catalog.beginRequest(), ids(wallpapers, 52), false);
+        catalog.loaded(catalog.beginRequest(), ids(wallpapers, 52));
         assertEquals(2, catalog.newCount());
-        catalog.loaded(catalog.beginRequest(), ids(wallpapers, 160), false);
+        catalog.loaded(catalog.beginRequest(), ids(wallpapers, 160));
         assertEquals(110, catalog.newCount());
 
-        catalog.markSeen();
+        catalog.markSeen(ids(wallpapers, 160));
         assertEquals(0, catalog.newCount());
         // One more item arrives with the visited page's successful load.
-        catalog.loaded(catalog.beginRequest(), ids(wallpapers, 161), true);
+        catalog.loaded(catalog.beginRequest(), ids(wallpapers, 161));
+        assertEquals(1, catalog.newCount());
+        catalog.markSeen(ids(wallpapers, 161));
         assertEquals(0, catalog.newCount());
-        catalog.loaded(catalog.beginRequest(), ids(wallpapers, 162), false);
+        catalog.loaded(catalog.beginRequest(), ids(wallpapers, 162));
         assertEquals(1, catalog.newCount());
     }
 
     @Test public void slowResponseCannotReplaceNewerCatalogAndEmptyBaselineStillCounts() {
         NewBadges.Catalog catalog = testState().wallpapers;
-        catalog.loaded(catalog.beginRequest(), Collections.emptySet(), false);
-        catalog.loaded(catalog.beginRequest(), Collections.singleton("new"), false);
+        catalog.loaded(catalog.beginRequest(), Collections.emptySet());
+        catalog.loaded(catalog.beginRequest(), Collections.singleton("new"));
         assertEquals(1, catalog.newCount());
         long slow = catalog.beginRequest();
-        catalog.loaded(catalog.beginRequest(), Collections.singleton("new"), true);
-        catalog.loaded(slow, Collections.singleton("stale"), false);
+        catalog.loaded(catalog.beginRequest(), Collections.singleton("new"));
+        catalog.markSeen(Collections.singleton("new"));
+        catalog.loaded(slow, Collections.singleton("stale"));
         assertEquals(0, catalog.newCount());
-        catalog.loaded(catalog.beginRequest(), Collections.singleton("stale"), false);
+        catalog.loaded(catalog.beginRequest(), Collections.singleton("stale"));
         assertEquals(1, catalog.newCount());
+    }
+
+    @Test public void firstPageFetchDoesNotSeedUnseenIdsOrThrottleAnUnshownPage() {
+        NewBadges state = testState();
+        NewBadges.Catalog catalog = state.extensions;
+        long slow = catalog.beginRequest();
+        catalog.pageLoaded(catalog.beginRequest(), Collections.singleton("unshown"));
+        catalog.loaded(slow, Collections.singleton("older"));
+        assertFalse(state.prefs.contains("extensions:test-endpoint:seen"));
+        assertFalse(state.prefs.contains("extensions:test-endpoint:checked"));
+        catalog.markSeen(Collections.singleton("shown"));
+        catalog.pageLoaded(catalog.beginRequest(), Collections.singleton("unshown"));
+        assertEquals(1, catalog.newCount());
+    }
+
+    @Test public void stalePresentationAcknowledgesOnlyItsOwnIds() throws Exception {
+        NewBadges.Catalog catalog = testState().extensions;
+        catalog.loaded(catalog.beginRequest(), ids(false, 1));
+        catalog.loaded(catalog.beginRequest(), ids(false, 3));
+        catalog.markSeen(Collections.singleton("item-1"));
+        assertEquals(1, catalog.newCount());
+        catalog.loaded(catalog.beginRequest(), ids(false, 3));
+        assertEquals(1, catalog.newCount());
+        catalog.markSeen(Collections.singleton("item-2"));
+        assertEquals(0, catalog.newCount());
+    }
+
+    @Config(shadows = CatalogSummaryService.class)
+    @Test public void ambiguousEmptyFallbackAndFailurePreservePendingUntilShortRetry() throws Exception {
+        NewBadges state = testState();
+        state.wallpapers.loaded(state.wallpapers.beginRequest(), ids(true, 1));
+        state.wallpapers.loaded(state.wallpapers.beginRequest(), ids(true, 3));
+        String wallpaper = "wallpapers:test-endpoint:", extension = "extensions:test-endpoint:";
+        state.prefs.edit().remove(wallpaper + "checked").apply();
+        CatalogSummaryService.respond(503, "");
+        state.refreshInBackground(true, Collections::emptySet, () -> { throw new IOException("Offline"); });
+        awaitRefresh();
+        assertEquals(2, state.wallpapers.newCount());
+        assertEquals(ids(true, 1), state.prefs.getStringSet(wallpaper + "seen", null));
+        assertFalse(state.prefs.contains(extension + "seen"));
+        assertFalse(state.prefs.contains(extension + "checked"));
+        assertFalse(state.prefs.contains(wallpaper + "checked"));
+        long earlier = System.currentTimeMillis() - TimeUnit.MINUTES.toMillis(6);
+        state.prefs.edit().putLong(wallpaper + "failed", earlier).putLong(extension + "failed", earlier).apply();
+        CatalogSummaryService.respond(200, "{\"wallpaper_ids\":[\"item-0\",\"item-2\"],\"extension_ids\":[\"a\"]}");
+        state.refreshInBackground(true, Collections::emptySet, Collections::emptySet);
+        awaitRefresh();
+        assertEquals(1, CatalogSummaryService.requests.get());
+        assertEquals(1, state.wallpapers.newCount());
+        assertEquals(0, state.extensions.newCount());
+        assertEquals(Collections.singleton("a"), state.prefs.getStringSet(extension + "seen", null));
+        assertFalse(state.prefs.contains(wallpaper + "failed"));
     }
 
     @Config(shadows = CatalogSummaryService.class)
@@ -358,6 +413,11 @@ public class NewBadgesTest {
         assertLegacyFallback(200, "{\"wallpaper_ids\":[\"unexpected\"],\"extension_ids\":[42]}");
     }
 
+    @Config(shadows = CatalogSummaryService.class)
+    @Test public void inconsistentCountCannotClearTheBaseline() throws Exception {
+        assertLegacyFallback(200, "{\"wallpaper_ids\":[],\"wallpaper_count\":1,\"extension_ids\":[]}");
+    }
+
     private static void assertLegacyFallback(int status, String body) throws Exception {
         NewBadges state = stateWithBaselines();
         AtomicInteger wallpaperCalls = new AtomicInteger(), extensionCalls = new AtomicInteger();
@@ -385,8 +445,8 @@ public class NewBadgesTest {
         Application app = RuntimeEnvironment.getApplication();
         app.getApplicationInfo().flags |= ApplicationInfo.FLAG_SUPPORTS_RTL;
         NewBadges state = NewBadges.get(app);
-        state.wallpapers.loaded(state.wallpapers.beginRequest(), ids(true, 1), false);
-        state.extensions.loaded(state.extensions.beginRequest(), ids(false, 1), false);
+        state.wallpapers.loaded(state.wallpapers.beginRequest(), ids(true, 1));
+        state.extensions.loaded(state.extensions.beginRequest(), ids(false, 1));
         try (ActivityController<QuickSettingsActivity> controller =
                      Robolectric.buildActivity(QuickSettingsActivity.class).setup()) {
             QuickSettingsActivity panel = controller.get();
@@ -412,8 +472,8 @@ public class NewBadgesTest {
             int thumbnailStart = thumbnail.getLeft();
             int arrowStart = arrow.getLeft();
 
-            state.wallpapers.loaded(state.wallpapers.beginRequest(), ids(true, 3), false);
-            state.extensions.loaded(state.extensions.beginRequest(), ids(false, 101), false);
+            state.wallpapers.loaded(state.wallpapers.beginRequest(), ids(true, 3));
+            state.extensions.loaded(state.extensions.beginRequest(), ids(false, 101));
             ShadowLooper.idleMainLooper();
             layoutPanel(panel);
             assertVisibleLabel(wallpapers, "2 new wallpapers");
@@ -447,13 +507,18 @@ public class NewBadgesTest {
             assertTrue(wallpaperCard.performClick());
             assertEquals(WallpaperGalleryActivity.class.getName(),
                     shadowOf(panel).getNextStartedActivityForResult().intent.getComponent().getClassName());
-            assertEquals(View.GONE, wallpapers.getVisibility());
-            assertEquals(0, state.wallpapers.newCount());
+            assertEquals(View.VISIBLE, wallpapers.getVisibility());
+            assertEquals(2, state.wallpapers.newCount());
             assertTrue(extensionCard.performClick());
             assertEquals(HomeContentSettingsActivity.class.getName(),
                     shadowOf(panel).getNextStartedActivityForResult().intent.getComponent().getClassName());
+            assertEquals(View.VISIBLE, extensions.getVisibility());
+            assertEquals(100, state.extensions.newCount());
+            state.wallpapers.markSeen(ids(true, 3));
+            state.extensions.markSeen(ids(false, 101));
+            ShadowLooper.idleMainLooper();
+            assertEquals(View.GONE, wallpapers.getVisibility());
             assertEquals(View.GONE, extensions.getVisibility());
-            assertEquals(0, state.extensions.newCount());
             layoutPanel(panel);
             assertCentered(wallpaperCard, wallpaperText);
             assertCentered(extensionCard, extensionText);
@@ -478,8 +543,8 @@ public class NewBadgesTest {
 
     private static NewBadges stateWithBaselines() throws Exception {
         NewBadges state = testState();
-        state.wallpapers.loaded(state.wallpapers.beginRequest(), ids(true, 1), false);
-        state.extensions.loaded(state.extensions.beginRequest(), ids(false, 1), false);
+        state.wallpapers.loaded(state.wallpapers.beginRequest(), ids(true, 1));
+        state.extensions.loaded(state.extensions.beginRequest(), ids(false, 1));
         state.prefs.edit().remove("wallpapers:test-endpoint:checked")
                 .remove("extensions:test-endpoint:checked").apply();
         return state;

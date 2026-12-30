@@ -106,7 +106,7 @@ final class WallpaperCardMarks {
     /**
      * The download veil laid over a card: the cover dims, a thin ring fills with the real progress (or sweeps
      * while the size is unknown) around the percentage, and on success the ring closes into a white disc that
-     * draws its check before {@link #complete} hands control back.
+     * draws its check. Drawing never drives the download or selection lifecycle.
      */
     static final class DownloadProgress extends View {
         private static final Interpolator SETTLE = new DecelerateInterpolator(2f);
@@ -129,10 +129,14 @@ final class WallpaperCardMarks {
         private float target = -1f;      // -1 while the size is unknown
         private float shown;
         private long doneAt;
-        private Runnable onDone;
+        private final long requestSeq;
+        private final String wallpaperId;
 
-        DownloadProgress(Context context, String label, Typeface medium, Typeface regular, boolean motion) {
+        DownloadProgress(Context context, long requestSeq, String wallpaperId, String label,
+                         Typeface medium, Typeface regular, boolean motion) {
             super(context);
+            this.requestSeq = requestSeq;
+            this.wallpaperId = wallpaperId;
             this.label = label;
             this.motion = motion;
             d = context.getResources().getDisplayMetrics().density;
@@ -163,6 +167,10 @@ final class WallpaperCardMarks {
             setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         }
 
+        boolean matches(long request, String id) {
+            return requestSeq == request && wallpaperId.equals(id);
+        }
+
         /** Fraction 0..1 once the size is known; ignored after completion. */
         void setProgress(float fraction) {
             if (doneAt != 0) return;
@@ -178,20 +186,11 @@ final class WallpaperCardMarks {
             postInvalidateOnAnimation();
         }
 
-        /** Closes the ring, draws the check and then runs {@code then} (about half a second with motion). */
-        void complete(Runnable then) {
+        void complete() {
             if (doneAt != 0) return;
-            target = 1f;
+            target = shown = 1f;
             doneAt = SystemClock.uptimeMillis();
-            onDone = then;
-            if (!motion) { shown = 1f; postDelayed(this::finish, 260); }
             invalidate();
-        }
-
-        private void finish() {
-            Runnable r = onDone;
-            onDone = null;
-            if (r != null) r.run();
         }
 
         @Override protected void onDraw(Canvas canvas) {
@@ -206,7 +205,7 @@ final class WallpaperCardMarks {
             oval.set(cx - r, cy - r, cx + r, cy + r);
             boolean animating = false;
 
-            if (doneAt == 0 || shown < .999f) {
+            if (doneAt == 0) {
                 if (target >= 0f) {
                     // Ease the drawn arc toward the real figure so chunky network reads still glide.
                     shown += motion ? (target - shown) * .22f : target - shown;
@@ -228,10 +227,8 @@ final class WallpaperCardMarks {
                 }
                 caption.setAlpha(Math.round(0xB8 * fadeIn));
                 canvas.drawText(label, cx, cy + r + 22 * d, caption);
-                if (doneAt != 0) animating = true;
-                if (doneAt != 0 && shown >= .999f) doneAt = now;   // the success beat starts when the ring closes
             } else {
-                float t = Math.min(1f, (now - doneAt) / 420f);
+                float t = motion ? Math.min(1f, (now - doneAt) / 420f) : 1f;
                 float pop = POP.getInterpolation(Math.min(1f, t / .55f));
                 float radius = r * (.86f + .14f * pop);
                 disc.setAlpha(Math.round(255 * Math.min(1f, t / .25f)));
@@ -253,7 +250,6 @@ final class WallpaperCardMarks {
                 caption.setAlpha(Math.round(0xB8 * (1f - Math.min(1f, t / .4f))));
                 canvas.drawText(label, cx, cy + r + 22 * d, caption);
                 if (t < 1f) animating = true;
-                else if (onDone != null) post(this::finish);
             }
             if (animating) postInvalidateOnAnimation();
         }

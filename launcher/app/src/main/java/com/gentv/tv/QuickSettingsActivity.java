@@ -145,10 +145,7 @@ public final class QuickSettingsActivity extends Activity {
         // Gen extensions take the wide top tile; GenTV settings sits beside TV settings below it.
         LinearLayout coreRow1 = horizontalRow(rows, 10);
         bentoTile(coreRow1, R.drawable.ic_qs_extensions, R.string.quick_extensions, null, extensionsBadge, () -> {
-            if (HomeContentRegistry.requireSupport(this)
-                    && launch(new Intent(this, HomeContentSettingsActivity.class))) {
-                newBadges.extensions.markSeen();
-            }
+            if (HomeContentRegistry.requireSupport(this)) launch(new Intent(this, HomeContentSettingsActivity.class));
         });
 
         LinearLayout coreRow2 = horizontalRow(rows, 8);
@@ -446,7 +443,7 @@ public final class QuickSettingsActivity extends Activity {
         card.setOnClickListener(v -> {
             v.requestFocusFromTouch();
             ProductEvents.send(this, "quick_panel", "item", "wallpaper");
-            if (launch(new Intent(this, WallpaperGalleryActivity.class))) newBadges.wallpapers.markSeen();
+            launch(new Intent(this, WallpaperGalleryActivity.class));
         });
         registerNavigation(card, card);
         return card;

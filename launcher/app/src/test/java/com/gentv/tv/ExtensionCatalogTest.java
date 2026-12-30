@@ -7,6 +7,14 @@ import java.util.List;
 import static org.junit.Assert.*;
 
 public class ExtensionCatalogTest {
+    @Test public void malformedIdsAreNotAnAuthoritativeEmptyCatalog() throws Exception {
+        assertTrue(ExtensionCatalog.ids(new org.json.JSONArray()).isEmpty());
+        try {
+            ExtensionCatalog.ids(new org.json.JSONArray("[null,{}, {\"id\":42}, {\"id\":\"\"}]"));
+            fail("Broken entries became an empty extension baseline");
+        } catch (java.io.IOException expected) { }
+    }
+
     private static final String BASE = "https://api.example.com/tv/";
     private static final String SHOT = BASE + "extensions/gen-weather-home.jpg?v=0123456789abcdef";
 

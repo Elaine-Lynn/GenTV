@@ -451,6 +451,12 @@ final class Config {
     }
 
     static Config load(Context ctx, ThemeSnapshot theme) {
+        if (theme.signature != null) syncThemeChoices(ctx.getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE), theme);
+        return readChoices(ctx, theme);
+    }
+
+    /** In-place refreshes may read the built layout's choices, but must never reset them. */
+    static Config readChoices(Context ctx, ThemeSnapshot theme) {
         Resources res = ctx.getResources();
         List<String> dock = new ArrayList<>(Arrays.asList(res.getStringArray(R.array.dock_apps)));
         boolean fillDock = res.getBoolean(R.bool.fill_dock);
@@ -664,10 +670,7 @@ final class Config {
         }
         // A top-bar app is moved there, not copied: it leaves the grid.
         for (String pkg : topBarApps) if (!hidden.contains(pkg)) hidden.add(pkg);
-        // A theme push or reset invalidates choices made on the TV. On first use, remember the
-        // current theme without clearing choices from an older launcher version.
         SharedPreferences choices = ctx.getSharedPreferences(SETTINGS_NAME, Context.MODE_PRIVATE);
-        if (theme.signature != null) syncThemeChoices(choices, theme);
         int chosenColumns = choices.getInt(COLUMNS_KEY, columns);
         if (chosenColumns >= MIN_COLUMNS && chosenColumns <= MAX_COLUMNS) columns = chosenColumns;
         // Rows below the dock are no longer chosen on the TV: a choice saved by an older version is left unused, so
@@ -762,6 +765,7 @@ final class Config {
         return races;
     }
 
+    /** A theme push or reset invalidates choices made on the TV. Preserve them on first use. */
     static void syncThemeChoices(SharedPreferences choices, ThemeSnapshot theme) {
         String seen = choices.getString(THEME_SIGNATURE_KEY, null);
         if (theme.signature.equals(seen)) return;

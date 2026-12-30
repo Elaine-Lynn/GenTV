@@ -162,12 +162,18 @@ final class ExtensionCatalog {
     /** Fetches the current catalogue and saves it for offline use. */
     List<Entry> refresh(NewBadges.Catalog badges) throws Exception {
         long request = badges.beginRequest();
-        byte[] bytes = fetch(requests, base);
-        JSONArray array = catalogItems(bytes);
-        List<Entry> entries = parse(array, base, chinese, BuildConfig.VERSION_NAME);
-        badges.loaded(request, ids(array), true);
-        write(new AtomicFile(cacheFile), bytes);
-        return entries;
+        try {
+            byte[] bytes = fetch(requests, base);
+            JSONArray array = catalogItems(bytes);
+            List<Entry> entries = parse(array, base, chinese, BuildConfig.VERSION_NAME);
+            Set<String> ids = ids(array);
+            write(new AtomicFile(cacheFile), bytes);
+            badges.pageLoaded(request, ids);
+            return entries;
+        } catch (Exception unavailable) {
+            badges.failed(request);
+            throw unavailable;
+        }
     }
 
     static Set<String> fetchIds() throws Exception {
@@ -178,14 +184,14 @@ final class ExtensionCatalog {
         return new JSONObject(new String(bytes, UTF8)).getJSONArray("extensions");
     }
 
-    static Set<String> ids(JSONArray array) {
+    static Set<String> ids(JSONArray array) throws IOException {
         Set<String> ids = new HashSet<>();
         for (int i = 0; i < array.length(); i++) {
             JSONObject item = array.optJSONObject(i);
-            if (item == null) continue;
-            String id = item.optString("id", "");
-            if (!id.isEmpty()) ids.add(id);
+            Object id = item == null ? null : item.opt("id");
+            if (id instanceof String && !((String) id).isEmpty()) ids.add((String) id);
         }
+        if (array.length() > 0 && ids.isEmpty()) throw new IOException("No valid extension IDs");
         return ids;
     }
 

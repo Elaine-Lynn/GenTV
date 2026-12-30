@@ -51,6 +51,16 @@ public class ThemeSnapshotTest {
         assertTrue(ready.resetsChoices("old:revision"));
     }
 
+    @Test public void explicitResetRevisionDiffersEvenWhenBothOverlaysAreEmpty() throws Exception {
+        File directory = temp.newFolder();
+        File copy = new File(temp.newFolder(), "config.json");
+        ThemeSnapshot cached = ThemeSnapshot.cached(copy);
+        Files.write(new File(directory, "theme_revision").toPath(), "reset".getBytes(StandardCharsets.US_ASCII));
+        ThemeSnapshot reset = ThemeSnapshot.load(copy, directory);
+        assertTrue(reset.differsFrom(cached));
+        assertFalse(reset.differsFrom(ThemeSnapshot.load(copy, directory)));
+    }
+
     @Test public void unreadableDirectoryAndIncompleteThemeKeepLastGoodCopy() throws Exception {
         File directory = temp.newFolder();
         File copy = temp.newFile("config.json");

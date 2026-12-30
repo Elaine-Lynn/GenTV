@@ -138,7 +138,10 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
     private FrameLayout pages;
     private int tab = TAB_WALLPAPER;
     private ViewTreeObserver.OnPreDrawListener initialFocusLayout;
-    private boolean catalogResolved;
+    enum CatalogSource { ONLINE, CACHED, LOCAL }
+    private CatalogSource lastSource = CatalogSource.LOCAL;
+    private boolean catalogResolved, resumed;
+    private Set<String> awaitingDisplay;
     private int submittedCatalogRequest;
     private AmbientBackdropView.Scene wallpaperLight;
     private ImageView lightSource;
@@ -147,6 +150,24 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
     private final ShelfAdapter shelfAdapter = new ShelfAdapter();
     private TextView statusPill;
     private boolean applying;
+    private long requestSeq;
+    private Download download;
+    private PosterHolder downloadHolder;
+
+    /** The tapped card may be a shuffle scope, distinct from the wallpaper being downloaded. */
+    private static final class Download {
+        final long seq;
+        final String cardId, wallpaperId, label;
+        float fraction = -1f;
+        boolean complete;
+
+        Download(long seq, String cardId, String wallpaperId, String label) {
+            this.seq = seq;
+            this.cardId = cardId;
+            this.wallpaperId = wallpaperId;
+            this.label = label;
+        }
+    }
     private String activeCatalogId = "";
     /** The catalogue last rendered, so the custom wallpaper row can be rebuilt after a LAN upload. */
     private JSONArray lastGroups = new JSONArray();
@@ -226,12 +247,21 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
             return true;
         };
         shelvesGrid.getViewTreeObserver().addOnPreDrawListener(initialFocusLayout);
+        shelvesGrid.getViewTreeObserver().addOnPreDrawListener(() -> {
+            if (awaitingDisplay != null && resumed && !pageClosed && !isFinishing() && !isDestroyed()
+                    && tab == TAB_WALLPAPER && hasWindowFocus() && shelvesGrid.isShown()
+                    && layoutReady(shelvesGrid) && catalogLoads.current(submittedCatalogRequest)) {
+                NewBadges.get(this).wallpapers.markSeen(awaitingDisplay);
+                awaitingDisplay = null;
+            }
+            return true;
+        });
         if (animateFocus) entranceUntil = android.os.SystemClock.uptimeMillis() + 1200;
         GalleryShelf local = new GalleryShelf("custom", copy("自定义壁纸", "Custom wallpapers"),
                 customActions());
         shelfModels.add(local);
         shelfAdapter.notifyItemInserted(0);
-        render(lastGroups);
+        render(lastGroups, lastSource);
         load();
     }
 
@@ -407,15 +437,15 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
             } catch (Exception ignored) { /* No successful cached response. */ }
             final JSONArray cached = saved;
             if (cached != null) ui.post(page -> {
-                page.render(cached);
+                page.render(cached, CatalogSource.CACHED);
                 page.updateCatalogStatus(page.copy("已显示缓存 · 正在更新…", "Cached wallpapers · Updating…"), false);
             });
+            if (jobs.isShutdown()) return;
+            long request = badges.beginRequest();
             try {
-                if (jobs.isShutdown()) return;
-                long request = badges.beginRequest();
                 JSONObject response = WallpaperCatalogSnapshot.fetch(requests);
                 JSONArray groups = WallpaperCatalogSnapshot.categories(response);
-                badges.loaded(request, WallpaperCatalogSnapshot.ids(groups), true);
+                badges.pageLoaded(request, WallpaperCatalogSnapshot.ids(groups));
                 try {
                     byte[] bytes = WallpaperCatalogSnapshot.encode(TvCloud.BASE, response,
                             System.currentTimeMillis()).getBytes(Charset.forName("UTF-8"));
@@ -426,12 +456,13 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                     android.util.Log.w("GenTV.Wallpaper", "Unable to save catalog cache", failure);
                 }
                 ui.post(page -> {
-                    if (cached == null || !cached.toString().equals(groups.toString())) page.render(groups);
+                    page.render(groups, CatalogSource.ONLINE);
                     page.catalogResolved = true;
                     page.updateCatalogStatus(null, false);
                 });
             } catch (Exception error) {
                 if (jobs.isShutdown()) return;
+                badges.failed(request);
                 android.util.Log.w("GenTV.Wallpaper", "Catalog refresh failed", error);
                 ui.post(page -> {
                     page.catalogResolved = true;
@@ -459,19 +490,21 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                     .put("title", "图片")
                     .put("titleEn", "Pictures")
                     .put("items", new JSONArray().put(def)));
-            render(fallback);
+            render(fallback, CatalogSource.LOCAL);
         } catch (Exception ignored) { }
     }
 
-    private void render(JSONArray rawGroups) {
+    private void render(JSONArray rawGroups, CatalogSource source) {
         lastGroups = rawGroups;
+        lastSource = source;
         int request = catalogLoads.begin();
         catalogModels.execute(() -> {
             if (!catalogLoads.current(request)) return;
             try {
-                CatalogModel model = buildCatalog(rawGroups);
+                CatalogModel model = buildCatalog(rawGroups, source);
                 postPage(() -> {
-                    if (catalogLoads.current(request)) submitCatalog(model, rawGroups.length() > 0, request);
+                    if (!isFinishing() && !isDestroyed() && catalogLoads.current(request))
+                        submitCatalog(model, source, request);
                 });
             } catch (RuntimeException | OutOfMemoryError unavailable) {
                 android.util.Log.w("GenTV.Wallpaper", "Cannot prepare the wallpaper catalogue", unavailable);
@@ -483,10 +516,11 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         final Map<String, List<JSONObject>> categories = new HashMap<>();
         final List<JSONObject> playable = new ArrayList<>();
         final List<GalleryShelf> shelves = new ArrayList<>();
+        final Set<String> displayed = new java.util.HashSet<>();
         final Map<String, Boolean> downloaded = new HashMap<>();
     }
 
-    private CatalogModel buildCatalog(JSONArray rawGroups) {
+    private CatalogModel buildCatalog(JSONArray rawGroups, CatalogSource source) {
         CatalogModel model = new CatalogModel();
         // Index playable items per category first so Shuffle cards know available counts.
         Map<String, JSONObject> byId = new HashMap<>();
@@ -502,7 +536,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                 JSONObject item = items.optJSONObject(j);
                 if (item == null) continue;
                 String kind = item.optString("kind");
-                if ("video".equals(kind) || "image".equals(kind)) {
+                if (source != CatalogSource.LOCAL && ("video".equals(kind) || "image".equals(kind))) {
                     list.add(item);
                     model.playable.add(item);
                 }
@@ -531,6 +565,8 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                 GalleryShelf shelf = new GalleryShelf(catId, shelfTitle, items);
                 for (Poster poster : shelf.items) {
                     preparePoster(poster, model, active, shuffling, selected);
+                    if (source != CatalogSource.LOCAL && ("image".equals(poster.kind) || "video".equals(poster.kind)))
+                        model.displayed.add(poster.id);
                 }
                 model.shelves.add(shelf);
             }
@@ -561,7 +597,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
 
     private static String downloadKey(String id, String path) { return id + '\n' + path; }
 
-    private void submitCatalog(CatalogModel model, boolean hasCatalog, int request) {
+    private void submitCatalog(CatalogModel model, CatalogSource source, int request) {
         List<GalleryShelf> previous = new ArrayList<>(shelfModels);
         int prior = shelvesGrid.getSelectedPosition();
         String key = prior >= 0 && prior < previous.size() ? previous.get(prior).id : null;
@@ -571,13 +607,16 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         allPlayable.addAll(model.playable);
 
         String shuffling = WallpaperShuffle.scope(this);
-        if (hasCatalog && !shuffling.isEmpty()) WallpaperShuffle.updatePool(this, shuffling, candidatesForScope(shuffling));
+        // Cached shelves may predate the saved queue. The offline default has no online pool at all.
+        if (source == CatalogSource.ONLINE && !shuffling.isEmpty())
+            WallpaperShuffle.updatePool(this, shuffling, candidatesForScope(shuffling));
         androidx.recyclerview.widget.DiffUtil.DiffResult diff = CatalogListDiff.between(previous, model.shelves,
                 shelf -> shelf.id, GalleryShelf::sameContent);
         shelfModels.clear();
         shelfModels.addAll(model.shelves);
         diff.dispatchUpdatesTo(shelfAdapter);
         submittedCatalogRequest = request;
+        awaitingDisplay = model.displayed.isEmpty() ? null : model.displayed;
         if (initialFocusLayout != null) {
             // Even an unchanged catalogue can make the custom-only fallback eligible.
             shelvesGrid.invalidate();
@@ -1148,7 +1187,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
 
         FrameLayout frame = posterFrame(parent, cardW);
         frame.addView(card, new FrameLayout.LayoutParams(-1, -2));
-        PosterHolder holder = new PosterHolder(frame, card, image, userGlyph, veil, bottomScrim, state, badge,
+        PosterHolder holder = new PosterHolder(frame, card, cover, image, userGlyph, veil, bottomScrim, state, badge,
                 ready, activePill, caption);
         card.setOnFocusChangeListener((v, focused) -> {
             ring.setBackground(focused ? ringFocused : ringIdle);
@@ -1166,9 +1205,9 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         });
         card.setOnClickListener(v -> {
             Poster poster = holder.poster;
-            if (poster == null) return;
+            if (poster == null || applying) return;
             if (poster.user()) useUserWallpaper(poster.id);
-            else apply(poster.item, poster.kind, "default".equals(poster.id), cover);
+            else apply(poster.item, poster.kind, "default".equals(poster.id), holder);
         });
         card.setOnKeyListener((v, code, event) -> {
             Poster poster = holder.poster;
@@ -1182,16 +1221,19 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
 
     private final class PosterHolder extends RecyclerView.ViewHolder {
         final View card;
+        final FrameLayout cover;
+        WallpaperCardMarks.DownloadProgress progress;
         final ImageView image, glyph;
         final View veil, scrim, state, badge, active;
         final TextView ready, caption;
         ShelfBinding shelf;
         Poster poster;
 
-        PosterHolder(View frame, View card, ImageView image, ImageView glyph, View veil, View scrim,
+        PosterHolder(View frame, View card, FrameLayout cover, ImageView image, ImageView glyph, View veil, View scrim,
                      View state, View badge, TextView ready, View active, TextView caption) {
             super(frame);
             this.card = card;
+            this.cover = cover;
             this.image = image;
             this.glyph = glyph;
             this.veil = veil;
@@ -1207,6 +1249,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
             this.shelf = shelf;
             Poster previous = poster;
             poster = next;
+            bindDownload();
             boolean shuffle = "shuffle".equals(next.kind), defaultImage = "default".equals(next.id);
             boolean catalog = !next.user() && !shuffle && !defaultImage;
             boolean video = "video".equals(next.kind) || KIND_USER_VIDEO.equals(next.kind);
@@ -1241,7 +1284,29 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
             }
         }
 
+        void bindDownload() {
+            if (download == null || poster == null || !poster.id.equals(download.cardId)) {
+                unbindDownload();
+                return;
+            }
+            if (progress != null && progress.matches(download.seq, download.wallpaperId)) return;
+            if (downloadHolder != null) downloadHolder.unbindDownload();
+            downloadHolder = this;
+            progress = new WallpaperCardMarks.DownloadProgress(WallpaperGalleryActivity.this, download.seq,
+                    download.wallpaperId, download.label, fontMedium, fontRegular, animateFocus);
+            cover.addView(progress, new FrameLayout.LayoutParams(-1, -1));
+            if (download.complete) progress.complete();
+            else if (download.fraction >= 0) progress.setProgress(download.fraction);
+        }
+
+        void unbindDownload() {
+            if (progress != null) cover.removeView(progress);
+            progress = null;
+            if (downloadHolder == this) downloadHolder = null;
+        }
+
         void reset() {
+            unbindDownload();
             if (lightSource == image) lightFrom(null);
             image.setTag(null);
             image.setImageDrawable(null);
@@ -1583,7 +1648,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                     BundledWallpapers.select(this, "classic");
                 }
                 showStatus(copy("已删除", "Deleted"), false);
-                render(lastGroups);
+                render(lastGroups, lastSource);
             });
         });
     }
@@ -1729,13 +1794,19 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                         return;
                     }
                     if (sheet != null) sheet.status(R.string.wallpaper_lan_added);
-                    render(lastGroups);
+                    render(lastGroups, lastSource);
                 });
             });
         });
     }
 
+    @Override protected void onResume() {
+        super.onResume();
+        resumed = true;
+    }
+
     @Override protected void onPause() {
+        resumed = false;
         endLocalImport(R.string.wallpaper_user_import_cancelled);
         if (lanSheet != null) lanSheet.dismiss();
         lanSheet = null;
@@ -1748,8 +1819,8 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         return list == null ? new ArrayList<>() : list;
     }
 
-    private void apply(JSONObject item, String kind, boolean fallback, FrameLayout cover) {
-        if (applying) return;
+    private void apply(JSONObject item, String kind, boolean fallback, PosterHolder holder) {
+        if (applying || pageClosed || isFinishing()) return;
         if (fallback && item.optString("path").isEmpty()) {
             ProductEvents.send(this, "wallpaper", "action", "apply_default");
             WallpaperShuffle.stop(this);
@@ -1807,10 +1878,9 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         applying = true;
         String label = shuffle ? copy("正在下载「" + title(target) + "」", "Downloading " + title(target))
                 : copy("正在下载", "Downloading");
-        WallpaperCardMarks.DownloadProgress progress = new WallpaperCardMarks.DownloadProgress(
-                this, label, fontMedium, fontRegular, animateFocus);
-        cover.addView(progress, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        Download request = new Download(++requestSeq, item.optString("id"), targetId, label);
+        download = request;
+        holder.bindDownload();
 
         worker.execute(() -> {
             String selection = null;
@@ -1819,7 +1889,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                 if ("default".equals(targetId) && path.isEmpty()) {
                     selection = "classic";
                 } else {
-                    selection = downloadOnlineWallpaper(targetId, path, targetIsVideo, progress);
+                    selection = downloadOnlineWallpaper(targetId, path, targetIsVideo, request);
                 }
             } catch (Exception error) {
                 android.util.Log.w("GenTV.Wallpaper", "Wallpaper download/import failed", error);
@@ -1833,34 +1903,56 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
             }
             final String applied = selection;
             final String failure = failureMessage;
-            postPage(() -> {
-                if (isDestroyed()) return;
-                if (applied == null) {
-                    applying = false;
-                    progress.animate().alpha(0f).setDuration(180)
-                            .withEndAction(() -> cover.removeView(progress)).start();
-                    showStatus(failure, true);
-                    return;
-                }
-                progress.complete(() -> {
-                    if (isDestroyed()) return;
-                    applying = false;
-                    if (shuffle) {
-                        WallpaperShuffle.adopt(this, applied);
-                        WallpaperShuffle.showing(this, WallpaperShuffle.Item.of(target), applied);
-                    }
-                    ProductEvents.send(this, "wallpaper", "action", "apply_online", "result", "ok", "mode", mode, "source", "download");
-                    saveActiveCatalogId(targetId);
-                    BundledWallpapers.select(this, applied);
-                    finish();
-                });
-            });
+            postPage(() -> finishDownload(request, target, shuffle, applied, failure));
         });
+    }
+
+    private void updateDownload(Download request, float fraction) {
+        if (download != request || request.complete) return;
+        request.fraction = fraction;
+        if (downloadHolder == null) return;
+        WallpaperCardMarks.DownloadProgress progress = downloadHolder.progress;
+        if (!progress.matches(request.seq, request.wallpaperId)) return;
+        if (fraction < 0) progress.reset();
+        else progress.setProgress(fraction);
+    }
+
+    private void clearDownload() {
+        if (download == null) return;
+        download = null;
+        applying = false;
+        if (downloadHolder != null) downloadHolder.unbindDownload();
+    }
+
+    private void finishDownload(Download request, JSONObject target, boolean shuffle, String applied, String failure) {
+        if (download != request || request.complete) return;
+        if (applied == null || isFinishing() || isDestroyed()) {
+            clearDownload();
+            if (!isFinishing() && !isDestroyed()) showStatus(failure, true);
+            return;
+        }
+        request.complete = true;
+        if (downloadHolder != null) downloadHolder.progress.complete();
+        // Bound the check animation on the page looper even if the card is hidden or recycled.
+        pageUi.postDelayed(() -> {
+            if (download != request) return;
+            clearDownload();
+            if (pageClosed || isFinishing() || isDestroyed()) return;
+            if (shuffle) {
+                WallpaperShuffle.adopt(this, applied);
+                WallpaperShuffle.showing(this, WallpaperShuffle.Item.of(target), applied);
+            }
+            ProductEvents.send(this, "wallpaper", "action", "apply_online", "result", "ok",
+                    "mode", shuffle ? "shuffle" : "single", "source", "download");
+            saveActiveCatalogId(request.wallpaperId);
+            BundledWallpapers.select(this, applied);
+            finish();
+        }, animateFocus ? 420 : 0);
     }
 
     /** Downloads an online wallpaper with a larger read budget and one retry on transient network drops. */
     private String downloadOnlineWallpaper(String targetId, String path, boolean targetIsVideo,
-            WallpaperCardMarks.DownloadProgress progress) throws IOException {
+            Download request) throws IOException {
         IOException lastError = null;
         for (int attempt = 0; attempt < 2; attempt++) {
             if (pageClosed || Thread.currentThread().isInterrupted()) throw new java.io.InterruptedIOException("Page closed");
@@ -1903,7 +1995,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                         if (permille < 1000 && now - lastReport < 50) return;
                         lastReport = now;
                         reported = permille;
-                        postPage(() -> progress.setProgress(permille / 1000f));
+                        postPage(() -> updateDownload(request, permille / 1000f));
                     }
                 };
                 String selection = UserWallpaper.importDownload(getApplicationContext(), counted, targetIsVideo);
@@ -1913,7 +2005,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                 lastError = error;
                 if (attempt == 0 && retryableDownloadFailure(error)
                         && !pageClosed && !Thread.currentThread().isInterrupted()) {
-                    postPage(progress::reset);
+                    postPage(() -> updateDownload(request, -1f));
                     continue;
                 }
                 throw error;
@@ -2084,6 +2176,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
     private void closePage() {
         if (pageClosed) return;
         pageClosed = true;
+        clearDownload();
         endInitialFocus();
         endLocalImport(0);
         callbacks.close();

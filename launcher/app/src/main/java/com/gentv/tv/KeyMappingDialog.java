@@ -363,9 +363,14 @@ final class KeyMappingDialog extends TvDialog implements RemoteKeyCapture.Listen
             updateAppChoices(options, cached, mapped, packages, labels);
         }
         Runnable stop = catalog.observe(host, apps -> {
-            if (apps == cached || !isShowing() || childDialog != options.dialog || !options.dialog.isShowing()
+            if (!isShowing() || childDialog != options.dialog || !options.dialog.isShowing()
                     || host.isFinishing() || host.isDestroyed()) return;
-            if (apps.isEmpty()) {
+            if (apps == null) {
+                if (packages.isEmpty()) options.dialog.dismiss();
+                Toast.makeText(host, R.string.cloud_failed, Toast.LENGTH_SHORT).show();
+            } else if (apps == cached) {
+                return;
+            } else if (apps.isEmpty()) {
                 options.dialog.dismiss();
                 noApps();
             } else {

@@ -1,6 +1,8 @@
 package com.gentv.tv;
 
 import android.content.Context;
+import android.os.Build;
+import android.os.UserManager;
 import android.view.ActionMode;
 import android.view.KeyEvent;
 import android.view.KeyboardShortcutGroup;
@@ -33,7 +35,14 @@ final class FocusBoundaryWindowCallback implements Window.Callback {
     void clear() { if (observer != null) observer.clear(); }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (observer == null) observer = new FocusBoundaryMotion.Observer(window.getDecorView(), context);
+        if (observer == null) {
+            // Direct Boot Home can receive keys before credential-protected storage is available.
+            if (Build.VERSION.SDK_INT >= 24) {
+                UserManager users = CompatApi.service(context, UserManager.class);
+                if (users == null || !users.isUserUnlocked()) return delegate.dispatchKeyEvent(event);
+            }
+            observer = new FocusBoundaryMotion.Observer(window.getDecorView(), context);
+        }
         return observer.dispatch(event, delegate::dispatchKeyEvent);
     }
     @Override public boolean dispatchKeyShortcutEvent(KeyEvent event) { return delegate.dispatchKeyShortcutEvent(event); }

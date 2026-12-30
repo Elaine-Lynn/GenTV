@@ -55,6 +55,7 @@ final class ExtensionGallery extends ExtensionScreen {
     /** The cover a key press asked for and the shelf has not reported yet, or -1. */
     private int requested = -1;
     private boolean rebuilding, interacted;
+    private boolean awaitingDisplay;
     private Preview preview;
     private TextView eyebrow, name, summary, caption, counter, count, managementNote;
     private CardAdapter cards;
@@ -73,6 +74,11 @@ final class ExtensionGallery extends ExtensionScreen {
 
     ExtensionGallery(HomeContentSettingsActivity page) {
         super(page);
+        getViewTreeObserver().addOnPreDrawListener(() -> {
+            if (awaitingDisplay && grid != null && !grid.hasPendingAdapterUpdates() && grid.isShown()
+                    && page.catalogDisplayed(entries)) awaitingDisplay = false;
+            return true;
+        });
         backdrop = new LayerDrawable(new Drawable[]{
                 new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
                         new int[]{0xf005101f, 0x6508182c, 0x30071525}),
@@ -165,6 +171,7 @@ final class ExtensionGallery extends ExtensionScreen {
         int previousSize = entries.size();
         entries.clear();
         for (RowPresentation row : next) entries.add(row.entry);
+        awaitingDisplay = !entries.isEmpty();
         int previousSelection = selected;
         selected = CatalogListDiff.position(entries, StoreEntry::focusKey, key, 0);
         requested = -1;

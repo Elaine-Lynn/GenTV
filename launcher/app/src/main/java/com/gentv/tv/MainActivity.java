@@ -1202,8 +1202,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
 
     private void refreshHomeSettings() {
         long revision = settingsRevision();
-        if (revision == settingsRevision) return;
-        Config next = Config.load(this, builtTheme);
+        if (homeRebuildPending || revision == settingsRevision) return;
+        ThemeSnapshot latest = Config.theme(this);
+        if (Config.themeNeedsRebuild(this, builtTheme, latest)) {
+            rebuildHome();
+            return;
+        }
+        Config next = Config.readChoices(this, builtTheme);
         Config previous = homeConfig;
         int previousShape = TileStyle.shape(), previousCorner = TileStyle.cornerDp();
         int previousSpacing = TileStyle.spacing();
@@ -1235,6 +1240,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             settleHomeFocusMotion();
             COLUMNS = next.columns;
             animations = next.animations;
+            homeContent.setAnimationsEnabled(animations);
             advancedEffects = animations && next.advancedEffects;
             if (animations && reducedMotion && springX == null) initReducedGlassMotion();
             if (!singleRow && columns) layout.setSpanCount(COLUMNS);
@@ -1420,6 +1426,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         if (shuffled != null) BundledWallpapers.select(this, shuffled);
         boolean settingsChanged = Config.settingsChanged(settingsRevision, settingsRevision());
         refreshHomeSettings();
+        if (homeRebuildPending) return;
         if (desktopRevision >= 0) applyDesktopChange();
         if (desktopRevision < 0) desktopRevision = DesktopStore.revision(this);
         if (homeRebuildPending) return;
@@ -2764,7 +2771,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         pendingTile(key, false, getString(R.string.dock_grown, columns));
         getIntent().putExtra(EXTRA_FOCUS_REVISION, DesktopStore.revision(this));
         refreshHomeSettings();
-        startPendingTileFocus();
+        if (!homeRebuildPending) startPendingTileFocus();
     }
 
     /**

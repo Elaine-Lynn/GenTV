@@ -147,7 +147,13 @@ final class OpenOnStartDialog {
             if (!dialog.isShowing()) return;
             if (items.selectedPosition < 0 || !list.requestFocusFromTouch()) home.itemView.requestFocusFromTouch();
             stopCatalog = catalog.observe(activity, apps -> {
-                if (apps == items.catalog || !dialog.isShowing() || activity.isFinishing() || activity.isDestroyed()) return;
+                if (!dialog.isShowing() || activity.isFinishing() || activity.isDestroyed()) return;
+                if (apps == null) {
+                    // A failed query says nothing about whether the saved startup app still exists.
+                    Toast.makeText(activity, R.string.cloud_failed, Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                if (apps == items.catalog) return;
                 int priorPosition = list.getSelectedPosition();
                 boolean listFocused = list.hasFocus();
                 String focusedPackage = listFocused && priorPosition >= 0 && priorPosition < items.count()

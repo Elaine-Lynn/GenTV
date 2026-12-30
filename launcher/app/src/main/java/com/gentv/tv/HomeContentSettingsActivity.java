@@ -419,7 +419,7 @@ public final class HomeContentSettingsActivity extends ActivityTransitions.Page 
     }
 
     private void applyCatalog(List<ExtensionCatalog.Entry> entries, CatalogState state) {
-        if (isFinishing() || destroyed) return;
+        if (isFinishing() || isDestroyed() || destroyed) return;
         if (entries != null) {
             catalogEntries.clear();
             catalogEntries.addAll(entries);
@@ -427,6 +427,18 @@ public final class HomeContentSettingsActivity extends ActivityTransitions.Page 
         catalogState = state;
         rebuildCatalog();
         renderGallery();
+    }
+
+    /** Called at pre-draw after the selected extension group has accepted its adapter update. */
+    boolean catalogDisplayed(List<StoreEntry> visible) {
+        if (!resumed || destroyed || isFinishing() || isDestroyed() || !hasWindowFocus()) return false;
+        Set<String> packages = new HashSet<>();
+        for (StoreEntry entry : visible) if (entry.listed) packages.add(entry.packageName);
+        Set<String> displayed = new HashSet<>();
+        for (ExtensionCatalog.Entry entry : catalogEntries)
+            if (packages.contains(entry.packageName)) displayed.add(entry.id);
+        NewBadges.get(this).extensions.markSeen(displayed);
+        return true;
     }
 
     private void rebuildCatalog() {

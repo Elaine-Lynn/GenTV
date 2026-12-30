@@ -84,7 +84,7 @@ final class ThemeSnapshot {
 
     boolean differsFrom(ThemeSnapshot previous) {
         if (signature == null) return false;
-        if (previous.signature == null && overlay == null && previous.overlay == null
+        if (previous.signature == null && ABSENT.equals(revision) && overlay == null && previous.overlay == null
                 && wallpaper == null && !legacyVideo && images.isEmpty()) return false;
         return !signature.equals(previous.signature) || !Objects.equals(wallpaper, previous.wallpaper)
                 || legacyVideo != previous.legacyVideo || !images.equals(previous.images);

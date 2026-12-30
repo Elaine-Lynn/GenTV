@@ -637,6 +637,42 @@ public class FullscreenDialogTest {
         }
     }
 
+    @Test public void coldGuardUsesPersistedSwitchAndBlocksChangesUntilStatusArrives() throws Exception {
+        android.content.SharedPreferences prefs = activity.getSharedPreferences("desktop_watchdog", Context.MODE_PRIVATE);
+        prefs.edit().putBoolean("enabled", false).putBoolean("home_visible", true).apply();
+        DesktopGuardDialog dialog = new DesktopGuardDialog(activity, intent -> {
+            throw new AssertionError("Unverified guard cannot open setup");
+        });
+        try {
+            dialog.show();
+            GuardToggleButton button = getField(dialog, "toggleButton");
+            View toggle = getField(dialog, "toggle");
+            CompactSettingsSheet.Link revival = getField(dialog, "revival");
+            assertFalse(button.isChecked());
+            assertFalse(button.isEnabled());
+            assertFalse(toggle.isEnabled());
+            assertFalse(revival.row.isEnabled());
+            toggle.performClick();
+            button.performClick();
+            revival.row.performClick();
+            assertFalse(button.isChecked());
+            assertFalse(DesktopGuard.enabled(activity));
+            assertTrue(prefs.getBoolean("home_visible", false));
+            drainGuardStatus();
+            assertTrue(toggle.isEnabled());
+            assertTrue(button.isEnabled());
+            assertFalse(button.isChecked());
+        } finally {
+            dialog.dismiss();
+        }
+        prefs.edit().putBoolean("enabled", true).apply();
+        DesktopGuardDialog next = new DesktopGuardDialog(activity, intent -> false);
+        GuardToggleButton initial = getField(next, "toggleButton");
+        assertTrue(initial.isChecked());
+        assertFalse(initial.isEnabled());
+        next.dismiss();
+    }
+
     @Test public void defaultHomeShowsAReadyBannerAndTheGuardDividerSkipsFocus() throws Exception {
         ComponentName home = new ComponentName(activity, MainActivity.class);
         PackageManager packages = activity.getPackageManager();

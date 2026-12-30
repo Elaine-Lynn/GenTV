@@ -3,6 +3,7 @@ package com.gentv.tv;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Shadows.shadowOf;
@@ -11,10 +12,14 @@ import android.app.Activity;
 import android.app.Application;
 import android.app.Dialog;
 import android.content.ComponentName;
+import android.content.Context;
+import android.content.ContextWrapper;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.content.res.Configuration;
 import android.net.Uri;
 import android.os.Looper;
 import android.view.KeyEvent;
@@ -35,6 +40,9 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.annotation.GraphicsMode;
+import org.robolectric.annotation.Implementation;
+import org.robolectric.annotation.Implements;
+import org.robolectric.annotation.RealObject;
 import org.robolectric.shadows.ShadowDialog;
 import org.robolectric.shadows.ShadowPackageManager;
 import org.robolectric.util.ReflectionHelpers;
@@ -43,6 +51,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.TimeUnit;
 
@@ -58,8 +68,13 @@ public class LeanbackDialogLayoutTest {
         ReflectionHelpers.setStaticField(LaunchableAppCatalog.class, "instance", null);
     }
 
-    @After public void tearDown() {
+    @After public void tearDown() throws Exception {
         host.close();
+        // Finish outstanding dialog copies before Robolectric discards this test's main queue.
+        shadowOf(Looper.getMainLooper()).idle();
+        ExecutorService filters = ReflectionHelpers.getStaticField(DialogBackdrop.class, "WORKER");
+        filters.submit(() -> { }).get(5, TimeUnit.SECONDS);
+        shadowOf(Looper.getMainLooper()).idle();
     }
 
     @Test public void keyMappingProfileLaysOutGlassOptions() {
@@ -134,6 +149,62 @@ public class LeanbackDialogLayoutTest {
             ReflectionHelpers.setStaticField(InputKeyService.class, "running", null);
             mapping.dismiss();
         }
+    }
+
+    @Test public void failedEnumerationRetriesOnNextObservationButRealEmptyResultIsCached() throws Exception {
+        AtomicInteger attempts = new AtomicInteger();
+        Context flaky = new ContextWrapper(activity.getApplicationContext()) {
+            @Override public Context getApplicationContext() { return this; }
+            @Override public Context createConfigurationContext(Configuration configuration) {
+                if (attempts.incrementAndGet() == 1) throw new IllegalStateException("Package service restarting");
+                return super.createConfigurationContext(configuration);
+            }
+        };
+        LaunchableAppCatalog catalog = LaunchableAppCatalog.get(flaky);
+        List<Map<String, String>> results = new ArrayList<>();
+        Runnable first = catalog.observe(activity, results::add);
+        drainAppCatalog();
+        first.run();
+        assertEquals(1, results.size());
+        assertNull(results.get(0));
+        assertNull(catalog.cached(activity));
+        assertTrue(new OpenOnStartDialog.PickerItems(results.get(0), "saved.app").isPending());
+        Runnable second = catalog.observe(activity, results::add);
+        drainAppCatalog();
+        second.run();
+        assertEquals(2, attempts.get());
+        assertTrue(results.get(1).isEmpty());
+        assertSame(results.get(1), catalog.cached(activity));
+        assertTrue(new OpenOnStartDialog.PickerItems(results.get(1), "saved.app").isHomeSelected());
+    }
+
+    @Implements(ResolveInfo.class)
+    public static class BrokenLabel {
+        @RealObject ResolveInfo info;
+        @Implementation protected CharSequence loadLabel(PackageManager packages) {
+            if ("example.broken".equals(info.activityInfo.packageName))
+                throw new android.content.res.Resources.NotFoundException("Label");
+            return "Player";
+        }
+    }
+
+    @Test @Config(shadows = BrokenLabel.class)
+    public void badLabelFallsBackToPackageAndKeepsTheOtherLaunchableApps() throws Exception {
+        ShadowPackageManager packages = shadowOf(activity.getPackageManager());
+        IntentFilter launch = new IntentFilter(Intent.ACTION_MAIN);
+        launch.addCategory(Intent.CATEGORY_LEANBACK_LAUNCHER);
+        for (String pkg : Arrays.asList("example.broken", "example.player")) {
+            ComponentName component = new ComponentName(pkg, pkg + ".Main");
+            packages.addActivityIfNotPresent(component);
+            packages.addIntentFilterForActivity(component, launch);
+        }
+        LaunchableAppCatalog catalog = LaunchableAppCatalog.get(activity);
+        Runnable stop = catalog.observe(activity, apps -> { });
+        drainAppCatalog();
+        stop.run();
+        Map<String, String> snapshot = catalog.cached(activity);
+        assertEquals("example.broken", snapshot.get("example.broken"));
+        assertEquals("Player", snapshot.get("example.player"));
     }
 
     private void drainAppCatalog() throws Exception {
