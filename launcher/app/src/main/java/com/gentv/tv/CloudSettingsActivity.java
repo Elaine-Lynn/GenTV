@@ -617,7 +617,7 @@ public final class CloudSettingsActivity extends Activity {
                 int level = TvCloud.promptLevel(update);
                 if (version <= BuildConfig.VERSION_CODE) {
                     deliverCheck(request, () -> {
-                        TvCloud.rememberValidated(this, version, level);
+                        if (!acceptUpdate(version, level)) return;
                         ProductEvents.send(this, "update", "step", "check", "result", "current", "trigger", trigger());
                         mandatory(false);
                         settle(getString(R.string.update_latest_title),
@@ -631,13 +631,17 @@ public final class CloudSettingsActivity extends Activity {
                 String name = update.optString("versionName", Long.toString(version));
                 String notes = TvCloud.releaseNotes(update, CompatApi.locale(getResources().getConfiguration()));
                 deliverCheck(request, () -> {
-                    TvCloud.rememberValidated(this, version, level);
+                    if (!acceptUpdate(version, level)) return;
                     ProductEvents.send(this, "update", "step", "check", "result", "available", "trigger", trigger(),
                             "required", level == UpdatePolicy.FORCE ? 1 : 0, "level", UpdatePolicy.name(level));
                     showAvailable(version, name, level, notes, () -> download(url, hash, version, name));
                 });
             } catch (Exception e) {
                 deliverCheck(request, () -> {
+                    if (!TvCloud.mayShowUpdate(this, automaticCheck())) {
+                        finish();
+                        return;
+                    }
                     android.util.Log.w("GenTV.Update", "Update check failed", e);
                     ProductEvents.send(this, "update", "step", "check", "result", "fail", "trigger", trigger(), "reason", updateFailure(e));
                     mandatory(TvCloud.required(this));
@@ -653,12 +657,16 @@ public final class CloudSettingsActivity extends Activity {
             // Serialize cache writes and UI callbacks with dismissal on the main thread.
             if (updateCheck != request || isFinishing() || isDestroyed()) return;
             updateCheck = null;
-            if (!TvCloud.mayShowUpdate(this, automaticCheck())) {
-                finish();
-                return;
-            }
             result.run();
         });
+    }
+
+    private boolean acceptUpdate(long version, int level) {
+        boolean show = !automaticCheck() || TvCloud.mayPromptForLevel(this, level);
+        // A muted response can still revoke a cached mandatory update.
+        if (show || TvCloud.required(this)) TvCloud.rememberValidated(this, version, level);
+        if (!show) finish();
+        return show;
     }
 
     private void showAvailable(long version, String name, int level, String notes, Runnable upgrade) {

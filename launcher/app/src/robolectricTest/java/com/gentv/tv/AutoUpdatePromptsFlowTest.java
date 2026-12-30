@@ -114,6 +114,14 @@ public class AutoUpdatePromptsFlowTest {
         assertDisabledHomeDiscovery(UpdatePolicy.PERSISTENT);
     }
 
+    @Test public void onlyMandatoryManifestsBypassThePromptSwitch() {
+        assertTrue(TvCloud.mayPromptForLevel(app, UpdatePolicy.STANDARD));
+        disablePrompts();
+        assertFalse(TvCloud.mayPromptForLevel(app, UpdatePolicy.STANDARD));
+        assertFalse(TvCloud.mayPromptForLevel(app, UpdatePolicy.PERSISTENT));
+        assertTrue(TvCloud.mayPromptForLevel(app, UpdatePolicy.FORCE));
+    }
+
     @Test public void disabledHomeDoesNotPromptForCachedPersistentReleaseAtBoot() throws Exception {
         disablePrompts();
         TvCloud.rememberValidated(app, NEW_VERSION, UpdatePolicy.PERSISTENT);
@@ -125,15 +133,29 @@ public class AutoUpdatePromptsFlowTest {
         }
     }
 
-    @Test public void disabledHomeDoesNotOpenCachedForcedUpdate() throws Exception {
+    @Test public void disabledHomeStillOpensForcedUpdateWhenFocusArrives() throws Exception {
+        disablePrompts();
+        TvCloud.skip(app, NEW_VERSION);
+        ManifestService.level = UpdatePolicy.FORCE;
+        try (ActivityController<MainActivity> home = Robolectric.buildActivity(MainActivity.class).setup()) {
+            waitForUnfocusedHomePrompt(home);
+            assertTrue(TvCloud.required(app));
+            home.windowFocusChanged(true);
+            main.idleFor(500, TimeUnit.MILLISECONDS);
+            assertUpgrade(takeUpdateIntent(home.get(), true), false);
+        }
+    }
+
+    @Test public void disabledHomeStillOpensCachedForcedUpdate() throws Exception {
         disablePrompts();
         TvCloud.rememberValidated(app, NEW_VERSION, UpdatePolicy.FORCE);
+        ManifestService.level = UpdatePolicy.FORCE;
         assertTrue(TvCloud.required(app));
         try (ActivityController<MainActivity> home = Robolectric.buildActivity(MainActivity.class).setup()) {
             home.windowFocusChanged(true);
             finishHomeCheck();
             assertEquals(0, ManifestService.requests.get());
-            assertNull(shadowOf(home.get()).getNextStartedActivity());
+            assertUpgrade(takeUpdateIntent(home.get(), true), false);
         }
     }
 
@@ -189,6 +211,33 @@ public class AutoUpdatePromptsFlowTest {
         }
     }
 
+    @Test public void disablingAfterForcedResultIsQueuedStillShowsRequiredUpdate() throws Exception {
+        ManifestService.level = UpdatePolicy.FORCE;
+        try (ActivityController<CloudSettingsActivity> update =
+                     Robolectric.buildActivity(CloudSettingsActivity.class, automaticIntent()).create()) {
+            CloudSettingsActivity page = update.get();
+            awaitUpdateResult(page);
+            disablePrompts();
+            main.idle();
+            update.start().resume().visible();
+            assertMandatoryUpgrade(page);
+        }
+    }
+
+    @Test public void disabledPromptsStaySilentWhenServerRevokesForcedUpdate() throws Exception {
+        disablePrompts();
+        TvCloud.rememberValidated(app, NEW_VERSION, UpdatePolicy.FORCE);
+        try (ActivityController<CloudSettingsActivity> update =
+                     Robolectric.buildActivity(CloudSettingsActivity.class, automaticIntent()).create()) {
+            CloudSettingsActivity page = update.get();
+            awaitUpdateResult(page);
+            main.idle();
+            assertTrue(page.isFinishing());
+            assertFalse(TvCloud.required(app));
+            assertTrue(TvCloud.updateAvailable(app));
+        }
+    }
+
     @Test public void disabledPromptsStillAllowSoftwareUpdateFromControlCenter() throws Exception {
         disablePrompts();
         try (ActivityController<QuickSettingsActivity> control =
@@ -222,7 +271,7 @@ public class AutoUpdatePromptsFlowTest {
         assertStandardHomePrompt();
     }
 
-    @Test public void switchingBackOnRestoresCachedForcedPrompts() throws Exception {
+    @Test public void switchingBackOnKeepsCachedForcedUpdatesMandatory() throws Exception {
         disablePrompts();
         TvCloud.rememberValidated(app, NEW_VERSION, UpdatePolicy.FORCE);
         ManifestService.level = UpdatePolicy.FORCE;
@@ -237,6 +286,7 @@ public class AutoUpdatePromptsFlowTest {
         try (ActivityController<MainActivity> home = Robolectric.buildActivity(MainActivity.class).setup()) {
             home.windowFocusChanged(true);
             finishHomeCheck();
+            assertFalse(TvCloud.required(app));
             assertEquals(NEW_VERSION, TvCloud.prefs(app).getLong("availableVersion", 0));
             // The prompt can defer once if its first focus check runs before Home settles.
             main.idleFor(500, TimeUnit.MILLISECONDS);
@@ -253,6 +303,7 @@ public class AutoUpdatePromptsFlowTest {
             assertEquals(1, ManifestService.requests.get());
             assertEquals(NEW_VERSION, TvCloud.prefs(app).getLong("availableVersion", 0));
             assertEquals(level, TvCloud.prefs(app).getInt("promptLevel", -1));
+            assertFalse(getStaticField(TvCloud.class, "promptPending"));
             assertNull(shadowOf(home.get()).getNextStartedActivity());
         }
     }
@@ -347,7 +398,19 @@ public class AutoUpdatePromptsFlowTest {
             assertEquals(page.getString(R.string.update_available_title, "\n" + VERSION_NAME), headline.getText().toString());
             Button skip = getField(page, "skip");
             assertEquals(skippable ? View.VISIBLE : View.GONE, skip.getVisibility());
+            if (ManifestService.level == UpdatePolicy.FORCE) assertMandatoryUpgrade(page);
         }
+    }
+
+    private void assertMandatoryUpgrade(CloudSettingsActivity page) {
+        assertTrue(TvCloud.required(app));
+        findLabel(page.getWindow().getDecorView(), R.string.cloud_upgrade_now);
+        Button later = getField(page, "later");
+        Button skip = getField(page, "skip");
+        assertEquals(View.GONE, later.getVisibility());
+        assertEquals(View.GONE, skip.getVisibility());
+        page.onBackPressed();
+        assertFalse(page.isFinishing());
     }
 
     /** Supplies an HTTP response so manifest parsing and validation run in both update paths. */

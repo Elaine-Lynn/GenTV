@@ -1,5 +1,6 @@
 package com.gentv.tv;
 import android.content.SharedPreferences;
+import org.json.JSONObject;
 import org.junit.Test;
 import java.lang.reflect.Proxy;
 import static org.junit.Assert.*;
@@ -51,6 +52,19 @@ public class UpdatePolicyTest {
         assertEquals(UpdatePolicy.FORCE, UpdatePolicy.level("badge", 15, 16, 0, true));
         assertEquals(UpdatePolicy.FORCE, UpdatePolicy.level("standard", 15, 16, 16, false));
         assertEquals(UpdatePolicy.FORCE, UpdatePolicy.level("force", 15, 16, 0, false));
+    }
+    @Test public void cloudRecognizesAllThreeMandatoryPoliciesOnlyForNewerReleases() throws Exception {
+        long current = BuildConfig.VERSION_CODE;
+        JSONObject update = new JSONObject().put("versionCode", current + 1);
+        assertEquals(UpdatePolicy.STANDARD, TvCloud.promptLevel(update));
+        update.put("updatePrompt", "force");
+        assertEquals(UpdatePolicy.FORCE, TvCloud.promptLevel(update));
+        update.put("updatePrompt", "badge").put("forceUpdate", true);
+        assertEquals(UpdatePolicy.FORCE, TvCloud.promptLevel(update));
+        update.put("forceUpdate", false).put("minSupportedVersionCode", current + 1);
+        assertEquals(UpdatePolicy.FORCE, TvCloud.promptLevel(update));
+        update.put("versionCode", current).put("minSupportedVersionCode", current).put("forceUpdate", true);
+        assertEquals(UpdatePolicy.BADGE, TvCloud.promptLevel(update));
     }
     @Test public void forceNeverAppliesToACurrentInstall() {
         assertEquals(UpdatePolicy.PERSISTENT, UpdatePolicy.level("force", 16, 16, 0, true));

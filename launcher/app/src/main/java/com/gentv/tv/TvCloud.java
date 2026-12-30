@@ -271,8 +271,15 @@ final class TvCloud {
     /** The newest wait for focus; an older one stops, so one prompt never opens twice. */
     private static int promptWait;
 
+    private static boolean autoUpdatePrompts(Context context) {
+        return Config.autoUpdatePrompts(context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE));
+    }
     static boolean mayShowUpdate(Context context, boolean automatic) {
-        return !automatic || Config.autoUpdatePrompts(context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE));
+        return !automatic || required(context) || autoUpdatePrompts(context);
+    }
+    /** A fresh manifest supersedes any cached requirement. */
+    static boolean mayPromptForLevel(Context context, int level) {
+        return level == UpdatePolicy.FORCE || autoUpdatePrompts(context);
     }
     /**
      * Opens the automatic prompt once Home has window focus. A check can finish before a cold-started Home is
@@ -309,12 +316,13 @@ final class TvCloud {
      */
     static void checkOnHome(android.app.Activity activity, Runnable changed) {
         if (!enabled()) return;
-        boolean autoPrompts = mayShowUpdate(activity, true);
-        if (!autoPrompts) promptPending = false;
-        if (autoPrompts && required(activity)) {
+        if (required(activity)) {
+            promptPending = false;
             openAutomaticUpdate(activity);
             return;
         }
+        boolean autoPrompts = autoUpdatePrompts(activity);
+        if (!autoPrompts) promptPending = false;
         SharedPreferences cached = prefs(activity);
         if (promptPending && UpdatePolicy.prompts(cached.getInt("promptLevel", UpdatePolicy.STANDARD), BuildConfig.VERSION_CODE,
                 cached.getLong("availableVersion", 0), cached.getLong("skippedVersion", 0))) {
@@ -334,7 +342,7 @@ final class TvCloud {
                 remember(activity,update);
                 long latest=update.getLong("versionCode");
                 int level=promptLevel(update);
-                boolean prompt=mayShowUpdate(activity, true) && UpdatePolicy.prompts(level, BuildConfig.VERSION_CODE, latest,
+                boolean prompt=mayPromptForLevel(activity, level) && UpdatePolicy.prompts(level, BuildConfig.VERSION_CODE, latest,
                         prefs(activity).getLong("skippedVersion", 0));
                 ProductEvents.send(activity, "update", "step", "auto_check", "result",
                         latest <= BuildConfig.VERSION_CODE ? "current" : "available",
