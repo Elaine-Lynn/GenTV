@@ -157,6 +157,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
     /** The tapped card may be a shuffle scope, distinct from the wallpaper being downloaded. */
     private static final class Download {
         final long seq;
+        final WallpaperVideoCache.Pin pin = new WallpaperVideoCache.Pin();
         final String cardId, wallpaperId, label;
         float fraction = -1f;
         boolean complete;
@@ -1868,10 +1869,12 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         WallpaperShuffle.Item shuffleItem = shuffle ? WallpaperShuffle.Item.of(target) : null;
 
         // Already on the TV: apply it now, no network.
-        String local = WallpaperDownloads.local(this, targetId, path);
-        if (local != null) {
-            applySelection(targetId, local, round, shuffleItem, false);
-            return;
+        try (WallpaperVideoCache.Pin pin = new WallpaperVideoCache.Pin()) {
+            String local = pin.cached(this, targetId, path);
+            if (local != null) {
+                applySelection(targetId, local, round, shuffleItem, false);
+                return;
+            }
         }
 
         applying = true;
@@ -1918,6 +1921,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
 
     private void clearDownload() {
         if (download == null) return;
+        download.pin.close();
         download = null;
         applying = false;
         if (downloadHolder != null) downloadHolder.unbindDownload();
@@ -1936,9 +1940,12 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         // A static check needs time on screen too. Completion must not depend on a bound card drawing.
         pageUi.postDelayed(() -> {
             if (download != request) return;
-            clearDownload();
-            if (pageClosed || isFinishing() || isDestroyed()) return;
-            applySelection(request.wallpaperId, applied, round, shuffleItem, true);
+            try {
+                if (!pageClosed && !isFinishing() && !isDestroyed())
+                    applySelection(request.wallpaperId, applied, round, shuffleItem, true);
+            } finally {
+                clearDownload();
+            }
         }, WallpaperCardMarks.DownloadProgress.COMPLETE_MS);
     }
 
@@ -2006,6 +2013,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                     }
                 };
                 String selection = UserWallpaper.importDownload(getApplicationContext(), counted, targetIsVideo);
+                request.pin.hold(getApplicationContext(), selection);
                 WallpaperDownloads.remember(getApplicationContext(), targetId, path, selection);
                 return selection;
             } catch (IOException error) {

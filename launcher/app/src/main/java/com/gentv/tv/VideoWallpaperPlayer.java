@@ -37,6 +37,7 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
     private final int holdWidth;
     private final int holdHeight;
     private final File file;
+    private final WallpaperVideoCache.Pin cachePin = new WallpaperVideoCache.Pin();
     /** The selected user video's saved still, repaired from playback when it is blank; null otherwise. */
     private final File preview;
     private static final PageWorker PREVIEW_WORKER = PageWorker.bounded(2);
@@ -67,11 +68,12 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
         holdWidth = constrainedHeap ? 256 : 480;
         holdHeight = constrainedHeap ? 144 : 270;
         File dir = Config.dir(context);
-        file = UserWallpaper.isVideo(BundledWallpapers.selected(context))
-                ? UserWallpaper.video(context, BundledWallpapers.selected(context))
+        String selection = BundledWallpapers.selected(context);
+        file = UserWallpaper.isVideo(selection)
+                ? UserWallpaper.video(context, selection)
                 : dir == null ? null : new File(dir, "wallpaper.mp4");
-        preview = UserWallpaper.isVideo(BundledWallpapers.selected(context))
-                ? UserWallpaper.videoPreview(context, BundledWallpapers.selected(context)) : null;
+        preview = UserWallpaper.isVideo(selection) ? UserWallpaper.videoPreview(context, selection) : null;
+        cachePin.hold(context, selection);
         video = new TextureView(context);
         heldFrame = new ImageView(context);
         heldFrame.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -247,6 +249,7 @@ final class VideoWallpaperPlayer implements TextureView.SurfaceTextureListener {
         if (closed) return;
         closed = true;
         releaseForMemoryPressure();
+        cachePin.close();
         resumePositionMs = 0;
         Surface previous = surface;
         surface = null;

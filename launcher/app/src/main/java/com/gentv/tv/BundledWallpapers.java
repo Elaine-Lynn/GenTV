@@ -38,9 +38,13 @@ final class BundledWallpapers {
 
     static void select(Context context, String id) {
         SharedPreferences preferences = context.getSharedPreferences(Config.SETTINGS_NAME, Context.MODE_PRIVATE);
-        preferences.edit().putString(KEY, id)
-                .putLong(Config.SETTINGS_REVISION_KEY,
-                        preferences.getLong(Config.SETTINGS_REVISION_KEY, 0) + 1).apply();
+        synchronized (WallpaperShuffle.class) {
+            preferences.edit().putString(KEY, id)
+                    .putLong(Config.SETTINGS_REVISION_KEY,
+                            preferences.getLong(Config.SETTINGS_REVISION_KEY, 0) + 1).apply();
+            WallpaperDownloads.selected(context, id);
+        }
+        WallpaperVideoCache.schedule(context);
         // The Control Center shows the new pick's thumbnail without waiting to render it.
         WallpaperThumbnail.prepare(context);
     }
