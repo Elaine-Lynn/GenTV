@@ -12,9 +12,12 @@ import android.view.View;
 import android.view.Window;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.lang.ref.WeakReference;
+import java.util.Collections;
 import java.util.List;
-import java.util.concurrent.Executor;
-import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /** Guard settings stay over the Control Center, including after a system permission page returns. */
@@ -36,9 +39,14 @@ final class DesktopGuardDialog extends TvDialog {
     private DesktopGuardState.Step pendingSetupStep;
     private boolean windowFocused, openingHome, openReported;
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private static final Executor STATUS_WORK = Executors.newSingleThreadExecutor(PageWorker.daemonThreads("guard-status"));
+    private static final long STATUS_TIMEOUT_MS = 2500;
+    // A stuck system call leaves another slot for retries, without queuing unlimited work.
+    private static final PageWorker STATUS_WORK = PageWorker.bounded(2);
+    private int statusGeneration;
+    private Future<?> statusTask;
+    private Runnable statusTimeout;
     private Snapshot shown;
-    private boolean verified, focusSetupOnRefresh;
+    private boolean controlsReady, focusSetupOnRefresh;
     private DesktopGuardState.Step returnedSetupStep;
     private boolean checking, needsRefresh, recoverOnRefresh, closed;
     private final Runnable update = this::refresh;
@@ -119,44 +127,71 @@ final class DesktopGuardDialog extends TvDialog {
         checking = true;
         boolean recover = recoverOnRefresh;
         recoverOnRefresh = false;
-        Snapshot previous = shown;
+        int generation = ++statusGeneration;
         Context app = host.getApplicationContext();
-        STATUS_WORK.execute(() -> {
-            Snapshot result = null;
-            try {
-                result = Snapshot.load(app);
-            } catch (RuntimeException unavailable) {
-                android.util.Log.w("GenTV.Guard", "Could not refresh guard status", unavailable);
-            }
-            Snapshot fresh = result;
-            ui.post(() -> receiveSnapshot(fresh, recover || fresh != null && fresh.repair
-                    && (previous == null || !previous.repair)));
-        });
+        Handler main = ui;
+        WeakReference<DesktopGuardDialog> owner = new WeakReference<>(this);
+        Consumer<Snapshot> deliver = fresh -> {
+            DesktopGuardDialog dialog = owner.get();
+            if (dialog != null && dialog.checking && dialog.statusGeneration == generation)
+                dialog.receiveSnapshot(fresh, recover);
+        };
+        statusTimeout = () -> deliver.accept(null);
+        ui.postDelayed(statusTimeout, STATUS_TIMEOUT_MS);
+        try {
+            statusTask = STATUS_WORK.submit(() -> {
+                Snapshot result = null;
+                try {
+                    result = Snapshot.load(app);
+                } catch (RuntimeException unavailable) {
+                    android.util.Log.w("GenTV.Guard", "Could not refresh guard status", unavailable);
+                } finally {
+                    Snapshot fresh = result;
+                    main.post(() -> deliver.accept(fresh));
+                }
+            });
+        } catch (RejectedExecutionException busy) {
+            deliver.accept(null);
+        }
+    }
+
+    private void finishCheck(boolean cancel) {
+        checking = false;
+        if (statusTimeout != null) ui.removeCallbacks(statusTimeout);
+        statusTimeout = null;
+        if (cancel && statusTask != null) statusTask.cancel(true);
+        statusTask = null;
     }
 
     private void receiveSnapshot(Snapshot fresh, boolean recover) {
-        checking = false;
+        finishCheck(fresh == null);
         if (closed || !isShowing() || host.isFinishing() || host.isDestroyed()) return;
+        if (fresh == null) {
+            showUnavailable();
+            recoverOnRefresh |= recover;
+            if (windowFocused || needsRefresh) ui.postDelayed(update, 750);
+            needsRefresh = false;
+            return;
+        }
+        recover |= fresh.repair && (shown == null || !shown.repair);
         if (needsRefresh || recoverOnRefresh) {
             recoverOnRefresh |= recover;
             needsRefresh = false;
             refresh();
             return;
         }
-        if (fresh != null) {
-            shown = fresh;
-            render(fresh);
-            if (focusSetupOnRefresh) {
-                focusSetupOnRefresh = false;
-                if (revival.row.isEnabled()) revival.row.requestFocus();
-            }
-            if (returnedSetupStep != null) {
-                ProductEvents.send(host, "desktop_guard", "action", "setup", "step", DesktopGuardState.stepKey(returnedSetupStep),
-                        "result", fresh.granted(returnedSetupStep) ? "ok" : "not_granted");
-                returnedSetupStep = null;
-            }
+        shown = fresh;
+        render(fresh);
+        if (focusSetupOnRefresh) {
+            focusSetupOnRefresh = false;
+            if (revival.row.isEnabled()) revival.row.requestFocus();
         }
-        if (fresh != null && recover) sheet.postOnAnimation(() -> sheet.post(() -> {
+        if (returnedSetupStep != null) {
+            ProductEvents.send(host, "desktop_guard", "action", "setup", "step", DesktopGuardState.stepKey(returnedSetupStep),
+                    "result", fresh.granted(returnedSetupStep) ? "ok" : "not_granted");
+            returnedSetupStep = null;
+        }
+        if (recover) sheet.postOnAnimation(() -> sheet.post(() -> {
             if (!closed && isShowing() && !host.isFinishing() && !host.isDestroyed()) DesktopGuard.requestRecovery(host);
         }));
         if (windowFocused) ui.postDelayed(update, 750);
@@ -169,7 +204,7 @@ final class DesktopGuardDialog extends TvDialog {
     }
 
     private void showPending() {
-        verified = false;
+        controlsReady = false;
         updateToggle(DesktopGuard.enabled(host));
         String loading = text(R.string.wallpaper_online_loading);
         summary.show(loading, CompactSettingsSheet.Tone.NEUTRAL);
@@ -181,17 +216,28 @@ final class DesktopGuardDialog extends TvDialog {
         if (Build.VERSION.SDK_INT >= 18) revival.setValue(loading, CompactSettingsSheet.Tone.NEUTRAL);
     }
 
+    private void showUnavailable() {
+        // The local switch is still usable. Links can retry, but cannot act on stale permissions.
+        shown = null;
+        controlsReady = true;
+        updateToggle(toggleButton.isChecked());
+        summary.show(text(R.string.wallpaper_online_unavailable), CompactSettingsSheet.Tone.AMBER);
+        home.setValue(text(R.string.watchdog_check_again), CompactSettingsSheet.Tone.AMBER);
+        revival.setValue(text(R.string.watchdog_check_again), CompactSettingsSheet.Tone.AMBER);
+        showActions(Collections.emptyList(), true);
+    }
+
     private void updateToggle(boolean enabled) {
         updatingToggle = true;
         if (toggleButton.isChecked() != enabled) toggleButton.setChecked(enabled);
         updatingToggle = false;
-        toggle.setEnabled(verified);
-        toggle.setFocusable(verified);
-        toggleButton.setEnabled(verified);
+        toggle.setEnabled(controlsReady);
+        toggle.setFocusable(controlsReady);
+        toggleButton.setEnabled(controlsReady);
     }
 
     private void render(Snapshot snapshot) {
-        verified = true;
+        controlsReady = true;
         boolean enabled = snapshot.enabled;
         boolean recoverySupported = Build.VERSION.SDK_INT >= 18;
         DesktopGuardState.Step step = snapshot.nextStep(recoverySupported);
@@ -214,6 +260,7 @@ final class DesktopGuardDialog extends TvDialog {
                     ? CompactSettingsSheet.Tone.GREEN : CompactSettingsSheet.Tone.AMBER;
             revival.setValue(text(recoveryState), defaultHome ? CompactSettingsSheet.Tone.NEUTRAL : recoveryTone);
         } else {
+            revival.setValue(null, CompactSettingsSheet.Tone.NEUTRAL);
             revival.setTitle(text(legacySetup ? R.string.watchdog_legacy_accessibility : R.string.watchdog_legacy_recovery));
         }
         List<HomeGuardConflict.Candidate> conflicts = snapshot.conflicts;
@@ -224,7 +271,11 @@ final class DesktopGuardDialog extends TvDialog {
                     "default_home", defaultHome ? 1 : 0,
                     "conflicts", HomeGuardConflict.distinctPackageCount(conflicts));
         }
-        conflictCandidate = enabled && !conflicts.isEmpty() ? conflicts.get(0) : null;
+        showActions(enabled ? conflicts : Collections.emptyList(), (enabled && recoverySupported) || legacySetup);
+    }
+
+    private void showActions(List<HomeGuardConflict.Candidate> conflicts, boolean canSetup) {
+        conflictCandidate = conflicts.isEmpty() ? null : conflicts.get(0);
         boolean hasConflict = conflictCandidate != null;
         if (!hasConflict && conflict.row.hasFocus()) toggle.requestFocus();
         conflict.row.setVisibility(hasConflict ? View.VISIBLE : View.GONE);
@@ -232,7 +283,6 @@ final class DesktopGuardDialog extends TvDialog {
         conflict.row.setEnabled(hasConflict);
         if (hasConflict) conflict.setTitle(host.getString(R.string.watchdog_conflict_row, conflictCandidate.appName)
                 + (conflicts.size() > 1 ? " (" + conflicts.size() + ")" : ""));
-        boolean canSetup = (enabled && recoverySupported) || legacySetup;
         if (!canSetup && revival.row.hasFocus()) toggle.requestFocus();
         revival.row.setEnabled(canSetup);
         revival.row.setFocusable(canSetup);
@@ -277,7 +327,7 @@ final class DesktopGuardDialog extends TvDialog {
 
     /** Permission steps are secondary sheets; the main settings retain exactly three rows. */
     private void guideSetup() {
-        if (!verified || !isShowing() || host.isFinishing() || setupHelp != null || !DesktopGuard.enabled(host)) return;
+        if (!controlsReady || shown == null || !isShowing() || host.isFinishing() || setupHelp != null || !DesktopGuard.enabled(host)) return;
         DesktopGuard.requestRecovery(host);
         DesktopGuardState.Step step = shown.nextStep(Build.VERSION.SDK_INT >= 18);
         if (Build.VERSION.SDK_INT < 18) {
@@ -457,6 +507,7 @@ final class DesktopGuardDialog extends TvDialog {
 
     @Override public void dismiss() {
         closed = true;
+        finishCheck(true);
         ui.removeCallbacksAndMessages(null);
         if (setupTask != null) { setupTask.cancel(); setupTask = null; }
         if (setupHelp != null) setupHelp.dismiss();
@@ -471,7 +522,9 @@ final class DesktopGuardDialog extends TvDialog {
     private CompactSettingsSheet.Link row(int title, int gap, Runnable click) {
         CompactSettingsSheet.Link link = sheet.new Link(title, 0, ROW_DP);
         link.row.setOnClickListener(v -> {
-            if (verified && link.row.isEnabled()) click.run();
+            if (!controlsReady || closed || !link.row.isEnabled()) return;
+            if (shown == null) refresh();
+            else click.run();
         });
         addRow(link.row, gap);
         return link;
@@ -489,7 +542,7 @@ final class DesktopGuardDialog extends TvDialog {
         sheet.addTrailing(row, toggleButton);
         toggleButton.setOnCheckedChangeListener((button, checked) -> {
             if (updatingToggle) return;
-            if (!verified || closed) {
+            if (!controlsReady || closed) {
                 updateToggle(DesktopGuard.enabled(host));
                 return;
             }
@@ -498,7 +551,7 @@ final class DesktopGuardDialog extends TvDialog {
             refreshAfterChange(false);
         });
         row.setOnClickListener(v -> {
-            if (verified && !closed) toggleButton.setChecked(!toggleButton.isChecked());
+            if (controlsReady && !closed) toggleButton.setChecked(!toggleButton.isChecked());
         });
         toggleButton.followRowFocus(row);
         addRow(row, CompactSettingsSheet.ROW_GAP_DP);

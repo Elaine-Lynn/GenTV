@@ -1831,6 +1831,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         }
         boolean shuffle = "shuffle".equals(kind);
         String mode = shuffle ? "shuffle" : "single";
+        final WallpaperShuffle.Round round;
         JSONObject chosen = item;
         if (shuffle) {
             // Shuffle is a mode: the scope plays on in a shuffled order (see WallpaperShuffle). Choosing the card
@@ -1838,8 +1839,9 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
             String scope = item.optString("scope", "all");
             List<JSONObject> pool = candidatesForScope(scope);
             if (pool.isEmpty()) return;
-            WallpaperShuffle.Item next = null;
+            WallpaperShuffle.Item next;
             if (scope.equals(WallpaperShuffle.scope(this))) {
+                round = null;
                 String skipped = WallpaperShuffle.skip(this);
                 if (skipped != null) {
                     BundledWallpapers.select(this, skipped);
@@ -1848,30 +1850,27 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                 }
                 next = WallpaperShuffle.nextToDownload(this);
             } else {
-                WallpaperShuffle.start(this, scope, pool, activeCatalogId);
-                next = WallpaperShuffle.first(this);
+                round = new WallpaperShuffle.Round(scope, pool, activeCatalogId);
+                next = round.first(this);
             }
             if (next == null) return;
             chosen = null;
             for (JSONObject candidate : pool) if (next.id.equals(candidate.optString("id"))) chosen = candidate;
             if (chosen == null) return;
         } else {
-            WallpaperShuffle.stop(this);
+            round = null;
         }
 
         final JSONObject target = chosen;
         final boolean targetIsVideo = "video".equals(target.optString("kind"));
         final String targetId = target.optString("id");
         final String path = target.optString("path");
+        WallpaperShuffle.Item shuffleItem = shuffle ? WallpaperShuffle.Item.of(target) : null;
 
         // Already on the TV: apply it now, no network.
         String local = WallpaperDownloads.local(this, targetId, path);
         if (local != null) {
-            if (shuffle) WallpaperShuffle.showing(this, WallpaperShuffle.Item.of(target), local);
-            ProductEvents.send(this, "wallpaper", "action", "apply_online", "result", "ok", "mode", mode, "source", "cache");
-            saveActiveCatalogId(targetId);
-            BundledWallpapers.select(this, local);
-            finish();
+            applySelection(targetId, local, round, shuffleItem, false);
             return;
         }
 
@@ -1899,11 +1898,11 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                     failureMessage = copy("无法解析壁纸服务地址，请检查网络后重试", "Cannot resolve wallpaper service. Check your network and retry.");
                 else if (error instanceof java.net.SocketTimeoutException)
                     failureMessage = copy("壁纸下载连接超时，请稍后重试", "Wallpaper download timed out. Please retry.");
-                if (fallback) selection = "classic";
+                if (fallback && !WallpaperShuffle.active(this)) selection = "classic";
             }
             final String applied = selection;
             final String failure = failureMessage;
-            postPage(() -> finishDownload(request, target, shuffle, applied, failure));
+            postPage(() -> finishDownload(request, round, shuffleItem, applied, failure));
         });
     }
 
@@ -1924,7 +1923,8 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         if (downloadHolder != null) downloadHolder.unbindDownload();
     }
 
-    private void finishDownload(Download request, JSONObject target, boolean shuffle, String applied, String failure) {
+    private void finishDownload(Download request, WallpaperShuffle.Round round, WallpaperShuffle.Item shuffleItem,
+                                String applied, String failure) {
         if (download != request || request.complete) return;
         if (applied == null || isFinishing() || isDestroyed()) {
             clearDownload();
@@ -1933,21 +1933,28 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
         }
         request.complete = true;
         if (downloadHolder != null) downloadHolder.progress.complete();
-        // Bound the check animation on the page looper even if the card is hidden or recycled.
+        // A static check needs time on screen too. Completion must not depend on a bound card drawing.
         pageUi.postDelayed(() -> {
             if (download != request) return;
             clearDownload();
             if (pageClosed || isFinishing() || isDestroyed()) return;
-            if (shuffle) {
-                WallpaperShuffle.adopt(this, applied);
-                WallpaperShuffle.showing(this, WallpaperShuffle.Item.of(target), applied);
-            }
-            ProductEvents.send(this, "wallpaper", "action", "apply_online", "result", "ok",
-                    "mode", shuffle ? "shuffle" : "single", "source", "download");
-            saveActiveCatalogId(request.wallpaperId);
-            BundledWallpapers.select(this, applied);
-            finish();
-        }, animateFocus ? 420 : 0);
+            applySelection(request.wallpaperId, applied, round, shuffleItem, true);
+        }, WallpaperCardMarks.DownloadProgress.COMPLETE_MS);
+    }
+
+    private void applySelection(String targetId, String local, WallpaperShuffle.Round round,
+                                WallpaperShuffle.Item shuffleItem, boolean downloaded) {
+        if (shuffleItem == null) {
+            WallpaperShuffle.stop(this);
+        } else {
+            if (downloaded) WallpaperShuffle.adopt(this, local);
+            WallpaperShuffle.showing(this, round, shuffleItem, local);
+        }
+        ProductEvents.send(this, "wallpaper", "action", "apply_online", "result", "ok",
+                "mode", shuffleItem == null ? "single" : "shuffle", "source", downloaded ? "download" : "cache");
+        saveActiveCatalogId(targetId);
+        BundledWallpapers.select(this, local);
+        finish();
     }
 
     /** Downloads an online wallpaper with a larger read budget and one retry on transient network drops. */

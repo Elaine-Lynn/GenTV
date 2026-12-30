@@ -8,6 +8,7 @@ import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.Robolectric;
@@ -25,6 +26,31 @@ import static org.junit.Assert.assertTrue;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk = 34, qualifiers = "w1280dp-h720dp-land-mdpi", application = Application.class)
 public class SettingsRowAppearanceTest {
+    @Test public void musicControlsApplyFocusScaleImmediatelyWhenAnimationsAreOff() throws Exception {
+        try (ActivityController<Activity> controller = Robolectric.buildActivity(Activity.class).setup()) {
+            Activity activity = controller.get();
+            HomeMusicPanel.Labels labels = new HomeMusicPanel.Labels(new JSONObject()
+                    .put("start", "Start").put("play", "Play").put("pause", "Pause")
+                    .put("previous", "Previous").put("next", "Next"));
+            HomeMusicPanel panel = new HomeMusicPanel(activity, 320, labels, null);
+            activity.setContentView(panel);
+            activity.getSharedPreferences(com.gentv.tv.Config.SETTINGS_NAME, Activity.MODE_PRIVATE)
+                    .edit().putBoolean("animations", false).apply();
+            View previous = ReflectionHelpers.getField(panel, "previous");
+            View next = ReflectionHelpers.getField(panel, "next");
+            View toggle = panel.target();
+            assertTrue(toggle.requestFocus());
+            for (View button : new View[] {previous, next, toggle}) {
+                assertTrue(button.requestFocus());
+                for (View control : new View[] {previous, next, toggle}) {
+                    float expected = control == button ? 1.28f : 1f;
+                    assertEquals(expected, control.getScaleX(), 0f);
+                    assertEquals(expected, control.getScaleY(), 0f);
+                }
+            }
+        }
+    }
+
     @Test public void actionToggleAndStepperTitlesStartWithTheSameUnfocusedInk() {
         try (ActivityController<LauncherSettingsActivity> controller = Robolectric.buildActivity(LauncherSettingsActivity.class).setup()) {
             LauncherSettingsActivity activity = controller.get();

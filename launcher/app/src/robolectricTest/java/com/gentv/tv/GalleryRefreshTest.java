@@ -3,6 +3,9 @@ package com.gentv.tv;
 import android.app.Application;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Path;
 import android.os.Looper;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
@@ -22,6 +25,7 @@ import org.robolectric.Robolectric;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
+import org.robolectric.annotation.GraphicsMode;
 import org.robolectric.shadows.ShadowLooper;
 import org.robolectric.util.ReflectionHelpers;
 import org.robolectric.util.ReflectionHelpers.ClassParameter;
@@ -30,6 +34,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -37,6 +42,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.IntSupplier;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -105,11 +111,7 @@ public class GalleryRefreshTest {
     @Test public void offlineDefaultAndStaleCacheCannotReplaceTheSavedShuffleQueue() throws Exception {
         try (ActivityController<WallpaperGalleryActivity> controller = wallpaperPage()) {
             WallpaperGalleryActivity page = controller.get();
-            JSONObject saved = new JSONObject().put("id", "saved").put("kind", "image")
-                    .put("path", "wallpapers/saved.jpg");
-            WallpaperShuffle.start(page, "images", Collections.singletonList(saved), "");
-            WallpaperShuffle.showing(page, WallpaperShuffle.Item.of(saved), "local");
-            SharedPreferences prefs = page.getSharedPreferences("wallpaper_shuffle", Context.MODE_PRIVATE);
+            SharedPreferences prefs = playing(page, "images", "saved");
             String queue = prefs.getString("queue", null);
             assertEquals(0, prefs.getInt("index", -1));
             ReflectionHelpers.callInstanceMethod(page, "renderOfflineFallback");
@@ -121,7 +123,78 @@ public class GalleryRefreshTest {
             JSONArray fresh = catalog("online");
             fresh.getJSONObject(0).getJSONArray("items").getJSONObject(0).put("path", "wallpapers/online.jpg");
             render(page, fresh, WallpaperGalleryActivity.CatalogSource.ONLINE);
-            assertEquals("online", WallpaperShuffle.first(page).id);
+            assertEquals("online", new JSONArray(prefs.getString("queue", "[]")).getJSONObject(0).getString("id"));
+        }
+    }
+
+    @Test public void failuresAndCancellationKeepThePlayingRoundIncludingItsPosition() throws Exception {
+        try (ActivityController<WallpaperGalleryActivity> controller = wallpaperPage()) {
+            WallpaperGalleryActivity page = controller.get();
+            SharedPreferences prefs = playing(page, "images", "default");
+            Map<String, ?> original = prefs.getAll();
+            renderDownloadable(page, "default");
+            AtomicInteger status = new AtomicInteger(503);
+            ExecutorService worker = downloads(page, status::get);
+            ShadowLooper main = shadowOf(Looper.getMainLooper());
+            View all = cardAt(page, 1, 0);
+            View images = cardAt(page, 1, 1);
+            // Switching scope, exhausting the current round and failing an online default all used to mutate it.
+            for (View card : new View[] {all, images, firstCard(page)}) {
+                assertTrue(card.performClick());
+                assertTrue((Boolean) ReflectionHelpers.getField(page, "applying"));
+                assertEquals(original, prefs.getAll());
+                worker.submit(() -> { }).get(5, TimeUnit.SECONDS);
+                main.idleFor(500, TimeUnit.MILLISECONDS);
+                assertFalse(page.isFinishing());
+                assertFalse((Boolean) ReflectionHelpers.getField(page, "applying"));
+                assertEquals(original, prefs.getAll());
+                assertEquals("local", BundledWallpapers.selected(page));
+            }
+            status.set(200);
+            assertTrue(all.performClick());
+            worker.submit(() -> { }).get(5, TimeUnit.SECONDS);
+            main.idle();
+            assertNotNull(WallpaperDownloads.local(page, "default", "wallpapers/default.jpg"));
+            assertEquals(original, prefs.getAll());
+            page.finish();
+            controller.pause().stop();
+            main.idleFor(1, TimeUnit.SECONDS);
+            assertEquals(original, prefs.getAll());
+            assertEquals("local", BundledWallpapers.selected(page));
+        }
+    }
+
+    @Test @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    public void staticCheckDrawsBeforeTheNewRoundIsCommitted() throws Exception {
+        try (ActivityController<WallpaperGalleryActivity> controller = wallpaperPage()) {
+            WallpaperGalleryActivity page = controller.get();
+            SharedPreferences prefs = playing(page, "pets", "saved");
+            Map<String, ?> original = prefs.getAll();
+            renderDownloadable(page, "online");
+            ExecutorService worker = downloads(page, () -> 200);
+            ReflectionHelpers.setField(page, "animateFocus", false);
+            View card = cardAt(page, 1, 0);
+            assertTrue(card.performClick());
+            worker.submit(() -> { }).get(5, TimeUnit.SECONDS);
+            ShadowLooper main = shadowOf(Looper.getMainLooper());
+            main.idleFor(100, TimeUnit.MILLISECONDS);
+            assertFalse(page.isFinishing());
+            assertEquals(original, prefs.getAll());
+            WallpaperCardMarks.DownloadProgress progress = find(card, WallpaperCardMarks.DownloadProgress.class);
+            assertNotNull(progress);
+            assertFalse((Boolean) ReflectionHelpers.getField(progress, "motion"));
+            progress.layout(0, 0, 200, 140);
+            progress.draw(new Canvas(Bitmap.createBitmap(200, 140, Bitmap.Config.ARGB_8888)));
+            Path check = ReflectionHelpers.getField(progress, "checkPart");
+            assertFalse(check.isEmpty());
+            main.idleFor(400, TimeUnit.MILLISECONDS);
+            assertTrue(page.isFinishing());
+            assertNull(progress.getParent());
+            assertEquals("all", WallpaperShuffle.scope(page));
+            assertEquals(0, prefs.getInt("index", -1));
+            assertEquals("online", new JSONArray(prefs.getString("queue", "[]")).getJSONObject(0).getString("id"));
+            assertEquals(WallpaperDownloads.local(page, "online", "wallpapers/online.jpg"), prefs.getString("current", ""));
+            assertEquals(prefs.getString("current", ""), BundledWallpapers.selected(page));
         }
     }
 
@@ -129,25 +202,11 @@ public class GalleryRefreshTest {
     public void retryAppliesOnceWithNoDrawAfterProgressHolderRecycles() throws Exception {
         try (ActivityController<WallpaperGalleryActivity> controller = wallpaperPage()) {
             WallpaperGalleryActivity page = controller.get();
-            JSONArray groups = catalog("online");
-            groups.getJSONObject(0).getJSONArray("items").getJSONObject(0).put("path", "wallpapers/online.jpg");
-            render(page, groups);
-            drawGallery(page);
-            ExecutorService original = ReflectionHelpers.getField(page, "worker");
-            original.shutdownNow();
-            ExecutorService worker = Executors.newSingleThreadExecutor();
-            ReflectionHelpers.setField(page, "worker", worker);
+            SharedPreferences prefs = playing(page, "images", "saved");
+            Map<String, ?> original = prefs.getAll();
+            renderDownloadable(page, "online");
             AtomicInteger calls = new AtomicInteger();
-            PageConnections requests = new PageConnections(url -> new HttpURLConnection(new URL("https://test.invalid/")) {
-                @Override public int getResponseCode() { return calls.incrementAndGet() == 1 ? 503 : 200; }
-                @Override public InputStream getInputStream() {
-                    return page.getResources().openRawResource(R.raw.wallpaper_default_preview);
-                }
-                @Override public void connect() { }
-                @Override public void disconnect() { }
-                @Override public boolean usingProxy() { return false; }
-            });
-            ReflectionHelpers.setField(page, "previewRequests", requests);
+            ExecutorService worker = downloads(page, () -> calls.incrementAndGet() == 1 ? 503 : 200);
             ReflectionHelpers.setField(page, "animateFocus", true);
             View card = firstCard(page);
             assertTrue(card.performClick());
@@ -158,6 +217,7 @@ public class GalleryRefreshTest {
             ShadowLooper main = shadowOf(Looper.getMainLooper());
             main.idle();
             assertFalse((Boolean) ReflectionHelpers.getField(page, "applying"));
+            assertEquals(original, prefs.getAll());
             assertNull(first.getParent());
             assertTrue(card.performClick());
             WallpaperCardMarks.DownloadProgress second = find(card, WallpaperCardMarks.DownloadProgress.class);
@@ -175,6 +235,8 @@ public class GalleryRefreshTest {
             worker.submit(() -> { }).get(5, TimeUnit.SECONDS);
             main.idleFor(600, TimeUnit.MILLISECONDS);
             assertTrue(page.isFinishing());
+            assertFalse(WallpaperShuffle.active(page));
+            assertFalse(prefs.contains("queue"));
             assertFalse((Boolean) ReflectionHelpers.getField(page, "applying"));
             assertEquals("online", ReflectionHelpers.getField(page, "activeCatalogId"));
             assertEquals(WallpaperDownloads.local(page, "online", "wallpapers/online.jpg"),
@@ -339,6 +401,40 @@ public class GalleryRefreshTest {
                         .put(new JSONObject().put("id", id + "-second").put("kind", "image"))));
     }
 
+    private static SharedPreferences playing(WallpaperGalleryActivity page, String scope, String id) throws Exception {
+        JSONObject saved = new JSONObject().put("id", id).put("kind", "image").put("path", "wallpapers/" + id + ".jpg");
+        WallpaperShuffle.Round round = new WallpaperShuffle.Round(scope, Collections.singletonList(saved), "");
+        WallpaperShuffle.showing(page, round, round.first(page), "local");
+        page.getSharedPreferences(com.gentv.tv.Config.SETTINGS_NAME, Context.MODE_PRIVATE)
+                .edit().putString(BundledWallpapers.KEY, "local").apply();
+        return page.getSharedPreferences("wallpaper_shuffle", Context.MODE_PRIVATE);
+    }
+
+    private static void renderDownloadable(WallpaperGalleryActivity page, String id) throws Exception {
+        JSONArray groups = catalog(id);
+        groups.getJSONObject(0).getJSONArray("items").getJSONObject(0).put("path", "wallpapers/" + id + ".jpg");
+        render(page, groups);
+        drawGallery(page);
+    }
+
+    private static ExecutorService downloads(WallpaperGalleryActivity page, IntSupplier status) {
+        ExecutorService original = ReflectionHelpers.getField(page, "worker");
+        original.shutdownNow();
+        ExecutorService worker = Executors.newSingleThreadExecutor();
+        ReflectionHelpers.setField(page, "worker", worker);
+        PageConnections requests = new PageConnections(url -> new HttpURLConnection(new URL("https://test.invalid/")) {
+            @Override public int getResponseCode() { return status.getAsInt(); }
+            @Override public InputStream getInputStream() {
+                return page.getResources().openRawResource(R.raw.wallpaper_default_preview);
+            }
+            @Override public void connect() { }
+            @Override public void disconnect() { }
+            @Override public boolean usingProxy() { return false; }
+        });
+        ReflectionHelpers.setField(page, "previewRequests", requests);
+        return worker;
+    }
+
     private static void render(WallpaperGalleryActivity page, JSONArray groups) throws Exception {
         render(page, groups, WallpaperGalleryActivity.CatalogSource.CACHED);
     }
@@ -384,14 +480,22 @@ public class GalleryRefreshTest {
     }
 
     private static View firstCard(WallpaperGalleryActivity page) {
-        return ((ViewGroup) firstItem(page)).getChildAt(0);
+        return cardAt(page, 0, 0);
+    }
+
+    private static View cardAt(WallpaperGalleryActivity page, int shelf, int item) {
+        return ((ViewGroup) itemAt(page, shelf, item)).getChildAt(0);
     }
 
     private static View firstItem(WallpaperGalleryActivity page) {
-        RecyclerView.ViewHolder shelf = shelves(page).findViewHolderForAdapterPosition(0);
+        return itemAt(page, 0, 0);
+    }
+
+    private static View itemAt(WallpaperGalleryActivity page, int shelfPosition, int itemPosition) {
+        RecyclerView.ViewHolder shelf = shelves(page).findViewHolderForAdapterPosition(shelfPosition);
         assertNotNull(shelf);
         HorizontalGridView row = find(shelf.itemView, HorizontalGridView.class);
-        RecyclerView.ViewHolder item = row.findViewHolderForAdapterPosition(0);
+        RecyclerView.ViewHolder item = row.findViewHolderForAdapterPosition(itemPosition);
         assertNotNull(item);
         return item.itemView;
     }

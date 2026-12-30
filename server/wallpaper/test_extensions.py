@@ -393,6 +393,56 @@ class ExtensionsTest(unittest.TestCase):
         item = extensions.manifest('https://x/tv', self.root)['extensions'][0]
         self.assertEqual((item['nameEn'], item['summaryEn'], item['authorEn']), ('Demo', '一句话', '作者'))
 
+    def assert_unavailable(self, path):
+        for method in ('GET', 'HEAD'):
+            status, headers, body = call(path, method)
+            self.assertEqual((status, body), ('503 Service Unavailable', b''))
+            self.assertEqual(headers['Cache-Control'], 'no-store')
+
+    def test_one_asset_stat_failure_invalidates_manifest_and_summary(self):
+        self.write(entry(), entry(id='other', package='com.example.other',
+                                  screenshots=[{'file': 'other.jpg'}], signingCertificateSha256='a' * 64,
+                                  apk={'file': 'other.apk', 'size': 3, 'sha256': 'f' * 64, 'versionCode': 1}))
+        (self.root / 'other.jpg').write_bytes(b'jpg')
+        (self.root / 'other.apk').write_bytes(b'apk')
+        lstat = Path.lstat
+        def read_info(path):
+            if path == broken:
+                raise PermissionError('asset unavailable')
+            return lstat(path)
+
+        with (patch.object(extensions, 'ROOT', self.root), patch.object(extensions, 'RELEASES', self.root),
+              patch.object(app, 'MEDIA', self.root / 'media')):
+            app.MEDIA.mkdir()
+            self.assertEqual(json.loads(call('/tv/catalog-summary')[2])['extension_ids'], ['demo', 'other'])
+            for broken in (self.root / 'other.jpg', self.root / 'other.apk'):
+                with self.subTest(file=broken.name), patch.object(Path, 'lstat', read_info):
+                    self.assert_unavailable('/tv/extensions')
+                    self.assert_unavailable('/tv/catalog-summary')
+
+    def test_one_unreadable_screenshot_or_icon_invalidates_manifest(self):
+        (self.root / 'other.jpg').write_bytes(b'jpg')
+        read_bytes = Path.read_bytes
+        def read_asset(path):
+            if path == self.root / 'other.jpg':
+                raise OSError('asset I/O failure')
+            return read_bytes(path)
+
+        for field in ({'screenshots': [{'file': 'other.jpg'}]}, {'icon': 'other.jpg'}):
+            self.write(entry(), entry(id='other', package='com.example.other', **field))
+            with (self.subTest(field=field), patch.object(extensions, 'ROOT', self.root),
+                  patch.object(Path, 'read_bytes', read_asset)):
+                self.assert_unavailable('/tv/extensions')
+
+    def test_optional_mirror_can_be_absent_but_io_failures_are_not_cached(self):
+        self.write(entry())
+        mirror = self.root / 'mirror'
+        with patch.object(extensions, 'ROOT', self.root), patch.object(extensions, 'MIRROR', mirror):
+            self.assertEqual(call('/tv/extensions')[0], '200 OK')
+            mirror.mkdir()
+            (mirror / 'index.json').mkdir()
+            self.assert_unavailable('/tv/extensions')
+
     def test_home_shows_are_short_phrases_in_both_languages(self):
         self.write(entry(homeShows=['实时气温', ' 空气质量 '], homeShowsEn=['Live temperature', 'Air quality']),
                    entry(id='plain', package='com.example.plain'),

@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import re
+import stat
 from pathlib import Path
 from urllib.parse import quote
 
@@ -51,7 +52,7 @@ def read_snapshot(directory, name='index.json'):
             snapshot = json.loads(data)
             if isinstance(snapshot, dict):
                 return snapshot
-    except (OSError, ValueError, RecursionError):
+    except (FileNotFoundError, ValueError, RecursionError):
         pass
     return {}
 
@@ -75,6 +76,15 @@ def _certificate(raw):
     return value
 
 
+def _regular_size(file):
+    """Skip absent or invalid assets, but let the API report storage outages."""
+    try:
+        info = file.lstat()
+    except FileNotFoundError:
+        return 0
+    return info.st_size if stat.S_ISREG(info.st_mode) else 0
+
+
 def _hosted_apk(raw, base, releases):
     """An APK GenTV serves itself, listed only while the pinned file is in the releases directory."""
     if not isinstance(raw, dict):
@@ -85,11 +95,7 @@ def _hosted_apk(raw, base, releases):
             or not 0 < size <= MAX_APK_BYTES or not isinstance(sha, str) or not SHA256.fullmatch(sha) \
             or not isinstance(version, str) or len(version) > 32 or not isinstance(code, int) or code <= 0:
         raise ValueError('apk')
-    file = Path(releases) / name
-    try:
-        if file.is_symlink() or not file.is_file() or file.stat().st_size != size:
-            return None
-    except OSError:
+    if _regular_size(Path(releases) / name) != size:
         return None
     apk = {'url': f'{base}/releases/{quote(name)}', 'fileName': name, 'size': size, 'sha256': sha,
            'versionName': version, 'versionCode': code}
@@ -99,12 +105,7 @@ def _hosted_apk(raw, base, releases):
 
 
 def _valid_image(file):
-    try:
-        if file.is_symlink() or not file.is_file() or not 0 < file.stat().st_size <= MAX_IMAGE_BYTES:
-            return None
-    except OSError:
-        return None
-    return file
+    return file if 0 < _regular_size(file) <= MAX_IMAGE_BYTES else None
 
 
 def image_file(name, root=None, mirror=None):
@@ -300,7 +301,7 @@ def _visible_entries(base, root, releases, mirror, user_agent, *, ids_only=False
                         apk['minSdk'] = sdk
                 if minimum is not None:
                     entry['minHostVersion'] = minimum
-        except (OSError, ValueError):
+        except ValueError:
             continue
         if entry['id'] in seen or entry['package'] in seen:
             continue

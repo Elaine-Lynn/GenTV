@@ -81,21 +81,27 @@ def wallpaper_titles(path):
 
 PREVIEW_SUFFIX = '-preview'
 
+def available_file(path, limit):
+    """Missing optional media is normal. Other filesystem errors invalidate the catalogue."""
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISREG(info.st_mode) and 0 < info.st_size <= limit
+
+def available_image(path):
+    if path.name.startswith('.') or path.suffix.lower() not in ALLOWED:
+        return False
+    try:
+        # POSIX may return undecodable directory entries via surrogateescape.
+        path.name.encode('utf-8')
+    except UnicodeEncodeError:
+        return False
+    return available_file(path, MAX_BYTES)
+
 def images():
     """Every servable image, gallery previews included."""
-    result = []
-    for path in sorted(MEDIA.iterdir()):
-        if path.name.startswith('.') or path.suffix.lower() not in ALLOWED:
-            continue
-        try:
-            # POSIX may return undecodable directory entries via surrogateescape.
-            path.name.encode('utf-8')
-            info = path.lstat()
-        except (UnicodeEncodeError, FileNotFoundError):
-            continue
-        if stat.S_ISREG(info.st_mode) and 0 < info.st_size <= MAX_BYTES:
-            result.append(path)
-    return result
+    return [path for path in sorted(MEDIA.iterdir()) if available_image(path)]
 
 def pictures(available=None):
     """Wallpapers proper: previews (``<name>-preview.jpg``) are served but never listed as wallpapers."""
@@ -155,13 +161,8 @@ def video_preview(name):
     return name[:-4] + '-preview.jpg'
 
 def available_video(name):
-    video, preview = MEDIA / name, MEDIA / video_preview(name)
-    try:
-        return (video.is_file() and not video.is_symlink() and preview.is_file()
-                and not preview.is_symlink() and 0 < video.stat().st_size <= MAX_VIDEO_BYTES
-                and 0 < preview.stat().st_size <= MAX_BYTES)
-    except OSError:
-        return False
+    return (available_file(MEDIA / name, MAX_VIDEO_BYTES)
+            and available_image(MEDIA / video_preview(name)))
 
 VIDEOS = {CAT_VIDEO, AROWANA_VIDEO, AROWANA_VIDEO_PREVIOUS,
           AROWANA_VIDEO_LEGACY} | {entry[4] for entry in EXTRA_VIDEOS}
@@ -334,8 +335,8 @@ def app(environ, start_response):
         kind = 'application/json; charset=utf-8'; cache = 'public, max-age=3600'
     elif path.startswith('/tv/extensions/'):
         name = path[len('/tv/extensions/'):]
-        file = extensions.image_file(name)
         try:
+            file = extensions.image_file(name)
             body = file.read_bytes() if file else b''
         except OSError:
             body = b''
@@ -356,18 +357,20 @@ def app(environ, start_response):
     elif path.startswith('/tv/wallpapers/'):
         name = path[len('/tv/wallpapers/'):]
         # WSGI already decodes PATH_INFO. Accept one filename only; never follow links.
+        if '/' in name or '\\' in name or '\x00' in name:
+            start_response('404 Not Found', [('Content-Length', '0')]); return []
         file = MEDIA / name
+        is_video = name in VIDEOS
+        limit = MAX_VIDEO_BYTES if is_video else MAX_BYTES
         try:
-            is_video = name in VIDEOS and file.is_file() and not file.is_symlink()
-            if '/' in name or '\\' in name or (not is_video and file not in images()):
+            available = available_file(file, limit) if is_video else available_image(file)
+            if not available:
                 start_response('404 Not Found', [('Content-Length', '0')]); return []
-            limit = MAX_VIDEO_BYTES if is_video else MAX_BYTES
-            if file.stat().st_size > limit:
-                start_response('404 Not Found', [('Content-Length', '0')]); return []
-            body = file.read_bytes()
+            with file.open('rb') as source:
+                body = source.read(limit + 1)
         except OSError:
             start_response('404 Not Found', [('Content-Length', '0')]); return []
-        if len(body) > limit:
+        if not 0 < len(body) <= limit:
             start_response('404 Not Found', [('Content-Length', '0')]); return []
         kind = mimetypes.guess_type(name)[0] or 'application/octet-stream'; cache = 'public, max-age=86400'
     else:

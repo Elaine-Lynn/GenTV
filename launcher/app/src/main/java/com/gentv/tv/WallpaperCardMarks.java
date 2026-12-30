@@ -109,6 +109,7 @@ final class WallpaperCardMarks {
      * draws its check. Drawing never drives the download or selection lifecycle.
      */
     static final class DownloadProgress extends View {
+        static final int COMPLETE_MS = 420;
         private static final Interpolator SETTLE = new DecelerateInterpolator(2f);
         private static final Interpolator POP = new OvershootInterpolator(2.2f);
 
@@ -228,7 +229,7 @@ final class WallpaperCardMarks {
                 caption.setAlpha(Math.round(0xB8 * fadeIn));
                 canvas.drawText(label, cx, cy + r + 22 * d, caption);
             } else {
-                float t = motion ? Math.min(1f, (now - doneAt) / 420f) : 1f;
+                float t = motion ? Math.min(1f, (now - doneAt) / (float) COMPLETE_MS) : 1f;
                 float pop = POP.getInterpolation(Math.min(1f, t / .55f));
                 float radius = r * (.86f + .14f * pop);
                 disc.setAlpha(Math.round(255 * Math.min(1f, t / .25f)));

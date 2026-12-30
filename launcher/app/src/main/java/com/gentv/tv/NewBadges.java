@@ -186,7 +186,7 @@ final class NewBadges {
 
         /** The first background snapshot establishes the baseline, including a confirmed empty list. */
         synchronized void loaded(long request, Set<String> ids) {
-            if (request < latestResult) return;
+            if (request <= latestResult) return;
             Set<String> seen = prefs.getStringSet(seenKey, null);
             SharedPreferences.Editor edit = prefs.edit();
             if (seen == null) {
@@ -229,7 +229,10 @@ final class NewBadges {
         }
 
         synchronized void failed(long request) {
-            if (request > latestResult) prefs.edit().putLong(failedKey, System.currentTimeMillis()).apply();
+            if (request <= latestResult) return;
+            // A late success must not replace the short retry window with a full refresh interval.
+            latestResult = request;
+            prefs.edit().putLong(failedKey, System.currentTimeMillis()).apply();
         }
     }
 }

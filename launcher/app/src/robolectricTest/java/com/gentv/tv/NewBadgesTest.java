@@ -303,6 +303,36 @@ public class NewBadgesTest {
         assertEquals(1, catalog.newCount());
     }
 
+    @Config(shadows = CatalogSummaryService.class)
+    @Test public void lateSuccessCannotTurnANewerFailureIntoAFourHourWait() throws Exception {
+        NewBadges state = testState();
+        NewBadges.Catalog catalog = state.wallpapers;
+        String key = "wallpapers:test-endpoint:";
+        catalog.loaded(catalog.beginRequest(), Collections.singleton("seen"));
+        catalog.loaded(catalog.beginRequest(), Collections.singleton("pending"));
+        long oldSummary = catalog.beginRequest();
+        long oldPage = catalog.beginRequest();
+        catalog.failed(catalog.beginRequest());
+        long failedAt = state.prefs.getLong(key + "failed", 0);
+        assertTrue(failedAt > 0);
+        catalog.loaded(oldSummary, Collections.emptySet());
+        catalog.pageLoaded(oldPage, Collections.singleton("seen"));
+        assertEquals(failedAt, state.prefs.getLong(key + "failed", 0));
+        assertEquals(1, catalog.newCount());
+
+        CatalogSummaryService.respond(200, "{\"wallpaper_ids\":[\"seen\"],\"extension_ids\":[]}");
+        state.refreshInBackground(false, Collections::emptySet, Collections::emptySet);
+        awaitRefresh();
+        assertEquals(0, CatalogSummaryService.requests.get());
+        state.prefs.edit().putLong(key + "failed", failedAt - TimeUnit.MINUTES.toMillis(5)).apply();
+        state.refreshInBackground(false, Collections::emptySet, Collections::emptySet);
+        awaitRefresh();
+        assertEquals(1, CatalogSummaryService.requests.get());
+        assertEquals(0, catalog.newCount());
+        catalog.failed(oldPage);
+        assertFalse(state.prefs.contains(key + "failed"));
+    }
+
     @Test public void firstPageFetchDoesNotSeedUnseenIdsOrThrottleAnUnshownPage() {
         NewBadges state = testState();
         NewBadges.Catalog catalog = state.extensions;

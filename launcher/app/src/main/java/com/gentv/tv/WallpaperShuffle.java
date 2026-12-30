@@ -128,28 +128,35 @@ final class WallpaperShuffle {
                 .remove("currentKind").remove("switchedAt").apply();
     }
 
-    /** Starts Shuffle over a scope's wallpapers, avoiding the one on screen as the first. */
-    static synchronized void start(Context context, String scope, List<JSONObject> pool, String avoidItemId) {
-        List<Item> items = items(pool);
-        saveQueue(prefs(context).edit().putString("scope", scope).remove("current").remove("switchedAt")
-                .putInt("index", -1), order(items, avoidItemId)).apply();
+    /** Keep a proposed round in memory until its first wallpaper can actually be shown. */
+    static final class Round {
+        private final String scope;
+        private final List<Item> queue;
+
+        Round(String scope, List<JSONObject> pool, String avoidItemId) {
+            this(scope, order(items(pool), avoidItemId));
+        }
+
+        private Round(String scope, List<Item> queue) {
+            this.scope = scope;
+            this.queue = queue;
+        }
+
+        Item first(Context context) {
+            if (queue.isEmpty()) return null;
+            int ready = nextReady(ids(queue), -1, readyTest(context, queue));
+            return queue.get(ready >= 0 ? ready : 0);
+        }
     }
 
-    /** The first wallpaper of the round that is already on the TV, or else the first of the round. */
-    static synchronized Item first(Context context) {
-        List<Item> queue = queue(context);
-        if (queue.isEmpty()) return null;
-        int ready = nextReady(ids(queue), -1, readyTest(context));
-        return queue.get(ready >= 0 ? ready : 0);
-    }
-
-    /** Records the wallpaper Shuffle just put on screen as its local ID. */
-    static synchronized void showing(Context context, Item item, String localId) {
-        List<Item> queue = queue(context);
+    /** Publish a new round and its position together, or advance the existing round. */
+    static synchronized void showing(Context context, Round round, Item item, String localId) {
+        List<Item> queue = round == null ? queue(context) : round.queue;
         int index = ids(queue).indexOf(item.id);
         long now = System.currentTimeMillis();
         SharedPreferences.Editor edit = prefs(context).edit().putInt("index", index).putString("current", localId)
                 .putString("currentKind", item.kind).putLong("switchedAt", now);
+        if (round != null) saveQueue(edit.putString("scope", round.scope), queue);
         Map<String, Long> used = lastUsed(context);
         used.put(localId, now);
         edit.putString("used", new JSONObject(used).toString()).apply();
@@ -202,19 +209,20 @@ final class WallpaperShuffle {
         Predicate<String> ready = readyOther(context, queue, current);
         int index = prefs.getInt("index", -1);
         int next = nextReady(ids(queue), index, ready);
+        Round round = null;
         if (next < 0) {
             // The rest of this round is not on the TV (yet): start the next round among what is, so Shuffle keeps
             // changing offline; the downloads fill in the newer order.
             Item shown = index >= 0 && index < queue.size() ? queue.get(index) : null;
             queue = order(queue, shown == null ? "" : shown.id);
-            saveQueue(prefs.edit().putInt("index", -1), queue).apply();
             next = nextReady(ids(queue), -1, readyOther(context, queue, current));
             if (next < 0) return null;
+            round = new Round(scope(context), queue);
         }
         Item item = queue.get(next);
         String localId = WallpaperDownloads.local(context, item.id, item.path);
         if (localId == null) return null;
-        showing(context, item, localId);
+        showing(context, round, item, localId);
         return localId;
     }
 
@@ -369,8 +377,6 @@ final class WallpaperShuffle {
         } catch (JSONException ignored) { }
         return used;
     }
-
-    private static Predicate<String> readyTest(Context context) { return readyTest(context, queue(context)); }
 
     private static Predicate<String> readyTest(Context context, List<Item> queue) {
         Map<String, Item> byId = new HashMap<>();

@@ -142,6 +142,42 @@ class WallpaperApiTest(unittest.TestCase):
             self.assert_catalog_unavailable('/tv/wallpaper')
             self.assertEqual(self.get('/tv/wallpapers/one.jpg')[0]['status'], '404 Not Found')
 
+    def test_one_unreadable_video_or_preview_fails_catalog_and_summary(self):
+        for name in (app.CAT_VIDEO, app.CAT_PREVIEW, 'good.jpg'):
+            (app.MEDIA / name).write_bytes(b'fixture')
+        lstat = Path.lstat
+        def read_info(path):
+            if path == broken:
+                raise PermissionError('media unavailable')
+            return lstat(path)
+
+        for broken in (app.MEDIA / app.CAT_VIDEO, app.MEDIA / app.CAT_PREVIEW):
+            with self.subTest(file=broken.name), patch.object(Path, 'lstat', read_info):
+                self.assert_catalog_unavailable('/tv/wallpaper', 'view=catalog')
+                self.assert_catalog_unavailable('/tv/catalog-summary')
+
+    def test_bad_image_fails_catalogs_but_does_not_affect_another_image(self):
+        broken = app.MEDIA / 'broken.jpg'
+        broken.write_bytes(b'bad')
+        (app.MEDIA / 'good.jpg').write_bytes(b'good')
+        lstat = Path.lstat
+        def read_info(path):
+            if path == broken:
+                raise OSError('media I/O failure')
+            return lstat(path)
+
+        with patch.object(Path, 'lstat', read_info):
+            self.assert_catalog_unavailable('/tv/wallpaper')
+            self.assert_catalog_unavailable('/tv/wallpaper', 'view=catalog')
+            self.assert_catalog_unavailable('/tv/catalog-summary')
+            with patch.object(Path, 'iterdir', side_effect=AssertionError('scanned siblings')):
+                get, body = self.get('/tv/wallpapers/good.jpg')
+                head, empty = self.get('/tv/wallpapers/good.jpg', method='HEAD')
+                self.assertEqual((get['status'], body), ('200 OK', b'good'))
+                self.assertEqual((head['status'], empty), ('200 OK', b''))
+                self.assertEqual(head['headers'], get['headers'])
+                self.assertEqual(head['headers']['Content-Length'], '4')
+
     def test_missing_invalid_and_deep_catalog_fail_summary_and_extensions(self):
         deep = b'{"extensions":' + b'[' * 20000 + b']' * 20000 + b'}'
         with patch.object(app.extensions, 'ROOT', app.MEDIA):
@@ -159,8 +195,9 @@ class WallpaperApiTest(unittest.TestCase):
         valid.write_bytes(b'fixture')
         # Simulate Linux surrogateescape even on filesystems that reject invalid bytes.
         invalid = app.MEDIA / 'bad\udcff.jpg'
+        lstat = Path.lstat
         with (patch.object(Path, 'iterdir', return_value=[invalid, valid]),
-              patch.object(Path, 'lstat', return_value=valid.lstat()),
+              patch.object(Path, 'lstat', lambda path: lstat(valid if path == invalid else path)),
               patch.object(app.extensions, 'catalog_ids', return_value=[])):
             self.assertEqual(json.loads(self.get('/tv/catalog-summary')[1])['wallpaper_ids'], ['image-海.jpg'])
             groups = json.loads(self.get(query='view=catalog')[1])['categories']
@@ -260,7 +297,14 @@ class WallpaperApiTest(unittest.TestCase):
         self.assertEqual(self.get(method='POST')[0]['status'],'405 Method Not Allowed')
     def test_symlinks_and_non_images_ignored(self):
         (app.MEDIA/'file.txt').write_text('private');(app.MEDIA/'link.jpg').symlink_to(app.MEDIA/'file.txt')
+        (app.MEDIA/'.hidden.jpg').write_bytes(b'hidden')
+        (app.MEDIA/'empty.jpg').touch()
+        (app.MEDIA/'unknown.mp4').write_bytes(b'video')
+        (app.MEDIA/'folder.jpg').mkdir()
         self.assertEqual(json.loads(self.get()[1])['wallpapers'],[])
+        for name in ('file.txt', 'link.jpg', '.hidden.jpg', 'empty.jpg', 'unknown.mp4',
+                     'folder.jpg', 'nested/../link.jpg', 'bad\x00.jpg'):
+            self.assertEqual(self.get('/tv/wallpapers/' + name)[0]['status'], '404 Not Found', name)
 
 if __name__=='__main__':unittest.main()
 

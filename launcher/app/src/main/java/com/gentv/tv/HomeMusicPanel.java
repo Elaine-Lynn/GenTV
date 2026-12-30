@@ -433,7 +433,13 @@ final class HomeMusicPanel extends FrameLayout {
 
     private void animateScale(View view, float scale) {
         view.animate().cancel();
-        view.animate().scaleX(scale).scaleY(scale).setDuration(120).start();
+        MotionPreferences motion = MotionPreferences.get(view.getContext());
+        if (motion.animateHome() && motion.systemAnimations()) {
+            view.animate().scaleX(scale).scaleY(scale).setDuration(120).start();
+        } else {
+            view.setScaleX(scale);
+            view.setScaleY(scale);
+        }
     }
 
     private GradientDrawable rounded(int color, int radius) {

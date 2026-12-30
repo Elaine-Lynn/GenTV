@@ -52,7 +52,9 @@ import org.robolectric.annotation.LooperMode;
 
 import java.lang.ref.WeakReference;
 import java.util.Collections;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
@@ -658,7 +660,7 @@ public class FullscreenDialogTest {
             assertFalse(button.isChecked());
             assertFalse(DesktopGuard.enabled(activity));
             assertTrue(prefs.getBoolean("home_visible", false));
-            drainGuardStatus();
+            drainGuardStatus(dialog);
             assertTrue(toggle.isEnabled());
             assertTrue(button.isEnabled());
             assertFalse(button.isChecked());
@@ -673,6 +675,122 @@ public class FullscreenDialogTest {
         next.dismiss();
     }
 
+    @Implements(value = HomeGuardConflict.class, isInAndroidSdk = false)
+    public static class GuardServices {
+        static volatile boolean fail;
+        static volatile CountDownLatch blocked;
+        static final CountDownLatch started = new CountDownLatch(1);
+
+        @Implementation protected static String enabledServices(Context app) {
+            if (fail) throw new SecurityException("Status unavailable");
+            CountDownLatch gate = blocked;
+            if (gate != null) {
+                started.countDown();
+                // Simulate a vendor call that does not stop on Future.cancel(true).
+                while (true) {
+                    try {
+                        if (!gate.await(10, TimeUnit.SECONDS)) throw new AssertionError("Guard test timed out");
+                        break;
+                    } catch (InterruptedException ignored) { }
+                }
+            }
+            return "";
+        }
+    }
+
+    @Test @Config(shadows = GuardServices.class)
+    public void guardFailureRestoresLocalControlAndRetriesWithoutUsingUnverifiedPermissions() throws Exception {
+        GuardServices.fail = true;
+        DesktopGuardDialog dialog = new DesktopGuardDialog(activity, intent -> {
+            throw new AssertionError("Unverified links should only retry the check");
+        });
+        try {
+            dialog.show();
+            drainGuardStatus(dialog);
+            assertNull(getField(dialog, "shown"));
+            GuardToggleButton button = getField(dialog, "toggleButton");
+            View toggle = getField(dialog, "toggle");
+            assertTrue(button.isEnabled());
+            assertTrue(toggle.isFocusable());
+            assertTrue(toggle.performClick());
+            drainGuardStatus(dialog);
+            assertFalse(DesktopGuard.enabled(activity));
+            assertFalse(button.isChecked());
+            GuardServices.fail = false;
+            CompactSettingsSheet.Link retry = getField(dialog, "revival");
+            assertTrue(retry.row.isEnabled());
+            assertTrue(retry.row.performClick());
+            drainGuardStatus(dialog);
+            assertNotNull(getField(dialog, "shown"));
+            assertFalse(retry.row.isEnabled());
+        } finally {
+            GuardServices.fail = false;
+            dialog.dismiss();
+        }
+    }
+
+    @Test @Config(shadows = GuardServices.class)
+    public void guardTimeoutFreesControlsAndAnotherCheckCanFinishBeforeTheStuckCall() throws Exception {
+        CountDownLatch gate = new CountDownLatch(1);
+        GuardServices.blocked = gate;
+        DesktopGuardDialog dialog = new DesktopGuardDialog(activity, ignored -> false);
+        try {
+            dialog.show();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertTrue(GuardServices.started.await(5, TimeUnit.SECONDS));
+            Runnable oldTimeout = getField(dialog, "statusTimeout");
+            Future<?> stuck = getField(dialog, "statusTask");
+            View toggle = getField(dialog, "toggle");
+            assertFalse(toggle.isEnabled());
+            shadowOf(Looper.getMainLooper()).idleFor(2500, TimeUnit.MILLISECONDS);
+            assertFalse((Boolean) getField(dialog, "checking"));
+            assertTrue(stuck.isCancelled());
+            assertTrue(toggle.isEnabled());
+            GuardServices.blocked = null;
+            dialog.refresh();
+            oldTimeout.run();
+            assertTrue((Boolean) getField(dialog, "checking"));
+            drainGuardStatus(dialog);
+            assertNotNull(getField(dialog, "shown"));
+            dialog.onPageReturned();
+            dialog.dismiss();
+            assertFalse((Boolean) getField(dialog, "checking"));
+            assertNull(getField(dialog, "statusTask"));
+            shadowOf(Looper.getMainLooper()).idleFor(3, TimeUnit.SECONDS);
+            assertFalse(toggle.isEnabled());
+        } finally {
+            GuardServices.blocked = null;
+            gate.countDown();
+            dialog.dismiss();
+        }
+    }
+
+    @Test public void saturatedGuardWorkerLeavesRetryAndToggleAvailable() throws Exception {
+        PageWorker worker = getStaticField(DesktopGuardDialog.class, "STATUS_WORK");
+        CountDownLatch release = new CountDownLatch(1);
+        Runnable block = () -> {
+            try { release.await(5, TimeUnit.SECONDS); }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+        };
+        DesktopGuardDialog dialog = new DesktopGuardDialog(activity, ignored -> false);
+        try {
+            Future<?> first = worker.submit(block);
+            Future<?> second = worker.submit(block);
+            dialog.show();
+            shadowOf(Looper.getMainLooper()).idle();
+            assertFalse((Boolean) getField(dialog, "checking"));
+            assertNull(getField(dialog, "statusTimeout"));
+            assertTrue(((View) getField(dialog, "toggle")).isEnabled());
+            assertTrue(((CompactSettingsSheet.Link) getField(dialog, "revival")).row.isFocusable());
+            release.countDown();
+            first.get(5, TimeUnit.SECONDS);
+            second.get(5, TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+            dialog.dismiss();
+        }
+    }
+
     @Test public void defaultHomeShowsAReadyBannerAndTheGuardDividerSkipsFocus() throws Exception {
         ComponentName home = new ComponentName(activity, MainActivity.class);
         PackageManager packages = activity.getPackageManager();
@@ -683,14 +801,14 @@ public class FullscreenDialogTest {
         CompactSettingsSheet.Status summary = getField(dialog, "summary");
         TextView message = getField(summary, "message");
         dialog.show();
-        drainGuardStatus();
+        drainGuardStatus(dialog);
         assertFalse(activity.getString(R.string.watchdog_default_ready).contentEquals(message.getText()));
 
         packages.setComponentEnabledSetting(home, PackageManager.COMPONENT_ENABLED_STATE_DEFAULT, PackageManager.DONT_KILL_APP);
         assertTrue(HomeSettingsActivity.isDefaultHome(activity));
         dialog.onPageReturned();
         assertFalse(activity.getString(R.string.watchdog_default_ready).contentEquals(message.getText()));
-        drainGuardStatus();
+        drainGuardStatus(dialog);
         assertEquals(activity.getString(R.string.watchdog_default_ready), message.getText().toString());
         assertEquals(CompactSettingsSheet.Tone.GREEN.ink, message.getCurrentTextColor());
         CompactSettingsSheet.Link homeRow = getField(dialog, "home");
@@ -826,13 +944,15 @@ public class FullscreenDialogTest {
         worker.submit(() -> { }).get(5, TimeUnit.SECONDS);
     }
 
-    private static void drainGuardStatus() throws Exception {
-        ExecutorService worker = getStaticField(DesktopGuardDialog.class, "STATUS_WORK");
+    private static void drainGuardStatus(DesktopGuardDialog dialog) throws Exception {
         for (int i = 0; i < 3; i++) {
             shadowOf(Looper.getMainLooper()).idle();
-            worker.submit(() -> { }).get(5, TimeUnit.SECONDS);
+            Future<?> task = getField(dialog, "statusTask");
+            if (task == null) break;
+            task.get(5, TimeUnit.SECONDS);
         }
         shadowOf(Looper.getMainLooper()).idle();
+        assertFalse((Boolean) getField(dialog, "checking"));
     }
 
     private static final class Opening {
