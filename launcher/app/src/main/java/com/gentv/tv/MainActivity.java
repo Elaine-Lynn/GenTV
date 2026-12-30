@@ -638,7 +638,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         lunarDate = findViewById(R.id.lunarDate);
         lunar = cfg.lunarDate;
         lunarOffset = Lunar.offsetFor(cfg.lunarUtcOffset, Locale.getDefault());
-        if (lunar) lunarDate.setVisibility(View.VISIBLE);
         greetingName = cfg.greetingName;
         if (cfg.dateBelowClock) moveDateBelowClock();
         if (shamsi) {
@@ -648,8 +647,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             lunarDate.setTextSize(11f);
             date.setPadding(0, (int) (4 * density), 0, 0);
         }
-        ((View) findViewById(R.id.date).getParent()).setVisibility(View.GONE);
-        findViewById(R.id.clockDivider).setVisibility(View.GONE);
+        // The lunar line shares the date column, including when moved below the clock.
+        lunarDate.setVisibility(lunar ? View.VISIBLE : View.GONE);
+        ((View) lunarDate.getParent()).setVisibility(lunar ? View.VISIBLE : View.GONE);
+        findViewById(R.id.clockDivider).setVisibility(lunar && !cfg.dateBelowClock ? View.VISIBLE : View.GONE);
         vpnApp = cfg.vpnApp;
         vpnPill = cfg.vpnPill && !cfg.topMenu;
         btnVpn = findViewById(R.id.btnVpn);
@@ -4179,7 +4180,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         View clockRow = (View) findViewById(R.id.clock).getParent();
         LinearLayout clockColumn = (LinearLayout) clockRow.getParent();
         ((ViewGroup) column.getParent()).removeView(column);
-        findViewById(R.id.clockDivider).setVisibility(View.GONE);
         // Its own width, not the column's: in Hebrew the column is only as wide as the clock.
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
