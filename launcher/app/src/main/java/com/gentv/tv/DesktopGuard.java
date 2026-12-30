@@ -397,7 +397,7 @@ final class DesktopGuard {
         if (bootId == null) {
             try (BufferedReader reader = new BufferedReader(new FileReader("/proc/sys/kernel/random/boot_id"))) { bootId = reader.readLine(); }
             catch (Exception unavailable) {
-                int count = Settings.Global.getInt(context.getContentResolver(), "boot_count", -1);
+                int count = OpenOnStart.bootCount(context);
                 bootId = count >= 0 ? "boot-" + count : "unknown";
             }
             if (bootId == null) bootId = "unknown";

@@ -45,7 +45,6 @@ import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Predicate;
 
@@ -56,7 +55,6 @@ final class UserWallpaper {
     private static final Object COVER_LOCK = new Object();
     private static long coverRevision;
     private static final ScheduledThreadPoolExecutor COVER_TIMER = new ScheduledThreadPoolExecutor(1);
-    private static final AtomicBoolean CLEANED_STAGING = new AtomicBoolean();
     private static final PageWorker PREVIEWS = PageWorker.bounded(2);
     private static final PageWorker INPUT_CLOSES = PageWorker.bounded(4);
     private static final Executor TEMP_CLEANUP =
@@ -567,12 +565,11 @@ final class UserWallpaper {
         }
     }
 
-    private static void cleanAbandonedStages(File filesDir) {
-        if (!CLEANED_STAGING.compareAndSet(false, true)) return;
+    static void cleanAbandonedStages(File filesDir) {
         long cutoff = System.currentTimeMillis() - 24 * 60 * 60 * 1_000L;
         File[] stale = directory(filesDir).listFiles(file -> file.getName().endsWith(".tmp")
-                && (file.getName().startsWith("local-wallpaper-") || file.getName().startsWith("wallpaper-cover-"))
-                && file.lastModified() < cutoff);
+                && (file.getName().startsWith("local-wallpaper-") || file.getName().startsWith("wallpaper-"))
+                && file.isFile() && file.lastModified() < cutoff);
         if (stale != null) for (File file : stale) file.delete();
     }
 

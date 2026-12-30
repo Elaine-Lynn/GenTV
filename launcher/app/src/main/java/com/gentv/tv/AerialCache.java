@@ -22,6 +22,7 @@ class AerialCache {
     static final long RESERVE_BYTES = 64L * 1024 * 1024;
     private static final long PART_MAX_AGE_MS = 7L * 24 * 60 * 60 * 1000;
     private static final Object LOCK = new Object();
+    static final Object PLAYER_LOCK = new Object();
     private static final Map<File, Integer> PLAYING = new HashMap<>();
     private static final Pattern RANGE = Pattern.compile("bytes (\\d+)-(\\d+)/(\\d+)");
     private static final class Resume {
@@ -72,7 +73,7 @@ class AerialCache {
     }
     /** A short lock, separate from network I/O, protects the file until the decoder is released. */
     File pin(String url) {
-        synchronized (PLAYING) {
+        synchronized (PLAYER_LOCK) {
             File file = cached(url);
             if (file != null) {
                 PLAYING.put(file, PLAYING.getOrDefault(file, 0) + 1);
@@ -83,7 +84,7 @@ class AerialCache {
     }
     void unpin(File file) {
         if (file == null) return;
-        synchronized (PLAYING) {
+        synchronized (PLAYER_LOCK) {
             int count = PLAYING.getOrDefault(file, 0);
             if (count <= 1) {
                 PLAYING.remove(file);
@@ -111,8 +112,12 @@ class AerialCache {
         Arrays.sort(files, Comparator.comparingLong(File::lastModified).thenComparing(File::getName));
         return files;
     }
+    static boolean pinned(File file) {
+        synchronized (PLAYER_LOCK) { return PLAYING.containsKey(file); }
+    }
+
     boolean remove(File file) throws IOException {
-        synchronized (PLAYING) {
+        synchronized (PLAYER_LOCK) {
             if (PLAYING.containsKey(file)) return false;
             if (file.exists() && !file.delete()) throw new IOException("Cannot trim screensaver cache");
             return true;
@@ -125,6 +130,7 @@ class AerialCache {
     /** Upgrade cleanup also runs without entering the screensaver. Keep only one resumable partial. */
     void trim() throws IOException {
         synchronized (LOCK) {
+            if (app != null) UserWallpaper.cleanAbandonedStages(app.getFilesDir());
             File[] parts = oldest(".part");
             File keep = null;
             for (int i = parts.length - 1; i >= 0; i--) {
@@ -143,16 +149,13 @@ class AerialCache {
                 if (film.length() == 0 || film.length() > MAX_VIDEO_BYTES) remove(film);
             }
             // A partial occupies a video slot too: it must not become a third completed film.
-            if (!makeRoom(0, keep != null && keep.isFile() ? 1 : 0) && keep != null) discardPart(keep);
+            if (!makeRoom(0, keep != null && keep.isFile() ? 1 : 0, false) && keep != null) discardPart(keep);
         }
     }
-    private boolean makeRoom(long extra, int slots) throws IOException {
-        for (File film : oldest(".mov")) {
-            if (count() + slots <= MAX_VIDEOS) break;
-            remove(film);
-        }
-        if (count() + slots > MAX_VIDEOS) return false;
-        return WallpaperVideoCache.makeRoom(app, this, oldest(".mov"), limit - used() - extra);
+    private boolean makeRoom(long extra, int slots, boolean reserving) throws IOException {
+        File[] films = oldest(".mov");
+        return WallpaperVideoCache.makeRoom(app, this, films, limit - used() - extra,
+                Math.max(0, films.length + slots - MAX_VIDEOS), reserving);
     }
     void cancel() { ConnectionAbort.abort(connection); }
     void clear() throws IOException {
@@ -239,7 +242,7 @@ class AerialCache {
                 byte[] meta = strong(etag) ? (etag + "\n" + total).getBytes(Charset.forName("UTF-8")) : new byte[0];
                 // Check metadata before writing it, so even partial transfers stay within budget.
                 long extra = total + meta.length - part.length() - metadata.length();
-                if (total + meta.length > limit || !makeRoom(extra, 1)) {
+                if (total + meta.length > limit || !makeRoom(extra, 1, true)) {
                     Files.deleteIfExists(part.toPath()); Files.deleteIfExists(metadata.toPath());
                     return null;
                 }

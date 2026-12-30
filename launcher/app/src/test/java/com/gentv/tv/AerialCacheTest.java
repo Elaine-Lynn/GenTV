@@ -289,6 +289,24 @@ public class AerialCacheTest {
         } finally { cache.unpin(first); cache.unpin(second); }
     }
 
+    @Test public void impossibleReservationKeepsTheOldestFilmEvenWhenASlotIsNeeded() throws Exception {
+        Fixture cache = new Fixture(temp.newFolder(), 450_000);
+        File idle = cache.download(URL, () -> false);
+        File playing = cache.download(URL + "?second", () -> false);
+        assertTrue(idle.setLastModified(1000));
+        assertEquals(playing, cache.pin(URL + "?second"));
+        try {
+            cache.declaredLength = 300_000; // Even after removing idle, only 250k would fit.
+            int before = cache.transferred;
+            assertNull(cache.download(URL + "?third", () -> false));
+            assertEquals(before, cache.transferred);
+            assertTrue(idle.exists());
+            assertTrue(playing.exists());
+        } finally {
+            cache.unpin(playing);
+        }
+    }
+
     @Test public void changingDownloadKeepsOnlyOnePartialAndItsMetadata() throws Exception {
         File dir = temp.newFolder();
         interrupted(dir);

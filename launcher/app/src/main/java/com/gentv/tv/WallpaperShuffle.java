@@ -22,6 +22,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
@@ -86,11 +87,43 @@ final class WallpaperShuffle {
         return -1;
     }
 
-    /** How many wallpapers after {@code from} in this round are already on the TV. */
+    /** Walk once around the cursor, omitting the current item and duplicate catalogue IDs. */
     static int readyAhead(List<String> queue, int from, Predicate<String> ready) {
         int count = 0;
-        for (int i = Math.max(-1, from) + 1; i < queue.size(); i++) if (ready.test(queue.get(i))) count++;
+        Set<String> seen = new HashSet<>();
+        if (from < 0 || from >= queue.size()) from = -1;
+        if (from >= 0) seen.add(queue.get(from));
+        for (int step = 1; step <= queue.size() && count < READY_AHEAD; step++) {
+            String id = queue.get((from + step) % queue.size());
+            if (seen.add(id) && ready.test(id)) count++;
+        }
         return count;
+    }
+
+    static final class Ahead {
+        final Set<String> ready = new HashSet<>();
+        Item download;
+    }
+
+    /** Both prefetch and eviction use this window. Catalogue aliases may share a local file. */
+    static Ahead readyAhead(List<Item> queue, int from, String current, Function<Item, String> local) {
+        Ahead ahead = new Ahead();
+        Map<String, Item> byId = new HashMap<>();
+        for (Item item : queue) byId.put(item.id, item);
+        int count = readyAhead(ids(queue), from, key -> {
+            Item item = byId.get(key);
+            String id = local.apply(item);
+            if (id == null && ahead.download == null) ahead.download = item;
+            return id != null && !id.equals(current) && ahead.ready.add(id);
+        });
+        if (count >= READY_AHEAD) ahead.download = null;
+        return ahead;
+    }
+
+    private static Ahead readyAhead(Context context) {
+        SharedPreferences prefs = prefs(context);
+        return readyAhead(queue(context), prefs.getInt("index", -1), prefs.getString("current", ""),
+                item -> WallpaperDownloads.local(context, item.id, item.path));
     }
 
     /**
@@ -127,16 +160,8 @@ final class WallpaperShuffle {
     static synchronized Set<String> requiredIds(Context context) {
         Set<String> required = new HashSet<>();
         if (!active(context)) return required;
-        SharedPreferences prefs = prefs(context);
-        required.add(prefs.getString("current", ""));
-        List<Item> queue = queue(context);
-        int index = prefs.getInt("index", -1);
-        int ahead = 0;
-        for (int step = 1; step <= queue.size() && ahead < READY_AHEAD; step++) {
-            Item item = queue.get(Math.floorMod(index + step, queue.size()));
-            String local = WallpaperDownloads.local(context, item.id, item.path);
-            if (local != null && required.add(local)) ahead++;
-        }
+        required.add(prefs(context).getString("current", ""));
+        required.addAll(readyAhead(context).ready);
         return required;
     }
 
@@ -180,15 +205,21 @@ final class WallpaperShuffle {
         edit.putString("used", new JSONObject(used).toString()).apply();
     }
 
-    /** The next wallpaper of the round that is not on the TV yet (to download now), or null. */
+    /** A missing item is needed only while the circular ready window is short. */
     static synchronized Item nextToDownload(Context context) {
-        List<Item> queue = queue(context);
+        return active(context) ? readyAhead(context).download : null;
+    }
+
+    /** An explicit tap can repair a missing current download even in a one-item scope.
+     * The periodic prefetcher must never request the current item. */
+    static synchronized Item onDemandDownload(Context context) {
+        Item next = nextToDownload(context);
+        if (next != null || !active(context)) return next;
         int index = prefs(context).getInt("index", -1);
-        for (int step = 1; step <= queue.size(); step++) {
-            Item candidate = queue.get(Math.floorMod(index + step, queue.size()));
-            if (WallpaperDownloads.local(context, candidate.id, candidate.path) == null) return candidate;
-        }
-        return null;
+        List<Item> queue = queue(context);
+        if (index < 0 || index >= queue.size()) return null;
+        Item current = queue.get(index);
+        return WallpaperDownloads.local(context, current.id, current.path) == null ? current : null;
     }
 
     /** A wallpaper the gallery downloaded for Shuffle counts towards its cache limit. */
@@ -270,7 +301,7 @@ final class WallpaperShuffle {
      * than {@link #READY_AHEAD} upcoming ones are ready and the network is not metered; then trims Shuffle's
      * downloads to {@link #KEEP}. One at a time, in the background.
      */
-    static void prefetch(Context context) {
+    static synchronized void prefetch(Context context) {
         Context app = context.getApplicationContext();
         if (prefetching || !active(app) || !unmetered(app)) return;
         prefetching = true;
@@ -282,32 +313,20 @@ final class WallpaperShuffle {
     }
 
     private static void prefetchNow(Context context) throws Exception {
-        Item target;
-        synchronized (WallpaperShuffle.class) {
-            if (!active(context)) return;
-            List<Item> queue = queue(context);
-            int index = prefs(context).getInt("index", -1);
-            Predicate<String> ready = readyTest(context, queue);
-            if (readyAhead(ids(queue), index, ready) >= READY_AHEAD) return;
-            target = null;
-            for (int step = 1; step <= queue.size() && target == null; step++) {
-                Item candidate = queue.get(Math.floorMod(index + step, queue.size()));
-                if (WallpaperDownloads.local(context, candidate.id, candidate.path) == null) target = candidate;
-            }
-            if (target == null) return;
-        }
+        Item target = nextToDownload(context);
+        if (target == null) return;
         HttpURLConnection connection = TvCloud.open(WallpaperGalleryActivity.assetUrl(target.path));
-        String localId;
-        try (HttpResponse response = new HttpResponse(connection)) {
+        try (HttpResponse response = new HttpResponse(connection);
+             WallpaperVideoCache.Pin pin = new WallpaperVideoCache.Pin()) {
             int status = response.status();
             if (status != 200) throw new java.io.IOException("Wallpaper HTTP " + status);
-            localId = UserWallpaper.importDownload(context, response.takeBody(), target.video());
+            String localId = WallpaperDownloads.importOnline(context, response.takeBody(), target.video(),
+                    target.id, target.path, pin);
+            trimAfterPrefetch(context, localId);
+            Log.i(TAG, "Ready: " + target.id);
         } finally {
             connection.disconnect();
         }
-        WallpaperDownloads.remember(context, target.id, target.path, localId);
-        Log.i(TAG, "Ready: " + target.id);
-        trimAfterPrefetch(context, localId);
     }
 
     static void trimAfterPrefetch(Context context, String localId) {

@@ -3,6 +3,7 @@ package com.gentv.tv;
 import android.content.Context;
 import android.util.Log;
 
+import java.io.Closeable;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -25,7 +26,7 @@ final class WallpaperVideoCache {
 
     /** A player can outlive a change of selection. A gallery download can wait for UI confirmation.
      * Each owner keeps a separate pin, including during cancellation or a crossfade. */
-    static final class Pin implements AutoCloseable {
+    static final class Pin implements Closeable {
         private Context app;
         private String id;
         private boolean closed;
@@ -39,7 +40,7 @@ final class WallpaperVideoCache {
         }
 
         void hold(Context context, String localId) {
-            if (!UserWallpaper.isVideo(localId)) return;
+            if (!UserWallpaper.isVideo(localId) && !UserWallpaper.isImage(localId)) return;
             synchronized (WallpaperShuffle.class) {
                 if (closed) return;
                 app = context.getApplicationContext();
@@ -51,7 +52,7 @@ final class WallpaperVideoCache {
         @Override public void close() {
             synchronized (WallpaperShuffle.class) {
                 closed = true;
-                if (PINS.remove(this)) schedule(app);
+                if (PINS.remove(this) && UserWallpaper.isVideo(id)) schedule(app);
             }
         }
     }
@@ -92,7 +93,8 @@ final class WallpaperVideoCache {
 
     /** Worker only, under AerialCache's transfer lock. Remaining space already accounts for all
      * aerial bytes, including .part, validator metadata and the proposed transfer. */
-    static boolean makeRoom(Context app, AerialCache aerial, File[] films, long remaining) throws IOException {
+    static boolean makeRoom(Context app, AerialCache aerial, File[] films, long remaining,
+                            int slotsToFree, boolean reserving) throws IOException {
         List<Entry> entries = new ArrayList<>();
         if (app != null) {
             for (String id : WallpaperDownloads.onlineIds(app)) {
@@ -106,19 +108,41 @@ final class WallpaperVideoCache {
                 entries.add(new Entry(id, video, bytes, WallpaperDownloads.lastUsed(app, id, video.lastModified())));
             }
         }
-        if (remaining >= 0) return true;
+        if (remaining >= 0 && slotsToFree == 0) return true;
         for (File film : films) entries.add(new Entry(null, film, film.length(), film.lastModified()));
         entries.sort(Comparator.comparingLong((Entry entry) -> entry.lastUsed)
                 .thenComparing(entry -> entry.file.getName()));
         Set<String> removed = new HashSet<>();
-        for (Entry entry : entries) {
-            if (remaining >= 0) break;
-            if (entry.id == null) {
-                if (aerial.remove(entry.file)) remaining += entry.bytes;
-            } else {
-                synchronized (WallpaperShuffle.class) {
-                    if (protectedIds(app).contains(entry.id)) continue;
-                    if (UserWallpaper.delete(app, entry.id)) {
+        // The transfer lock is already held. Freeze selection and player pins for the short
+        // plan/delete phase, never for network I/O or preference writes.
+        synchronized (WallpaperShuffle.class) {
+            Set<String> protectedIds = app == null ? new HashSet<>() : protectedIds(app);
+            synchronized (AerialCache.PLAYER_LOCK) {
+                entries.removeIf(entry -> entry.id == null ? AerialCache.pinned(entry.file)
+                        : protectedIds.contains(entry.id));
+                if (reserving) {
+                    long available = remaining;
+                    int reclaimableSlots = 0;
+                    for (Entry entry : entries) {
+                        available += entry.bytes;
+                        if (entry.id == null) reclaimableSlots++;
+                    }
+                    if (available < 0 || reclaimableSlots < slotsToFree) return false;
+                }
+                // A gallery eviction cannot free a film slot. Count those mandatory victims
+                // against the byte shortage before considering the shared LRU order.
+                for (Entry entry : entries) {
+                    if (slotsToFree == 0) break;
+                    if (entry.id == null && aerial.remove(entry.file)) {
+                        slotsToFree--;
+                        remaining += entry.bytes;
+                    }
+                }
+                for (Entry entry : entries) {
+                    if (remaining >= 0) break;
+                    if (entry.id == null) {
+                        if (entry.file.exists() && aerial.remove(entry.file)) remaining += entry.bytes;
+                    } else if (UserWallpaper.delete(app, entry.id)) {
                         remaining += entry.bytes;
                         removed.add(entry.id);
                     }
@@ -127,6 +151,6 @@ final class WallpaperVideoCache {
         }
         if (!removed.isEmpty()) WallpaperDownloads.forget(app, removed);
         // No victim is safer than unlinking a playing, queued or newly selected video.
-        return remaining >= 0;
+        return remaining >= 0 && slotsToFree == 0;
     }
 }

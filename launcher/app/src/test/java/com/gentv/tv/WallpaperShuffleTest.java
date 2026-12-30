@@ -46,6 +46,29 @@ public class WallpaperShuffleTest {
         assertEquals(-1, WallpaperShuffle.nextReady(queue, 3, onTv::contains));
         assertEquals(1, WallpaperShuffle.readyAhead(queue, 0, onTv::contains));
         assertEquals(2, WallpaperShuffle.readyAhead(queue, -1, onTv::contains));
+        assertEquals(1, WallpaperShuffle.readyAhead(queue, 3, onTv::contains));
+    }
+
+    private static WallpaperShuffle.Item item(String id) {
+        return new WallpaperShuffle.Item(id, "video", id + ".mp4", id);
+    }
+
+    @Test public void prefetchWrapsSkipsCurrentAndCountsDistinctReadyFilesOnce() {
+        List<WallpaperShuffle.Item> queue = Arrays.asList(item("missing"), item("one"), item("alias"),
+                item("two"), item("one"), item("current"), item("current"));
+        Map<String, String> local = new HashMap<>();
+        local.put("one", "a");
+        local.put("alias", "a");
+        local.put("two", "b");
+        WallpaperShuffle.Ahead ahead = WallpaperShuffle.readyAhead(queue, 6, "now", it -> local.get(it.id));
+        assertEquals(new HashSet<>(Arrays.asList("a", "b")), ahead.ready);
+        assertNull(ahead.download);
+        local.put("two", "now");
+        ahead = WallpaperShuffle.readyAhead(queue, 6, "now", it -> local.get(it.id));
+        assertEquals(java.util.Collections.singleton("a"), ahead.ready);
+        assertEquals("missing", ahead.download.id);
+        assertNull(WallpaperShuffle.readyAhead(Arrays.asList(item("only")), 0, "now", it -> null).download);
+        assertEquals("missing", WallpaperShuffle.readyAhead(queue, -1, "now", it -> null).download.id);
     }
 
     @Test public void downloadsBeyondTheLimitGoLeastRecentlyShownFirst() {

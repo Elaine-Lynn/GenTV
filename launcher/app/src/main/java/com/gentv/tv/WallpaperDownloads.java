@@ -7,6 +7,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -40,18 +42,46 @@ final class WallpaperDownloads {
         }
     }
 
-    static synchronized void remember(Context context, String itemId, String path, String localId) {
-        if (itemId == null || itemId.isEmpty() || localId == null) return;
+    /** Publish only after both the origin and the catalogue lookup are durable. Only this call
+     * owns the newly generated UUID and may roll back its files on a storage failure. */
+    static String importOnline(Context context, InputStream input, boolean video, String itemId,
+                               String path, WallpaperVideoCache.Pin pin) throws IOException {
+        String id = UserWallpaper.importDownload(context, input, video);
+        boolean saved = false;
         try {
-            prefs(context).edit().putString(itemId,
-                    new JSONObject().put("id", localId).put("path", path).toString()).commit();
-            SharedPreferences imported = context.getSharedPreferences(IMPORTED_PREFS, Context.MODE_PRIVATE);
-            Set<String> ids = new HashSet<>(imported.getStringSet(IMPORTED_KEY, new HashSet<>()));
-            ids.add(localId);
-            imported.edit().putStringSet(IMPORTED_KEY, ids).commit();
-            if (UserWallpaper.isVideo(localId)) WallpaperVideoCache.schedule(context);
-        } catch (JSONException ignored) {
+            pin.hold(context, id);
+            remember(context, itemId, path, id);
+            saved = true;
+            return id;
+        } finally {
+            if (!saved) UserWallpaper.delete(context, id);
         }
+    }
+
+    static synchronized void remember(Context context, String itemId, String path, String localId) throws IOException {
+        if (itemId == null || itemId.isEmpty() || path == null || path.isEmpty() || localId == null)
+            throw new IOException("Missing wallpaper download identity");
+        String entry;
+        try {
+            entry = new JSONObject().put("id", localId).put("path", path).toString();
+        } catch (JSONException invalid) {
+            throw new IOException(invalid);
+        }
+        SharedPreferences downloads = prefs(context);
+        SharedPreferences imported = context.getSharedPreferences(IMPORTED_PREFS, Context.MODE_PRIVATE);
+        String previous = downloads.getString(itemId, null);
+        Set<String> original = imported.getStringSet(IMPORTED_KEY, java.util.Collections.emptySet());
+        Set<String> ids = new HashSet<>(original);
+        ids.add(localId);
+        // A failed commit can still publish its in-memory edit. Restore both the previous lookup
+        // and the origin set so a failed replacement cannot hide an existing working download.
+        if (!imported.edit().putStringSet(IMPORTED_KEY, ids).commit()
+                || !downloads.edit().putString(itemId, entry).commit()) {
+            imported.edit().putStringSet(IMPORTED_KEY, original).apply();
+            downloads.edit().putString(itemId, previous).apply();
+            throw new IOException("Cannot persist wallpaper download");
+        }
+        if (UserWallpaper.isVideo(localId)) WallpaperVideoCache.schedule(context);
     }
 
     /** A catalogue probe is not a use. Keep playback times separate from the thumbnail's file revision. */

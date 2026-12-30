@@ -249,7 +249,7 @@ final class TvCloud {
     }
     private static int bootCount(Context context) {
         if (android.os.Build.VERSION.SDK_INT < 24) return -1;
-        return android.provider.Settings.Global.getInt(context.getContentResolver(), android.provider.Settings.Global.BOOT_COUNT, -1);
+        return OpenOnStart.bootCount(context);
     }
     /** Records an automatic prompt so a persistent level waits for the next boot. */
     private static void prompted(Context context) {

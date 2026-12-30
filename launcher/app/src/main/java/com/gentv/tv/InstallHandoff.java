@@ -6,7 +6,12 @@ import java.util.function.Consumer;
 final class InstallHandoff {
     private boolean resumed, closed;
     private int generation;
-    private Runnable pending;
+    private Runnable pending, discard;
+
+    interface Dispatcher extends Consumer<Runnable> {
+        void dispatch(Runnable action, Runnable discarded);
+        @Override default void accept(Runnable action) { dispatch(action, null); }
+    }
 
     void resume() {
         resumed = true;
@@ -16,22 +21,29 @@ final class InstallHandoff {
     void pause() { resumed = false; }
 
     void whenResumed(Runnable action) {
-        if (closed) return;
-        pending = action;
-        drain();
+        dispatcher().accept(action);
     }
 
     /** Bind asynchronous URI preparation to this install, so cancellation cannot revive its screen. */
-    Consumer<Runnable> dispatcher() {
+    Dispatcher dispatcher() {
         int current = generation;
-        return action -> {
-            if (current == generation) whenResumed(action);
+        return (action, discarded) -> {
+            if (closed || current != generation) {
+                if (discarded != null) discarded.run();
+                return;
+            }
+            if (discard != null) discard.run();
+            pending = action;
+            discard = discarded;
+            drain();
         };
     }
 
     void cancel() {
         generation++;
         pending = null;
+        if (discard != null) discard.run();
+        discard = null;
     }
 
     void close() {
@@ -43,6 +55,7 @@ final class InstallHandoff {
         if (!resumed || closed || pending == null) return;
         Runnable action = pending;
         pending = null;
+        discard = null;
         action.run();
     }
 }

@@ -16,7 +16,6 @@ import android.os.SystemClock;
 import android.os.UserManager;
 import android.content.pm.PackageManager;
 import android.content.pm.ResolveInfo;
-import android.provider.Settings;
 import android.view.KeyEvent;
 import android.view.ViewConfiguration;
 import android.view.accessibility.AccessibilityEvent;
@@ -555,7 +554,7 @@ public class HomeKeyService extends AccessibilityService {
      *  A second check after BOOT_COMPLETED covers firmwares that open Home later than the service. */
     private void probeAtBoot(String marker) {
         if (!DesktopGuard.interactive(this) || !DesktopGuard.unlocked(this)) return;
-        int boot = Settings.Global.getInt(getContentResolver(), Settings.Global.BOOT_COUNT, -1);
+        int boot = OpenOnStart.bootCount(this);
         if (boot < 0) boot = DesktopGuard.bootNumber(this);   // Android 6 and earlier keep no count
         SharedPreferences prefs = getSharedPreferences("boot", MODE_PRIVATE);
         if (!firstBindAfterBoot(boot, prefs.getInt(marker, -1), SystemClock.elapsedRealtime())) return;

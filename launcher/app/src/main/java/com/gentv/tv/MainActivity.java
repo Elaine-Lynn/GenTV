@@ -638,7 +638,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         lunarDate = findViewById(R.id.lunarDate);
         lunar = cfg.lunarDate;
         lunarOffset = Lunar.offsetFor(cfg.lunarUtcOffset, Locale.getDefault());
-        if (lunar) lunarDate.setVisibility(View.VISIBLE);
         greetingName = cfg.greetingName;
         if (cfg.dateBelowClock) moveDateBelowClock();
         if (shamsi) {
@@ -648,8 +647,10 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             lunarDate.setTextSize(11f);
             date.setPadding(0, (int) (4 * density), 0, 0);
         }
-        ((View) findViewById(R.id.date).getParent()).setVisibility(View.GONE);
-        findViewById(R.id.clockDivider).setVisibility(View.GONE);
+        // The lunar line shares the date column, including when moved below the clock.
+        lunarDate.setVisibility(lunar ? View.VISIBLE : View.GONE);
+        ((View) lunarDate.getParent()).setVisibility(lunar ? View.VISIBLE : View.GONE);
+        findViewById(R.id.clockDivider).setVisibility(lunar && !cfg.dateBelowClock ? View.VISIBLE : View.GONE);
         vpnApp = cfg.vpnApp;
         vpnPill = cfg.vpnPill && !cfg.topMenu;
         btnVpn = findViewById(R.id.btnVpn);
@@ -1405,7 +1406,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onResume() {
         super.onResume();
-        if (waitingForUnlock) return;
+        if (waitingForUnlock) { unlocked(); return; }
         settingsKeyResumed = true;
         SettingsKey.desktopFocused(this, hasWindowFocus());
         DesktopGuard.homeVisible(this, true);
@@ -1469,7 +1470,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             default:
                 break;
         }
-        if (!childLocked && openLiveTvAfterBoot()) return;
+        if (!childLocked && hasWindowFocus()) scheduleStartupApp();
         updateGreeting();
         updateRace();
         // The network and Inputs pills keep their state while Home is in the background, and callbacks update them
@@ -1774,6 +1775,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     public void onUserInteraction() {
         super.onUserInteraction();
         if (waitingForUnlock) return;
+        handler.removeCallbacks(startupApp);
         restartIdleScreensaver();
     }
 
@@ -1792,6 +1794,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         DialogBackdrop.dismissFullscreen(this);
+        handler.removeCallbacks(startupApp);
         handler.removeCallbacks(refreshTheme);
         sourceInputsDialog.dismiss();
         settingsKeyResumed = false;
@@ -1917,8 +1920,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onWindowFocusChanged(hasFocus);
         SettingsKey.desktopFocused(this, settingsKeyResumed && hasFocus);
         if (waitingForUnlock) return;
-        if (hasFocus && headerResumed) hisensePicture.enter(this);
-        else hisensePicture.leave();
+        if (hasFocus && headerResumed) {
+            hisensePicture.enter(this);
+            scheduleStartupApp();
+        } else {
+            hisensePicture.leave();
+            handler.removeCallbacks(startupApp);
+        }
         if (!hasFocus && toolboxRestoreOpening) {
             toolboxRestoreOpening = false;
             getIntent().removeExtra(EXTRA_REOPEN_TOOLBOX);
@@ -4179,7 +4187,6 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         View clockRow = (View) findViewById(R.id.clock).getParent();
         LinearLayout clockColumn = (LinearLayout) clockRow.getParent();
         ((ViewGroup) column.getParent()).removeView(column);
-        findViewById(R.id.clockDivider).setVisibility(View.GONE);
         // Its own width, not the column's: in Hebrew the column is only as wide as the clock.
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -4246,10 +4253,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void shuffleTick() {
         if (!headerResumed || isFinishing() || !WallpaperShuffle.active(this)) return;
         root.postDelayed(shuffleTick, SHUFFLE_TICK_MS);
-        WallpaperShuffle.prefetch(this);
         if (!hasWindowFocus() || inWallpaperMode || reordering || appLibrary != null || screensaverOpening
                 || (openPopup != null && openPopup.isShowing())) return;
         String next = WallpaperShuffle.rotateIfDue(this, System.currentTimeMillis());
+        // Prefetch against the new cursor, including the wrap to the start of the queue.
+        WallpaperShuffle.prefetch(this);
         if (next == null) return;
         Runnable change = () -> {
             if (isFinishing() || isDestroyed()) return;
@@ -5159,24 +5167,38 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 ? btnInputs : findViewById(R.id.btnSettings);
     }
 
-    /** boot_to_live_tv, or the Open on start app: the first time Home comes up after the TV starts, open that app
-     *  instead. Once per boot, keyed on Settings.Global.BOOT_COUNT and committed to disk before the app starts: on a
-     *  low-memory TV the app can push the launcher out of memory, and an apply() still in flight was lost then, so
-     *  every Home press opened the app again. */
-    private boolean openLiveTvAfterBoot() {
+    private final Runnable startupApp = this::openLiveTvAfterBoot;
+    private int startupRetries;
+
+    /** Resume and focus can arrive in either order after Direct Boot. Coalesce them on the main queue. */
+    private void scheduleStartupApp() {
+        handler.removeCallbacks(startupApp);
+        handler.post(startupApp);
+    }
+
+    private void openLiveTvAfterBoot() {
+        if (waitingForUnlock || !headerResumed || !hasWindowFocus() || isFinishing() || isDestroyed()
+                || homeRebuildPending || ChildLock.locked(this)) return;
         SharedPreferences choices = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
         String app = choices.getString(OpenOnStart.KEY, "");
-        if (choices.contains(OpenOnStart.KEY) && app.isEmpty()) return false;
-        if (!bootToLiveTv && app.isEmpty()) return false;
-        int boot = OpenOnStart.boot(this);
+        if (app.isEmpty() && (choices.contains(OpenOnStart.KEY) || !bootToLiveTv)) return;
         SharedPreferences prefs = getSharedPreferences(OpenOnStart.BOOT_PREFS, MODE_PRIVATE);
         String target = app.isEmpty() ? liveTvPkg : app;
-        if (!OpenOnStart.due(boot, prefs.getInt(OpenOnStart.BOOT_KEY, -1), target, getPackageName())) return false;
-        if (!prefs.edit().putInt(OpenOnStart.BOOT_KEY, boot).commit()) return false;
-        Intent i = app.isEmpty() ? liveTvIntent() : OpenOnStart.intent(getPackageManager(), app);
-        if (i == null) return false;
-        open(i);
-        return true;
+        OpenOnStart.Boot boot = OpenOnStart.current(this);
+        OpenOnStart.Decision decision = boot.decision(prefs, target, getPackageName());
+        if (decision == OpenOnStart.Decision.HANDLED) return;
+        Intent launch = decision == OpenOnStart.Decision.WAIT ? null
+                : app.isEmpty() ? liveTvIntent() : OpenOnStart.intent(getPackageManager(), app);
+        if (launch == null) {
+            // Both the boot signals and package scanning can lag unlock.
+            if (startupRetries < 3) handler.postDelayed(startupApp, 1000L << startupRetries++);
+            return;
+        }
+        // A failed resolution or rejected start must leave this boot eligible. Commit synchronously
+        // after Android accepts the launch, before a low-memory TV can reclaim the paused launcher.
+        if (open(launch) && !boot.mark(prefs).commit()) {
+            android.util.Log.w("GenTV.Home", "Could not persist startup app launch");
+        }
     }
 
     /** The Live TV app's launch intent: its leanback entry point, or the configured action if it has none. */
@@ -5185,7 +5207,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         Intent i = CompatApi.leanbackLaunch(getPackageManager(), liveTvPkg);
         if (i != null || liveTvAction.isEmpty()) return i;
         Intent byAction = new Intent(liveTvAction).setPackage(liveTvPkg);
-        return getPackageManager().resolveActivity(byAction, 0) != null ? byAction : null;
+        try { return getPackageManager().resolveActivity(byAction, 0) != null ? byAction : null; }
+        catch (RuntimeException unavailable) { return null; }
     }
 
     /** The TV's own source-selection panel, for TVs that have no TvInputManager (TCL Android TV 9): a

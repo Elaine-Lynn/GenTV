@@ -2,6 +2,8 @@ package com.gentv.tv;
 
 import android.app.Application;
 import android.content.Context;
+import android.content.ContextWrapper;
+import android.content.SharedPreferences;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -12,8 +14,11 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.util.ReflectionHelpers;
 
+import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.io.IOException;
 import java.io.RandomAccessFile;
+import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Locale;
@@ -186,5 +191,112 @@ public class WallpaperVideoCacheTest {
         assertFalse(old.exists());
         assertTrue(replacement.exists());
         assertEquals(id(2), WallpaperDownloads.local(app, "item1", "new.mp4"));
+    }
+
+    @Test public void tailWithTwoReadyItemsNeverRedownloadsEvictedVideos() throws Exception {
+        JSONArray queue = new JSONArray();
+        for (int n : new int[]{1, 2, 3, 4}) {
+            queue.put(new JSONObject().put("id", "item" + n).put("path", n + ".mp4").put("kind", "video"));
+        }
+        app.getSharedPreferences("wallpaper_shuffle", Context.MODE_PRIVATE).edit()
+                .putString("scope", "all").putString("current", id(4)).putInt("index", 3)
+                .putString("queue", queue.toString()).commit();
+        long bytes = 130L * 1024 * 1024;
+        online(4, bytes, 1000);
+        online(1, bytes, 2000);
+        assertEquals("item2", WallpaperShuffle.nextToDownload(app).id);
+        online(2, bytes, 3000);
+        File idle = online(3, bytes, 4000);
+        awaitMaintenance();
+        assertFalse(idle.exists());
+        for (int tick = 0; tick < 3; tick++) {
+            assertNull(WallpaperShuffle.nextToDownload(app));
+            assertEquals(3, WallpaperShuffle.requiredIds(app).size());
+            new AerialCache(app).trim();
+        }
+    }
+
+    @Test public void pendingCachedImageSurvivesShuffleCountEviction() throws Exception {
+        String picture = id(1).replace("video", "image");
+        File image = seed(UserWallpaper.image(app, picture), 20, 1000);
+        WallpaperDownloads.remember(app, "picture", "photo.jpg", picture);
+        WallpaperShuffle.adopt(app, picture);
+        for (int n = 1; n <= WallpaperShuffle.KEEP; n++) {
+            online(n, 30, 2000);
+            WallpaperShuffle.adopt(app, id(n));
+        }
+        try (WallpaperVideoCache.Pin pending = new WallpaperVideoCache.Pin()) {
+            assertEquals(picture, pending.cached(app, "picture", "photo.jpg"));
+            WallpaperShuffle.trimAfterPrefetch(app, id(WallpaperShuffle.KEEP));
+            assertTrue(image.isFile());
+            assertEquals(WallpaperShuffle.KEEP, WallpaperDownloads.onlineIds(app).size());
+        }
+    }
+
+    @Test public void infeasibleReservationLeavesGalleryAndFilmVictimsUntouched() throws Exception {
+        File playing = online(1, 100, 1000);
+        File spare = online(2, 50, 2000);
+        File aerial = film(50, 3000);
+        try (WallpaperVideoCache.Pin pin = new WallpaperVideoCache.Pin()) {
+            pin.hold(app, id(1));
+            // After accounting for the proposed transfer and film, only 49 bytes remain.
+            assertFalse(WallpaperVideoCache.makeRoom(app, new AerialCache(app),
+                    new File[]{aerial}, 49, 1, true));
+            assertTrue(playing.exists());
+            assertTrue(spare.exists());
+            assertTrue(aerial.exists());
+        }
+    }
+
+    @Test public void maintenanceReapsAbandonedStagesOnly() throws Exception {
+        File folder = UserWallpaper.video(app, id(1)).getParentFile();
+        File old = seed(new File(folder, "wallpaper-1234.tmp"), 20, 1000);
+        File recent = seed(new File(folder, "wallpaper-9999.tmp"), 20, System.currentTimeMillis());
+        File unknown = seed(new File(folder, "notes.tmp"), 20, 1000);
+        File custom = seed(UserWallpaper.video(app, id(1)), 40, 1000);
+        new AerialCache(app, 1).trim();
+        assertFalse(old.exists());
+        assertTrue(recent.exists());
+        assertTrue(unknown.exists());
+        assertTrue(custom.exists());
+    }
+
+    /** Android updates the in-memory map before reporting a failed disk write. */
+    private Context failingCommit(String preference) {
+        return new ContextWrapper(app) {
+            @Override public SharedPreferences getSharedPreferences(String name, int mode) {
+                SharedPreferences real = super.getSharedPreferences(name, mode);
+                if (!name.equals(preference)) return real;
+                return (SharedPreferences) Proxy.newProxyInstance(getClassLoader(),
+                        new Class<?>[]{SharedPreferences.class}, (proxy, method, args) -> {
+                            if (!"edit".equals(method.getName())) return method.invoke(real, args);
+                            SharedPreferences.Editor editor = real.edit();
+                            return Proxy.newProxyInstance(getClassLoader(), new Class<?>[]{SharedPreferences.Editor.class},
+                                    (wrapper, call, values) -> {
+                                        Object value = call.invoke(editor, values);
+                                        if ("commit".equals(call.getName())) return false;
+                                        return value == editor ? wrapper : value;
+                                    });
+                        });
+            }
+        };
+    }
+
+    @Test public void failedPersistenceRollsBackOnlyTheFreshImportAndPreservesPreviousMapping() throws Exception {
+        File old = online(1, 30, 1000);
+        File custom = seed(UserWallpaper.video(app, id(2)), 30, 1000);
+        for (String store : new String[]{"wallpaper_downloads_imported", "wallpaper_downloads"}) {
+            try (WallpaperVideoCache.Pin pin = new WallpaperVideoCache.Pin()) {
+                IOException failure = assertThrows(IOException.class, () -> WallpaperDownloads.importOnline(
+                        failingCommit(store), new ByteArrayInputStream(new byte[]{1, 2, 3}), true,
+                        "item1", "replacement.mp4", pin));
+                assertEquals("Cannot persist wallpaper download", failure.getMessage());
+            }
+            assertEquals(id(1), WallpaperDownloads.local(app, "item1", "1.mp4"));
+            assertEquals(java.util.Collections.singleton(id(1)), WallpaperDownloads.onlineIds(app));
+            assertEquals(2, UserWallpaper.ids(app).size());
+            assertTrue(old.isFile());
+            assertTrue(custom.isFile());
+        }
     }
 }
