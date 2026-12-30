@@ -1406,7 +1406,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onResume() {
         super.onResume();
-        if (waitingForUnlock) return;
+        if (waitingForUnlock) { unlocked(); return; }
         settingsKeyResumed = true;
         SettingsKey.desktopFocused(this, hasWindowFocus());
         DesktopGuard.homeVisible(this, true);
@@ -1470,7 +1470,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
             default:
                 break;
         }
-        if (!childLocked && openLiveTvAfterBoot()) return;
+        if (!childLocked && hasWindowFocus()) scheduleStartupApp();
         updateGreeting();
         updateRace();
         // The network and Inputs pills keep their state while Home is in the background, and callbacks update them
@@ -1775,6 +1775,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     public void onUserInteraction() {
         super.onUserInteraction();
         if (waitingForUnlock) return;
+        handler.removeCallbacks(startupApp);
         restartIdleScreensaver();
     }
 
@@ -1793,6 +1794,7 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     @Override
     protected void onPause() {
         DialogBackdrop.dismissFullscreen(this);
+        handler.removeCallbacks(startupApp);
         handler.removeCallbacks(refreshTheme);
         sourceInputsDialog.dismiss();
         settingsKeyResumed = false;
@@ -1918,8 +1920,13 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         super.onWindowFocusChanged(hasFocus);
         SettingsKey.desktopFocused(this, settingsKeyResumed && hasFocus);
         if (waitingForUnlock) return;
-        if (hasFocus && headerResumed) hisensePicture.enter(this);
-        else hisensePicture.leave();
+        if (hasFocus && headerResumed) {
+            hisensePicture.enter(this);
+            scheduleStartupApp();
+        } else {
+            hisensePicture.leave();
+            handler.removeCallbacks(startupApp);
+        }
         if (!hasFocus && toolboxRestoreOpening) {
             toolboxRestoreOpening = false;
             getIntent().removeExtra(EXTRA_REOPEN_TOOLBOX);
@@ -5159,24 +5166,36 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
                 ? btnInputs : findViewById(R.id.btnSettings);
     }
 
-    /** boot_to_live_tv, or the Open on start app: the first time Home comes up after the TV starts, open that app
-     *  instead. Once per boot, keyed on Settings.Global.BOOT_COUNT and committed to disk before the app starts: on a
-     *  low-memory TV the app can push the launcher out of memory, and an apply() still in flight was lost then, so
-     *  every Home press opened the app again. */
-    private boolean openLiveTvAfterBoot() {
+    private final Runnable startupApp = this::openLiveTvAfterBoot;
+    private int startupRetries;
+
+    /** Resume and focus can arrive in either order after Direct Boot. Coalesce them on the main queue. */
+    private void scheduleStartupApp() {
+        handler.removeCallbacks(startupApp);
+        handler.post(startupApp);
+    }
+
+    private void openLiveTvAfterBoot() {
+        if (waitingForUnlock || !headerResumed || !hasWindowFocus() || isFinishing() || isDestroyed()
+                || homeRebuildPending || ChildLock.locked(this)) return;
         SharedPreferences choices = getSharedPreferences(Config.SETTINGS_NAME, MODE_PRIVATE);
         String app = choices.getString(OpenOnStart.KEY, "");
-        if (choices.contains(OpenOnStart.KEY) && app.isEmpty()) return false;
-        if (!bootToLiveTv && app.isEmpty()) return false;
-        int boot = OpenOnStart.boot(this);
+        if (app.isEmpty() && (choices.contains(OpenOnStart.KEY) || !bootToLiveTv)) return;
         SharedPreferences prefs = getSharedPreferences(OpenOnStart.BOOT_PREFS, MODE_PRIVATE);
         String target = app.isEmpty() ? liveTvPkg : app;
-        if (!OpenOnStart.due(boot, prefs.getInt(OpenOnStart.BOOT_KEY, -1), target, getPackageName())) return false;
-        if (!prefs.edit().putInt(OpenOnStart.BOOT_KEY, boot).commit()) return false;
-        Intent i = app.isEmpty() ? liveTvIntent() : OpenOnStart.intent(getPackageManager(), app);
-        if (i == null) return false;
-        open(i);
-        return true;
+        OpenOnStart.Boot boot = OpenOnStart.current(this);
+        if (!boot.due(prefs, target, getPackageName())) return;
+        Intent launch = app.isEmpty() ? liveTvIntent() : OpenOnStart.intent(getPackageManager(), app);
+        if (launch == null) {
+            // Package scanning can outlast unlock. Never interrupt someone already using Home.
+            if (startupRetries < 3) handler.postDelayed(startupApp, 1000L << startupRetries++);
+            return;
+        }
+        // A failed resolution or rejected start must leave this boot eligible. Commit synchronously
+        // after Android accepts the launch, before a low-memory TV can reclaim the paused launcher.
+        if (open(launch) && !boot.mark(prefs).commit()) {
+            android.util.Log.w("GenTV.Home", "Could not persist startup app launch");
+        }
     }
 
     /** The Live TV app's launch intent: its leanback entry point, or the configured action if it has none. */
@@ -5185,7 +5204,8 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         Intent i = CompatApi.leanbackLaunch(getPackageManager(), liveTvPkg);
         if (i != null || liveTvAction.isEmpty()) return i;
         Intent byAction = new Intent(liveTvAction).setPackage(liveTvPkg);
-        return getPackageManager().resolveActivity(byAction, 0) != null ? byAction : null;
+        try { return getPackageManager().resolveActivity(byAction, 0) != null ? byAction : null; }
+        catch (RuntimeException unavailable) { return null; }
     }
 
     /** The TV's own source-selection panel, for TVs that have no TvInputManager (TCL Android TV 9): a
