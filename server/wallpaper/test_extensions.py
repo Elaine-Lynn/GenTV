@@ -287,14 +287,14 @@ class ExtensionsTest(unittest.TestCase):
     def test_tvbee_store_mirrors_from_tvbee_store_repository(self):
         row = next(e for e in extensions.catalog_entries(SHIPPED) if e['id'] == 'tvbee-store')
         self.assertEqual(row['repository'], 'aitvbee/tvbee-store')
-        self.assertEqual(row['versionName'], '1.6.0')
+        self.assertEqual(row['versionName'], '1.6.2')
         mirror = self.root / 'mirror'
         (mirror / 'apks').mkdir(parents=True)
         apk = 'gentv-ext-' + 'b' * 64 + '.apk'
         (mirror / 'apks' / apk).write_bytes(b'apk')
         snapshot = {'tvbee-store': {'identity': extensions.mirror_identity(row),
                                     'repository': {'stars': 10, 'forks': 1},
-                                    'apk': {'file': apk, 'versionName': 'v1.6.0', 'versionCode': 9,
+                                    'apk': {'file': apk, 'versionName': 'v' + row['versionName'], 'versionCode': 9,
                                             'minSdk': 23, 'size': 3, 'sha256': 'b' * 64}}}
         extension_sync.write_snapshot(mirror, snapshot)
         with patch('urllib.request.urlopen', side_effect=AssertionError('API must not use the network')):
