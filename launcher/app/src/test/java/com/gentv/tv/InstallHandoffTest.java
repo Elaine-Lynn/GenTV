@@ -64,4 +64,18 @@ public class InstallHandoffTest {
         handoff.whenResumed(() -> fail("late download revived a destroyed page"));
         handoff.resume();
     }
+
+    @Test public void staleAndReplacedPreparationsAreDiscardedExactlyOnce() {
+        InstallHandoff handoff = new InstallHandoff();
+        int[] cleaned = {0};
+        InstallHandoff.Dispatcher old = handoff.dispatcher();
+        old.dispatch(() -> fail("cancelled"), () -> cleaned[0]++);
+        handoff.cancel();
+        handoff.dispatcher().dispatch(() -> fail("replaced"), () -> cleaned[0]++);
+        old.dispatch(() -> fail("late"), () -> cleaned[0]++);
+        handoff.dispatcher().dispatch(() -> { }, () -> fail("already opened"));
+        handoff.resume();
+        handoff.close();
+        assertEquals(3, cleaned[0]);
+    }
 }

@@ -51,13 +51,25 @@ final class InstallScreenRoutes {
         List<Candidate> routes = select(candidates);
         if (routes.isEmpty()) return null;
         Candidate route = routes.get(0);
-        if (!route.view || route.className == null || route.className.isEmpty()) return null;
         // Z2 ships the vendor activity inside the stock-named system package.
-        boolean zm = "com.zm.packageinstaller".equals(route.packageName)
-                || "com.zm.packageinstaller.PkgInstallerAct".equals(route.className)
-                || ("com.android.packageinstaller".equals(route.packageName)
-                    && route.className.endsWith(".PkgInstallerAct"));
-        return zm ? route : null;
+        return verifiedZm(route) && "com.zm.packageinstaller.PkgInstallerAct".equals(route.className)
+                ? route : null;
+    }
+
+    private static boolean verifiedZm(Candidate route) {
+        return route.system && route.privileged && route.view
+                && ("com.android.packageinstaller".equals(route.packageName)
+                    || "com.zm.packageinstaller".equals(route.packageName));
+    }
+
+    /** Z2 advertises a different activity for content URIs. Never assume the file handler accepts them. */
+    static Candidate zmContent(Candidate installer, List<Candidate> handlers) {
+        for (Candidate handler : handlers) {
+            if (verifiedZm(handler) && installer.packageName.equals(handler.packageName)
+                    && ("com.zm.packageinstaller.InstallStaging".equals(handler.className)
+                        || installer.className.equals(handler.className))) return handler;
+        }
+        return null;
     }
 
     private InstallScreenRoutes() { }

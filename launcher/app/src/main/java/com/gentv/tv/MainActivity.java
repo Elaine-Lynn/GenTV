@@ -4253,10 +4253,11 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
     private void shuffleTick() {
         if (!headerResumed || isFinishing() || !WallpaperShuffle.active(this)) return;
         root.postDelayed(shuffleTick, SHUFFLE_TICK_MS);
-        WallpaperShuffle.prefetch(this);
         if (!hasWindowFocus() || inWallpaperMode || reordering || appLibrary != null || screensaverOpening
                 || (openPopup != null && openPopup.isShowing())) return;
         String next = WallpaperShuffle.rotateIfDue(this, System.currentTimeMillis());
+        // Prefetch against the new cursor, including the wrap to the start of the queue.
+        WallpaperShuffle.prefetch(this);
         if (next == null) return;
         Runnable change = () -> {
             if (isFinishing() || isDestroyed()) return;
@@ -5184,10 +5185,12 @@ public class MainActivity extends Activity implements AppAdapter.TileListener {
         SharedPreferences prefs = getSharedPreferences(OpenOnStart.BOOT_PREFS, MODE_PRIVATE);
         String target = app.isEmpty() ? liveTvPkg : app;
         OpenOnStart.Boot boot = OpenOnStart.current(this);
-        if (!boot.due(prefs, target, getPackageName())) return;
-        Intent launch = app.isEmpty() ? liveTvIntent() : OpenOnStart.intent(getPackageManager(), app);
+        OpenOnStart.Decision decision = boot.decision(prefs, target, getPackageName());
+        if (decision == OpenOnStart.Decision.HANDLED) return;
+        Intent launch = decision == OpenOnStart.Decision.WAIT ? null
+                : app.isEmpty() ? liveTvIntent() : OpenOnStart.intent(getPackageManager(), app);
         if (launch == null) {
-            // Package scanning can outlast unlock. Never interrupt someone already using Home.
+            // Both the boot signals and package scanning can lag unlock.
             if (startupRetries < 3) handler.postDelayed(startupApp, 1000L << startupRetries++);
             return;
         }

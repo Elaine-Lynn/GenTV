@@ -79,6 +79,14 @@ public class OpenOnStartTest {
         assertFalse(new OpenOnStart.Boot(12, "", 11000).changedSince(previous));
     }
 
+    @Test public void bootTimeEstimateRequiresAColdProcessAndAnActualGap() {
+        OpenOnStart.Boot first = new OpenOnStart.Boot(4, "", 10000, 1000000, 1);
+        assertFalse(new OpenOnStart.Boot(4, "", 12000, 1000010, 2).changedSince(first));
+        assertFalse(new OpenOnStart.Boot(4, "", 12000, 2000000, 1).changedSince(first));
+        assertTrue(new OpenOnStart.Boot(4, "", 12000, 1011000, 2).changedSince(first));
+        assertTrue(new OpenOnStart.Boot(-1, "", 12000, 1011000, 2).changedSince(first));
+    }
+
     @Test public void legacyMarkersAndUnknownBootStayHome() {
         assertFalse(new OpenOnStart.Boot(-1, "", 100).changedSince(new OpenOnStart.Boot(-1, "", -1)));
         assertFalse(new OpenOnStart.Boot(12, "kernel", 100).changedSince(new OpenOnStart.Boot(12, "", -1)));

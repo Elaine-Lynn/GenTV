@@ -51,11 +51,24 @@ public class InstallScreenRoutesTest {
 
     @Test public void onlyVerifiedZmFileViewerSkipsSessions() {
         String stock = "com.android.packageinstaller";
-        InstallScreenRoutes.Candidate zm = candidate(stock, "com.zm.packageinstaller.PkgInstallerAct", true, false, true);
+        String component = "com.zm.packageinstaller.PkgInstallerAct";
+        InstallScreenRoutes.Candidate zm = candidate(stock, component, true, true, true);
         InstallScreenRoutes.Candidate install = candidate(stock, "Install", true, false, false);
         assertSame(zm, InstallScreenRoutes.zmInstaller(Arrays.asList(zm, install)));
-        InstallScreenRoutes.Candidate vendor = candidate("com.zm.packageinstaller", "View", true, true, true);
+        InstallScreenRoutes.Candidate vendor = candidate("com.zm.packageinstaller", component, true, true, true);
         assertSame(vendor, InstallScreenRoutes.zmInstaller(Collections.singletonList(vendor)));
+        for (InstallScreenRoutes.Candidate spoof : Arrays.asList(
+                candidate(stock, component, true, false, true),
+                candidate(stock, "another.PkgInstallerAct", true, true, true),
+                candidate("com.zm.packageinstaller", "Other", true, true, true),
+                candidate(stock, component, false, true, true),
+                candidate("another.package", component, true, true, true))) {
+            assertNull(InstallScreenRoutes.zmInstaller(Arrays.asList(spoof, install)));
+        }
+        String staging = "com.zm.packageinstaller.InstallStaging";
+        assertNull(InstallScreenRoutes.zmContent(zm, Arrays.asList(
+                candidate(stock, staging, true, false, true), candidate(stock, staging, true, true, false),
+                candidate(vendor.packageName, staging, true, true, true))));
         assertNull(InstallScreenRoutes.zmInstaller(Arrays.asList(
                 candidate(stock, "com.android.packageinstaller.InstallStart", true, true, true), install, vendor)));
         assertNull(InstallScreenRoutes.zmInstaller(Collections.singletonList(

@@ -21,6 +21,7 @@ import org.robolectric.shadows.ShadowPackageManager;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
+import static com.gentv.tv.OpenOnStart.Decision.*;
 import static org.robolectric.Shadows.shadowOf;
 
 @RunWith(RobolectricTestRunner.class)
@@ -58,6 +59,17 @@ public class OpenOnStartFlowTest {
         assertEquals(phone, OpenOnStart.intent(app.getPackageManager(), PKG).getComponent());
         ComponentName tv = register("Tv", Intent.CATEGORY_LEANBACK_LAUNCHER, true);
         assertEquals(tv, OpenOnStart.intent(app.getPackageManager(), PKG).getComponent());
+    }
+
+    @Test public void bareMainSkipsHomeSetupAndActivitiesWithUnheldPermissions() {
+        register("Home", Intent.CATEGORY_HOME, true);
+        register("Wizard", "android.intent.category.SETUP_WIZARD", true);
+        register("SetupWizard", null, true);
+        ComponentName locked = register("Locked", null, true);
+        shadowOf(app.getPackageManager()).addActivityIfNotPresent(locked).permission = "test.signature.only";
+        assertNull(OpenOnStart.intent(app.getPackageManager(), PKG));
+        ComponentName regular = register("Normal", null, true);
+        assertEquals(regular, OpenOnStart.intent(app.getPackageManager(), PKG).getComponent());
     }
 
     @Test public void latePackageAfterFocusLaunchesOnceAndReturningHomeDoesNotRepeat() {
@@ -102,9 +114,40 @@ public class OpenOnStartFlowTest {
         prepare();
         assertTrue(OpenOnStart.save(app, PKG));
         OpenOnStart.Boot now = OpenOnStart.current(app);
-        assertFalse(now.due(boot, PKG, app.getPackageName()));
-        assertFalse(new OpenOnStart.Boot(-1, "", now.elapsed + 100000).due(boot, PKG, app.getPackageName()));
-        assertTrue(new OpenOnStart.Boot(42, "next", 1).due(boot, PKG, app.getPackageName()));
+        assertEquals(HANDLED, now.decision(boot, PKG, app.getPackageName()));
+        assertEquals(WAIT, new OpenOnStart.Boot(-1, "", now.elapsed + 100000).decision(boot, PKG, app.getPackageName()));
+        assertEquals(LAUNCH, new OpenOnStart.Boot(42, "next", 1).decision(boot, PKG, app.getPackageName()));
+    }
+
+    private OpenOnStart.Decision decision(OpenOnStart.Boot reading) {
+        return reading.decision(boot, PKG, app.getPackageName());
+    }
+
+    @Test public void rollbackAndDelayedCountAreOneBootEvenAcrossProcessRecreation() {
+        new OpenOnStart.Boot(7, "", 90000, 1000000, 1).mark(boot).commit();
+        OpenOnStart.Boot early = new OpenOnStart.Boot(7, "", 10000, 1200000, 2);
+        assertEquals(LAUNCH, decision(early));
+        early.mark(boot).commit();
+        assertEquals(HANDLED, decision(new OpenOnStart.Boot(-1, "", 11000, 1200000, 2)));
+        assertEquals(HANDLED, decision(new OpenOnStart.Boot(8, "", 13000, 1200000, 3)));
+        assertEquals(8, boot.getInt(OpenOnStart.BOOT_KEY, -1));
+        assertEquals(HANDLED, decision(new OpenOnStart.Boot(8, "", 30000, 1200000, 3)));
+        assertEquals(LAUNCH, decision(new OpenOnStart.Boot(8, "", 9000, 1300000, 4)));
+    }
+
+    @Test public void unavailableBootSignalsAreRetriedWithoutConsumingTheLaunch() {
+        assertEquals(WAIT, decision(new OpenOnStart.Boot(-1, "", 12000)));
+        assertTrue(boot.getAll().isEmpty());
+        assertEquals(LAUNCH, decision(new OpenOnStart.Boot(4, "", 13000)));
+    }
+
+    @Test public void laterHomeAfterShortPreviousBootDoesNotWaitForCounter() {
+        new OpenOnStart.Boot(4, "", 10000, 1000000, 1).mark(boot).commit();
+        OpenOnStart.Boot restarted = new OpenOnStart.Boot(4, "", 12000, 1020000, 2);
+        assertEquals(LAUNCH, decision(restarted));
+        restarted.mark(boot).commit();
+        assertEquals(HANDLED, decision(new OpenOnStart.Boot(5, "", 14000, 1020000, 2)));
+        assertEquals(HANDLED, decision(new OpenOnStart.Boot(5, "", 15000, 1020000, 3)));
     }
 
     public static class BlockedHome extends MainActivity {

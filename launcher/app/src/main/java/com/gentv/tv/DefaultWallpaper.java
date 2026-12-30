@@ -53,12 +53,10 @@ final class DefaultWallpaper {
                     try (HttpResponse response = new HttpResponse(connection)) {
                         int status = response.status();
                         if (status != 200) throw new java.io.IOException("HTTP " + status);
-                        local = UserWallpaper.importDownload(app, response.takeBody(), true);
+                        local = WallpaperDownloads.importOnline(app, response.takeBody(), true, ITEM_ID, path, pin);
                     } finally {
                         connection.disconnect();
                     }
-                    pin.hold(app, local);
-                    WallpaperDownloads.remember(app, ITEM_ID, path, local);
                 }
             } catch (Exception error) {
                 // Retried the next time Home resumes; no URL or response content is logged.

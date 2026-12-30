@@ -77,6 +77,7 @@ public final class TvMetrics extends Application implements Application.Activity
                 || !CompatApi.userUnlocked(CompatApi.service(this, android.os.UserManager.class))) return;
         aerialCleanupStarted = true;
         Thread cacheCleanup = new Thread(() -> {
+            ApkInstaller.clearCopies(this);
             try { new AerialCache(this).trim(); }
             catch (java.io.IOException | RuntimeException failure) {
                 android.util.Log.w("GenTV.Aerial", "Cannot trim screensaver cache", failure);

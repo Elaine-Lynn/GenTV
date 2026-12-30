@@ -89,6 +89,7 @@ public final class FileTransferActivity extends ActivityTransitions.Page {
     /** The APK a session is installing, offered to the install screen if the session fails. */
     private File sessionApk;
     private ApkInstaller.SessionAttempt installSession;
+    private final InstallHandoff installHandoff = new InstallHandoff();
 
     /** Session installs report back here: a confirmation screen to show, or how the install ended. */
     private final BroadcastReceiver installResult = new BroadcastReceiver() {
@@ -97,39 +98,52 @@ public final class FileTransferActivity extends ActivityTransitions.Page {
             int result = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE);
             Log.i(TAG, "APK session status " + result);
             if (result == PackageInstaller.STATUS_PENDING_USER_ACTION) {
-                if (ApkInstaller.confirm(FileTransferActivity.this, intent)) return;
-                result = PackageInstaller.STATUS_FAILURE;
+                installHandoff.whenResumed(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (!ApkInstaller.confirm(FileTransferActivity.this, intent)) installOnScreen();
+                });
+                return;
             }
             ProductEvents.send(context, "file_transfer", "step", "install", "result",
                     result == PackageInstaller.STATUS_SUCCESS ? "ok" : result == PackageInstaller.STATUS_FAILURE_ABORTED ? "cancelled" : "fail",
                     "status", Math.max(0, result));
-            File apk = sessionApk;
-            sessionApk = null;
-            closeInstallSession();
-            if (result == PackageInstaller.STATUS_SUCCESS || result == PackageInstaller.STATUS_FAILURE_ABORTED) return;
-            Log.w(TAG, "APK session failed: " + intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE));
-            if (apk != null && apk.isFile() && ApkInstaller.retryOnScreen(result)) {
-                ApkInstaller.openScreenOnly(FileTransferActivity.this, apk, disk, FileTransferActivity.this::installFailed);
-            } else {
-                installFailed();
+            if (ApkInstaller.retryOnScreen(result)) {
+                installHandoff.whenResumed(FileTransferActivity.this::installOnScreen);
+                return;
             }
+            closeInstallSession();
+            if (result != PackageInstaller.STATUS_SUCCESS && result != PackageInstaller.STATUS_FAILURE_ABORTED)
+                installFailed();
         }
     };
 
     private void closeInstallSession() {
+        installHandoff.cancel();
+        sessionApk = null;
         if (installSession != null) installSession.close();
         installSession = null;
     }
 
     private void installOnScreen() {
         File file = sessionApk;
-        sessionApk = null;
         closeInstallSession();
         if (file == null || !file.isFile()) { installFailed(); return; }
-        ApkInstaller.openScreenOnly(this, file, disk, this::installFailed);
+        // Keep delete/clear disabled for this file while the worker prepares its URI.
+        sessionApk = file;
+        InstallHandoff.Dispatcher delivery = installHandoff.dispatcher();
+        ApkInstaller.openScreenOnly(this, file, ApkInstaller.Source.RECEIVED, disk,
+                (action, discarded) -> delivery.dispatch(() -> {
+                    sessionApk = null;
+                    if (file.isFile()) action.run();
+                    else {
+                        discarded.run();
+                        installFailed();
+                    }
+                }, discarded), this::installFailed);
     }
 
     @Override protected void onPause() {
+        installHandoff.pause();
         if (installSession != null) installSession.pause();
         super.onPause();
     }
@@ -137,6 +151,7 @@ public final class FileTransferActivity extends ActivityTransitions.Page {
     @Override protected void onResume() {
         super.onResume();
         if (installSession != null) installSession.resume();
+        installHandoff.resume();
     }
 
     private void installFailed() {
@@ -738,6 +753,7 @@ public final class FileTransferActivity extends ActivityTransitions.Page {
 
     @Override protected void onDestroy() {
         dismissDeletePrompt();
+        installHandoff.close();
         closeInstallSession();
         if (ApkInstaller.sessionsSupported()) unregisterReceiver(installResult);
         disk.close();
@@ -750,6 +766,7 @@ public final class FileTransferActivity extends ActivityTransitions.Page {
         String name = file.getName();
         String extension = extension(name);
         boolean apk = extension.equals("apk");
+        closeInstallSession();
         ProductEvents.send(this, "file_transfer", "step", "open", "kind", fileKind(name));
         if (apk && ApkInstaller.askPermission(this, "file_transfer")) {
             Toast.makeText(this, R.string.file_transfer_install_permission, Toast.LENGTH_LONG).show();
@@ -757,10 +774,9 @@ public final class FileTransferActivity extends ActivityTransitions.Page {
         }
         if (apk) {
             // A session skips the vendor's file-based install screen; the screen is the fallback (see ApkInstaller).
-            closeInstallSession();
             sessionApk = file;
             installSession = ApkInstaller.install(this, file, disk, ApkInstaller.ACTION_RESULT,
-                    this::installOnScreen, () -> { sessionApk = null; closeInstallSession(); });
+                    () -> installHandoff.whenResumed(this::installOnScreen), this::closeInstallSession);
             return;
         }
         try {

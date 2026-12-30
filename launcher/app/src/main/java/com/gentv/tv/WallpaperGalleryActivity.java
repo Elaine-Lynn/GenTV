@@ -1849,7 +1849,7 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                     finish();
                     return;
                 }
-                next = WallpaperShuffle.nextToDownload(this);
+                next = WallpaperShuffle.onDemandDownload(this);
             } else {
                 round = new WallpaperShuffle.Round(scope, pool, activeCatalogId);
                 next = round.first(this);
@@ -2012,10 +2012,8 @@ public final class WallpaperGalleryActivity extends ActivityTransitions.Page {
                         postPage(() -> updateDownload(request, permille / 1000f));
                     }
                 };
-                String selection = UserWallpaper.importDownload(getApplicationContext(), counted, targetIsVideo);
-                request.pin.hold(getApplicationContext(), selection);
-                WallpaperDownloads.remember(getApplicationContext(), targetId, path, selection);
-                return selection;
+                return WallpaperDownloads.importOnline(getApplicationContext(), counted, targetIsVideo,
+                        targetId, path, request.pin);
             } catch (IOException error) {
                 lastError = error;
                 if (attempt == 0 && retryableDownloadFailure(error)

@@ -1151,12 +1151,13 @@ public final class HomeContentSettingsActivity extends ActivityTransitions.Page 
         addingCertificate = certificate;
         updatingPackage = updating;
         ProductEvents.send(this, "extension", "step", "install", "result", "screen");
-        ApkInstaller.openScreenOnly(this, file, installWorker, installHandoff.dispatcher(), () -> {
-            addingPackage = null;
-            addingCertificate = null;
-            updatingPackage = null;
-            Toast.makeText(this, R.string.ext_install_error, Toast.LENGTH_LONG).show();
-        });
+        ApkInstaller.openScreenOnly(this, file, ApkInstaller.Source.VERIFIED, installWorker,
+                installHandoff.dispatcher(), () -> {
+                    addingPackage = null;
+                    addingCertificate = null;
+                    updatingPackage = null;
+                    Toast.makeText(this, R.string.ext_install_error, Toast.LENGTH_LONG).show();
+                });
     }
 
     /** 0: installed; -1: the person declined; otherwise a message to show. Clears the downloaded file either way. */
