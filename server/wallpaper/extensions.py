@@ -51,7 +51,7 @@ def read_snapshot(directory, name='index.json'):
             snapshot = json.loads(data)
             if isinstance(snapshot, dict):
                 return snapshot
-    except (OSError, ValueError):
+    except (OSError, ValueError, RecursionError):
         pass
     return {}
 
@@ -250,7 +250,10 @@ def catalog_entries(root):
         data = file.read(MAX_CATALOG_BYTES + 1)
     if len(data) > MAX_CATALOG_BYTES:
         raise ValueError('catalog too large')
-    raw = json.loads(data)
+    try:
+        raw = json.loads(data)
+    except RecursionError as error:
+        raise ValueError('catalog nesting too deep') from error
     if not isinstance(raw, dict) or not isinstance(raw.get('extensions'), list):
         raise ValueError('extensions')
     return raw['extensions'][:MAX_ENTRIES]
@@ -270,10 +273,8 @@ def _visible_entries(base, root, releases, mirror, user_agent, *, ids_only=False
     root = Path(root or ROOT)
     releases = Path(releases or RELEASES)
     mirror = Path(mirror or MIRROR)
-    try:
-        entries = catalog_entries(root)
-    except (OSError, ValueError):
-        return []
+    # An unreadable catalogue must never look like a successful empty publication.
+    entries = catalog_entries(root)
     snapshot = {} if ids_only else read_snapshot(mirror)
     pinned_sdks = {} if ids_only else read_snapshot(mirror, 'pinned-min-sdk.json')
     try:

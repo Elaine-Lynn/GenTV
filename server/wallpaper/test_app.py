@@ -116,17 +116,56 @@ class WallpaperApiTest(unittest.TestCase):
             self.assertEqual(json.loads(newer_body)['extension_ids'], ['demo', 'future'])
             self.assertEqual(json.loads(newer_body)['extension_count'], 2)
 
-    def test_catalog_summary_handles_empty_directories_and_missing_catalog(self):
+    def test_empty_catalogs_are_authoritative(self):
         empty = {'wallpaper_ids': [], 'wallpaper_count': 0, 'extension_ids': [], 'extension_count': 0}
         with patch.object(app.extensions, 'ROOT', app.MEDIA / 'extensions'):
-            for media in (app.MEDIA, app.MEDIA / 'missing'):
-                with self.subTest(media=media), patch.object(app, 'MEDIA', media):
-                    response, body = self.get('/tv/catalog-summary')
-                    self.assertEqual(response['status'], '200 OK')
-                    self.assertEqual(json.loads(body), empty)
             app.extensions.ROOT.mkdir()
-            (app.extensions.ROOT / 'catalog.json').write_text('{', encoding='utf-8')
-            self.assertEqual(json.loads(self.get('/tv/catalog-summary')[1]), empty)
+            (app.extensions.ROOT / 'catalog.json').write_text('{"extensions":[]}', encoding='utf-8')
+            response, body = self.get('/tv/catalog-summary')
+            self.assertEqual(response['status'], '200 OK')
+            self.assertEqual(json.loads(body), empty)
+            self.assertEqual(json.loads(self.get('/tv/extensions')[1]), {'extensions': []})
+            groups = json.loads(self.get(query='view=catalog')[1])['categories']
+            self.assertFalse([i for g in groups for i in g['items'] if i['kind'] in ('image', 'video')])
+
+    def assert_catalog_unavailable(self, path, query=''):
+        for method in ('GET', 'HEAD'):
+            response, body = self.get(path, query=query, method=method)
+            self.assertEqual(response['status'], '503 Service Unavailable')
+            self.assertEqual(response['headers']['Cache-Control'], 'no-store')
+            self.assertEqual(body, b'')
+
+    def test_unreadable_media_directory_fails_summary_and_both_wallpaper_views(self):
+        with patch.object(app, 'MEDIA', app.MEDIA / 'missing'):
+            self.assert_catalog_unavailable('/tv/catalog-summary')
+            self.assert_catalog_unavailable('/tv/wallpaper', 'view=catalog')
+            self.assert_catalog_unavailable('/tv/wallpaper')
+            self.assertEqual(self.get('/tv/wallpapers/one.jpg')[0]['status'], '404 Not Found')
+
+    def test_missing_invalid_and_deep_catalog_fail_summary_and_extensions(self):
+        deep = b'{"extensions":' + b'[' * 20000 + b']' * 20000 + b'}'
+        with patch.object(app.extensions, 'ROOT', app.MEDIA):
+            for data in (None, b'{', b'{"extensions":{}}', b'\xff', deep):
+                with self.subTest(size=len(data) if data else None):
+                    if data is not None:
+                        (app.MEDIA / 'catalog.json').write_bytes(data)
+                    self.assert_catalog_unavailable('/tv/catalog-summary')
+                    self.assert_catalog_unavailable('/tv/extensions')
+            (app.MEDIA / 'index.json').write_bytes(deep)
+            self.assertEqual(app.extensions.read_snapshot(app.MEDIA), {})
+
+    def test_non_utf8_filename_is_skipped_in_every_view(self):
+        valid = app.MEDIA / '海.jpg'
+        valid.write_bytes(b'fixture')
+        # Simulate Linux surrogateescape even on filesystems that reject invalid bytes.
+        invalid = app.MEDIA / 'bad\udcff.jpg'
+        with (patch.object(Path, 'iterdir', return_value=[invalid, valid]),
+              patch.object(Path, 'lstat', return_value=valid.lstat()),
+              patch.object(app.extensions, 'catalog_ids', return_value=[])):
+            self.assertEqual(json.loads(self.get('/tv/catalog-summary')[1])['wallpaper_ids'], ['image-海.jpg'])
+            groups = json.loads(self.get(query='view=catalog')[1])['categories']
+            self.assertEqual([item['id'] for item in groups[3]['items']], ['image-海.jpg'])
+            self.assertEqual([item['title'] for item in json.loads(self.get()[1])['wallpapers']], ['海'])
 
     def test_catalog_preserves_legacy_rotation_and_serves_seed_video(self):
         for name in (app.CAT_VIDEO, app.CAT_PREVIEW, app.AROWANA_VIDEO, app.AROWANA_PREVIEW, app.DEFAULT_IMAGE, 'existing.jpg'):

@@ -422,10 +422,12 @@ class ExtensionsTest(unittest.TestCase):
                    entry(id='again', package='com.example.demo'))
         self.assertEqual([e['id'] for e in extensions.manifest('https://x/tv', self.root)['extensions']], ['demo'])
 
-    def test_missing_or_damaged_catalogue_is_empty(self):
-        self.assertEqual(extensions.manifest('https://x/tv', self.root), {'extensions': []})
+    def test_missing_or_damaged_catalogue_is_unavailable(self):
+        with self.assertRaises(OSError):
+            extensions.manifest('https://x/tv', self.root)
         (self.root / 'catalog.json').write_text('{', encoding='utf-8')
-        self.assertEqual(extensions.manifest('https://x/tv', self.root), {'extensions': []})
+        with self.assertRaises(ValueError):
+            extensions.manifest('https://x/tv', self.root)
 
     def test_image_file_refuses_traversal_links_and_other_types(self):
         (self.root / 'link.jpg').symlink_to(self.root / 'demo.jpg')

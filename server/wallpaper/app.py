@@ -83,17 +83,15 @@ PREVIEW_SUFFIX = '-preview'
 
 def images():
     """Every servable image, gallery previews included."""
-    try:
-        files = sorted(MEDIA.iterdir())
-    except OSError:
-        return []
     result = []
-    for path in files:
+    for path in sorted(MEDIA.iterdir()):
         if path.name.startswith('.') or path.suffix.lower() not in ALLOWED:
             continue
         try:
+            # POSIX may return undecodable directory entries via surrogateescape.
+            path.name.encode('utf-8')
             info = path.lstat()
-        except OSError:
+        except (UnicodeEncodeError, FileNotFoundError):
             continue
         if stat.S_ISREG(info.st_mode) and 0 < info.st_size <= MAX_BYTES:
             result.append(path)
@@ -183,16 +181,8 @@ def deployed_extra_videos():
     return [entry for entry in EXTRA_VIDEOS if available_video(entry[4])]
 
 def catalog_summary(user_agent):
-    available = images()
-    wallpaper_ids = ['image-' + picture.name for picture in gallery_pictures(available)]
-    if (MEDIA / DEFAULT_IMAGE) in available:
-        wallpaper_ids.append('default')
-    if available_video(CAT_VIDEO):
-        wallpaper_ids.append('cat-loop')
-    if arowana_video():
-        wallpaper_ids.append('arowana-loop')
-    wallpaper_ids.extend(entry[1] for entry in deployed_extra_videos())
-    wallpaper_ids = sorted(set(wallpaper_ids))
+    wallpaper_ids = sorted({item['id'] for group in catalog()['categories'] for item in group['items']
+                            if item['kind'] in ('image', 'video')})
     extension_ids = extensions.catalog_ids(user_agent)
     return {'wallpaper_ids': wallpaper_ids, 'wallpaper_count': len(wallpaper_ids),
             'extension_ids': extension_ids, 'extension_count': len(extension_ids)}
@@ -212,23 +202,27 @@ def catalog():
         extras.setdefault(group_id, []).append(item(video_id, title, title_en, 'video',
                                                     path=asset(name), preview=asset(video_preview(name))))
 
-    arowana_name = arowana_video() or AROWANA_VIDEO_LEGACY
+    pets = []
+    if available_video(CAT_VIDEO):
+        pets.append(item('cat-loop', '小猫', 'Kitten', 'video', path=asset(CAT_VIDEO),
+                         preview=asset(CAT_PREVIEW)))
+    arowana_name = arowana_video()
+    if arowana_name:
+        pets.append(item('arowana-loop', '金龙鱼', 'Arowana', 'video', path=asset(arowana_name),
+                         preview=asset(video_preview(arowana_name))))
 
     images_in_order = images()
     available = set(images_in_order)
-    stills = [item('default', '默认壁纸', 'Default wallpaper', 'image',
-                   path=asset(DEFAULT_IMAGE), preview=asset(preview_name(MEDIA / DEFAULT_IMAGE, available)))]
+    stills = []
+    if (MEDIA / DEFAULT_IMAGE) in available:
+        stills.append(item('default', '默认壁纸', 'Default wallpaper', 'image',
+                           path=asset(DEFAULT_IMAGE), preview=asset(preview_name(MEDIA / DEFAULT_IMAGE, available))))
     for picture in gallery_pictures(images_in_order):
         title, title_en = wallpaper_titles(picture)
         stills.append(item('image-' + picture.name, title, title_en, 'image',
                            path=asset(picture.name), preview=asset(preview_name(picture, available))))
     return {'categories': [
-        group('pets', '萌宠', 'Pets', [
-            item('cat-loop', '小猫', 'Kitten', 'video', path=asset(CAT_VIDEO),
-                 preview=asset(CAT_PREVIEW)),
-            item('arowana-loop', '金龙鱼', 'Arowana', 'video', path=asset(arowana_name),
-                 preview=asset(video_preview(arowana_name))),
-            *extras.get('pets', [])]),
+        group('pets', '萌宠', 'Pets', pets + extras.get('pets', [])),
         # Categories list only wallpapers that are deployed; never "coming soon" stand-ins.
         group('nature', '自然', 'Nature', extras.get('nature', [])),
         group('dreamy', '唯美', 'Dreamy', extras.get('dreamy', [])),
@@ -240,6 +234,17 @@ def catalog():
             item('shuffle-dreamy', '随机播放唯美', 'Shuffle dreamy', 'shuffle', scope='dreamy'),
             item('shuffle-images', '随机播放图片', 'Shuffle pictures', 'shuffle', scope='images')]),
     ]}
+
+def rotation_catalog():
+    items = []
+    for picture in pictures():
+        if picture.name in RESERVED_IMAGES:
+            continue
+        version = content_version(picture)
+        items.append({'id': version, 'title': wallpaper_titles(picture)[0],
+                      'url': f'{BASE}/wallpapers/{quote(picture.name)}?v={version}'})
+    return {'wallpapers': items, 'intervalSeconds': 120}
+
 
 def app(environ, start_response):
     method = environ.get('REQUEST_METHOD', 'GET')
@@ -306,38 +311,27 @@ def app(environ, start_response):
             del release['releaseNotes']
             body = json.dumps(release, separators=(',', ':')).encode()
         kind = 'application/json; charset=utf-8'; cache = 'no-cache'
-    elif path == '/tv/catalog-summary':
-        body = json.dumps(catalog_summary(environ.get('HTTP_USER_AGENT', '')),
-                          ensure_ascii=False, separators=(',', ':')).encode()
-        kind = 'application/json; charset=utf-8'; cache = 'private, max-age=600'
-    elif path == '/tv/wallpaper':
-        if parse_qs(environ.get('QUERY_STRING', '')).get('view') == ['catalog']:
-            payload = json.dumps(catalog(), ensure_ascii=False).encode()
-            start_response('200 OK', [('Content-Type', 'application/json; charset=utf-8'),
-                                      ('Cache-Control', 'no-cache'),
-                                      ('Content-Length', str(len(payload)))])
-            return [] if method == 'HEAD' else [payload]
-        items = []
-        for p in pictures():
-            try:
-                if p.name in RESERVED_IMAGES:
-                    continue
-                version = content_version(p)
-            except (OSError, ValueError):
-                continue
-            items.append({'id': version, 'title': wallpaper_titles(p)[0],
-                          'url': f'{BASE}/wallpapers/{quote(p.name)}?v={version}'})
-        body = json.dumps({'wallpapers': items, 'intervalSeconds': 120}, ensure_ascii=False, separators=(',', ':')).encode()
-        kind = 'application/json; charset=utf-8'; cache = 'public, max-age=60'
+    elif path in ('/tv/catalog-summary', '/tv/extensions', '/tv/wallpaper'):
+        agent = environ.get('HTTP_USER_AGENT', '')
+        kind = 'application/json; charset=utf-8'
+        cache = 'private, max-age=600'
+        try:
+            if path == '/tv/catalog-summary':
+                payload = catalog_summary(agent)
+            elif path == '/tv/extensions':
+                payload = extensions.manifest(BASE, user_agent=agent)
+            elif parse_qs(environ.get('QUERY_STRING', '')).get('view') == ['catalog']:
+                payload, cache = catalog(), 'no-cache'
+            else:
+                payload, cache = rotation_catalog(), 'public, max-age=60'
+            body = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).encode()
+        except (OSError, ValueError, RecursionError):
+            start_response('503 Service Unavailable', [('Content-Length', '0'), ('Cache-Control', 'no-store')])
+            return []
     elif path == '/tv/app-icons':
         # Tile artwork mirrored by app_icons.py; clients never contact the upstream source.
         body = json.dumps(app_icons.manifest(BASE, STATE), ensure_ascii=False, separators=(',', ':')).encode()
         kind = 'application/json; charset=utf-8'; cache = 'public, max-age=3600'
-    elif path == '/tv/extensions':
-        # Reviewed Gen Extensions catalogue; screenshot URLs carry their content version.
-        body = json.dumps(extensions.manifest(BASE, user_agent=environ.get('HTTP_USER_AGENT', '')),
-                          ensure_ascii=False, separators=(',', ':')).encode()
-        kind = 'application/json; charset=utf-8'; cache = 'private, max-age=600'
     elif path.startswith('/tv/extensions/'):
         name = path[len('/tv/extensions/'):]
         file = extensions.image_file(name)
@@ -363,11 +357,11 @@ def app(environ, start_response):
         name = path[len('/tv/wallpapers/'):]
         # WSGI already decodes PATH_INFO. Accept one filename only; never follow links.
         file = MEDIA / name
-        is_video = name in VIDEOS and file.is_file() and not file.is_symlink()
-        if '/' in name or '\\' in name or (file not in images() and not is_video):
-            start_response('404 Not Found', [('Content-Length', '0')]); return []
-        limit = MAX_VIDEO_BYTES if is_video else MAX_BYTES
         try:
+            is_video = name in VIDEOS and file.is_file() and not file.is_symlink()
+            if '/' in name or '\\' in name or (not is_video and file not in images()):
+                start_response('404 Not Found', [('Content-Length', '0')]); return []
+            limit = MAX_VIDEO_BYTES if is_video else MAX_BYTES
             if file.stat().st_size > limit:
                 start_response('404 Not Found', [('Content-Length', '0')]); return []
             body = file.read_bytes()
