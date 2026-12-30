@@ -48,4 +48,20 @@ public class InstallScreenRoutesTest {
                 candidate("vendor.files", "Open", true, false, true))).isEmpty());
         assertTrue(InstallScreenRoutes.select(Collections.emptyList()).isEmpty());
     }
+
+    @Test public void onlyVerifiedZmFileViewerSkipsSessions() {
+        String stock = "com.android.packageinstaller";
+        InstallScreenRoutes.Candidate zm = candidate(stock, "com.zm.packageinstaller.PkgInstallerAct", true, false, true);
+        InstallScreenRoutes.Candidate install = candidate(stock, "Install", true, false, false);
+        assertSame(zm, InstallScreenRoutes.zmInstaller(Arrays.asList(zm, install)));
+        InstallScreenRoutes.Candidate vendor = candidate("com.zm.packageinstaller", "View", true, true, true);
+        assertSame(vendor, InstallScreenRoutes.zmInstaller(Collections.singletonList(vendor)));
+        assertNull(InstallScreenRoutes.zmInstaller(Arrays.asList(
+                candidate(stock, "com.android.packageinstaller.InstallStart", true, true, true), install, vendor)));
+        assertNull(InstallScreenRoutes.zmInstaller(Collections.singletonList(
+                candidate("com.zm.packageinstaller", "PkgInstallerAct", false, true, true))));
+        assertNull(InstallScreenRoutes.zmInstaller(Collections.singletonList(
+                candidate("vendor.files", "vendor.files.PkgInstallerAct", true, true, true))));
+        assertNull(InstallScreenRoutes.zmInstaller(Collections.singletonList(install)));
+    }
 }

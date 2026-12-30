@@ -46,5 +46,19 @@ final class InstallScreenRoutes {
         return routes;
     }
 
+    /** Only the preferred verified file VIEW handler can opt the device out of sessions. */
+    static Candidate zmInstaller(List<Candidate> candidates) {
+        List<Candidate> routes = select(candidates);
+        if (routes.isEmpty()) return null;
+        Candidate route = routes.get(0);
+        if (!route.view || route.className == null || route.className.isEmpty()) return null;
+        // Z2 ships the vendor activity inside the stock-named system package.
+        boolean zm = "com.zm.packageinstaller".equals(route.packageName)
+                || "com.zm.packageinstaller.PkgInstallerAct".equals(route.className)
+                || ("com.android.packageinstaller".equals(route.packageName)
+                    && route.className.endsWith(".PkgInstallerAct"));
+        return zm ? route : null;
+    }
+
     private InstallScreenRoutes() { }
 }

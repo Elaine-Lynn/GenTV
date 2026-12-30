@@ -19,6 +19,7 @@ import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.StrictMode;
 import android.provider.Settings;
 import android.util.Log;
 import android.widget.Toast;
@@ -110,7 +111,7 @@ final class ApkInstaller {
         SessionAttempt attempt = new SessionAttempt(activity, worker, screenFallback, screenClosed);
         Context app = activity.getApplicationContext();
         worker.execute(() -> {
-            if (sessionsSupported() && !needsPermission(app)) {
+            if (sessionsSupported() && !needsPermission(app) && zmInstaller(app, apk) == null) {
                 try {
                     commitSession(app, apk, resultAction, id -> MAIN.post(() -> attempt.committed(id)));
                     return;
@@ -118,7 +119,7 @@ final class ApkInstaller {
                     Log.w(TAG, "Session unavailable, opening the install screen: " + unavailable);
                 }
             }
-            MAIN.post(attempt::fallback);
+            MAIN.post(attempt::screenRequired);
         });
         return attempt;
     }
@@ -131,7 +132,7 @@ final class ApkInstaller {
         private final Runnable screenFallback, screenClosed;
         private final Runnable returned = this::returnedWithoutResult;
         private final InstallSessionState state = new InstallSessionState();
-        private boolean closed;
+        private boolean closed, needsScreen;
         private final Runnable deadline = this::fallback;
 
         SessionAttempt(Activity activity, Executor worker, Runnable screenFallback, Runnable screenClosed) {
@@ -168,7 +169,11 @@ final class ApkInstaller {
                 // then clear the waiting UI; do not reopen an installer the user may have cancelled.
                 MAIN.removeCallbacks(returned);
                 MAIN.postDelayed(returned, 600);
-            } else { state.resume(); arm(); }
+            } else {
+                state.resume();
+                if (needsScreen) fallback();
+                else arm();
+            }
         }
         private void returnedWithoutResult() {
             if (closed || !state.returnedFromConfirmation()) return;
@@ -194,8 +199,14 @@ final class ApkInstaller {
             try { app.getPackageManager().getPackageInstaller().abandonSession(id); }
             catch (RuntimeException unavailable) { Log.w(TAG, "Cannot abandon session " + id, unavailable); }
         }
+        private void screenRequired() {
+            // A session-less handoff has no timeout to re-arm if the page paused during resolution.
+            needsScreen = true;
+            fallback();
+        }
         private void fallback() {
             if (closed || !state.fallback()) return;
+            needsScreen = false;
             MAIN.removeCallbacks(deadline);
             Log.w(TAG, "Session did not hand off to installer UI; trying the APK screen");
             Context app = activity.getApplicationContext();
@@ -232,6 +243,24 @@ final class ApkInstaller {
     private static void screenFromWorker(Activity activity, Context app, File apk, int requestCode,
                                          Executor worker, Runnable failed, boolean sessionAfter,
                                          Consumer<Runnable> handoff) {
+        InstallScreenRoutes.Candidate zm = zmInstaller(app, apk);
+        if (zm != null) {
+            // ZMPackageInstaller crashes in CONFIRM_PERMISSIONS and sends content URIs to InstallStaging.
+            // Never fall through to a session, or offer a file URI to an implicit handler.
+            try {
+                Uri file = zmAddress(app, apk);
+                MAIN.post(() -> handoff.accept(() -> {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    if (!startZmInstaller(activity, zm, file, requestCode)) failed.run();
+                }));
+            } catch (IOException | RuntimeException unavailable) {
+                Log.w(TAG, "Cannot prepare APK for system installer", unavailable);
+                MAIN.post(() -> handoff.accept(() -> {
+                    if (!activity.isFinishing() && !activity.isDestroyed()) failed.run();
+                }));
+            }
+            return;
+        }
         Uri uri = null;
         try {
             uri = address(app, apk);
@@ -259,9 +288,12 @@ final class ApkInstaller {
         }));
     }
 
-    @SuppressWarnings("deprecation")
-    private static boolean start(Activity activity, Uri uri, int requestCode) {
-        PackageManager packages = activity.getPackageManager();
+    private static InstallScreenRoutes.Candidate zmInstaller(Context context, File apk) {
+        return Build.VERSION.SDK_INT < 21 ? null : InstallScreenRoutes.zmInstaller(
+                candidates(context.getPackageManager(), Uri.fromFile(apk), -1));
+    }
+
+    private static List<InstallScreenRoutes.Candidate> candidates(PackageManager packages, Uri uri, int requestCode) {
         List<InstallScreenRoutes.Candidate> candidates = new ArrayList<>();
         for (boolean view : new boolean[]{true, false}) {
             Intent intent = screenIntent(uri, requestCode, view);
@@ -280,7 +312,12 @@ final class ApkInstaller {
                 Log.w(TAG, "Cannot resolve system installer for " + intent.getAction(), unavailable);
             }
         }
-        for (InstallScreenRoutes.Candidate candidate : InstallScreenRoutes.select(candidates)) {
+        return candidates;
+    }
+
+    private static boolean start(Activity activity, Uri uri, int requestCode) {
+        for (InstallScreenRoutes.Candidate candidate : InstallScreenRoutes.select(
+                candidates(activity.getPackageManager(), uri, requestCode))) {
             Intent explicit = screenIntent(uri, requestCode, candidate.view).setComponent(
                     new ComponentName(candidate.packageName, candidate.className));
             try {
@@ -303,6 +340,48 @@ final class ApkInstaller {
         } catch (ActivityNotFoundException | SecurityException unavailable) {
             Log.w(TAG, "No install screen: " + unavailable);
             return false;
+        }
+    }
+
+    private static boolean startZmInstaller(Activity activity, InstallScreenRoutes.Candidate zm, Uri file,
+                                            int requestCode) {
+        Intent view = screenIntent(file, requestCode, true)
+                .setComponent(new ComponentName(zm.packageName, zm.className));
+        // File URI checks are VM-wide. Restrict the exception to this explicit main-thread handoff.
+        StrictMode.VmPolicy previous = StrictMode.getVmPolicy();
+        try {
+            if (Build.VERSION.SDK_INT >= 24) StrictMode.setVmPolicy(StrictMode.VmPolicy.LAX);
+            if (requestCode >= 0) activity.startActivityForResult(view, requestCode);
+            else activity.startActivity(view);
+            return true;
+        } catch (RuntimeException rejected) {
+            Log.w(TAG, "Vendor installer rejected APK", rejected);
+            return false;
+        } finally {
+            if (Build.VERSION.SDK_INT >= 24) StrictMode.setVmPolicy(previous);
+        }
+    }
+
+    /** Received files are already shared. Stage private downloads without opening up internal storage. */
+    private static Uri zmAddress(Context app, File apk) throws IOException {
+        File source = apk.getCanonicalFile();
+        if (!source.isFile() || !source.canRead() || source.length() == 0) throw new IOException("Missing APK");
+        File external = app.getExternalFilesDir(null);
+        if (external == null) throw new IOException("Shared storage unavailable");
+        if (source.getPath().startsWith(external.getCanonicalPath() + File.separator)) return Uri.fromFile(source);
+        File directory = new File(external, COPY_DIRECTORY);
+        if (!directory.isDirectory() && !directory.mkdirs()) throw new IOException("Cannot stage APK");
+        // Keep in-flight installations separate, and reap old copies on the next install.
+        File[] old = directory.listFiles((dir, name) -> name.startsWith("zm-") && name.endsWith(".apk"));
+        long cutoff = System.currentTimeMillis() - 24L * 60 * 60 * 1000;
+        if (old != null) for (File copy : old) if (copy.lastModified() < cutoff) copy.delete();
+        File staged = File.createTempFile("zm-", ".apk", directory);
+        try {
+            copyBytes(source, staged);
+            return Uri.fromFile(staged);
+        } catch (IOException | RuntimeException error) {
+            staged.delete();
+            throw error;
         }
     }
 
@@ -355,15 +434,23 @@ final class ApkInstaller {
         File target = new File(directory, COPY_NAME);
         if (target.getCanonicalPath().equals(apk.getCanonicalPath())) throw new IOException("Already the copy");
         File partial = new File(directory, COPY_NAME + ".part");
-        try (InputStream in = new FileInputStream(apk); OutputStream out = new FileOutputStream(partial)) {
-            byte[] buffer = new byte[256 * 1024];
-            for (int read; (read = in.read(buffer)) > 0; ) out.write(buffer, 0, read);
-        }
-        if (partial.length() != apk.length() || !partial.renameTo(target)) {
+        copyBytes(apk, partial);
+        if (!partial.renameTo(target)) {
             partial.delete();
             throw new IOException("APK copy incomplete");
         }
         return target;
+    }
+
+    private static void copyBytes(File apk, File partial) throws IOException {
+        try (InputStream in = new FileInputStream(apk); OutputStream out = new FileOutputStream(partial)) {
+            byte[] buffer = new byte[256 * 1024];
+            for (int read; (read = in.read(buffer)) > 0; ) out.write(buffer, 0, read);
+        }
+        if (partial.length() != apk.length()) {
+            partial.delete();
+            throw new IOException("APK copy incomplete");
+        }
     }
 
     /** Removes the copy {@link #address} fell back to, once nothing is installing from it. */
