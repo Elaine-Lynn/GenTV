@@ -2189,6 +2189,85 @@
       ],
       "repository": "earthpanda/KaraokeTV",
       "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
+    },
+    {
+      "id": "vlc",
+      "package": "org.videolan.vlc.community",
+      "source": "community",
+      "category": "home-media",
+      "name": "VLC 社区版",
+      "nameEn": "VLC Community",
+      "headline": "今晚看电影，还是听专辑？",
+      "headlineEn": "A movie or an album tonight?",
+      "intro": "从首页打开影视库、音乐专辑或 NAS 文件夹，\n用遥控器切换音轨和字幕。",
+      "introEn": "Open movies, albums or NAS folders from Home. Use your remote to switch audio tracks and subtitles.",
+      "summary": "在电视上播放本地或局域网 NAS 里的电影和音乐，从 GenTV 首页直达媒体库。",
+      "summaryEn": "Play movies and music stored on your TV or NAS, with shortcuts to your library on GenTV Home.",
+      "description": "VLC 社区版基于开源的 VLC 播放器，支持播放本地文件和局域网 NAS 中的影音。可在深色影院与柔和白色主题间切换，播放时可用遥控器选择音轨和字幕。将 VLC 社区版加入 GenTV 首页第一行并允许桌面内容后，聚焦图标即可从 GHCP 1 快捷入口打开「影视」「音乐专辑」或「文件与 NAS」。本安装包适用于 Android 6.0 及以上的 32 位和 64 位 ARM 电视。",
+      "descriptionEn": "VLC Community is a TV build of the open-source VLC player. Play local files or browse your NAS, choose a dark cinema or soft white theme, and switch audio tracks and subtitles with your remote. Add VLC Community to the first row of GenTV Home and allow Home content. Focus its icon to open Movies & TV, Music Albums or Files & NAS from the GHCP 1 shortcuts. This build supports 32-bit and 64-bit ARM TVs running Android 6.0 or later.",
+      "author": "backrt",
+      "authorEn": "backrt",
+      "tags": [
+        "本地播放",
+        "局域网 NAS",
+        "双主题",
+        "开源播放器"
+      ],
+      "tagsEn": [
+        "Local playback",
+        "LAN & NAS",
+        "Light & dark themes",
+        "Open-source player"
+      ],
+      "homeShows": [
+        "影视",
+        "音乐专辑",
+        "文件与 NAS"
+      ],
+      "homeShowsEn": [
+        "Movies & TV",
+        "Music Albums",
+        "Files & NAS"
+      ],
+      "versionName": "3.80.0",
+      "icon": "vlc-cover.jpg",
+      "screenshots": [
+        {
+          "file": "vlc-gentv-home.webp",
+          "caption": "GenTV 首页：快捷直达影视、音乐与 NAS",
+          "captionEn": "GenTV Home: Quick jump to Movies, Music & NAS"
+        },
+        {
+          "file": "vlc-app-home-dark.webp",
+          "caption": "应用内：深色影院首页与本地及 NAS 媒体库",
+          "captionEn": "In the app: Cinema dark home & local/NAS media library"
+        },
+        {
+          "file": "vlc-app-home-light.webp",
+          "caption": "应用内：柔和白色主题与高对比聚焦动效",
+          "captionEn": "In the app: Soft white theme & crisp focus ring"
+        },
+        {
+          "file": "vlc-app-player.webp",
+          "caption": "应用内：沉浸式 4K 播放与常驻暂停控制条",
+          "captionEn": "In the app: Immersive 4K playback & persistent pause HUD"
+        },
+        {
+          "file": "vlc-app-panel.webp",
+          "caption": "应用内：播放器四栏暗色玻璃音轨字幕面板",
+          "captionEn": "In the app: Four-tab dark glass audio & subtitle panel"
+        }
+      ],
+      "repository": "backrt/vlc-android",
+      "signingCertificateSha256": "3bc62d224421f87328e3bbd645c246f8111267ab840514dcd729a9fcb177f469",
+      "apk": {
+        "file": "vlc-v3.80.0-code13800206.apk",
+        "versionName": "3.80.0",
+        "versionCode": 13800206,
+        "minSdk": 23,
+        "size": 128405574,
+        "sha256": "ed71eb93f6bdedd64ba72a26247ce79c181f271388b9303746113d0bdad57e02"
+      }
     }
   ]
 }
