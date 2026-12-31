@@ -71,7 +71,8 @@ class ExtensionsTest(unittest.TestCase):
                           'com.yexingyu.nuvio', 'com.backrt.gameontv', 'com.kuaishoutv.tv',
                           'com.earthpanda.newsnow', 'com.backrt.kidskart', 'com.amaze.filemanager',
                           'org.azahar_emu.azahar', 'com.limelight.noir', 'com.chinesepoetry.tv',
-                          'org.supertuxkart.stk', 'com.earthpanda.acgtv', 'com.yexingyu.howtocook.tv'])
+                          'org.supertuxkart.stk', 'com.earthpanda.acgtv', 'com.yexingyu.howtocook.tv',
+                          'com.earthpanda.karaoketv'])
         self.assertEqual([e['id'] for e in result if e['source'] == 'official'],
                          ['gen-weather', 'game-on-tv', 'minikart-tv'])
         acgtv = next(e for e in result if e['id'] == 'acgtv')
@@ -96,6 +97,24 @@ class ExtensionsTest(unittest.TestCase):
             'howtocook-search.webp',
             'howtocook-search-result.webp',
         ])
+        karaoke = next(e for e in result if e['id'] == 'karaoketv')
+        self.assertEqual((karaoke['name'], karaoke['nameEn']), ('唱点', 'KaraokeTV'))
+        self.assertEqual((karaoke['source'], karaoke['category'], karaoke['versionName']),
+                         ('community', 'entertainment', '0.2.1'))
+        self.assertEqual(karaoke['repository']['fullName'], 'earthpanda/KaraokeTV')
+        self.assertEqual([shot['url'].split('?')[0].rsplit('/', 1)[-1] for shot in karaoke['screenshots']], [
+            'karaoketv-gentv-home.webp',
+            'karaoketv-sing.webp',
+            'karaoketv-singers.webp',
+            'karaoketv-charts.webp',
+            'karaoketv-mv.webp',
+        ])
+        home, *app_shots = karaoke['screenshots']
+        self.assertTrue(home['caption'].startswith('GenTV 首页'))
+        self.assertTrue(home['captionEn'].startswith('GenTV Home'))
+        for shot in app_shots:
+            self.assertTrue(shot['caption'].startswith('应用内：'))
+            self.assertTrue(shot['captionEn'].startswith('In the app:'))
         game_on_tv = next(e for e in result if e['id'] == 'game-on-tv')
         self.assertEqual(game_on_tv['versionName'], '1.0.23')
         game_apk = game_on_tv['apk']
@@ -174,6 +193,49 @@ class ExtensionsTest(unittest.TestCase):
         self.assertEqual(apk['url'], f'https://x/tv/releases/{filename}')
         self.assertEqual(apk['signingCertificateSha256'], identity['certificate'])
         self.assertEqual((apk['versionCode'], apk['minSdk'], apk['size']), (68, 26, size))
+
+    def test_karaoketv_uses_the_reviewed_community_mirror(self):
+        raw = next(row for row in extensions.catalog_entries(SHIPPED) if row['id'] == 'karaoketv')
+        self.write(raw)
+        for shot in raw['screenshots']:
+            shutil.copyfile(SHIPPED / shot['file'], self.root / shot['file'])
+        mirror = self.root / 'mirror'
+        repository = 'earthpanda/KaraokeTV'
+        certificate = '07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7'
+        name = 'KaraokeTV-v0.2.1-universal.apk'
+        size = 47_857_639
+        digest = 'b' * 64
+
+        def fetch(path, etag):
+            if path == repository:
+                return {'full_name': repository}, '"repo"'
+            self.assertEqual(path, repository + '/releases/latest')
+            return {'tag_name': 'v0.2.1', 'assets': [{
+                'name': name, 'size': size, 'digest': 'sha256:' + digest,
+                'browser_download_url': f'https://github.com/{repository}/releases/download/v0.2.1/{name}',
+            }]}, '"release"'
+
+        def download(asset, output):
+            # Use a sparse file so the mirror can check the release size without a real APK.
+            output.truncate(asset['size'])
+
+        def verify(path, identity):
+            self.assertEqual(path.stat().st_size, size)
+            self.assertFalse(identity['pinned'])
+            self.assertEqual(identity['package'], 'com.earthpanda.karaoketv')
+            self.assertEqual(identity['certificate'], certificate)
+            return 2, 26
+
+        with (patch.object(extension_sync, 'DISK_RESERVE', 0),
+              patch.object(extension_sync, 'extract_artwork', return_value=None)):
+            result = extension_sync.sync(self.root, mirror, fetch, download, verify)
+        self.assertEqual(result['failures'], {})
+        self.assertEqual(result['mirrored'], ['karaoketv'])
+        entries = extensions.manifest('https://x/tv', SHIPPED, self.root, mirror)['extensions']
+        apk = next(e for e in entries if e['id'] == 'karaoketv')['apk']
+        self.assertEqual(apk['url'], f'https://x/tv/releases/gentv-ext-{digest}.apk')
+        self.assertEqual(apk['signingCertificateSha256'], certificate)
+        self.assertEqual((apk['versionName'], apk['versionCode'], apk['minSdk'], apk['size']), ('v0.2.1', 2, 26, size))
 
     def test_minikart_tv_uses_home_and_game_screenshots_and_mirrored_apk_artwork(self):
         raw = next(row for row in extensions.catalog_entries(SHIPPED) if row['id'] == 'minikart-tv')

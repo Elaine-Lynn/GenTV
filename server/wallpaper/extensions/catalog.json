@@ -2125,6 +2125,70 @@
       ],
       "repository": "earthpanda/programmer-cook-custom",
       "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
+    },
+    {
+      "id": "karaoketv",
+      "package": "com.earthpanda.karaoketv",
+      "source": "community",
+      "category": "entertainment",
+      "name": "唱点",
+      "nameEn": "KaraokeTV",
+      "summary": "在电视上点歌，跟着全屏 MV 和同步歌词唱。手机扫码也能点歌，最多 4 部手机可同时当麦克风。",
+      "summaryEn": "Sing along to full-screen music videos with synced lyrics. Scan to queue songs or use up to four phones as mics.",
+      "description": "唱点是一款家庭 KTV 应用，支持 Android 8.0 及以上的电视。用遥控器按歌名或歌手搜索，也可浏览热门歌曲、热门歌手、百万收藏榜、影视金曲榜、80/90 后热歌榜、粤语金曲榜和民谣榜。选好歌后可立即播放或加入已点队列，跟着全屏 MV 和同步歌词唱。手机与电视连接同一 Wi-Fi 后，扫码即可点歌，最多 4 部手机可同时开麦。将唱点添加到 GenTV 首页第一行并允许桌面内容后，聚焦图标即可打开 GHCP 1 面板。在「唱一唱」扫码开麦，从「歌手点歌」头像墙选歌，或直达「搜索点歌」「热门歌曲」「粤语金曲」「精选民谣」。",
+      "descriptionEn": "Enjoy karaoke at home on Android TV (Android 8.0 or later). Search by title or artist, browse popular singers or explore charts for top hits, fan favorites, film and TV songs, oldies, Cantopop and folk. Play a song now or add it to the queue. Connect your phone to the same Wi-Fi as the TV and scan the QR code to request songs. Up to four phones can act as mics at once. Add KaraokeTV to the first row of GenTV Home and allow Home content. Focus its icon to scan the code, pick a singer or open search, top hits, Cantopop and folk from the GHCP 1 panel.",
+      "author": "earthpanda",
+      "authorEn": "earthpanda",
+      "tags": [
+        "家庭 KTV",
+        "扫码点歌",
+        "手机麦克风"
+      ],
+      "tagsEn": [
+        "Home karaoke",
+        "QR song requests",
+        "Phone microphones"
+      ],
+      "homeShows": [
+        "唱一唱，扫码开麦",
+        "歌手点歌",
+        "搜索点歌与热门榜单"
+      ],
+      "homeShowsEn": [
+        "Scan to sing",
+        "Browse by singer",
+        "Song search and charts"
+      ],
+      "versionName": "0.2.1",
+      "screenshots": [
+        {
+          "file": "karaoketv-gentv-home.webp",
+          "caption": "GenTV 首页卡片：「唱一唱」扫码点歌开麦、歌手点歌与热门歌曲、粤语金曲、精选民谣入口",
+          "captionEn": "GenTV Home: scan to sing, pick a singer or browse hits, Cantopop and folk"
+        },
+        {
+          "file": "karaoketv-sing.webp",
+          "caption": "应用内：「唱一唱」播放台、已点待唱列表与 4 路手机扫码开麦入口",
+          "captionEn": "In the app: playback controls, song queue and QR codes for four phone mics"
+        },
+        {
+          "file": "karaoketv-singers.webp",
+          "caption": "应用内：按热门歌手点歌，切换榜单浏览更多歌曲",
+          "captionEn": "In the app: pick a popular singer or switch charts to find more songs"
+        },
+        {
+          "file": "karaoketv-charts.webp",
+          "caption": "应用内：热门、怀旧、影视、粤语与民谣榜单，一键播放或加入已点队列",
+          "captionEn": "In the app: play or queue hits, oldies, soundtrack songs, Cantopop and folk"
+        },
+        {
+          "file": "karaoketv-mv.webp",
+          "caption": "应用内：跟着全屏 MV 和同步歌词伴唱",
+          "captionEn": "In the app: sing along to a full-screen music video with synced lyrics"
+        }
+      ],
+      "repository": "earthpanda/KaraokeTV",
+      "signingCertificateSha256": "07d651dfa63af6685b515fd1ac8a048a0d80b39d67328bfa03ed9d9696e62fc7"
     }
   ]
 }
